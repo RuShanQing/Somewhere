@@ -1,6 +1,6 @@
 # Somewhere · 测试与独立验收规则
 
-> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-011 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友与个人记忆任务实际实现的命令与实测结果。除第 11 节列出的已验证能力外，不得据此声称其他业务测试已经通过。
+> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-015 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–15 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请与自动完成任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
 
 ## 1. 测试的目标
 
@@ -332,7 +332,7 @@ TASK-011 增补（个人记忆 CRUD 与私有边界）：
 - TASK-010 最终证据：`artifacts/verification/TASK-010/verify/2026-10-30T06-25-41-779Z/`、`artifacts/verification/TASK-010/final-verify.log`；失败证明 `artifacts/verification/TASK-010/red/verify-failure-proof.log`
 - TASK-011 最终证据：`artifacts/verification/TASK-011/verify/2026-10-30T06-44-14-925Z/`、`artifacts/verification/TASK-011/final-verify.log`；失败证明 `artifacts/verification/TASK-011/red/verify-failure-proof.log`
 
-尚未启用：SMOKE-05（关系与记忆权限）中的共途停泊 / 归档、共途发信许可、最小封锁、信友授权与个人记忆私有边界已由 TASK-007～TASK-011 的 E2E 与 Smoke 覆盖；完整 SMOKE-05 仍需双城日记实现后才能纳入门禁。SMOKE-04 的故事站与地图两部分已由 TASK-005 / TASK-006 启用。举报、通用安全处置、`RESTRICT`、通知、双城日记、共同手帐与 CI 流水线仍未实现。E2E 目前使用本机 Chrome（`channel: chrome`），CI 需改为 `pnpm exec playwright install chromium` 或提供等效浏览器。
+SMOKE-05（关系与记忆权限）中的共途停泊 / 归档、共途发信许可、最小封锁、信友授权、个人记忆私有边界、双城日记、邀请接受与自动完成已由 TASK-007～TASK-015 的 E2E 与 Smoke 覆盖。SMOKE-04 的故事站与地图两部分已由 TASK-005 / TASK-006 启用。举报、通用安全处置、`RESTRICT`、通知、共同手帐与 CI 流水线仍未实现。E2E 目前使用本机 Chrome（`channel: chrome`），CI 需改为 `pnpm exec playwright install chromium` 或提供等效浏览器。TASK-014 最终证据：`artifacts/verification/TASK-014/verify/2026-10-31T08-20-01-511Z/`、`artifacts/verification/TASK-014/final-verify.log`；失败证明 `artifacts/verification/TASK-014/red/verify-failure-proof.log`。TASK-015 最终证据：`artifacts/verification/TASK-015/verify/2026-10-31T08-50-15-526Z/`、`artifacts/verification/TASK-015/final-verify.log`；失败证明 `artifacts/verification/TASK-015/red/verify-failure-proof.log`。
 
 ## 12. 角色与权限测试计划（规划，未执行）
 
@@ -467,3 +467,98 @@ pnpm verify
 ```
 
 当前状态：TASK-012 **PASS**；TASK-013 **PASS**。
+
+## 14. TASK-014 共途邀请测试计划（已完成）
+
+> 2026-10-31 记录。TASK-014 明确解除“不展开共途邀请专项测试”的旧限制，但范围仅限邀请、接受、拒绝、取消与故事开关；地图、接力、手帐仍不展开。
+
+### 14.1 单元
+
+- 邀请状态机：`PENDING → ACCEPTED/DECLINED/CANCELLED/EXPIRED`，非法转移与幂等语义。
+- `pending_pair_key` 顺序无关、自指拒绝、长度正确。
+- 主题 1/80/81、全空白、换行/制表符、emoji 码点。
+- 过期边界 `expires_at <= now`。
+- 资格矩阵：故事未公开、开关关闭、自己邀请自己、接收者非 `OPEN`、封锁、已有 PENDING、已有未归档共途、日限额。
+
+### 14.2 集成
+
+- 匿名四个邀请接口 401。
+- 创建：合法 201；未公开 404；开关关闭 403；自己 422；封锁 403；重复 409；第 3 次 429；不创建明信片；字段白名单。
+- 接受：仅接收者；发起人/第三人/`ADMIN` 404；拒绝/过期后接受 409；重复接受幂等；并发接受只产生一段共途与一条事件。
+- 拒绝/取消：仅对应角色；幂等；不创建共途；清空 key。
+- 列表：只含本人 PENDING 且未过期；过滤封锁；故事撤回后 `story=null`；无 email/正文/作者 ID。
+- 故事开关：作者可开关；非作者 404；匿名 401；公开详情同步；审核状态不变。
+- 数据库约束：自指、重复 PENDING、ACCEPTED 无 passage、PENDING 无 key、过期时间倒置被拒绝。
+- 交叉回归：新 ACTIVE 共途不满足信友资格；邀请不生成明信片/日记；既有共途动作不受影响。
+
+### 14.3 契约
+
+- 新增 `/invitations`、`/invitations/{id}/accept|decline|cancel`、`/stories/{id}/invite-opt-in`。
+- `InvitationDto` 字段白名单；`PublicStoryDetailDto`/`OwnStoryDto` 新增 `acceptsPassageInvites`。
+- 显式断言不含 email、故事正文、作者 ID、坐标、密码、会话字段。
+
+### 14.4 E2E / Smoke
+
+- 作者发布故事 → 开启邀请 → 读者邀请 → 作者接受 → 双方看到同一段共途 → 读者看到「写一张明信片」。
+- 拒绝路径不产生共途；390px 无横向溢出；键盘可操作。
+- Smoke 用真实 HTTP 串起开关、邀请、接受与列表；匿名 401；响应无 email/正文/作者 ID。
+
+### 14.5 门禁
+
+```text
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm test:unit
+pnpm test:integration
+pnpm test:contract
+pnpm test:architecture
+pnpm test:e2e
+pnpm test:smoke
+pnpm verify
+```
+
+实测（2026-10-31）：后端单元 21 文件 / 145 用例（新增 1 文件 / 15 用例）；Web 单元 11 文件 / 72 用例（新增 1 文件 / 6 用例）；集成 14 文件 / 140 用例（新增 1 文件 / 14 用例）；契约 44 条路径（新增 5 条）；Playwright 25 用例（新增 1 条）；Smoke 23 项（新增 1 项）；`pnpm verify` 9/9 PASS、exit 0。
+
+- 红灯证据：`test/unit/invitation.spec.ts` 因 `passage/domain/invitation` 不存在失败；邀请接口未实现时集成 13 条全部失败（404/422）。
+- 故障注入：临时跳过接受邀请的双向封锁检查后，集成“封锁后接受 403”返回 200，`pnpm verify` 在 `test:integration` 判 FAIL、exit 1；日志 `artifacts/verification/TASK-014/red/verify-failure-proof.log`、`red/verify-gate-failure.log`。恢复后全量门禁重新 PASS。
+- 测试基础设施：集成/E2E 清库顺序加入 `passage_invitations`；E2E 邀请用例末尾撤回公开故事并归档共途，避免污染依赖空故事池的导航/地图用例。
+- 最终证据：`artifacts/verification/TASK-014/final-verify.log`、`artifacts/verification/TASK-014/verify/2026-10-31T08-20-01-511Z`。
+
+## 15. TASK-015 自动完成测试计划（已完成）
+
+> 2026-10-31 记录。完成从手动按钮改为投递链路自动判定；手动端点移除。仅 `ONE_OFF` 自动完成，`ONGOING/SEASONAL` 保持 ACTIVE 以支持多页日记。
+
+### 15.1 单元
+
+- `isBilateralDeliveryComplete`：恰好两名参与者且双方都有已送达发送者时为 true。
+- 只有一方送达、同一方多封、空集合、1 人、重复参与者、第三人替代均为 false。
+- 状态机 `COMPLETE` 的既有单元测试保留：COMPLETED 重复为 NOOP，ARCHIVED 为 CONFLICT；自动完成只在 ACTIVE 调用。
+
+### 15.2 集成
+
+- `ONE_OFF`：A 送达后仍 ACTIVE；B 也送达后自动 COMPLETED、`completedAt` 非空、`canSend=false`、恰好一条 `COMPLETED` 事件。
+- 只有一方送达、同一方两封、另一方 `RESTRICTED` 时不完成。
+- 已归档共途不因后续送达变成 COMPLETED，`completedAt` 保持空。
+- 重复 Worker 扫描不重复事件；自动完成与归档并发时终态为 COMPLETED/ARCHIVED，事件各不超过一条。
+- `ONGOING` 多页：第一轮完成后保持 ACTIVE，第二轮仍可寄送并生成第二页日记。
+- `POST /passages/:id/complete` 返回 404，既不改变状态也不写事件。
+- 停泊后回信已寄出、尚未送达时，送达仍可自动完成；`consent_state` 保持 PAUSED。
+- 双城日记、信友资格、回信、封锁、邀请、故事与认证回归保持通过。
+
+### 15.3 契约与 E2E / Smoke
+
+- 契约移除 `/api/v1/passages/{id}/complete`，路径从 44 降至 43；生成客户端一致。
+- E2E 回信：两封送达后共途详情显示「已完成」、无完成按钮；390px 无横向溢出。
+- E2E 共途：停泊/续程/归档仍可用，页面只显示自动完成说明。
+- E2E 信友：使用 `--completed` 测试夹具准备已完成共途，验证信友资格不依赖手动按钮。
+- Smoke：已完成共途可读；手动完成端点 404；回信使用独立共途，避免自动完成影响停泊检查。
+
+### 15.4 门禁实测
+
+实测（2026-10-31）：后端单元 22 文件 / 149 用例（新增 1 文件 / 4 用例）；Web 单元 11 文件 / 72 用例（不变）；集成 14 文件 / 143 用例（净增 3 条）；契约 43 条路径（移除 1 条）；Playwright 25 用例（修改路径，数量不变）；Smoke 23 项（修改检查，数量不变）；`pnpm verify` 9/9 PASS、exit 0。
+
+- 红灯证据：`passage/domain/passage-completion` 不存在时单元测试失败（`artifacts/verification/TASK-015/red/red-completion-unit.log`）；自动完成未实现、手动端点仍存在时集成 2 条失败（`red/red-completion-api.log`）。
+- 故障注入：临时关闭 `PostcardDeliveryService` 的完成对账后，集成「双方各一封送达后自动完成」与 E2E 回信用例失败，`pnpm verify` 在 `test:integration`、`test:e2e` 判 FAIL、exit 1；日志 `artifacts/verification/TASK-015/red/verify-failure-proof.log`、`red/verify-gate-failure.log`。恢复后全量门禁 9/9 PASS。
+- 设计收敛：`ONGOING/SEASONAL` 不自动完成，否则 TASK-013 的多页日记在第一次交换后即被 409 阻断；该规则由多页日记集成用例守住。
+- 最终证据：`artifacts/verification/TASK-015/final-verify.log`、`artifacts/verification/TASK-015/verify/2026-10-31T08-50-15-526Z`。

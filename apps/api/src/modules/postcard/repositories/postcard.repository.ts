@@ -35,6 +35,12 @@ export interface TransitPostcardRow {
   deliverAt: Date;
 }
 
+export interface BilateralDeliveryCandidate {
+  passageId: string;
+  senderIds: string[];
+  actorId: string;
+}
+
 @Injectable()
 export class PostcardRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -201,5 +207,35 @@ export class PostcardRepository {
       RETURNING "id"
     `);
     return rows.length;
+  }
+
+  /**
+   * 只读 postcards：找出同一 passage 内至少两个不同发送者已送达的候选。
+   * 不 join passages，共途状态由 PassageCompletionService 判断。
+   */
+  async findBilateralDeliveredPassages(
+    limit: number,
+  ): Promise<BilateralDeliveryCandidate[]> {
+    if (limit <= 0) {
+      return [];
+    }
+    const rows = await this.prisma.$queryRaw<
+      Array<{ passage_id: string; sender_ids: string[]; actor_id: string }>
+    >(Prisma.sql`
+      SELECT "passage_id" AS passage_id,
+             array_agg(DISTINCT "sender_id"::text) AS sender_ids,
+             (array_agg("sender_id"::text ORDER BY "delivered_at" DESC NULLS LAST, "id" DESC))[1] AS actor_id
+      FROM "postcards"
+      WHERE "status" = 'DELIVERED' AND "passage_id" IS NOT NULL
+      GROUP BY "passage_id"
+      HAVING COUNT(DISTINCT "sender_id") >= 2
+      ORDER BY MAX("delivered_at") DESC NULLS LAST
+      LIMIT ${limit}
+    `);
+    return rows.map((row) => ({
+      passageId: row.passage_id,
+      senderIds: row.sender_ids,
+      actorId: row.actor_id,
+    }));
   }
 }

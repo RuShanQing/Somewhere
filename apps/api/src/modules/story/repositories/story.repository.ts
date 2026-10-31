@@ -20,6 +20,7 @@ export interface CreateStoryInput {
   title: string;
   body: string;
   topicTags: string[];
+  inviteOptIn?: boolean;
 }
 
 export interface UpdateStoryInput {
@@ -27,6 +28,7 @@ export interface UpdateStoryInput {
   body?: string;
   topicTags?: string[];
   cityId?: string;
+  inviteOptIn?: boolean;
 }
 
 export interface PublicStoryQuery {
@@ -34,6 +36,13 @@ export interface PublicStoryQuery {
   topic?: string;
   cursor: StoryCursor | null;
   limit: number;
+}
+
+export interface PublicInvitationTarget {
+  id: string;
+  title: string;
+  authorId: string;
+  inviteOptIn: boolean;
 }
 
 
@@ -50,6 +59,7 @@ export class StoryRepository {
         title: input.title,
         body: input.body,
         topicTags: input.topicTags,
+        inviteOptIn: input.inviteOptIn ?? false,
         reviewStatus: 'DRAFT',
       },
     });
@@ -207,6 +217,47 @@ export class StoryRepository {
     return this.prisma.story.findFirst({
       where: { id, ...PUBLIC_STORY_CONDITION },
     });
+  }
+
+  /** 邀请目标只返回作者与开关，不把故事正文带进 PassageModule。 */
+  async findPublicInvitationTarget(id: string): Promise<PublicInvitationTarget | null> {
+    return this.prisma.story.findFirst({
+      where: { id, ...PUBLIC_STORY_CONDITION },
+      select: {
+        id: true,
+        title: true,
+        authorId: true,
+        inviteOptIn: true,
+      },
+    });
+  }
+
+  /** 邀请列表只显示公开故事的标题；撤回/下架后返回空，由调用方显示不可见。 */
+  async findPublicSummaries(ids: string[]): Promise<Array<{ id: string; title: string }>> {
+    const uniqueIds = Array.from(new Set(ids));
+    if (uniqueIds.length === 0) {
+      return [];
+    }
+    return this.prisma.story.findMany({
+      where: { id: { in: uniqueIds }, ...PUBLIC_STORY_CONDITION },
+      select: { id: true, title: true },
+    });
+  }
+
+  /** 仅作者、仅已通过故事可切换邀请开关；不改变审核状态。 */
+  async setInviteOptIn(
+    id: string,
+    authorId: string,
+    inviteOptIn: boolean,
+  ): Promise<Story | null> {
+    const result = await this.prisma.story.updateMany({
+      where: { id, authorId, reviewStatus: 'APPROVED' },
+      data: { inviteOptIn },
+    });
+    if (result.count !== 1) {
+      return null;
+    }
+    return this.findById(id);
   }
 
   /**

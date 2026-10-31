@@ -365,26 +365,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/passages/{id}/complete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 完成这段共途
-         * @description 只改变经历进度，不改变任何一方的通信意愿，也不会自动成为信友。
-         */
-        post: operations["PassagesController_complete"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/passages/{id}/archive": {
         parameters: {
             query?: never;
@@ -399,6 +379,90 @@ export interface paths {
          * @description 经历级归档：从进行中列表消失，但历史与详情仍对参与者可读。
          */
         post: operations["PassagesController_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 我的待回应共途邀请
+         * @description 只返回本人收到或发出的 PENDING 邀请；不返回 email、正文或作者 ID。
+         */
+        get: operations["InvitationsController_list"];
+        put?: never;
+        /**
+         * 向故事作者发出共途邀请
+         * @description 接收者由 storyId 解析；不接收 receiverId，不创建明信片。
+         */
+        post: operations["InvitationsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 接受共途邀请
+         * @description 仅接收者；事务内创建唯一一段共途，重复接受幂等。
+         */
+        post: operations["InvitationsController_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 拒绝共途邀请
+         * @description 仅接收者；重复拒绝幂等。
+         */
+        post: operations["InvitationsController_decline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 取消共途邀请
+         * @description 仅发起人；重复取消幂等。
+         */
+        post: operations["InvitationsController_cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -444,66 +508,6 @@ export interface paths {
          * @description 只能解除本人发起的封锁；重复调用幂等。
          */
         delete: operations["SafetyController_unblock"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/penpals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 我的信友关系
-         * @description 只返回本人视角的已建立信友、收到的请求与发出的请求；不返回对方是否撤销、日期或邮箱。
-         */
-        get: operations["PenpalsController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/penpals/consent": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 记录本人持续通信意愿
-         * @description 必须与对方至少完成过一段共途；双方分别同意后才是有效信友。重复调用幂等。
-         */
-        post: operations["PenpalsController_consent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/penpals/{counterpartId}/consent": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * 撤销本人持续通信许可
-         * @description 只撤销本人意愿；收到请求时也可用它关闭请求。重复调用幂等，不删除历史。
-         */
-        delete: operations["PenpalsController_revoke"];
         options?: never;
         head?: never;
         patch?: never;
@@ -592,6 +596,26 @@ export interface paths {
         patch: operations["StoryActionsController_update"];
         trace?: never;
     };
+    "/api/v1/stories/{id}/invite-opt-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 切换故事的共途邀请开关
+         * @description 仅作者本人、仅审核通过的故事；不改变审核状态或发布时间。
+         */
+        patch: operations["StoryActionsController_invokeOptIn"];
+        trace?: never;
+    };
     "/api/v1/stories/{id}/submit": {
         parameters: {
             query?: never;
@@ -667,6 +691,66 @@ export interface paths {
          */
         post: operations["ModerationController_decide"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/penpals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 我的信友关系
+         * @description 只返回本人视角的已建立信友、收到的请求与发出的请求；不返回对方是否撤销、日期或邮箱。
+         */
+        get: operations["PenpalsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/penpals/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 记录本人持续通信意愿
+         * @description 必须与对方至少完成过一段共途；双方分别同意后才是有效信友。重复调用幂等。
+         */
+        post: operations["PenpalsController_consent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/penpals/{counterpartId}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 撤销本人持续通信许可
+         * @description 只撤销本人意愿；收到请求时也可用它关闭请求。重复调用幂等，不删除历史。
+         */
+        delete: operations["PenpalsController_revoke"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1200,6 +1284,65 @@ export interface components {
         PassageListDto: {
             items: components["schemas"]["PassageSummaryDto"][];
         };
+        InvitationStoryDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 故事标题；不返回正文 */
+            title: string;
+        };
+        InvitationCounterpartDto: {
+            /** @description 对方用户 ID；仅双方当事人可见 */
+            id: string;
+            /** @description 对方公开昵称；不返回邮箱 */
+            nickname: string;
+        };
+        InvitationDto: {
+            /** @description 邀请 ID */
+            id: string;
+            /**
+             * @description 收到的或发出的邀请
+             * @enum {string}
+             */
+            direction: "INCOMING" | "OUTGOING";
+            /**
+             * @description 邀请状态
+             * @enum {string}
+             */
+            state: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
+            /** @description 共同主题；不包含信件正文 */
+            topic: string;
+            /** @description 来源故事；故事撤回/下架后为 null */
+            story?: components["schemas"]["InvitationStoryDto"] | null;
+            counterpart: components["schemas"]["InvitationCounterpartDto"];
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 过期时间（UTC ISO 8601） */
+            expiresAt: string;
+        };
+        InvitationListDto: {
+            /** @description 我收到的待回应邀请 */
+            incoming: components["schemas"]["InvitationDto"][];
+            /** @description 我发出的待回应邀请 */
+            outgoing: components["schemas"]["InvitationDto"][];
+        };
+        CreateInvitationDto: {
+            /** @description 被邀请故事 ID；接收者由服务端解析为故事作者 */
+            storyId: string;
+            /**
+             * @description 共同主题，1–80 个 Unicode 字符；去首尾空白后不能为空
+             * @example 交换一个雨天
+             */
+            topic: string;
+        };
+        InvitationActionResponseDto: {
+            /** @description 邀请 ID */
+            id: string;
+            /**
+             * @description 操作后的邀请状态
+             * @enum {string}
+             */
+            state: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
+        };
         BlockedUserDto: {
             /** @description 被封锁用户 ID */
             userId: string;
@@ -1218,6 +1361,182 @@ export interface components {
              * @example 9f1d5f6e-6a1d-4e8f-9f7f-5c9b8a7d6e5f
              */
             userId: string;
+        };
+        StoryCityDto: {
+            /** @description 城市 ID */
+            id: string;
+            /**
+             * @description 城市名
+             * @example 里斯本
+             */
+            name: string;
+            /**
+             * @description 国家代码
+             * @example PT
+             */
+            countryCode: string;
+        };
+        OwnStoryDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 正文；只返回给作者本人 */
+            body: string;
+            /** @description 主题标签 */
+            topicTags: string[];
+            /** @description 是否允许读者发出共途邀请 */
+            acceptsPassageInvites: boolean;
+            city: components["schemas"]["StoryCityDto"];
+            /**
+             * @description 审核状态
+             * @enum {string}
+             */
+            reviewStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "REMOVED";
+            /** @description 提交审核时间 */
+            submittedAt?: string | null;
+            /** @description 最近审核时间 */
+            reviewedAt?: string | null;
+            /** @description 公开时间；审核通过但排队时为 null */
+            publishedAt?: string | null;
+            /**
+             * @description 撤回/下架来源；仅作者本人可见
+             * @enum {string|null}
+             */
+            removedBy?: "AUTHOR" | "MODERATOR" | null;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 最后更新时间（UTC ISO 8601） */
+            updatedAt: string;
+        };
+        CreateStoryDto: {
+            /** @description 故事所属城市 ID（静态城市目录） */
+            cityId: string;
+            /**
+             * @description 标题，1–80 个 Unicode 字符
+             * @example 雨夜书店
+             */
+            title: string;
+            /**
+             * @description 正文，20–3000 个 Unicode 字符，不能全是空白
+             * @example 雨落在旧书店的玻璃上，店里的人都没有说话。
+             */
+            body: string;
+            /**
+             * @description 主题标签，最多 3 个，每个 1–24 字符
+             * @example [
+             *       "城市日常",
+             *       "雨天"
+             *     ]
+             */
+            topicTags?: string[];
+            /**
+             * @description 是否允许读者在故事公开后发出共途邀请；默认关闭
+             * @example false
+             */
+            acceptsPassageInvites?: boolean;
+        };
+        UpdateStoryDto: {
+            /** @description 标题，1–80 个 Unicode 字符 */
+            title?: string;
+            /** @description 正文，20–3000 个 Unicode 字符 */
+            body?: string;
+            /** @description 主题标签，最多 3 个，每个 1–24 字符 */
+            topicTags?: string[];
+            /** @description 故事所属城市 ID */
+            cityId?: string;
+            /** @description 是否允许读者在故事公开后发出共途邀请；默认关闭 */
+            acceptsPassageInvites?: boolean;
+        };
+        StoryInviteOptInDto: {
+            /** @description 是否允许读者发出共途邀请 */
+            acceptsPassageInvites: boolean;
+        };
+        StoryInviteOptInResponseDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 是否允许读者发出共途邀请 */
+            acceptsPassageInvites: boolean;
+        };
+        PublicStoryItemDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 正文摘要 */
+            excerpt: string;
+            /** @description 主题标签 */
+            topicTags: string[];
+            /** @description 作者公开昵称；不返回邮箱或用户 ID */
+            authorNickname: string;
+            city: components["schemas"]["StoryCityDto"];
+            /** @description 公开时间（UTC ISO 8601） */
+            publishedAt: string;
+        };
+        PublicStoryListDto: {
+            items: components["schemas"]["PublicStoryItemDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        PublicStoryDetailDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 正文 */
+            body: string;
+            /** @description 主题标签 */
+            topicTags: string[];
+            /** @description 作者是否允许读者发出共途邀请 */
+            acceptsPassageInvites: boolean;
+            /** @description 作者公开昵称 */
+            authorNickname: string;
+            city: components["schemas"]["StoryCityDto"];
+            /** @description 公开时间（UTC ISO 8601） */
+            publishedAt: string;
+        };
+        ModerationStoryItemDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 正文；仅管理员审核队列可见 */
+            body: string;
+            /** @description 主题标签 */
+            topicTags: string[];
+            /** @description 作者公开昵称；不返回邮箱 */
+            authorNickname: string;
+            city: components["schemas"]["StoryCityDto"];
+            /** @description 提交审核时间（UTC ISO 8601） */
+            submittedAt: string;
+        };
+        ModerationQueueDto: {
+            items: components["schemas"]["ModerationStoryItemDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        StoryDecisionDto: {
+            /**
+             * @description 审核动作；APPROVE/REJECT 只适用于 PENDING，REMOVE 适用于 PENDING/APPROVED
+             * @enum {string}
+             */
+            action: "APPROVE" | "REJECT" | "REMOVE";
+            /**
+             * @description 固定原因码；只写入审计，不返回内部备注
+             * @enum {string}
+             */
+            reasonCode?: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
+        };
+        StoryDecisionResponseDto: {
+            /** @description 故事 ID */
+            id: string;
+            /**
+             * @description 决策后的状态
+             * @enum {string}
+             */
+            reviewStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "REMOVED";
+            /** @description 公开时间；排队时为 null */
+            publishedAt?: string | null;
         };
         PenpalCityDto: {
             /** @description 城市 ID */
@@ -1268,161 +1587,6 @@ export interface components {
              * @enum {string}
              */
             state: "NONE" | "ONE_SIDED" | "ACTIVE" | "REVOKED";
-        };
-        StoryCityDto: {
-            /** @description 城市 ID */
-            id: string;
-            /**
-             * @description 城市名
-             * @example 里斯本
-             */
-            name: string;
-            /**
-             * @description 国家代码
-             * @example PT
-             */
-            countryCode: string;
-        };
-        OwnStoryDto: {
-            /** @description 故事 ID */
-            id: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 正文；只返回给作者本人 */
-            body: string;
-            /** @description 主题标签 */
-            topicTags: string[];
-            city: components["schemas"]["StoryCityDto"];
-            /**
-             * @description 审核状态
-             * @enum {string}
-             */
-            reviewStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "REMOVED";
-            /** @description 提交审核时间 */
-            submittedAt?: string | null;
-            /** @description 最近审核时间 */
-            reviewedAt?: string | null;
-            /** @description 公开时间；审核通过但排队时为 null */
-            publishedAt?: string | null;
-            /**
-             * @description 撤回/下架来源；仅作者本人可见
-             * @enum {string|null}
-             */
-            removedBy?: "AUTHOR" | "MODERATOR" | null;
-            /** @description 创建时间（UTC ISO 8601） */
-            createdAt: string;
-            /** @description 最后更新时间（UTC ISO 8601） */
-            updatedAt: string;
-        };
-        CreateStoryDto: {
-            /** @description 故事所属城市 ID（静态城市目录） */
-            cityId: string;
-            /**
-             * @description 标题，1–80 个 Unicode 字符
-             * @example 雨夜书店
-             */
-            title: string;
-            /**
-             * @description 正文，20–3000 个 Unicode 字符，不能全是空白
-             * @example 雨落在旧书店的玻璃上，店里的人都没有说话。
-             */
-            body: string;
-            /**
-             * @description 主题标签，最多 3 个，每个 1–24 字符
-             * @example [
-             *       "城市日常",
-             *       "雨天"
-             *     ]
-             */
-            topicTags?: string[];
-        };
-        UpdateStoryDto: {
-            /** @description 标题，1–80 个 Unicode 字符 */
-            title?: string;
-            /** @description 正文，20–3000 个 Unicode 字符 */
-            body?: string;
-            /** @description 主题标签，最多 3 个，每个 1–24 字符 */
-            topicTags?: string[];
-            /** @description 故事所属城市 ID */
-            cityId?: string;
-        };
-        PublicStoryItemDto: {
-            /** @description 故事 ID */
-            id: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 正文摘要 */
-            excerpt: string;
-            /** @description 主题标签 */
-            topicTags: string[];
-            /** @description 作者公开昵称；不返回邮箱或用户 ID */
-            authorNickname: string;
-            city: components["schemas"]["StoryCityDto"];
-            /** @description 公开时间（UTC ISO 8601） */
-            publishedAt: string;
-        };
-        PublicStoryListDto: {
-            items: components["schemas"]["PublicStoryItemDto"][];
-            /** @description 下一页游标 */
-            nextCursor?: string | null;
-        };
-        PublicStoryDetailDto: {
-            /** @description 故事 ID */
-            id: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 正文 */
-            body: string;
-            /** @description 主题标签 */
-            topicTags: string[];
-            /** @description 作者公开昵称 */
-            authorNickname: string;
-            city: components["schemas"]["StoryCityDto"];
-            /** @description 公开时间（UTC ISO 8601） */
-            publishedAt: string;
-        };
-        ModerationStoryItemDto: {
-            /** @description 故事 ID */
-            id: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 正文；仅管理员审核队列可见 */
-            body: string;
-            /** @description 主题标签 */
-            topicTags: string[];
-            /** @description 作者公开昵称；不返回邮箱 */
-            authorNickname: string;
-            city: components["schemas"]["StoryCityDto"];
-            /** @description 提交审核时间（UTC ISO 8601） */
-            submittedAt: string;
-        };
-        ModerationQueueDto: {
-            items: components["schemas"]["ModerationStoryItemDto"][];
-            /** @description 下一页游标 */
-            nextCursor?: string | null;
-        };
-        StoryDecisionDto: {
-            /**
-             * @description 审核动作；APPROVE/REJECT 只适用于 PENDING，REMOVE 适用于 PENDING/APPROVED
-             * @enum {string}
-             */
-            action: "APPROVE" | "REJECT" | "REMOVE";
-            /**
-             * @description 固定原因码；只写入审计，不返回内部备注
-             * @enum {string}
-             */
-            reasonCode?: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
-        };
-        StoryDecisionResponseDto: {
-            /** @description 故事 ID */
-            id: string;
-            /**
-             * @description 决策后的状态
-             * @enum {string}
-             */
-            reviewStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "REMOVED";
-            /** @description 公开时间；排队时为 null */
-            publishedAt?: string | null;
         };
         DiscoveryCityDto: {
             /** @description 城市 ID */
@@ -2438,7 +2602,7 @@ export interface operations {
             };
         };
     };
-    PassagesController_complete: {
+    PassagesController_archive: {
         parameters: {
             query?: never;
             header?: never;
@@ -2483,7 +2647,105 @@ export interface operations {
             };
         };
     };
-    PassagesController_archive: {
+    InvitationsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    InvitationsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInvitationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    InvitationsController_accept: {
         parameters: {
             query?: never;
             header?: never;
@@ -2500,6 +2762,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PassageSummaryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    InvitationsController_decline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationActionResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    InvitationsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationActionResponseDto"];
                 };
             };
             401: {
@@ -2605,124 +2965,6 @@ export interface operations {
                 content?: never;
             };
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    PenpalsController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PenpalOverviewDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    PenpalsController_consent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PenpalConsentDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PenpalConsentResultDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    PenpalsController_revoke: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                counterpartId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 已撤销或本来不存在 */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2977,6 +3219,47 @@ export interface operations {
             };
         };
     };
+    StoryActionsController_invokeOptIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoryInviteOptInDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryInviteOptInResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     StoryActionsController_submit: {
         parameters: {
             query?: never;
@@ -3139,6 +3422,124 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    PenpalsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PenpalOverviewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    PenpalsController_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PenpalConsentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PenpalConsentResultDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    PenpalsController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                counterpartId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已撤销或本来不存在 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

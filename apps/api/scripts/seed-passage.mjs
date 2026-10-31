@@ -2,10 +2,10 @@ import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 
 /**
- * 非生产数据脚本：为两个已注册账号建立一段 ACTIVE 共途。
+ * 非生产数据脚本：为两个已注册账号建立一段 ACTIVE 或 COMPLETED 共途。
  *
- * 产品没有邀请 / 创建接口——在双方同意流程实现前，任何 HTTP 创建入口
- * 都等于让一方替另一方表达同意。该脚本只用于测试、E2E 与本地演示。
+ * 产品没有 `POST /passages` 创建入口；邀请/接受是唯一产品路径。
+ * `--completed` 只用于测试准备“已完成共途”的历史状态，不改变自动完成规则。
  */
 
 function readArg(name) {
@@ -30,6 +30,7 @@ const emailA = readEmail('email-a');
 const emailB = readEmail('email-b');
 const topic = readArg('topic');
 const kind = (readArg('kind') ?? 'ONE_OFF').toUpperCase();
+const completed = process.argv.includes('--completed');
 
 if (!emailA || !emailB || !emailA.includes('@') || !emailB.includes('@')) {
   process.stderr.write('[passage] 需要 --email-a 与 --email-b（已注册的虚构账号）\n');
@@ -63,19 +64,37 @@ try {
       data: {
         topic,
         kind,
+        ...(completed
+          ? { progressStatus: 'COMPLETED', completedAt: new Date() }
+          : {}),
         participants: {
           create: [{ userId: userA.id }, { userId: userB.id }],
         },
         events: {
-          create: {
-            actorId: userA.id,
-            eventType: 'CREATED',
-            metadataRedacted: { toStatus: 'ACTIVE' },
-          },
+          create: completed
+            ? [
+                {
+                  actorId: userA.id,
+                  eventType: 'CREATED',
+                  metadataRedacted: { toStatus: 'ACTIVE' },
+                },
+                {
+                  actorId: userA.id,
+                  eventType: 'COMPLETED',
+                  metadataRedacted: { fromStatus: 'ACTIVE', toStatus: 'COMPLETED' },
+                },
+              ]
+            : {
+                actorId: userA.id,
+                eventType: 'CREATED',
+                metadataRedacted: { toStatus: 'ACTIVE' },
+              },
         },
       },
     });
-    process.stdout.write(`[passage] 已建立 ${kind} 共途：id=${passage.id}\n`);
+    process.stdout.write(
+      `[passage] 已建立 ${kind} ${completed ? 'COMPLETED' : 'ACTIVE'} 共途：id=${passage.id}\n`,
+    );
   }
 } finally {
   await prisma.$disconnect();

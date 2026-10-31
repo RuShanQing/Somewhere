@@ -502,6 +502,65 @@ async function runHttpChecks() {
   assert(publicDetail.status === 200, `公开故事详情返回 ${publicDetail.status}`);
   assert((await publicDetail.json()).body === storyBody, '公开故事详情正文不正确');
 
+  // ---- 共途邀请：作者开关 → 读者邀请 → 作者接受 → 唯一共途 ----
+  const optInResponse = await fetch(
+    `${apiBase}/api/v1/stories/${storyDraft.id}/invite-opt-in`,
+    {
+      method: 'PATCH',
+      headers: { ...origin, cookie: loginSession.pair },
+      body: JSON.stringify({ acceptsPassageInvites: true }),
+    },
+  );
+  assert(optInResponse.status === 200, `开启邀请开关返回 ${optInResponse.status}`);
+  assert(
+    (await optInResponse.json()).acceptsPassageInvites === true,
+    '开启后故事开关不是 true',
+  );
+
+  const invitationResponse = await fetch(`${apiBase}/api/v1/invitations`, {
+    method: 'POST',
+    headers: { ...origin, cookie: adminSession.pair },
+    body: JSON.stringify({ storyId: storyDraft.id, topic: '冒烟共途邀请' }),
+  });
+  const invitationText = await invitationResponse.text();
+  assert(invitationResponse.status === 201, `创建邀请返回 ${invitationResponse.status}`);
+  assert(!/"email"\s*:/.test(invitationText), '邀请响应泄露 email');
+  assert(!/"body"\s*:/.test(invitationText), '邀请响应泄露正文');
+  assert(!/authorId|centroidLat|centroidLon/.test(invitationText), '邀请响应泄露作者 ID 或坐标');
+  const invitation = JSON.parse(invitationText);
+  assert(invitation.state === 'PENDING', '邀请创建后不是 PENDING');
+
+  const authorInvitationList = await fetch(`${apiBase}/api/v1/invitations`, {
+    headers: { cookie: loginSession.pair },
+  });
+  const authorInvitationListBody = await authorInvitationList.json();
+  assert(
+    authorInvitationListBody.incoming.some((item) => item.id === invitation.id),
+    '作者看不到收到的邀请',
+  );
+
+  const acceptedInvitation = await fetch(
+    `${apiBase}/api/v1/invitations/${invitation.id}/accept`,
+    { method: 'POST', headers: { ...origin, cookie: loginSession.pair } },
+  );
+  const acceptedInvitationText = await acceptedInvitation.text();
+  assert(acceptedInvitation.status === 200, `接受邀请返回 ${acceptedInvitation.status}`);
+  assert(!/"email"\s*:/.test(acceptedInvitationText), '接受邀请响应泄露 email');
+  const acceptedPassage = JSON.parse(acceptedInvitationText);
+  assert(acceptedPassage.topic === '冒烟共途邀请', '接受邀请后共途主题不正确');
+  assert(acceptedPassage.progressStatus === 'ACTIVE', '接受邀请后共途不是 ACTIVE');
+
+  const repeatAccept = await fetch(
+    `${apiBase}/api/v1/invitations/${invitation.id}/accept`,
+    { method: 'POST', headers: { ...origin, cookie: loginSession.pair } },
+  );
+  assert(repeatAccept.status === 200, `重复接受返回 ${repeatAccept.status}`);
+  assert(
+    (await repeatAccept.json()).id === acceptedPassage.id,
+    '重复接受没有返回同一段共途',
+  );
+  pass('共途邀请：作者开关、读者邀请、接受创建唯一共途、重复接受幂等，响应无 email/正文/作者 ID');
+
   const mapAfter = await fetch(`${apiBase}/api/v1/discovery/cities`);
   const mapAfterText = await mapAfter.text();
   assert(mapAfter.status === 200, `地图城市入口返回 ${mapAfter.status}`);
@@ -565,11 +624,35 @@ async function runHttpChecks() {
   assert(!/"email"\s*:/.test(passageListText), '共途列表泄露 email');
   assert(!/centroidLat|centroidLon|receptionMode/.test(passageListText), '共途列表泄露坐标或接信状态');
 
+  // 回信用独立的 ONE_OFF 共途，避免自动完成后影响前面的停泊/归档检查。
+  const replyPassageTopic = `冒烟回信共途 ${Date.now()}`;
+  const replyPassageSeed = spawnSync(
+    'node',
+    [
+      'scripts/seed-passage.mjs',
+      '--email-a',
+      email,
+      '--email-b',
+      demoRecipientEmail,
+      '--topic',
+      replyPassageTopic,
+    ],
+    { cwd: apiRoot, env, stdio: 'inherit' },
+  );
+  assert(replyPassageSeed.status === 0, '回信共途 seed 脚本失败');
+  const replyPassageList = await fetch(`${apiBase}/api/v1/passages`, {
+    headers: { cookie: loginSession.pair },
+  });
+  const replyPassage = (await replyPassageList.json()).items.find(
+    (item) => item.topic === replyPassageTopic,
+  );
+  assert(replyPassage, '回信共途未出现在列表');
+
   // ---- 回信：共途引用、收件人解析、送达与重复回信 ----
   const replyOriginalDraftResponse = await fetch(`${apiBase}/api/v1/postcards/drafts`, {
     method: 'POST',
     headers: { ...origin, cookie: loginSession.pair },
-    body: JSON.stringify({ body: '冒烟回信的原信。', passageId: seededPassage.id }),
+    body: JSON.stringify({ body: '冒烟回信的原信。', passageId: replyPassage.id }),
   });
   assert(
     replyOriginalDraftResponse.status === 201,
@@ -786,6 +869,7 @@ async function runHttpChecks() {
       penpalEmail,
       '--topic',
       penpalTopic,
+      '--completed',
     ],
     { cwd: apiRoot, env, stdio: 'inherit' },
   );
@@ -798,12 +882,16 @@ async function runHttpChecks() {
     (item) => item.topic === penpalTopic,
   );
   assert(penpalPassage, '信友共途未出现在列表');
+  assert(penpalPassage.progressStatus === 'COMPLETED', '信友共途不是 COMPLETED');
 
-  const completePenpalPassage = await fetch(
+  const removedCompleteEndpoint = await fetch(
     `${apiBase}/api/v1/passages/${penpalPassage.id}/complete`,
     { method: 'POST', headers: { ...origin, cookie: loginSession.pair } },
   );
-  assert(completePenpalPassage.status === 200, `完成信友共途返回 ${completePenpalPassage.status}`);
+  assert(
+    removedCompleteEndpoint.status === 404,
+    `手动完成端点仍存在（${removedCompleteEndpoint.status}）`,
+  );
 
   const anonymousPenpals = await fetch(`${apiBase}/api/v1/penpals`);
   assert(anonymousPenpals.status === 401, `匿名信友列表返回 ${anonymousPenpals.status}`);

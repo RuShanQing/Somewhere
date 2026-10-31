@@ -25,8 +25,15 @@ import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { SessionGuard } from '../auth/guards/session.guard';
-import { CreateStoryDto, UpdateStoryDto } from './dto/story.dto';
-import { OwnStoryDto } from './dto/story-response.dto';
+import {
+  CreateStoryDto,
+  StoryInviteOptInDto,
+  UpdateStoryDto,
+} from './dto/story.dto';
+import {
+  OwnStoryDto,
+  StoryInviteOptInResponseDto,
+} from './dto/story-response.dto';
 import { StoryService } from './story.service';
 
 const storyIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
@@ -62,6 +69,22 @@ export class StoryActionsController {
     @Body() dto: UpdateStoryDto,
   ): Promise<OwnStoryDto> {
     return this.stories.updateStory(user, id, dto);
+  }
+
+  @Patch(':id/invite-opt-in')
+  @ApiOperation({
+    summary: '切换故事的共途邀请开关',
+    description: '仅作者本人、仅审核通过的故事；不改变审核状态或发布时间。',
+  })
+  @ApiOkResponse({ type: StoryInviteOptInResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  invokeOptIn(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', storyIdPipe) id: string,
+    @Body() dto: StoryInviteOptInDto,
+  ): Promise<StoryInviteOptInResponseDto> {
+    return this.stories.setInviteOptIn(user, id, dto);
   }
 
   @Post(':id/submit')

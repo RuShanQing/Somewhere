@@ -102,23 +102,6 @@ export class PassagesController {
     return this.passages.resume(user, id);
   }
 
-  @Post(':id/complete')
-  @HttpCode(200)
-  @ApiOperation({
-    summary: '完成这段共途',
-    description: '只改变经历进度，不改变任何一方的通信意愿，也不会自动成为信友。',
-  })
-  @ApiOkResponse({ type: PassageSummaryDto })
-  @ApiNotFoundResponse({ type: ErrorResponseDto })
-  @ApiConflictResponse({ type: ErrorResponseDto })
-  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
-  complete(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id', passageIdPipe) id: string,
-  ): Promise<PassageSummaryDto> {
-    return this.passages.complete(user, id);
-  }
-
   @Post(':id/archive')
   @HttpCode(200)
   @ApiOperation({

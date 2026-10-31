@@ -39,6 +39,14 @@ export type PassageSummary = components['schemas']['PassageSummaryDto'];
 export type PassageList = components['schemas']['PassageListDto'];
 export type PassageProgressStatus = PassageSummary['progressStatus'];
 export type PassageConsentState = PassageSummary['me']['consentState'];
+export type InvitationStory = components['schemas']['InvitationStoryDto'];
+export type InvitationCounterpart = components['schemas']['InvitationCounterpartDto'];
+export type Invitation = components['schemas']['InvitationDto'];
+export type InvitationList = components['schemas']['InvitationListDto'];
+export type InvitationActionResponse = components['schemas']['InvitationActionResponseDto'];
+export type CreateInvitationInput = components['schemas']['CreateInvitationDto'];
+export type StoryInviteOptInInput = components['schemas']['StoryInviteOptInDto'];
+export type StoryInviteOptInResponse = components['schemas']['StoryInviteOptInResponseDto'];
 export type BlockedUser = components['schemas']['BlockedUserDto'];
 export type BlockList = components['schemas']['BlockListDto'];
 export type BlockUserInput = components['schemas']['BlockUserDto'];
@@ -141,13 +149,21 @@ export interface ApiClient {
   deleteStory(id: string): Promise<void>;
   submitStory(id: string): Promise<OwnStory>;
   withdrawStory(id: string): Promise<OwnStory>;
+  setStoryInviteOptIn(
+    id: string,
+    input: StoryInviteOptInInput,
+  ): Promise<StoryInviteOptInResponse>;
+  invitations(): Promise<InvitationList>;
+  createInvitation(input: CreateInvitationInput): Promise<Invitation>;
+  acceptInvitation(id: string): Promise<PassageSummary>;
+  declineInvitation(id: string): Promise<InvitationActionResponse>;
+  cancelInvitation(id: string): Promise<InvitationActionResponse>;
   moderationQueue(params?: ModerationQueueParams): Promise<ModerationQueue>;
   decideStory(id: string, input: StoryDecisionInput): Promise<StoryDecisionResult>;
   passages(params?: PassageListParams): Promise<PassageList>;
   passageDetail(id: string): Promise<PassageSummary>;
   pausePassage(id: string): Promise<PassageSummary>;
   resumePassage(id: string): Promise<PassageSummary>;
-  completePassage(id: string): Promise<PassageSummary>;
   archivePassage(id: string): Promise<PassageSummary>;
   blockedUsers(): Promise<BlockList>;
   blockUser(input: BlockUserInput): Promise<BlockedUser>;
@@ -287,6 +303,28 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<OwnStory>(`/api/v1/stories/${encodeURIComponent(id)}/withdraw`, {
         method: 'POST',
       }),
+    setStoryInviteOptIn: (id, input) =>
+      request<StoryInviteOptInResponse>(
+        `/api/v1/stories/${encodeURIComponent(id)}/invite-opt-in`,
+        { method: 'PATCH', body: input },
+      ),
+    invitations: () => request<InvitationList>('/api/v1/invitations'),
+    createInvitation: (input) =>
+      request<Invitation>('/api/v1/invitations', { method: 'POST', body: input }),
+    acceptInvitation: (id) =>
+      request<PassageSummary>(`/api/v1/invitations/${encodeURIComponent(id)}/accept`, {
+        method: 'POST',
+      }),
+    declineInvitation: (id) =>
+      request<InvitationActionResponse>(
+        `/api/v1/invitations/${encodeURIComponent(id)}/decline`,
+        { method: 'POST' },
+      ),
+    cancelInvitation: (id) =>
+      request<InvitationActionResponse>(
+        `/api/v1/invitations/${encodeURIComponent(id)}/cancel`,
+        { method: 'POST' },
+      ),
     moderationQueue: (params) =>
       request<ModerationQueue>(withQuery('/api/v1/moderation/queue', params)),
     decideStory: (id, input) =>
@@ -304,10 +342,6 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }),
     resumePassage: (id) =>
       request<PassageSummary>(`/api/v1/passages/${encodeURIComponent(id)}/resume`, {
-        method: 'POST',
-      }),
-    completePassage: (id) =>
-      request<PassageSummary>(`/api/v1/passages/${encodeURIComponent(id)}/complete`, {
         method: 'POST',
       }),
     archivePassage: (id) =>

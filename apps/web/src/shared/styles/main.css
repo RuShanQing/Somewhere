@@ -1233,6 +1233,38 @@ input {
   gap: 8px;
 }
 
+/* ---- 邀请 ---- */
+.invitation-group {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.invitation-group h3 {
+  font-size: 1rem;
+}
+
+.invitation-error {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.invitation-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.invitation-toggle input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--accent);
+}
+
 /* ---- 信友 ---- */
 .penpal-card {
   cursor: default;

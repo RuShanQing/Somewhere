@@ -95,8 +95,12 @@ try {
     '/api/v1/passages/{id}',
     '/api/v1/passages/{id}/pause',
     '/api/v1/passages/{id}/resume',
-    '/api/v1/passages/{id}/complete',
     '/api/v1/passages/{id}/archive',
+    '/api/v1/invitations',
+    '/api/v1/invitations/{id}/accept',
+    '/api/v1/invitations/{id}/decline',
+    '/api/v1/invitations/{id}/cancel',
+    '/api/v1/stories/{id}/invite-opt-in',
     '/api/v1/moderation/queue',
     '/api/v1/moderation/stories/{id}/decision',
     '/api/v1/safety/blocks',
@@ -532,6 +536,109 @@ try {
   );
   if (diaryDetailSchemaName !== 'DiaryDetailDto') {
     fail(`双城日记详情响应必须使用 DiaryDetailDto，实际为 ${diaryDetailSchemaName}`);
+  }
+
+  const invitationSchema = JSON.stringify(
+    document.components?.schemas?.InvitationDto ?? {},
+  );
+  const invitationListSchema = JSON.stringify(
+    document.components?.schemas?.InvitationListDto ?? {},
+  );
+  const invitationStorySchema = JSON.stringify(
+    document.components?.schemas?.InvitationStoryDto ?? {},
+  );
+  const invitationCounterpartSchema = JSON.stringify(
+    document.components?.schemas?.InvitationCounterpartDto ?? {},
+  );
+  const invitationCreateSchema = JSON.stringify(
+    document.components?.schemas?.CreateInvitationDto ?? {},
+  );
+  const invitationActionSchema = JSON.stringify(
+    document.components?.schemas?.InvitationActionResponseDto ?? {},
+  );
+  const invitationAll = `${invitationSchema}${invitationListSchema}${invitationStorySchema}${invitationCounterpartSchema}${invitationCreateSchema}${invitationActionSchema}`;
+
+  for (const field of ['"id"', '"direction"', '"state"', '"topic"', '"story"', '"counterpart"']) {
+    if (!invitationSchema.includes(field)) {
+      fail(`InvitationDto 缺少 ${field}`);
+    }
+  }
+  if (!invitationListSchema.includes('"incoming"') || !invitationListSchema.includes('"outgoing"')) {
+    fail('InvitationListDto 缺少 incoming/outgoing');
+  }
+  if (!invitationStorySchema.includes('"title"') || !invitationCounterpartSchema.includes('"nickname"')) {
+    fail('邀请故事或对方契约缺少标题/昵称');
+  }
+  if (!invitationCreateSchema.includes('"storyId"') || !invitationCreateSchema.includes('"topic"')) {
+    fail('CreateInvitationDto 缺少 storyId 或 topic');
+  }
+  if (invitationCreateSchema.includes('"receiverId"')) {
+    fail('CreateInvitationDto 不能接受 receiverId，接收者必须由故事作者解析');
+  }
+  if (
+    /"email"\s*:|"body"\s*:|authorId|ownerId|centroidLat|centroidLon|password|session|receiverId/i.test(
+      invitationAll,
+    )
+  ) {
+    fail('邀请契约不能包含 email、正文、作者 ID、坐标、密码或会话字段');
+  }
+
+  const invitationListSchemaName = responseSchemaName(
+    document,
+    '/api/v1/invitations',
+    'get',
+    '200',
+  );
+  if (invitationListSchemaName !== 'InvitationListDto') {
+    fail(`邀请列表响应必须使用 InvitationListDto，实际为 ${invitationListSchemaName}`);
+  }
+  const invitationCreateSchemaName = responseSchemaName(
+    document,
+    '/api/v1/invitations',
+    'post',
+    '201',
+  );
+  if (invitationCreateSchemaName !== 'InvitationDto') {
+    fail(`邀请创建响应必须使用 InvitationDto，实际为 ${invitationCreateSchemaName}`);
+  }
+  const invitationAcceptSchemaName = responseSchemaName(
+    document,
+    '/api/v1/invitations/{id}/accept',
+    'post',
+    '200',
+  );
+  if (invitationAcceptSchemaName !== 'PassageSummaryDto') {
+    fail(`邀请接受响应必须使用 PassageSummaryDto，实际为 ${invitationAcceptSchemaName}`);
+  }
+  for (const action of ['decline', 'cancel']) {
+    const schemaName = responseSchemaName(
+      document,
+      `/api/v1/invitations/{id}/${action}`,
+      'post',
+      '200',
+    );
+    if (schemaName !== 'InvitationActionResponseDto') {
+      fail(`邀请 ${action} 响应必须使用 InvitationActionResponseDto，实际为 ${schemaName}`);
+    }
+  }
+
+  const storyInviteOptInSchema = JSON.stringify(
+    document.components?.schemas?.StoryInviteOptInDto ?? {},
+  );
+  const storyInviteOptInResponseSchema = JSON.stringify(
+    document.components?.schemas?.StoryInviteOptInResponseDto ?? {},
+  );
+  if (!storyInviteOptInSchema.includes('acceptsPassageInvites')) {
+    fail('StoryInviteOptInDto 缺少 acceptsPassageInvites');
+  }
+  if (!storyInviteOptInResponseSchema.includes('acceptsPassageInvites')) {
+    fail('StoryInviteOptInResponseDto 缺少 acceptsPassageInvites');
+  }
+  if (!publicDetailSchema.includes('acceptsPassageInvites')) {
+    fail('PublicStoryDetailDto 必须返回 acceptsPassageInvites');
+  }
+  if (!ownStorySchema.includes('acceptsPassageInvites')) {
+    fail('OwnStoryDto 必须返回 acceptsPassageInvites');
   }
 
   const decisionSchema = JSON.stringify(

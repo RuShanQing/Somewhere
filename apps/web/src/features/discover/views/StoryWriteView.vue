@@ -34,6 +34,7 @@ const form = reactive({
   body: '',
   topicTags: '',
   cityId: '',
+  acceptsPassageInvites: false,
 });
 
 const titleLength = computed(() => Array.from(form.title.trim()).length);
@@ -48,6 +49,7 @@ function fillForm(value: OwnStory): void {
   form.body = value.body;
   form.topicTags = value.topicTags.join('，');
   form.cityId = value.city.id;
+  form.acceptsPassageInvites = value.acceptsPassageInvites;
 }
 
 function parseTags(): string[] | null {
@@ -128,6 +130,7 @@ async function saveDraft(): Promise<void> {
       body: form.body.trim(),
       topicTags: tags,
       cityId: form.cityId,
+      acceptsPassageInvites: form.acceptsPassageInvites,
     };
     const saved = storyId.value
       ? await api.updateStory(storyId.value, input)
@@ -253,6 +256,21 @@ onMounted(load);
             placeholder="用逗号分隔，最多 3 个，例如：雨天，书店"
           />
           <p class="field-hint">标签用于筛选，不用于热度排名。</p>
+        </div>
+
+        <div class="form-field">
+          <label class="invitation-toggle" for="story-invite-opt-in">
+            <input
+              id="story-invite-opt-in"
+              v-model="form.acceptsPassageInvites"
+              type="checkbox"
+              :disabled="!isEditable"
+            />
+            接受共途邀请
+          </label>
+          <p class="field-hint">
+            开启后，读者可以在故事详情向你发出共途邀请；你仍可在接受前拒绝。默认关闭，可随时在「我的故事」中关闭。
+          </p>
         </div>
 
         <p v-if="formError" class="form-alert" role="alert">{{ formError }}</p>

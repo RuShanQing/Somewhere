@@ -30,14 +30,15 @@ test('PENPAL AC-06/AC-07 完成共途后双向同意、寄信、封锁优先与�
     emailA,
     emailB,
     topic: '信友测试共途',
+    completed: true,
   });
 
-  // A 完成共途，然后请求成为信友
+  // A 打开已完成的共途，然后请求成为信友
   await loginViaUi(page, emailA);
   await expect(page).toHaveURL(/\/post-office$/);
   await page.goto(`/passages/${passageId}`);
-  await page.getByRole('button', { name: '完成这段共途' }).click();
-  await expect(page.getByText('这段共途已完成，不会自动成为信友。')).toBeVisible();
+  await expect(page.locator('.passage-status-badge')).toContainText('已完成');
+  await expect(page.getByRole('button', { name: '完成这段共途' })).toHaveCount(0);
 
   const penpalSection = page.getByRole('region', { name: '信友' });
   await expect(penpalSection.getByText('你们已经完成过一段共途。')).toBeVisible();

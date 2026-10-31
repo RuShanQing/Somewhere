@@ -2,7 +2,7 @@
 
 **优先级：P0** · 主导航：共途 · 归属：PassageModule
 
-> 实现状态（2026-10-29，TASK-007）：已实现三组状态中的前两组（经历进度、每人通信意愿）、列表 / 详情、停泊 / 续程 / 完成 / 归档与 `PassagePolicy.canSend`。**TASK-007 当时未实现**邀请与关系发起、邮局 `passage_id`、信友、纪念册、通知与封锁；邮局与封锁已由 TASK-008/009 补齐，信友授权已由 TASK-010 补齐。邀请/创建、信友发起新共途、纪念册与通知仍未实现。本文件不设计邀请环节的专项测试。
+> 实现状态（2026-10-31，TASK-014/015）：TASK-007 完成三组状态中的前两组（经历进度、每人通信意愿）、列表 / 详情、停泊 / 续程 / 完成 / 归档与 `PassagePolicy.canSend`；TASK-008/009/010/012/013 补齐邮局 `passage_id`、封锁、信友、回信与双城日记。TASK-014 新增故事来源的邀请、接受、拒绝、取消与创建共途；仍不提供 `POST /passages`，邀请是唯一创建入口。TASK-015 将完成改为投递链路自动判定，移除手动完成端点与按钮。信友发起新共途、纪念册共同手帐与通知仍未实现。邀请专项测试由 TASK-014 明确授权并限定在邀请/接受/拒绝/取消/开关范围。
 
 ## PASSAGE-01 目标
 
@@ -28,7 +28,7 @@
 
 `ACTIVE | COMPLETED | ARCHIVED`。
 - `ACTIVE`：共同经历尚未完成。
-- `COMPLETED`：一次交换已按主题完成；无需继续也算成功。
+- `COMPLETED`：同一共途内双方各有一封 `DELIVERED` 明信片后，由 Worker 在投递后自动置为完成；不由参与者手动标记，也不相信前端按钮。无需继续也算成功。
 - `ARCHIVED`：不再出现在进行中列表；已授权记忆可继续阅读。
 - 归档是**经历级**状态，由任一参与者在 `ACTIVE` 或 `COMPLETED` 时触发，双方视图同时离开「进行中」；归档不删除历史、不改任何一方的 `consent_state`，也不自动公开或擦除记忆。TASK-007 按此语义实现，PASSAGE-06 中「归档本人视图」的措辞据此收敛。
 
@@ -73,10 +73,9 @@
 | GET | `/api/v1/passages/:id` | 仅本人参与者读取；非参与者统一 404 |
 | POST | `/api/v1/passages/:id/pause` | 只暂停本人授权；重复调用幂等 |
 | POST | `/api/v1/passages/:id/resume` | 恢复本人意愿，但不覆盖他人状态 |
-| POST | `/api/v1/passages/:id/complete` | 任一参与者可将 `ACTIVE` 置为 `COMPLETED`；不改双方许可 |
 | POST | `/api/v1/passages/:id/archive` | 经历级归档，不擅自删除对方的内容 |
 
-关系发起与双方意愿建立的产品流程将在后续单独任务实现；本轮不写其专项测试，也**不提供** `POST /api/v1/passages`。在缺少邀请 / 接受流程时，公开创建接口会让一方替另一方表达同意，违反 PASSAGE-04.1。测试与本地演示使用非生产脚本建立两人共途。
+关系发起的双方同意流程由 TASK-014 实现：故事作者显式开启邀请，读者创建 PENDING 邀请，接收者接受后才在事务内创建共途。**仍然不提供** `POST /api/v1/passages`；公开创建接口会让一方替另一方表达同意，违反 PASSAGE-04.1。完成由 TASK-015 改为投递链路自动判定，**不提供** `POST /api/v1/passages/:id/complete`；测试夹具仍可用非生产脚本建立历史共途或已完成共途，但邀请、接受与自动完成路径必须通过 HTTP/Worker 验证。
 
 详情与列表返回本人可观察的 `permissions.canSend`，由 `PassagePolicy` 计算：查看者是参与者、恰好两名参与者、进度为 `ACTIVE`、双方均为 `ALLOW` 时才为 true。记忆可见性不参与该判定，也不由 `progress_status` 推导。
 
@@ -98,6 +97,9 @@
 - 双方独立授权；不能通过切换共途状态替另一方改变意愿。
 - 一段经历归档后在进行中列表消失，但纪念册按其独立权限仍可读取。
 - 封锁和安全拦截优先于曾经的共途权限。
+- 双方各有一封已送达明信片后，共途自动完成且只写一条 `COMPLETED` 事件；只有一方送达、另一方受限或共途已归档时不完成。
+- 完成不改双方通信意愿，不自动成为信友；归档不会删除已完成的 `completedAt` 或历史。
+- 手动完成端点不存在；前端只展示完成状态，不提供完成按钮。
 
 ## PASSAGE-09 回信与双向交换闭环（TASK-012 已实现）
 
@@ -129,3 +131,113 @@ A 寄出原信（DELIVERED）
 - 原信未送达、非参与者、非共途、已回信、停泊或封锁时，不能产生回信。
 - 回信不改变双方许可、共途状态或信友关系。
 - 已寄出的回信不受后续停泊影响，仍按既定时间送达。
+
+## PASSAGE-10 邀请、接受与创建（TASK-014 实现）
+
+> 2026-10-31 实现并验收。本节只覆盖 PAS-01 与 DIS-03 的最小切片；邀请是共途唯一的创建入口，不提供 `POST /passages`。
+
+### 10.1 来源与作者授权
+
+- 邀请只能来自一篇满足既有公开条件的城市故事。
+- 故事作者通过 `stories.invite_opt_in` 显式决定是否接收邀请；默认 `false`，既有故事不回填为 `true`。
+- 作者可以在故事通过审核后随时开启或关闭；开关不改变审核状态、发布时间或公开内容，也不需要重新审核。
+- 关闭开关只阻止**新的**邀请；已经收到的 PENDING 邀请不自动失效，仍由接收者拒绝或接受。
+- 故事撤回/下架后不再产生新邀请；已收到的邀请在列表中显示 `story=null`，接收者仍可拒绝。
+
+### 10.2 邀请内容
+
+- 邀请只携带共同主题（1–80 个 Unicode 字符，去首尾空白后非空），不携带信件正文、自由附言、媒体或模板。
+- 邀请阶段**不创建** `postcards` 或 `postcard_drafts`；接受后双方通过既有邮局写第一张明信片。
+- 邀请不进入「在途信件」，不显示送达时间，也不消耗每日寄信额度。
+
+### 10.3 状态与权限
+
+- 邀请状态：`PENDING | ACCEPTED | DECLINED | CANCELLED | EXPIRED`。
+- 只有故事作者是接收者；发起人不能邀请自己。
+- 创建时接收者必须 `receptionMode = OPEN`；`RESTING/CLOSED` 不接收新的相遇。
+- 任一方向封锁优先：创建/接受返回 403 `CONTACT_BLOCKED`；拒绝与取消仍可用，避免留下无法清理的邀请。
+- 同一对用户最多一个 `PENDING` 邀请，由 `pending_pair_key` 可空唯一列保证；A→B 与 B→A 不能同时各留一个。
+- 同一对用户已有未归档共途时，拒绝新邀请，避免同时出现两段进行中的共途。
+- 每账号滚动 24 小时最多创建 2 次邀请；失败请求不计数。
+- 非参与者、非接收者、非发起人、`ADMIN` 非参与者统一 404，不暴露邀请是否存在。
+
+### 10.4 接受事务
+
+1. 锁定邀请行并确认查看者是接收者。
+2. 已 `ACCEPTED` 且同一接收者：幂等返回已创建的共途。
+3. 已过期：写为 `EXPIRED` 并返回 409。
+4. 非 `PENDING`：409。
+5. 封锁：403，邀请保持 `PENDING`。
+6. 创建 `passages`（`kind=ONE_OFF`、`ACTIVE`）、两条 `passage_participants`（`ALLOW`）与一条 `CREATED` 事件；事件元数据只含 `invitationId` 与目标状态，不含主题或正文。
+7. 条件更新邀请为 `ACCEPTED`、写入 `passage_id`、`responded_at`，清空 `pending_pair_key`。
+8. 任一步失败整事务回滚；并发接受只允许一段共途。
+
+### 10.5 过期与清理
+
+- 默认 7 天过期，配置项 `PASSAGE_INVITATION_TTL_DAYS`。
+- `GET /invitations` 只按 `expires_at > now` 过滤，不写库，遵守「GET 不修改状态」。
+- 创建新邀请、接受、拒绝、取消时，才把过期记录持久化为 `EXPIRED` 并清空 key。
+- 不做定时 Worker；过期不自动创建共途，也不自动恢复任何许可。
+
+### 10.6 API
+
+| Method | Path | 说明 |
+|---|---|---|
+| GET | `/api/v1/invitations` | 本人收到的与发出的待回应邀请 |
+| POST | `/api/v1/invitations` | `{ storyId, topic }`；201 `PENDING` |
+| POST | `/api/v1/invitations/:id/accept` | 接收者接受；200 `PassageSummaryDto` |
+| POST | `/api/v1/invitations/:id/decline` | 接收者拒绝；200 `{ id, state }` |
+| POST | `/api/v1/invitations/:id/cancel` | 发起人取消；200 `{ id, state }` |
+| PATCH | `/api/v1/stories/:id/invite-opt-in` | 作者开关；200 `{ id, acceptsPassageInvites }` |
+
+响应字段白名单：邀请 ID、方向、主题、故事 `{ id, title } | null`、对方 `{ id, nickname }`、状态、创建/过期时间。不得返回 email、故事正文、作者 ID、坐标、明信片正文或会话字段。
+
+### 10.7 验收
+
+- 未开启邀请的故事不能创建邀请；作者开关前后公开详情同步。
+- 同一对用户不能同时存在两个 PENDING；第 3 次/24 小时被拒绝。
+- 接受只由接收者完成，事务内恰好一段共途；并发接受、重复接受、拒绝后接受、过期后接受均有确定结果。
+- 拒绝/取消不创建共途，不清除既有权内容。
+- 封锁优先于创建与接受；历史共途与已送达信件读取权不因邀请失败改变。
+- 邀请通过后，双方仍按既有共途许可寄信；邀请本身不建立信友关系、不生成双城日记。
+
+## PASSAGE-11 完成判定（TASK-015 实现）
+
+> 2026-10-31 实现并验收。完成从“参与者点击按钮”改为“投递链路自动判定”；不新增表、列或迁移。
+
+### 11.1 完成条件
+
+- 同一 `passage_id` 内，恰好两名参与者各自至少有一封 `status = DELIVERED` 的明信片。
+- 自动完成仅适用于 `kind = ONE_OFF`：它代表一次主题交换。`ONGOING` / `SEASONAL` 可以继续交换并形成多页日记，保持 `ACTIVE` 直到参与者归档；它们不会因为第一次送达被提前结束。
+- 按 `sender_id` 去重；只有一方送达、同一方多封、另一方 `RESTRICTED/IN_TRANSIT` 都不算完成。
+- 只有 `progressStatus = ACTIVE` 才自动完成；`ARCHIVED` 是终态，`COMPLETED` 重复判定为 NOOP。
+- 完成与 `consent_state` 无关：停泊或 `CLOSED` 不阻止已经发生的送达事实；完成不回写任何一方的许可。
+- 完成不自动建立信友、不生成双城日记；日记仍由 MemoryModule 根据已送达配对独立生成。
+
+### 11.2 触发与事务
+
+- `PostcardDeliveryService.deliverDue()` 在既有投递后执行一次完成对账；不新增 Worker、不新增定时任务。
+- `PostcardRepository` 只读 `postcards`，按 `passage_id` 分组返回 `{ passageId, senderIds, actorId }`；不 join 或读取 `passages` 表。
+- `PassageCompletionService` 读取共途与参与者，使用纯函数 `isBilateralDeliveryComplete` 判定，并复用 `applyProgressAction('COMPLETE')` 在同一事务内更新 `progress_status`、`completed_at` 与 `passage_events`。
+- 事件 `actor_id` 使用最近一封已送达明信片的发送者；必须是该共途参与者。事件元数据只含 `fromStatus` / `toStatus`，不保存正文或主题。
+- 并发扫描或重复扫描只允许一次状态更新与一条 `COMPLETED` 事件；并发归档导致的 `PASSAGE_STATE_CONFLICT` 视为 NOOP。
+- 单个候选失败不阻塞同批其它候选；已投递的明信片不回滚，下一轮对账重试。
+
+### 11.3 历史数据
+
+- 不提供数据回填迁移。
+- 历史 `ACTIVE` 共途如果已经满足双方各一封 `DELIVERED`，会在下一次 Worker 对账时自动完成。
+- 已经手动完成或已归档的历史共途保持原状态；归档不补写 `completed_at`。
+
+### 11.4 API 与 Web
+
+- **不提供** `POST /api/v1/passages/:id/complete`；调用返回 404，不改变状态、不写事件。
+- Web 共途详情在 `ACTIVE` 时显示“双方各有一封明信片送达后自动完成；也可以随时归档”，不显示完成按钮。
+- `COMPLETED` 状态仍显示“已完成”徽标；`canSend=false`；信友入口与归档入口按既有规则显示。
+
+### 11.5 验收
+
+- `ONE_OFF` 共途中两封到期明信片由 Worker 投递后，共途自动 `COMPLETED`，`completedAt` 非空，恰好一条 `COMPLETED` 事件。
+- 只有一方送达、同一方多封、另一方受限时不完成；`ONGOING/SEASONAL` 不自动完成，仍可继续交换并形成多页。
+- 已归档共途不因后续送达变成 `COMPLETED`；重复扫描/并发扫描不重复写事件。
+- 手动完成端点 404；Web 无完成按钮；既有停泊、续程、归档、回信、日记、信友与封锁回归通过。

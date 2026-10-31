@@ -2,7 +2,7 @@
 
 Somewhere 是一个 Web 优先的慢社交产品：用按距离延迟抵达的明信片、城市故事、善意接力与「共途」，和远方的人交换生活片段。
 
-当前仓库完成 **TASK-001～TASK-013**：可运行的基础工程、账号注册/登录/会话/退出（含单活动会话）、49 条城市目录、最小个人资料与 `/settings`、邮局三栏与距离延迟投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图的业务入口（城市聚合与单城市故事页）、共途的列表/详情与停泊/续程/完成/归档、共途通信许可接入邮局、共途内的回信与引用、最小封锁、双向信友授权、只归本人可见的个人记忆，以及由两次已送达交换自动形成的双城日记。共途邀请、共同手帐、通知、举报与完整安全处置、角色扩展等功能尚未实现；地图仍不包含任何渲染技术。
+当前仓库完成 **TASK-001～TASK-015**：可运行的基础工程、账号注册/登录/会话/退出（含单活动会话）、49 条城市目录、最小个人资料与 `/settings`、邮局三栏与距离延迟投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图的业务入口（城市聚合与单城市故事页）、共途的列表/详情与停泊/续程/归档、共途通信许可接入邮局、共途内的回信与引用、最小封锁、双向信友授权、只归本人可见的个人记忆、由两次已送达交换自动形成的双城日记、故事来源的共途邀请/接受/拒绝/取消与故事级邀请开关，以及 `ONE_OFF` 共途在双方各一封送达后由 Worker 自动完成。共同手帐、通知、举报与完整安全处置、角色扩展等功能尚未实现；地图仍不包含任何渲染技术。
 
 ## 当前进度
 
@@ -21,9 +21,11 @@ Somewhere 是一个 Web 优先的慢社交产品：用按距离延迟抵达的�
 | TASK-011 | DONE | 个人记忆：`personal_memories`、仅本人 CRUD、非本人/`ADMIN` 统一 404 |
 | TASK-012 | DONE | 共途回信与 `replyToPostcardId`、`canReply`、重复回信 409、并发唯一性、契约、E2E 与 Smoke |
 | TASK-013 | DONE | `diary_pages` 幂等生成、列表无正文、只读双页、第三人 404、受限隐藏、Worker 接入 |
-| 下一任务 | 未开始 | 建议共途邀请/创建（PAS-01）或其他 P0 缺口，等待批准 |
+| TASK-014 | DONE | `passage_invitations`、故事级邀请开关、邀请/接受/拒绝/取消、并发接受唯一、契约、E2E 与 Smoke |
+| TASK-015 | DONE | 投递后自动完成判定、仅 `ONE_OFF`、并发幂等、手动完成端点移除、契约、E2E 与 Smoke |
+| 下一任务 | 未开始 | 建议从 PAS-04 续程、PAS-06 信友发起新共途、通知或举报中选择 P0 缺口，等待批准 |
 
-详细验收记录见 `tasks/current.md` 与 `tasks/archive/`；最近一次全量证据见 `artifacts/verification/TASK-013/`。
+详细验收记录见 `tasks/current.md` 与 `tasks/archive/`；最近一次全量证据见 `artifacts/verification/TASK-015/`。
 
 ## 技术栈
 
@@ -114,7 +116,7 @@ pnpm verify            # 串行执行以上全部；任一失败返回非 0
 测试环境要求：
 
 - `TEST_DATABASE_URL` 必须指向库名包含 `test` 的本机数据库；脚本会拒绝生产或非测试库。
-- 集成测试与 E2E 在开始前执行 `prisma migrate deploy`，E2E 还会清空测试库中的业务数据（包括 `personal_memories`、`penpal_consents`、`user_blocks`、`passage_events`、`passage_participants`、`passages`、`story_review_actions`、`stories`、`postcard_drafts`、`postcards`、`profiles`、`users`、`sessions`），保留城市目录。
+- 集成测试与 E2E 在开始前执行 `prisma migrate deploy`，E2E 还会清空测试库中的业务数据（包括 `diary_pages`、`passage_invitations`、`personal_memories`、`penpal_consents`、`user_blocks`、`passage_events`、`passage_participants`、`passages`、`story_review_actions`、`stories`、`postcard_drafts`、`postcards`、`profiles`、`users`、`sessions`），保留城市目录。
 - E2E 需要本机 Chrome；如需改用 Playwright 自带浏览器，运行
   `pnpm exec playwright install chromium` 并移除 `tests/e2e/playwright.config.ts` 中的 `channel: 'chrome'`。
 
@@ -215,6 +217,6 @@ infra/postgres/      本地数据库初始化脚本
 docs/ specs/ tasks/  架构、测试规范、功能规范与当前任务
 ```
 
-## 当前阶段（TASK-013 已完成）明确不做
+## 当前阶段（TASK-015 已完成）明确不做
 
-不实现共途邀请 / 创建入口与邀请专项测试；不实现共同手帐、日记公开 / 分享 / 导出与来源引用；不实现通知、举报、通用安全处置、`RESTRICTED` 写入口、角色扩展与后台用户管理；不实现善意接力（P1）；不实现任何地图渲染技术（地图引擎、瓦片、地理图层、二维/三维方案）与显示城市/上地图开关、匿名作者、30 天轮换；不实现完整 Profile（bio、语言、主题标签、可见性、公开资料页）、邮箱验证、找回密码与账号删除。共途没有 HTTP 创建入口，测试与本地演示使用非生产脚本 `apps/api/scripts/seed-passage.mjs`。TASK-012 的回信与 TASK-013 的双城日记已实现并验收。`RESTRICTED` 只有枚举与读取拒绝，`CLOSED` 只有只读判定，均没有通用处置路径。故事审核台只处理城市故事，并禁止管理员审核自己的故事。世界记忆地图只复用已审核公开故事，不新增“地图故事”实体。无 `passageId` 的邮局草稿使用「演示白名单 ∪ 有效信友」，不开放用户搜索。
+不实现通知、邀请附言、用户搜索、按邮箱/昵称邀请；不实现 PAS-04 续程专门入口、PAS-06 信友发起新共途；不实现共同手帐、日记公开 / 分享 / 导出与来源引用；不实现举报、通用安全处置、`RESTRICTED` 写入口、角色扩展与后台用户管理；不实现善意接力（P1）；不实现任何地图渲染技术（地图引擎、瓦片、地理图层、二维/三维方案）与显示城市/上地图开关、匿名作者、30 天轮换；不实现完整 Profile（bio、语言、主题标签、可见性、公开资料页）、邮箱验证、找回密码与账号删除。**仍然没有 `POST /passages`**：共途只能通过“故事邀请 → 接收者接受”创建；**也没有 `POST /passages/:id/complete`**：`ONE_OFF` 共途在双方各一封送达后由 Worker 自动完成，`ONGOING/SEASONAL` 保持 ACTIVE 直到归档。测试夹具可用非生产脚本 `apps/api/scripts/seed-passage.mjs` 准备历史数据（`--completed` 仅用于测试已完成状态）。TASK-012 的回信、TASK-013 的双城日记、TASK-014 的邀请与 TASK-015 的自动完成已实现并验收。`RESTRICTED` 只有枚举与读取拒绝，`CLOSED` 只有只读判定，均没有通用处置路径。故事审核台只处理城市故事，并禁止管理员审核自己的故事。世界记忆地图只复用已审核公开故事，不新增“地图故事”实体。无 `passageId` 的邮局草稿使用「演示白名单 ∪ 有效信友」，不开放用户搜索。

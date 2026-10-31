@@ -96,6 +96,7 @@ export function seedPassageForEmails(options: {
   emailA: string;
   emailB: string;
   topic: string;
+  completed?: boolean;
 }): string {
   const apiRoot = resolve(__dirname, '../../apps/api');
   const testDatabaseUrl = process.env.E2E_TEST_DATABASE_URL;
@@ -112,6 +113,7 @@ export function seedPassageForEmails(options: {
       options.emailB,
       '--topic',
       options.topic,
+      ...(options.completed ? ['--completed'] : []),
     ],
     {
       cwd: apiRoot,

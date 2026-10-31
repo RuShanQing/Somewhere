@@ -1,17 +1,49 @@
 import { Injectable } from '@nestjs/common';
+import { PassageCompletionService } from '../passage/passage-completion.service';
 import { PostcardRepository } from './repositories/postcard.repository';
 
 const DEFAULT_BATCH_SIZE = 50;
+const COMPLETION_CANDIDATE_LIMIT = 50;
 
 /**
  * Worker 的唯一投递入口。这里不生成通知，也不读取正文；
  * 重复扫描由数据库条件更新与 SKIP LOCKED 保证只投递一次。
+ *
+ * 投递完成后对账共途完成条件：同一 passage 内双方各有一封已送达明信片。
+ * 完成失败不回滚已经发生的投递；下一轮扫描会重新对账。
  */
 @Injectable()
 export class PostcardDeliveryService {
-  constructor(private readonly postcards: PostcardRepository) {}
+  constructor(
+    private readonly postcards: PostcardRepository,
+    private readonly passages: PassageCompletionService,
+  ) {}
 
   async deliverDue(batchSize = DEFAULT_BATCH_SIZE): Promise<number> {
-    return this.postcards.deliverDue(batchSize);
+    const delivered = await this.postcards.deliverDue(batchSize);
+    await this.completeEligiblePassages(
+      Math.max(batchSize, COMPLETION_CANDIDATE_LIMIT),
+    );
+    return delivered;
+  }
+
+  private async completeEligiblePassages(limit: number): Promise<void> {
+    const candidates = await this.postcards.findBilateralDeliveredPassages(limit);
+    let firstError: unknown = null;
+    for (const candidate of candidates) {
+      try {
+        await this.passages.completeIfEligible({
+          passageId: candidate.passageId,
+          actorId: candidate.actorId,
+          deliveredSenderIds: candidate.senderIds,
+        });
+      } catch (error) {
+        // 单个候选失败不阻塞同批其它候选；保留首个错误，让 Worker 记录并重试。
+        firstError ??= error;
+      }
+    }
+    if (firstError) {
+      throw firstError;
+    }
   }
 }

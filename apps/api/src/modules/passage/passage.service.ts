@@ -55,10 +55,6 @@ export class PassageService {
     return this.applyParticipantAction(user, id, 'RESUME');
   }
 
-  async complete(user: AuthenticatedUser, id: string): Promise<PassageSummaryDto> {
-    return this.applyProgressAction(user, id, 'COMPLETE');
-  }
-
   async archive(user: AuthenticatedUser, id: string): Promise<PassageSummaryDto> {
     return this.applyProgressAction(user, id, 'ARCHIVE');
   }
@@ -119,7 +115,7 @@ export class PassageService {
   private async applyProgressAction(
     user: AuthenticatedUser,
     id: string,
-    action: 'COMPLETE' | 'ARCHIVE',
+    action: 'ARCHIVE',
   ): Promise<PassageSummaryDto> {
     const result = await this.passages.applyProgressAction({
       passageId: id,

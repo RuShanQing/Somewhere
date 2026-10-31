@@ -7,8 +7,10 @@ import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import { toFriendlyStoryMessage } from '../../../shared/story/messages';
+import { useAuthStore } from '../../../shared/stores/auth';
 
 const route = useRoute();
+const auth = useAuthStore();
 const story = ref<PublicStoryDetail | null>(null);
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
@@ -55,6 +57,30 @@ onMounted(loadStory);
       <ul v-if="story.topicTags.length > 0" class="tag-list" aria-label="主题标签">
         <li v-for="tag in story.topicTags" :key="tag" class="tag">{{ tag }}</li>
       </ul>
+
+      <div v-if="story.acceptsPassageInvites" class="form-actions story-actions">
+        <RouterLink
+          v-if="auth.isAuthenticated"
+          class="button"
+          :to="{ name: 'passage-invite', params: { storyId: story.id } }"
+        >
+          邀请一段共途
+        </RouterLink>
+        <RouterLink
+          v-else
+          class="button button-quiet"
+          :to="{
+            name: 'login',
+            query: { redirect: `/discover/stories/${story.id}` },
+          }"
+        >
+          登录后邀请
+        </RouterLink>
+      </div>
+      <p v-if="story.acceptsPassageInvites" class="field-hint">
+        作者接受后才会开始共途；邀请不会直接寄出明信片。
+      </p>
+
       <p class="field-hint story-footnote">
         这个故事与未来的世界记忆地图共用同一个故事 ID；地图不会另建一份内容。
       </p>

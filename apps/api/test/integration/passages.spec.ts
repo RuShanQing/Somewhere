@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PostcardDeliveryService } from '../../src/modules/postcard/postcard-delivery.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
@@ -113,7 +114,7 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
   async function act(
     account: Account,
     id: string,
-    action: 'pause' | 'resume' | 'complete' | 'archive',
+    action: 'pause' | 'resume' | 'archive',
   ): Promise<PassageBody> {
     const response = await server()
       .post(`/api/v1/passages/${id}/${action}`)
@@ -141,14 +142,39 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
     return { a, b, id: seeded.id };
   }
 
-  it('AC-01 匿名访问六个端点全部 401', async () => {
+  async function seedPostcard(input: {
+    passageId: string;
+    senderId: string;
+    receiverId: string;
+    status?: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+  }): Promise<{ id: string }> {
+    const city = await prisma.city.findFirstOrThrow();
+    const deliverAt = new Date(Date.now() - 60_000);
+    const status = input.status ?? 'IN_TRANSIT';
+    return prisma.postcard.create({
+      data: {
+        senderId: input.senderId,
+        receiverId: input.receiverId,
+        passageId: input.passageId,
+        body: '完成判定测试正文',
+        status,
+        originCityId: city.id,
+        destinationCityId: city.id,
+        sentAt: new Date(deliverAt.getTime() - 12 * 60 * 60 * 1000),
+        deliverAt,
+        ...(status === 'DELIVERED' ? { deliveredAt: deliverAt } : {}),
+      },
+      select: { id: true },
+    });
+  }
+
+  it('AC-01 匿名访问五个端点全部 401', async () => {
     const anonymousId = '00000000-0000-4000-8000-000000000000';
     const calls = [
       () => server().get('/api/v1/passages'),
       () => server().get(`/api/v1/passages/${anonymousId}`),
       () => server().post(`/api/v1/passages/${anonymousId}/pause`),
       () => server().post(`/api/v1/passages/${anonymousId}/resume`),
-      () => server().post(`/api/v1/passages/${anonymousId}/complete`),
       () => server().post(`/api/v1/passages/${anonymousId}/archive`),
     ];
     for (const call of calls) {
@@ -266,10 +292,18 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
     expect(pausedEvents).toBe(1);
   });
 
-  it('AC-04 完成不改双方许可；重复完成幂等；完成后续程 409', async () => {
+  it('AC-01 双方各一封送达后自动完成，只写一条事件且不回写许可', async () => {
     const { a, b, id } = await seedPair();
+    const delivery = app.get(PostcardDeliveryService);
 
-    const completed = await act(a, id, 'complete');
+    await seedPostcard({ passageId: id, senderId: a.id, receiverId: b.id });
+    expect(await delivery.deliverDue()).toBe(1);
+    expect((await detail(a, id)).progressStatus).toBe('ACTIVE');
+
+    await seedPostcard({ passageId: id, senderId: b.id, receiverId: a.id });
+    expect(await delivery.deliverDue()).toBe(1);
+
+    const completed = await detail(a, id);
     expect(completed.progressStatus).toBe('COMPLETED');
     expect(completed.completedAt).not.toBeNull();
     expect(completed.permissions.canSend).toBe(false);
@@ -280,7 +314,7 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
     });
     expect(participants.map((item) => item.consentState)).toEqual(['ALLOW', 'ALLOW']);
 
-    await act(a, id, 'complete');
+    expect(await delivery.deliverDue()).toBe(0);
     const completedEvents = await prisma.passageEvent.count({
       where: { passageId: id, eventType: 'COMPLETED' },
     });
@@ -293,11 +327,61 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
     expect((conflict.body as ApiErrorBody).code).toBe('PASSAGE_STATE_CONFLICT');
   });
 
+  it('AC-02 只有一方送达或另一方受限时不自动完成', async () => {
+    const { a, b, id } = await seedPair();
+    const delivery = app.get(PostcardDeliveryService);
+
+    await seedPostcard({ passageId: id, senderId: a.id, receiverId: b.id });
+    await seedPostcard({ passageId: id, senderId: a.id, receiverId: b.id });
+    expect(await delivery.deliverDue()).toBe(2);
+    expect((await detail(a, id)).progressStatus).toBe('ACTIVE');
+
+    await seedPostcard({
+      passageId: id,
+      senderId: b.id,
+      receiverId: a.id,
+      status: 'RESTRICTED',
+    });
+    expect(await delivery.deliverDue()).toBe(0);
+    expect((await detail(a, id)).progressStatus).toBe('ACTIVE');
+    expect(
+      await prisma.passageEvent.count({
+        where: { passageId: id, eventType: 'COMPLETED' },
+      }),
+    ).toBe(0);
+  });
+
+  it('AC-02 已归档共途不因后续送达变成 COMPLETED', async () => {
+    const a = await register('甲');
+    const b = await register('乙');
+    const seeded = await seedPassage(app, {
+      progressStatus: 'ARCHIVED',
+      wasCompleted: false,
+      participants: [
+        { userId: a.id, consentState: 'ALLOW' },
+        { userId: b.id, consentState: 'ALLOW' },
+      ],
+    });
+    const delivery = app.get(PostcardDeliveryService);
+
+    await seedPostcard({ passageId: seeded.id, senderId: a.id, receiverId: b.id });
+    await seedPostcard({ passageId: seeded.id, senderId: b.id, receiverId: a.id });
+    expect(await delivery.deliverDue()).toBe(2);
+
+    const row = await prisma.passage.findUniqueOrThrow({ where: { id: seeded.id } });
+    expect(row.progressStatus).toBe('ARCHIVED');
+    expect(row.completedAt).toBeNull();
+    expect(
+      await prisma.passageEvent.count({
+        where: { passageId: seeded.id, eventType: 'COMPLETED' },
+      }),
+    ).toBe(0);
+  });
+
   it('AC-04 归档后从进行中消失、已归档可读、重复归档幂等', async () => {
     const { a, b, id } = await seedPair();
     await act(a, id, 'pause');
     await act(a, id, 'resume');
-    await act(a, id, 'complete');
 
     const archived = await act(b, id, 'archive');
     expect(archived.progressStatus).toBe('ARCHIVED');
@@ -359,22 +443,44 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
     expect(pausedEvents).toBe(1);
   });
 
-  it('AC-04 完成与归档并发时终态一致且不重复写事件', async () => {
-    const { a, b, id } = await seedPair();
+  it('AC-04 手动完成端点已移除，调用不改变状态', async () => {
+    const { a, id } = await seedPair();
 
-    const [complete, archive] = await Promise.all([
-      server().post(`/api/v1/passages/${id}/complete`).set('Cookie', a.cookie),
+    await server()
+      .post(`/api/v1/passages/${id}/complete`)
+      .set('Cookie', a.cookie)
+      .expect(404);
+
+    expect((await detail(a, id)).progressStatus).toBe('ACTIVE');
+    expect(
+      await prisma.passageEvent.count({
+        where: { passageId: id, eventType: 'COMPLETED' },
+      }),
+    ).toBe(0);
+  });
+
+  it('AC-03 自动完成与归档并发时终态一致且事件不重复', async () => {
+    const { a, b, id } = await seedPair();
+    await seedPostcard({ passageId: id, senderId: a.id, receiverId: b.id });
+    await seedPostcard({ passageId: id, senderId: b.id, receiverId: a.id });
+
+    const [delivered, archive] = await Promise.all([
+      app.get(PostcardDeliveryService).deliverDue(),
       server().post(`/api/v1/passages/${id}/archive`).set('Cookie', b.cookie),
     ]);
 
-    expect([200, 409]).toContain(complete.status);
-    expect([200, 409]).toContain(archive.status);
+    expect(delivered).toBe(2);
+    expect(archive.status).toBe(200);
 
     const final = await detail(a, id);
     expect(['COMPLETED', 'ARCHIVED']).toContain(final.progressStatus);
+    const completedEvents = await prisma.passageEvent.count({
+      where: { passageId: id, eventType: 'COMPLETED' },
+    });
     const archivedEvents = await prisma.passageEvent.count({
       where: { passageId: id, eventType: 'ARCHIVED' },
     });
+    expect(completedEvents).toBeLessThanOrEqual(1);
     expect(archivedEvents).toBeLessThanOrEqual(1);
   });
 });

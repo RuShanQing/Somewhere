@@ -26,6 +26,9 @@ export class OwnStoryDto {
   @ApiProperty({ type: [String], description: '主题标签' })
   topicTags!: string[];
 
+  @ApiProperty({ description: '是否允许读者发出共途邀请' })
+  acceptsPassageInvites!: boolean;
+
   @ApiProperty({ type: () => StoryCityDto })
   city!: StoryCityDto;
 
@@ -91,6 +94,9 @@ export class PublicStoryDetailDto {
   @ApiProperty({ type: [String], description: '主题标签' })
   topicTags!: string[];
 
+  @ApiProperty({ description: '作者是否允许读者发出共途邀请' })
+  acceptsPassageInvites!: boolean;
+
   @ApiProperty({ description: '作者公开昵称' })
   authorNickname!: string;
 
@@ -149,4 +155,12 @@ export class StoryDecisionResponseDto {
 
   @ApiPropertyOptional({ type: String, nullable: true, description: '公开时间；排队时为 null' })
   publishedAt!: string | null;
+}
+
+export class StoryInviteOptInResponseDto {
+  @ApiProperty({ description: '故事 ID' })
+  id!: string;
+
+  @ApiProperty({ description: '是否允许读者发出共途邀请' })
+  acceptsPassageInvites!: boolean;
 }

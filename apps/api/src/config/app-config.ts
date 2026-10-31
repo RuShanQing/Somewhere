@@ -31,6 +31,10 @@ export interface AppConfig {
   storyMaxSubmissionsPerWindow: number;
   /** 故事提交配额的滚动窗口天数。 */
   storySubmissionWindowDays: number;
+  /** 每账号滚动 24 小时最多创建的共途邀请数量。 */
+  passageInvitationMaxPerDay: number;
+  /** 共途邀请有效期天数。 */
+  passageInvitationTtlDays: number;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -128,5 +132,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     storyMaxActivePerCity: readInteger(env, 'STORY_MAX_ACTIVE_PER_CITY', 50),
     storyMaxSubmissionsPerWindow: readInteger(env, 'STORY_MAX_SUBMISSIONS_PER_WINDOW', 3),
     storySubmissionWindowDays: readInteger(env, 'STORY_SUBMISSION_WINDOW_DAYS', 7),
+    passageInvitationMaxPerDay: readInteger(env, 'PASSAGE_INVITATION_MAX_PER_DAY', 2),
+    passageInvitationTtlDays: readInteger(env, 'PASSAGE_INVITATION_TTL_DAYS', 7),
   };
 }

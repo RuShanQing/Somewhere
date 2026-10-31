@@ -18,6 +18,7 @@ import type {
   ModerationQueueQueryDto,
   PublicStoryListQueryDto,
   StoryDecisionDto,
+  StoryInviteOptInDto,
   UpdateStoryDto,
 } from './dto/story.dto';
 import type {
@@ -29,6 +30,7 @@ import type {
   PublicStoryListDto,
   StoryCityDto,
   StoryDecisionResponseDto,
+  StoryInviteOptInResponseDto,
 } from './dto/story-response.dto';
 import { StoryRepository } from './repositories/story.repository';
 
@@ -58,6 +60,7 @@ export class StoryService {
       title,
       body,
       topicTags: tags,
+      inviteOptIn: input.acceptsPassageInvites ?? false,
     });
     return this.toOwnStory(story, city);
   }
@@ -83,7 +86,8 @@ export class StoryService {
       input.title === undefined &&
       input.body === undefined &&
       input.topicTags === undefined &&
-      input.cityId === undefined
+      input.cityId === undefined &&
+      input.acceptsPassageInvites === undefined
     ) {
       throw AppError.validation(['body:empty']);
     }
@@ -93,6 +97,7 @@ export class StoryService {
       body?: string;
       topicTags?: string[];
       cityId?: string;
+      inviteOptIn?: boolean;
     } = {};
     if (input.title !== undefined) {
       data.title = this.requireTitle(input.title);
@@ -105,6 +110,9 @@ export class StoryService {
     }
     if (input.cityId !== undefined) {
       data.cityId = (await this.requireCity(input.cityId)).id;
+    }
+    if (input.acceptsPassageInvites !== undefined) {
+      data.inviteOptIn = input.acceptsPassageInvites;
     }
 
     const updated = await this.stories.updateOwned(id, user.id, data);
@@ -142,6 +150,29 @@ export class StoryService {
     const story = await this.stories.withdrawOwned(id, user.id, new Date());
     const city = await this.requireCity(story.cityId, false);
     return this.toOwnStory(story, city);
+  }
+
+  async setInviteOptIn(
+    user: AuthenticatedUser,
+    id: string,
+    input: StoryInviteOptInDto,
+  ): Promise<StoryInviteOptInResponseDto> {
+    const story = await this.requireOwned(user, id);
+    if (story.reviewStatus !== 'APPROVED') {
+      throw AppError.storyStateConflict('只有审核通过的故事可以改变邀请开关');
+    }
+    const updated = await this.stories.setInviteOptIn(
+      id,
+      user.id,
+      input.acceptsPassageInvites,
+    );
+    if (!updated) {
+      throw AppError.resourceNotAccessible();
+    }
+    return {
+      id: updated.id,
+      acceptsPassageInvites: updated.inviteOptIn,
+    };
   }
 
   async listPublic(query: PublicStoryListQueryDto): Promise<PublicStoryListDto> {
@@ -188,6 +219,7 @@ export class StoryService {
       title: story.title,
       body: story.body,
       topicTags: story.topicTags,
+      acceptsPassageInvites: story.inviteOptIn,
       authorNickname: nicknameById.get(story.authorId) ?? '远方作者',
       city: this.toCity(city),
       publishedAt: story.publishedAt.toISOString(),
@@ -342,6 +374,7 @@ export class StoryService {
       title: story.title,
       body: story.body,
       topicTags: story.topicTags,
+      acceptsPassageInvites: story.inviteOptIn,
       city: this.toCity(city),
       reviewStatus: story.reviewStatus,
       submittedAt: story.submittedAt?.toISOString() ?? null,

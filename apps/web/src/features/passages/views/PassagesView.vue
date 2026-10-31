@@ -4,6 +4,7 @@ import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import { usePassages } from '../composables/usePassages';
+import InvitationSection from '../components/InvitationSection.vue';
 import { consentLabel, groupPassages, progressLabel } from '../passage-groups';
 
 const { items, isLoading, loadError, load } = usePassages();
@@ -19,10 +20,12 @@ onMounted(() => {
     <PageHeader
       eyebrow="共途"
       title="一起走过的路，可以停泊"
-      description="共途记录一段有始有终的共同经历，可以续程、停泊或归档；它不等于长期联系人。当前版本尚未开放创建共途。"
+      description="共途记录一段有始有终的共同经历，可以续程、停泊或归档；它不等于长期联系人。一段共途从双方同意的邀请开始。"
     />
 
     <div class="section-stack">
+      <InvitationSection />
+
       <p v-if="isLoading" class="form-status" role="status">正在整理你的共途…</p>
 
       <div v-else-if="loadError" class="section-card">
@@ -76,7 +79,7 @@ onMounted(() => {
           <EmptyState
             v-else
             title="还没有正在进行的共途"
-            description="当你与另一个人开始一段共同主题的通信，它会出现在这里。"
+            description="从一篇已审核的城市故事发出邀请，对方接受后会出现在这里。"
             hint="完成共途不会自动成为信友；信友需要双方另行同意。"
           />
         </SectionCard>

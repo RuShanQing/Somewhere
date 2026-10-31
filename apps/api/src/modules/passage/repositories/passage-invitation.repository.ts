@@ -1,0 +1,296 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma, type PassageInvitation } from '@prisma/client';
+import { AppError } from '../../../common/errors/app-error';
+import { PrismaService } from '../../../prisma/prisma.service';
+import type { PassageRecord } from '../passage.types';
+import type { PassageInvitationState } from '../domain/invitation';
+
+const LIST_LIMIT = 50;
+const RECORD_INCLUDE = { participants: true } as const;
+
+export interface CreateInvitationInput {
+  initiatorId: string;
+  receiverId: string;
+  storyId: string;
+  topic: string;
+  now: Date;
+  expiresAt: Date;
+  pendingPairKey: string;
+}
+
+export type InvitationAcceptResult =
+  | { outcome: 'APPLIED'; passage: PassageRecord }
+  | { outcome: 'ALREADY_ACCEPTED'; passageId: string }
+  | { outcome: 'NOT_FOUND' }
+  | { outcome: 'CONFLICT'; state: PassageInvitationState }
+  | { outcome: 'EXPIRED' };
+
+export type InvitationRespondResult =
+  | { outcome: 'APPLIED'; state: PassageInvitationState }
+  | { outcome: 'NOOP'; state: PassageInvitationState }
+  | { outcome: 'NOT_FOUND' }
+  | { outcome: 'CONFLICT'; state: PassageInvitationState }
+  | { outcome: 'EXPIRED' };
+
+/**
+ * 邀请持久化与接受事务。
+ *
+ * 接受时先锁定邀请行，再创建共途；并发接受只会有一段共途。
+ * 过期只在写路径落库，GET 只按 expires_at 过滤。
+ */
+@Injectable()
+export class PassageInvitationRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async countCreatedSince(initiatorId: string, since: Date): Promise<number> {
+    return this.prisma.passageInvitation.count({
+      where: { initiatorId, createdAt: { gte: since } },
+    });
+  }
+
+  async createPending(input: CreateInvitationInput): Promise<PassageInvitation> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.passageInvitation.updateMany({
+          where: {
+            pendingPairKey: input.pendingPairKey,
+            state: 'PENDING',
+            expiresAt: { lte: input.now },
+          },
+          data: {
+            state: 'EXPIRED',
+            respondedAt: input.now,
+            pendingPairKey: null,
+          },
+        });
+
+        const pending = await tx.passageInvitation.findFirst({
+          where: { pendingPairKey: input.pendingPairKey },
+          select: { id: true },
+        });
+        if (pending) {
+          throw AppError.invitationAlreadyPending();
+        }
+
+        const openPassages = await tx.passage.count({
+          where: {
+            progressStatus: { not: 'ARCHIVED' },
+            AND: [
+              { participants: { some: { userId: input.initiatorId } } },
+              { participants: { some: { userId: input.receiverId } } },
+            ],
+          },
+        });
+        if (openPassages > 0) {
+          throw AppError.invitationStateConflict(
+            '你们已经有一段尚未归档的共途，先完成或归档后再开始新一程',
+          );
+        }
+
+        return tx.passageInvitation.create({
+          data: {
+            initiatorId: input.initiatorId,
+            receiverId: input.receiverId,
+            storyId: input.storyId,
+            topic: input.topic,
+            expiresAt: input.expiresAt,
+            pendingPairKey: input.pendingPairKey,
+          },
+        });
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw AppError.invitationAlreadyPending();
+      }
+      throw error;
+    }
+  }
+
+  async listPendingIncoming(userId: string, now: Date): Promise<PassageInvitation[]> {
+    return this.prisma.passageInvitation.findMany({
+      where: {
+        receiverId: userId,
+        state: 'PENDING',
+        expiresAt: { gt: now },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: LIST_LIMIT,
+    });
+  }
+
+  async listPendingOutgoing(userId: string, now: Date): Promise<PassageInvitation[]> {
+    return this.prisma.passageInvitation.findMany({
+      where: {
+        initiatorId: userId,
+        state: 'PENDING',
+        expiresAt: { gt: now },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: LIST_LIMIT,
+    });
+  }
+
+  async findForUser(id: string, userId: string): Promise<PassageInvitation | null> {
+    return this.prisma.passageInvitation.findFirst({
+      where: {
+        id,
+        OR: [{ initiatorId: userId }, { receiverId: userId }],
+      },
+    });
+  }
+
+  async accept(
+    id: string,
+    receiverId: string,
+    now: Date,
+  ): Promise<InvitationAcceptResult> {
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await this.lockForReceiver(tx, id, receiverId);
+      if (!locked) {
+        return { outcome: 'NOT_FOUND' };
+      }
+      const invitation = await tx.passageInvitation.findUniqueOrThrow({
+        where: { id },
+      });
+
+      if (invitation.state === 'ACCEPTED') {
+        if (!invitation.passageId) {
+          return { outcome: 'CONFLICT', state: invitation.state };
+        }
+        return { outcome: 'ALREADY_ACCEPTED', passageId: invitation.passageId };
+      }
+      if (invitation.state !== 'PENDING') {
+        return { outcome: 'CONFLICT', state: invitation.state };
+      }
+      if (invitation.expiresAt.getTime() <= now.getTime()) {
+        await tx.passageInvitation.update({
+          where: { id },
+          data: {
+            state: 'EXPIRED',
+            respondedAt: now,
+            pendingPairKey: null,
+          },
+        });
+        return { outcome: 'EXPIRED' };
+      }
+
+      const passage = await tx.passage.create({
+        data: {
+          topic: invitation.topic,
+          kind: 'ONE_OFF',
+          participants: {
+            create: [
+              { userId: invitation.initiatorId },
+              { userId: invitation.receiverId },
+            ],
+          },
+          events: {
+            create: {
+              actorId: receiverId,
+              eventType: 'CREATED',
+              metadataRedacted: {
+                toStatus: 'ACTIVE',
+                invitationId: invitation.id,
+              },
+            },
+          },
+        },
+        include: RECORD_INCLUDE,
+      });
+
+      const updated = await tx.passageInvitation.updateMany({
+        where: { id, state: 'PENDING', receiverId },
+        data: {
+          state: 'ACCEPTED',
+          passageId: passage.id,
+          respondedAt: now,
+          pendingPairKey: null,
+        },
+      });
+      if (updated.count !== 1) {
+        throw AppError.invitationStateConflict();
+      }
+      return { outcome: 'APPLIED', passage };
+    });
+  }
+
+  async decline(id: string, receiverId: string, now: Date): Promise<InvitationRespondResult> {
+    return this.respond(id, receiverId, 'receiver', 'DECLINED', now);
+  }
+
+  async cancel(id: string, initiatorId: string, now: Date): Promise<InvitationRespondResult> {
+    return this.respond(id, initiatorId, 'initiator', 'CANCELLED', now);
+  }
+
+  private async respond(
+    id: string,
+    userId: string,
+    role: 'receiver' | 'initiator',
+    targetState: 'DECLINED' | 'CANCELLED',
+    now: Date,
+  ): Promise<InvitationRespondResult> {
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await this.lockForUser(tx, id, userId, role);
+      if (!locked) {
+        return { outcome: 'NOT_FOUND' };
+      }
+      const invitation = await tx.passageInvitation.findUniqueOrThrow({
+        where: { id },
+      });
+
+      if (invitation.state === targetState) {
+        return { outcome: 'NOOP', state: invitation.state };
+      }
+      if (invitation.state !== 'PENDING') {
+        return { outcome: 'CONFLICT', state: invitation.state };
+      }
+      if (invitation.expiresAt.getTime() <= now.getTime()) {
+        await tx.passageInvitation.update({
+          where: { id },
+          data: {
+            state: 'EXPIRED',
+            respondedAt: now,
+            pendingPairKey: null,
+          },
+        });
+        return { outcome: 'EXPIRED' };
+      }
+
+      await tx.passageInvitation.update({
+        where: { id },
+        data: {
+          state: targetState,
+          respondedAt: now,
+          pendingPairKey: null,
+        },
+      });
+      return { outcome: 'APPLIED', state: targetState };
+    });
+  }
+
+  private async lockForReceiver(
+    tx: Prisma.TransactionClient,
+    id: string,
+    receiverId: string,
+  ): Promise<boolean> {
+    return this.lockForUser(tx, id, receiverId, 'receiver');
+  }
+
+  private async lockForUser(
+    tx: Prisma.TransactionClient,
+    id: string,
+    userId: string,
+    role: 'receiver' | 'initiator',
+  ): Promise<boolean> {
+    const column = role === 'receiver' ? 'receiver_id' : 'initiator_id';
+    const rows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT "id" FROM "passage_invitations" WHERE "id" = $1::uuid AND "${column}" = $2::uuid FOR UPDATE`,
+      id,
+      userId,
+    );
+    return rows.length === 1;
+  }
+}

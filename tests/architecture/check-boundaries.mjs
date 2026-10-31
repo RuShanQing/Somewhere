@@ -20,6 +20,7 @@ const PUBLIC_MODULE_API = [
   /\/approved-story-reader\.service$/,
   /\/passage-policy\.service$/,
   /\/passage-reader\.service$/,
+  /\/passage-completion\.service$/,
   /\/block-policy\.service$/,
   /\/penpal-policy\.service$/,
   /\/penpal-reader\.service$/,

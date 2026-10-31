@@ -1,0 +1,72 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+export const INVITATION_DIRECTIONS = ['INCOMING', 'OUTGOING'] as const;
+export const INVITATION_STATES = [
+  'PENDING',
+  'ACCEPTED',
+  'DECLINED',
+  'CANCELLED',
+  'EXPIRED',
+] as const;
+
+export class InvitationStoryDto {
+  @ApiProperty({ description: '故事 ID' })
+  id!: string;
+
+  @ApiProperty({ description: '故事标题；不返回正文' })
+  title!: string;
+}
+
+export class InvitationCounterpartDto {
+  @ApiProperty({ description: '对方用户 ID；仅双方当事人可见' })
+  id!: string;
+
+  @ApiProperty({ description: '对方公开昵称；不返回邮箱' })
+  nickname!: string;
+}
+
+export class InvitationDto {
+  @ApiProperty({ description: '邀请 ID' })
+  id!: string;
+
+  @ApiProperty({ enum: INVITATION_DIRECTIONS, description: '收到的或发出的邀请' })
+  direction!: (typeof INVITATION_DIRECTIONS)[number];
+
+  @ApiProperty({ enum: INVITATION_STATES, description: '邀请状态' })
+  state!: (typeof INVITATION_STATES)[number];
+
+  @ApiProperty({ description: '共同主题；不包含信件正文' })
+  topic!: string;
+
+  @ApiPropertyOptional({
+    type: () => InvitationStoryDto,
+    nullable: true,
+    description: '来源故事；故事撤回/下架后为 null',
+  })
+  story!: InvitationStoryDto | null;
+
+  @ApiProperty({ type: () => InvitationCounterpartDto })
+  counterpart!: InvitationCounterpartDto;
+
+  @ApiProperty({ description: '创建时间（UTC ISO 8601）' })
+  createdAt!: string;
+
+  @ApiProperty({ description: '过期时间（UTC ISO 8601）' })
+  expiresAt!: string;
+}
+
+export class InvitationListDto {
+  @ApiProperty({ type: () => [InvitationDto], description: '我收到的待回应邀请' })
+  incoming!: InvitationDto[];
+
+  @ApiProperty({ type: () => [InvitationDto], description: '我发出的待回应邀请' })
+  outgoing!: InvitationDto[];
+}
+
+export class InvitationActionResponseDto {
+  @ApiProperty({ description: '邀请 ID' })
+  id!: string;
+
+  @ApiProperty({ enum: INVITATION_STATES, description: '操作后的邀请状态' })
+  state!: (typeof INVITATION_STATES)[number];
+}

@@ -23,6 +23,8 @@ function buildConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     storyMaxActivePerCity: 50,
     storyMaxSubmissionsPerWindow: 3,
     storySubmissionWindowDays: 7,
+    passageInvitationMaxPerDay: 2,
+    passageInvitationTtlDays: 7,
     ...overrides,
   };
 }

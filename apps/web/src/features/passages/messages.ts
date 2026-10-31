@@ -25,3 +25,29 @@ export function toFriendlyPassageMessage(error: unknown): string {
   }
   return '网络暂时不可用，请稍后再试。';
 }
+
+/** 邀请相关提示；不把对方的接信设置或账号是否存在暴露给第三人。 */
+export function toFriendlyInvitationMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'RESOURCE_NOT_ACCESSIBLE':
+        return '这段邀请或故事现在不可访问。';
+      case 'INVITATION_NOT_ALLOWED':
+        return '作者当前没有开放共途邀请，或对方暂时不接收新的相遇。';
+      case 'INVITATION_ALREADY_PENDING':
+        return '你们之间已经有一段等待回应的邀请。';
+      case 'INVITATION_STATE_CONFLICT':
+      case 'PASSAGE_STATE_CONFLICT':
+        return '邀请或共途状态已经变化，请刷新后重试。';
+      case 'CONTACT_BLOCKED':
+        return '当前无法与这位用户联系。';
+      case 'RATE_LIMITED':
+        return '这段时间发出的邀请已经够多了，请过一会儿再试。';
+      case 'VALIDATION_ERROR':
+        return '请检查主题：1–80 个字符，且不能全是空白。';
+      default:
+        return toFriendlyAuthMessage(error);
+    }
+  }
+  return '网络暂时不可用，请稍后再试。';
+}

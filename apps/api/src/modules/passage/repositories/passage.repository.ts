@@ -52,6 +52,14 @@ export class PassageRepository {
     });
   }
 
+  /** 仅供自动完成判定读取参与者；不向 HTTP 暴露“无查看者”的读取入口。 */
+  async findByIdWithParticipants(id: string): Promise<PassageRecord | null> {
+    return this.prisma.passage.findUnique({
+      where: { id },
+      include: RECORD_INCLUDE,
+    });
+  }
+
   /** TASK-013：只返回用户参与的共途 ID 与主题，供纪念册聚合使用。 */
   async listContextsForUser(
     userId: string,

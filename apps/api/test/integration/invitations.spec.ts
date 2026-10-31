@@ -1,0 +1,774 @@
+import type { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import {
+  closeTestApp,
+  ensureCitiesSeeded,
+  promoteToAdmin,
+  registerPayload,
+  resetDatabase,
+  seedPassage,
+  sessionCookiePair,
+  startTestApp,
+} from './helpers';
+
+interface CityBody {
+  id: string;
+  name: string;
+  countryCode: string;
+}
+
+interface Account {
+  id: string;
+  nickname: string;
+  email: string;
+  cookie: string;
+}
+
+interface ApiErrorBody {
+  code: string;
+  message: string;
+  requestId: string;
+  details?: string[];
+}
+
+interface StoryBody {
+  id: string;
+  title: string;
+  reviewStatus: string;
+  publishedAt: string | null;
+  acceptsPassageInvites: boolean;
+}
+
+interface PublicStoryDetail {
+  id: string;
+  title: string;
+  body: string;
+  acceptsPassageInvites: boolean;
+}
+
+interface InvitationBody {
+  id: string;
+  direction: 'INCOMING' | 'OUTGOING';
+  state: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'EXPIRED';
+  topic: string;
+  story: { id: string; title: string } | null;
+  counterpart: { id: string; nickname: string };
+  createdAt: string;
+  expiresAt: string;
+}
+
+interface InvitationListBody {
+  incoming: InvitationBody[];
+  outgoing: InvitationBody[];
+}
+
+interface PassageBody {
+  id: string;
+  topic: string;
+  kind: string;
+  progressStatus: string;
+  me: { consentState: string };
+  counterpart: { id: string; nickname: string };
+  permissions: { canSend: boolean };
+}
+
+const VALID_BODY = '雨落在旧书店的玻璃上，店里的人都没有说话，只有翻页的声音。';
+const TOPIC = '交换一个雨天';
+
+let sequence = 0;
+
+function uniqueEmail(prefix: string): string {
+  sequence += 1;
+  return `${prefix}.${Date.now()}.${sequence}@example.test`;
+}
+
+describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  beforeAll(async () => {
+    app = await startTestApp();
+    prisma = app.get(PrismaService);
+    await ensureCitiesSeeded(app);
+  });
+
+  afterAll(async () => {
+    await closeTestApp(app);
+  });
+
+  beforeEach(async () => {
+    await resetDatabase(app);
+  });
+
+  const server = (): ReturnType<typeof request> => request(app.getHttpServer());
+
+  async function register(prefix: string): Promise<Account> {
+    const email = uniqueEmail(prefix);
+    const nickname = `${prefix}旅人`;
+    const response = await server()
+      .post('/api/v1/auth/register')
+      .send(registerPayload({ email, nickname }))
+      .expect(201);
+    return {
+      id: (response.body as { id: string }).id,
+      nickname,
+      email,
+      cookie: sessionCookiePair(response),
+    };
+  }
+
+  async function cityAt(index = 0): Promise<CityBody> {
+    const response = await server().get('/api/v1/cities').expect(200);
+    const city = (response.body as CityBody[])[index];
+    if (!city) {
+      throw new Error(`城市目录不足 ${index + 1} 条`);
+    }
+    return city;
+  }
+
+  async function publishStory(
+    author: Account,
+    input: {
+      title?: string;
+      body?: string;
+      acceptsPassageInvites?: boolean;
+      inviteOptIn?: boolean;
+    } = {},
+  ): Promise<{ story: StoryBody; city: CityBody; admin: Account }> {
+    const city = await cityAt(0);
+    const create = await server()
+      .post('/api/v1/stories')
+      .set('Cookie', author.cookie)
+      .send({
+        cityId: city.id,
+        title: input.title ?? '雨夜书店',
+        body: input.body ?? VALID_BODY,
+        topicTags: ['雨天', '书店'],
+        ...(input.acceptsPassageInvites !== undefined
+          ? { acceptsPassageInvites: input.acceptsPassageInvites }
+          : {}),
+      })
+      .expect(201);
+    const story = create.body as StoryBody;
+
+    await server()
+      .post(`/api/v1/stories/${story.id}/submit`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+
+    const admin = await register('审核');
+    await promoteToAdmin(app, admin.id);
+    await server()
+      .post(`/api/v1/moderation/stories/${story.id}/decision`)
+      .set('Cookie', admin.cookie)
+      .send({ action: 'APPROVE' })
+      .expect(200);
+
+    if (input.inviteOptIn === true) {
+      await setInviteOptIn(author, story.id, true);
+    }
+
+    const detail = await server().get(`/api/v1/stories/${story.id}`).expect(200);
+    return { story: { ...story, ...(detail.body as PublicStoryDetail) }, city, admin };
+  }
+
+  async function setInviteOptIn(
+    account: Account,
+    storyId: string,
+    value: boolean,
+  ): Promise<{ id: string; acceptsPassageInvites: boolean }> {
+    const response = await server()
+      .patch(`/api/v1/stories/${storyId}/invite-opt-in`)
+      .set('Cookie', account.cookie)
+      .send({ acceptsPassageInvites: value })
+      .expect(200);
+    return response.body as { id: string; acceptsPassageInvites: boolean };
+  }
+
+  async function invite(
+    account: Account,
+    storyId: string,
+    topic = TOPIC,
+  ): Promise<InvitationBody> {
+    const response = await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', account.cookie)
+      .send({ storyId, topic })
+      .expect(201);
+    return response.body as InvitationBody;
+  }
+
+  async function listInvitations(account: Account): Promise<InvitationListBody> {
+    const response = await server()
+      .get('/api/v1/invitations')
+      .set('Cookie', account.cookie)
+      .expect(200);
+    return response.body as InvitationListBody;
+  }
+
+  function errorCode(response: { body: unknown }): string {
+    return (response.body as ApiErrorBody).code;
+  }
+
+  it('AC-01 未登录访问邀请与故事开关接口返回 401', async () => {
+    const id = '00000000-0000-4000-8000-000000000000';
+    const calls = [
+      () => server().get('/api/v1/invitations'),
+      () => server().post('/api/v1/invitations').send({ storyId: id, topic: TOPIC }),
+      () => server().post(`/api/v1/invitations/${id}/accept`),
+      () => server().post(`/api/v1/invitations/${id}/decline`),
+      () => server().post(`/api/v1/invitations/${id}/cancel`),
+      () =>
+        server()
+          .patch(`/api/v1/stories/${id}/invite-opt-in`)
+          .send({ acceptsPassageInvites: true }),
+    ];
+    for (const call of calls) {
+      const response = await call().expect(401);
+      expect(errorCode(response)).toBe('AUTH_REQUIRED');
+    }
+  });
+
+  it('AC-02 故事开关默认关闭，作者可开关，非作者 404，审核状态不变', async () => {
+    const author = await register('作者');
+    const other = await register('旁观者');
+    const { story } = await publishStory(author, { acceptsPassageInvites: false });
+
+    const publicBefore = await server().get(`/api/v1/stories/${story.id}`).expect(200);
+    expect((publicBefore.body as PublicStoryDetail).acceptsPassageInvites).toBe(false);
+
+    const mineBefore = await server()
+      .get(`/api/v1/stories/mine/${story.id}`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    expect((mineBefore.body as StoryBody).acceptsPassageInvites).toBe(false);
+
+    await server()
+      .patch(`/api/v1/stories/${story.id}/invite-opt-in`)
+      .set('Cookie', other.cookie)
+      .send({ acceptsPassageInvites: true })
+      .expect(404);
+
+    const enabled = await setInviteOptIn(author, story.id, true);
+    expect(enabled).toEqual({ id: story.id, acceptsPassageInvites: true });
+
+    const publicAfter = await server().get(`/api/v1/stories/${story.id}`).expect(200);
+    expect((publicAfter.body as PublicStoryDetail).acceptsPassageInvites).toBe(true);
+
+    const ownAfter = await server()
+      .get(`/api/v1/stories/mine/${story.id}`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    expect((ownAfter.body as StoryBody).acceptsPassageInvites).toBe(true);
+    expect((ownAfter.body as StoryBody).reviewStatus).toBe('APPROVED');
+    expect((ownAfter.body as StoryBody).publishedAt).toBeTruthy();
+
+    await setInviteOptIn(author, story.id, false);
+    const createAfterOff = await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', other.cookie)
+      .send({ storyId: story.id, topic: TOPIC })
+      .expect(403);
+    expect(errorCode(createAfterOff)).toBe('INVITATION_NOT_ALLOWED');
+  });
+
+  it('AC-02 创建邀请只落邀请表，不创建明信片；双方列表方向正确', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const third = await register('第三人');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+
+    const created = await invite(reader, story.id, `  ${TOPIC}  `);
+    expect(created.state).toBe('PENDING');
+    expect(created.topic).toBe(TOPIC);
+    expect(created.direction).toBe('OUTGOING');
+    expect(created.story).toEqual({ id: story.id, title: story.title });
+    expect(created.counterpart.id).toBe(author.id);
+    expect(created.counterpart.nickname).toBe(author.nickname);
+
+    const raw = JSON.stringify(created);
+    expect(raw).not.toMatch(/"email"\s*:/);
+    expect(raw).not.toMatch(/"body"\s*:/);
+    expect(raw).not.toMatch(/authorId|centroidLat|centroidLon|password|session/i);
+
+    expect(await prisma.passageInvitation.count()).toBe(1);
+    expect(await prisma.postcard.count()).toBe(0);
+    expect(await prisma.postcardDraft.count()).toBe(0);
+
+    const readerList = await listInvitations(reader);
+    expect(readerList.outgoing.map((item) => item.id)).toEqual([created.id]);
+    expect(readerList.incoming).toEqual([]);
+
+    const authorList = await listInvitations(author);
+    expect(authorList.incoming.map((item) => item.id)).toEqual([created.id]);
+    expect(authorList.outgoing).toEqual([]);
+
+    const thirdList = await listInvitations(third);
+    expect(thirdList.incoming).toEqual([]);
+    expect(thirdList.outgoing).toEqual([]);
+  });
+
+  it('AC-02 创建邀请的资格与错误码', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+
+    const city = await cityAt(0);
+    const draft = await server()
+      .post('/api/v1/stories')
+      .set('Cookie', author.cookie)
+      .send({
+        cityId: city.id,
+        title: '未提交的故事',
+        body: VALID_BODY,
+        topicTags: ['雨天'],
+      })
+      .expect(201);
+    const draftId = (draft.body as StoryBody).id;
+
+    const notPublic = await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', reader.cookie)
+      .send({ storyId: draftId, topic: TOPIC })
+      .expect(404);
+    expect(errorCode(notPublic)).toBe('RESOURCE_NOT_ACCESSIBLE');
+
+    const { story } = await publishStory(author, { inviteOptIn: true });
+
+    const self = await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', author.cookie)
+      .send({ storyId: story.id, topic: TOPIC })
+      .expect(422);
+    expect(errorCode(self)).toBe('VALIDATION_ERROR');
+
+    await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', author.cookie)
+      .send({ receptionMode: 'RESTING' })
+      .expect(200);
+    const resting = await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', reader.cookie)
+      .send({ storyId: story.id, topic: TOPIC })
+      .expect(403);
+    expect(errorCode(resting)).toBe('INVITATION_NOT_ALLOWED');
+
+    await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', author.cookie)
+      .send({ receptionMode: 'OPEN' })
+      .expect(200);
+    await server()
+      .post('/api/v1/safety/blocks')
+      .set('Cookie', reader.cookie)
+      .send({ userId: author.id })
+      .expect(200);
+    const blocked = await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', reader.cookie)
+      .send({ storyId: story.id, topic: TOPIC })
+      .expect(403);
+    expect(errorCode(blocked)).toBe('CONTACT_BLOCKED');
+
+    await server()
+      .delete(`/api/v1/safety/blocks/${author.id}`)
+      .set('Cookie', reader.cookie)
+      .expect(204);
+    await invite(reader, story.id);
+    const duplicate = await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', reader.cookie)
+      .send({ storyId: story.id, topic: '另一段雨天' })
+      .expect(409);
+    expect(errorCode(duplicate)).toBe('INVITATION_ALREADY_PENDING');
+  });
+
+  it('AC-02 滚动 24 小时最多创建 2 次邀请，第 3 次 429', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+
+    const first = await invite(reader, story.id, '第一次');
+    await server()
+      .post(`/api/v1/invitations/${first.id}/decline`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+
+    const second = await invite(reader, story.id, '第二次');
+    await server()
+      .post(`/api/v1/invitations/${second.id}/decline`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+
+    const third = await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', reader.cookie)
+      .send({ storyId: story.id, topic: '第三次' })
+      .expect(429);
+    expect(errorCode(third)).toBe('RATE_LIMITED');
+    expect(await prisma.passageInvitation.count()).toBe(2);
+  });
+
+  it('AC-03 接受邀请在事务内创建唯一共途，重复接受幂等', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const third = await register('第三人');
+    const { story, admin } = await publishStory(author, { inviteOptIn: true });
+    const created = await invite(reader, story.id);
+
+    await server()
+      .post(`/api/v1/invitations/${created.id}/accept`)
+      .set('Cookie', reader.cookie)
+      .expect(404);
+    await server()
+      .post(`/api/v1/invitations/${created.id}/accept`)
+      .set('Cookie', third.cookie)
+      .expect(404);
+    await server()
+      .post(`/api/v1/invitations/${created.id}/accept`)
+      .set('Cookie', admin.cookie)
+      .expect(404);
+
+    const accepted = await server()
+      .post(`/api/v1/invitations/${created.id}/accept`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    const passage = accepted.body as PassageBody;
+    expect(passage.topic).toBe(TOPIC);
+    expect(passage.kind).toBe('ONE_OFF');
+    expect(passage.progressStatus).toBe('ACTIVE');
+    expect(passage.me.consentState).toBe('ALLOW');
+    expect(passage.counterpart.id).toBe(reader.id);
+    expect(passage.permissions.canSend).toBe(true);
+
+    expect(await prisma.passage.count()).toBe(1);
+    expect(await prisma.passageParticipant.count()).toBe(2);
+    expect(await prisma.passageEvent.count()).toBe(1);
+    const invitation = await prisma.passageInvitation.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(invitation.state).toBe('ACCEPTED');
+    expect(invitation.passageId).toBe(passage.id);
+    expect(invitation.pendingPairKey).toBeNull();
+
+    const repeat = await server()
+      .post(`/api/v1/invitations/${created.id}/accept`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    expect((repeat.body as PassageBody).id).toBe(passage.id);
+    expect(await prisma.passage.count()).toBe(1);
+
+    await server()
+      .get(`/api/v1/passages/${passage.id}`)
+      .set('Cookie', reader.cookie)
+      .expect(200);
+    await server()
+      .get(`/api/v1/passages/${passage.id}`)
+      .set('Cookie', third.cookie)
+      .expect(404);
+
+    const readerList = await listInvitations(reader);
+    const authorList = await listInvitations(author);
+    expect(readerList.outgoing).toEqual([]);
+    expect(authorList.incoming).toEqual([]);
+
+    const draft = await server()
+      .post('/api/v1/postcards/drafts')
+      .set('Cookie', reader.cookie)
+      .send({ body: '接受邀请后的第一张明信片。', passageId: passage.id })
+      .expect(201);
+    expect((draft.body as { passageId: string }).passageId).toBe(passage.id);
+  });
+
+  it('AC-03 并发接受只产生一段共途', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+    const created = await invite(reader, story.id);
+
+    const [first, second] = await Promise.all([
+      server()
+        .post(`/api/v1/invitations/${created.id}/accept`)
+        .set('Cookie', author.cookie),
+      server()
+        .post(`/api/v1/invitations/${created.id}/accept`)
+        .set('Cookie', author.cookie),
+    ]);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect((first.body as PassageBody).id).toBe((second.body as PassageBody).id);
+    expect(await prisma.passage.count()).toBe(1);
+    expect(await prisma.passageEvent.count()).toBe(1);
+  });
+
+  it('AC-03 拒绝/过期后接受 409；封锁后接受 403 但拒绝仍可用', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+
+    const declined = await invite(reader, story.id, '会被拒绝');
+    await server()
+      .post(`/api/v1/invitations/${declined.id}/decline`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    await prisma.passageInvitation.update({
+      where: { id: declined.id },
+      data: { createdAt: new Date(Date.now() - 25 * 3_600_000) },
+    });
+    const acceptDeclined = await server()
+      .post(`/api/v1/invitations/${declined.id}/accept`)
+      .set('Cookie', author.cookie)
+      .expect(409);
+    expect(errorCode(acceptDeclined)).toBe('INVITATION_STATE_CONFLICT');
+
+    const expired = await invite(reader, story.id, '会过期');
+    await prisma.passageInvitation.update({
+      where: { id: expired.id },
+      data: {
+        createdAt: new Date(Date.now() - 26 * 3_600_000),
+        expiresAt: new Date(Date.now() - 25 * 3_600_000),
+      },
+    });
+    const acceptExpired = await server()
+      .post(`/api/v1/invitations/${expired.id}/accept`)
+      .set('Cookie', author.cookie)
+      .expect(409);
+    expect(errorCode(acceptExpired)).toBe('INVITATION_STATE_CONFLICT');
+
+    const blocked = await invite(reader, story.id, '封锁后');
+    await server()
+      .post('/api/v1/safety/blocks')
+      .set('Cookie', author.cookie)
+      .send({ userId: reader.id })
+      .expect(200);
+    const acceptBlocked = await server()
+      .post(`/api/v1/invitations/${blocked.id}/accept`)
+      .set('Cookie', author.cookie)
+      .expect(403);
+    expect(errorCode(acceptBlocked)).toBe('CONTACT_BLOCKED');
+    await server()
+      .post(`/api/v1/invitations/${blocked.id}/decline`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    expect(await prisma.passage.count()).toBe(0);
+  });
+
+  it('AC-04 拒绝与取消幂等，不创建共途，非对应角色 404', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const third = await register('第三人');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+
+    const first = await invite(reader, story.id, '拒绝我');
+    await server()
+      .post(`/api/v1/invitations/${first.id}/decline`)
+      .set('Cookie', reader.cookie)
+      .expect(404);
+    await server()
+      .post(`/api/v1/invitations/${first.id}/decline`)
+      .set('Cookie', third.cookie)
+      .expect(404);
+    const declined = await server()
+      .post(`/api/v1/invitations/${first.id}/decline`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    expect((declined.body as { state: string }).state).toBe('DECLINED');
+    const repeated = await server()
+      .post(`/api/v1/invitations/${first.id}/decline`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    expect((repeated.body as { state: string }).state).toBe('DECLINED');
+
+    const second = await invite(reader, story.id, '取消我');
+    await server()
+      .post(`/api/v1/invitations/${second.id}/cancel`)
+      .set('Cookie', author.cookie)
+      .expect(404);
+    const cancelled = await server()
+      .post(`/api/v1/invitations/${second.id}/cancel`)
+      .set('Cookie', reader.cookie)
+      .expect(200);
+    expect((cancelled.body as { state: string }).state).toBe('CANCELLED');
+    await server()
+      .post(`/api/v1/invitations/${second.id}/cancel`)
+      .set('Cookie', reader.cookie)
+      .expect(200);
+
+    expect(await prisma.passage.count()).toBe(0);
+    const firstRow = await prisma.passageInvitation.findUniqueOrThrow({
+      where: { id: first.id },
+    });
+    expect(firstRow.pendingPairKey).toBeNull();
+  });
+
+  it('AC-05 过期邀请不在列表出现，接受 409，写路径清理后可重新邀请', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+    const created = await invite(reader, story.id);
+
+    await prisma.passageInvitation.update({
+      where: { id: created.id },
+      data: {
+        createdAt: new Date(Date.now() - 3_600_000),
+        expiresAt: new Date(Date.now() - 60_000),
+      },
+    });
+
+    const authorList = await listInvitations(author);
+    const readerList = await listInvitations(reader);
+    expect(authorList.incoming).toEqual([]);
+    expect(readerList.outgoing).toEqual([]);
+
+    const accept = await server()
+      .post(`/api/v1/invitations/${created.id}/accept`)
+      .set('Cookie', author.cookie)
+      .expect(409);
+    expect(errorCode(accept)).toBe('INVITATION_STATE_CONFLICT');
+
+    const fresh = await invite(reader, story.id, '过期后的新邀请');
+    const oldRow = await prisma.passageInvitation.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(oldRow.state).toBe('EXPIRED');
+    expect(oldRow.pendingPairKey).toBeNull();
+    expect(fresh.id).not.toBe(created.id);
+  });
+
+  it('AC-05 列表过滤封锁；故事撤回后 story 为 null；字段白名单固定', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+    const created = await invite(reader, story.id);
+
+    await server()
+      .post(`/api/v1/stories/${story.id}/withdraw`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+
+    const authorList = await listInvitations(author);
+    expect(authorList.incoming).toHaveLength(1);
+    expect(authorList.incoming[0]?.story).toBeNull();
+    const raw = JSON.stringify(authorList);
+    expect(raw).not.toMatch(/"email"\s*:/);
+    expect(raw).not.toMatch(/"body"\s*:/);
+    expect(raw).not.toMatch(/authorId|centroidLat|centroidLon|password|session/i);
+
+    await server()
+      .post('/api/v1/safety/blocks')
+      .set('Cookie', author.cookie)
+      .send({ userId: reader.id })
+      .expect(200);
+    const blockedList = await listInvitations(author);
+    expect(blockedList.incoming).toEqual([]);
+    expect(created.id).toBeTruthy();
+  });
+
+  it('AC-05 同一对用户已有未归档共途时拒绝邀请，归档后允许', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+    const seeded = await seedPassage(app, {
+      topic: '已有的共途',
+      participants: [{ userId: author.id }, { userId: reader.id }],
+    });
+
+    const blocked = await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', reader.cookie)
+      .send({ storyId: story.id, topic: TOPIC })
+      .expect(409);
+    expect(errorCode(blocked)).toBe('INVITATION_STATE_CONFLICT');
+
+    await server()
+      .post(`/api/v1/passages/${seeded.id}/archive`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    await invite(reader, story.id);
+  });
+
+  it('AC-06 数据库拒绝自指、重复 PENDING、ACCEPTED 无 passage、PENDING 无 key', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+    const existing = await invite(reader, story.id);
+    const row = await prisma.passageInvitation.findUniqueOrThrow({
+      where: { id: existing.id },
+    });
+    const base = {
+      initiatorId: reader.id,
+      receiverId: author.id,
+      storyId: story.id,
+      topic: '数据库约束',
+      expiresAt: new Date(Date.now() + 86_400_000),
+    };
+
+    await expect(
+      prisma.passageInvitation.create({
+        data: {
+          id: randomUUID(),
+          ...base,
+          initiatorId: author.id,
+          receiverId: author.id,
+          pendingPairKey: 'self-pair-key',
+        },
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      prisma.passageInvitation.create({
+        data: {
+          id: randomUUID(),
+          ...base,
+          pendingPairKey: row.pendingPairKey,
+        },
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      prisma.passageInvitation.create({
+        data: {
+          id: randomUUID(),
+          ...base,
+          state: 'ACCEPTED',
+          respondedAt: new Date(),
+          passageId: null,
+          pendingPairKey: null,
+        },
+      }),
+    ).rejects.toThrow();
+
+    await expect(
+      prisma.passageInvitation.create({
+        data: {
+          id: randomUUID(),
+          ...base,
+          state: 'PENDING',
+          respondedAt: null,
+          pendingPairKey: null,
+        },
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('AC-08 新 ACTIVE 共途不会让用户直接获得信友资格', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+    const created = await invite(reader, story.id);
+    await server()
+      .post(`/api/v1/invitations/${created.id}/accept`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+
+    await server()
+      .post('/api/v1/penpals/consent')
+      .set('Cookie', reader.cookie)
+      .send({ counterpartId: author.id })
+      .expect(404);
+  });
+});

@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -38,6 +39,14 @@ export class CreateStoryDto {
   @ArrayMaxSize(10, { message: '主题标签过多' })
   @IsString({ each: true, message: '主题标签必须是字符串' })
   topicTags?: string[];
+
+  @ApiPropertyOptional({
+    description: '是否允许读者在故事公开后发出共途邀请；默认关闭',
+    example: false,
+  })
+  @IsOptional()
+  @IsBoolean({ message: '接受共途邀请必须是布尔值' })
+  acceptsPassageInvites?: boolean;
 }
 
 export class UpdateStoryDto {
@@ -65,6 +74,19 @@ export class UpdateStoryDto {
   @IsOptional()
   @IsUUID('4', { message: '城市 ID 不合法' })
   cityId?: string;
+
+  @ApiPropertyOptional({
+    description: '是否允许读者在故事公开后发出共途邀请；默认关闭',
+  })
+  @IsOptional()
+  @IsBoolean({ message: '接受共途邀请必须是布尔值' })
+  acceptsPassageInvites?: boolean;
+}
+
+export class StoryInviteOptInDto {
+  @ApiProperty({ description: '是否允许读者发出共途邀请' })
+  @IsBoolean({ message: '接受共途邀请必须是布尔值' })
+  acceptsPassageInvites!: boolean;
 }
 
 export class PublicStoryListQueryDto {

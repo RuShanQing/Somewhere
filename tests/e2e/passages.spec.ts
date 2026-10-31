@@ -9,7 +9,7 @@ import {
 
 const TOPIC = '海边的冬天';
 
-test('PASSAGE AC-03～07 共途列表、停泊、续程、完成与归档闭环', async ({ page }) => {
+test('PASSAGE AC-03～07 共途列表、停泊、续程与归档闭环', async ({ page }) => {
   const emailA = uniqueEmail('passage-a');
   const emailB = uniqueEmail('passage-b');
 
@@ -79,10 +79,10 @@ test('PASSAGE AC-03～07 共途列表、停泊、续程、完成与归档闭环'
   await page.getByRole('link', { name: '返回共途' }).click();
   await expect(page).toHaveURL(/\/passages\/[0-9a-f-]+$/);
 
-  await page.getByRole('button', { name: '完成这段共途' }).click();
-  await expect(page.locator('.passage-status-badge')).toContainText('已完成');
-  await expect(page.getByRole('link', { name: '写一张明信片' })).toHaveCount(0);
-  await expect(page.getByText('这段共途已完成，不会自动成为信友。')).toBeVisible();
+  await expect(
+    page.getByText('双方各有一封明信片送达后，这段共途会自动完成；你也可以随时归档。'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: '完成这段共途' })).toHaveCount(0);
 
   await page.getByRole('button', { name: '归档这段共途' }).click();
   await expect(page.locator('.passage-status-badge')).toContainText('已归档');

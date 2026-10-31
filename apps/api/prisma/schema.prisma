@@ -86,6 +86,14 @@ enum PenpalConsentState {
   REVOKED
 }
 
+enum PassageInvitationState {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
 model User {
   id                 String              @id @default(uuid()) @db.Uuid
   emailNormalized    String              @unique @map("email_normalized") @db.VarChar(254)
@@ -112,6 +120,8 @@ model User {
   personalMemories   PersonalMemory[]
   penpalConsentsGiven    PenpalConsent[] @relation("PenpalConsentOwner")
   penpalConsentsReceived PenpalConsent[] @relation("PenpalConsentCounterpart")
+  passageInvitationsSent     PassageInvitation[] @relation("PassageInvitationInitiator")
+  passageInvitationsReceived PassageInvitation[] @relation("PassageInvitationReceiver")
 
   @@map("users")
 }
@@ -230,6 +240,7 @@ model Story {
   title           String            @db.VarChar(80)
   body            String            @db.VarChar(3000)
   topicTags       String[]          @default([]) @map("topic_tags")
+  inviteOptIn     Boolean           @default(false) @map("invite_opt_in")
   reviewStatus    StoryReviewStatus @default(DRAFT) @map("review_status")
   publicConsentAt DateTime?         @map("public_consent_at") @db.Timestamptz(3)
   submittedAt     DateTime?         @map("submitted_at") @db.Timestamptz(3)
@@ -245,6 +256,7 @@ model Story {
   city          City                @relation(fields: [cityId], references: [id], onDelete: Restrict)
   reviewedBy    User?               @relation("StoryReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   reviewActions StoryReviewAction[]
+  invitations   PassageInvitation[]
 
   @@index([reviewStatus, submittedAt])
   @@index([reviewStatus, cityId, publishedAt])
@@ -283,6 +295,7 @@ model Passage {
   drafts       PostcardDraft[]      @relation("DraftPassage")
   postcards    Postcard[]           @relation("PostcardPassage")
   diaryPages   DiaryPage[]          @relation("PassageDiaryPages")
+  invitations  PassageInvitation[]
 
   @@index([progressStatus, updatedAt])
   @@map("passages")
@@ -376,4 +389,29 @@ model DiaryPage {
   @@unique([postcardLeftId, postcardRightId])
   @@index([passageId, createdAt(sort: Desc)])
   @@map("diary_pages")
+}
+
+/// 故事来源的共途邀请。接受后才创建 passage；本表不保存任何信件正文。
+model PassageInvitation {
+  id             String                  @id @default(uuid()) @db.Uuid
+  initiatorId    String                  @map("initiator_id") @db.Uuid
+  receiverId     String                  @map("receiver_id") @db.Uuid
+  storyId        String                  @map("story_id") @db.Uuid
+  topic          String                  @db.VarChar(80)
+  state          PassageInvitationState  @default(PENDING)
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt      DateTime                @map("expires_at") @db.Timestamptz(3)
+  respondedAt    DateTime?               @map("responded_at") @db.Timestamptz(3)
+  passageId      String?                 @unique @map("passage_id") @db.Uuid
+  pendingPairKey String?                 @unique @map("pending_pair_key") @db.VarChar(73)
+
+  initiator User     @relation("PassageInvitationInitiator", fields: [initiatorId], references: [id], onDelete: Cascade)
+  receiver  User     @relation("PassageInvitationReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  story     Story    @relation(fields: [storyId], references: [id], onDelete: Restrict)
+  passage   Passage? @relation(fields: [passageId], references: [id], onDelete: Restrict)
+
+  @@index([receiverId, state, createdAt])
+  @@index([initiatorId, state, createdAt])
+  @@index([state, expiresAt])
+  @@map("passage_invitations")
 }

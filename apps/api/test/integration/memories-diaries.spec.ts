@@ -170,7 +170,9 @@ describe('MEMORY-02/03 · 双城日记生成、列表与只读双页（真实 Po
     expect(delivered).toBeGreaterThanOrEqual(1);
   }
 
-  async function createPassagePair(): Promise<{
+  async function createPassagePair(
+    kind: 'ONE_OFF' | 'ONGOING' | 'SEASONAL' = 'ONE_OFF',
+  ): Promise<{
     a: Account;
     b: Account;
     passageId: string;
@@ -183,6 +185,7 @@ describe('MEMORY-02/03 · 双城日记生成、列表与只读双页（真实 Po
     await setCity(b, city.id);
     const seeded = await seedPassage(app, {
       topic: '雨夜的东京',
+      kind,
       participants: [{ userId: a.id }, { userId: b.id }],
     });
     return { a, b, passageId: seeded.id, city };
@@ -356,29 +359,34 @@ describe('MEMORY-02/03 · 双城日记生成、列表与只读双页（真实 Po
 
   it('AC-04 受限页面隐藏；停泊、完成与归档不删除历史', async () => {
     const { a, b, passageId } = await createPassagePair();
-    const exchange = await completeExchange(a, b, passageId);
-    await generate();
-    const pageId = (await listDiaries(a))[0]?.id;
-    expect(pageId).toBeTruthy();
+    const original = await sendPassageCard(a, passageId, '这是慢慢寄出的原信。');
+    await deliver(original.postcardId);
+    const reply = await sendReply(b, original.postcardId, '这是慢慢抵达的回信。');
 
+    // 回信已寄出但尚未送达时停泊；完成判定不依赖 consent_state。
     await server()
       .post(`/api/v1/passages/${passageId}/pause`)
       .set('Cookie', a.cookie)
       .expect(200);
+
+    await deliver(reply.postcardId);
+    await generate();
+
+    const passage = await server()
+      .get(`/api/v1/passages/${passageId}`)
+      .set('Cookie', a.cookie)
+      .expect(200);
+    expect((passage.body as { progressStatus: string }).progressStatus).toBe('COMPLETED');
+    expect((passage.body as { me: { consentState: string } }).me.consentState).toBe('PAUSED');
+
+    const pageId = (await listDiaries(a))[0]?.id;
+    expect(pageId).toBeTruthy();
     expect(await listDiaries(a)).toHaveLength(1);
     await server()
       .get(`/api/v1/memories/diaries/${pageId}`)
       .set('Cookie', a.cookie)
       .expect(200);
 
-    await server()
-      .post(`/api/v1/passages/${passageId}/resume`)
-      .set('Cookie', a.cookie)
-      .expect(200);
-    await server()
-      .post(`/api/v1/passages/${passageId}/complete`)
-      .set('Cookie', a.cookie)
-      .expect(200);
     await server()
       .post(`/api/v1/passages/${passageId}/archive`)
       .set('Cookie', a.cookie)
@@ -391,7 +399,7 @@ describe('MEMORY-02/03 · 双城日记生成、列表与只读双页（真实 Po
       .expect(200);
 
     await prisma.postcard.update({
-      where: { id: exchange.replyId },
+      where: { id: reply.postcardId },
       data: { status: 'RESTRICTED' },
     });
     expect(await listDiaries(a)).toEqual([]);
@@ -428,7 +436,7 @@ describe('MEMORY-02/03 · 双城日记生成、列表与只读双页（真实 Po
   });
 
   it('AC-02 分页与同共途多页', async () => {
-    const { a, b, passageId } = await createPassagePair();
+    const { a, b, passageId } = await createPassagePair('ONGOING');
     await completeExchange(a, b, passageId);
     await generate();
 

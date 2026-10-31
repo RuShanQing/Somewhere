@@ -64,6 +64,21 @@ async function remove(story: OwnStory): Promise<void> {
   });
 }
 
+async function toggleInviteOptIn(story: OwnStory): Promise<void> {
+  await runAction(story.id, async () => {
+    const result = await api.setStoryInviteOptIn(story.id, {
+      acceptsPassageInvites: !story.acceptsPassageInvites,
+    });
+    actionSuccess.value = result.acceptsPassageInvites
+      ? '已开放共途邀请。'
+      : '已关闭共途邀请。';
+  });
+  if (actionError.value) {
+    // 请求失败时让复选框回到服务端状态，避免视觉上假装已切换。
+    await load();
+  }
+}
+
 async function runAction(id: string, action: () => Promise<void>): Promise<void> {
   busyId.value = id;
   actionError.value = null;
@@ -131,6 +146,23 @@ onMounted(load);
             <p class="story-excerpt">{{ storyStatusHint(story.reviewStatus) }}</p>
             <p v-if="story.reviewStatus === 'APPROVED' && !story.publishedAt" class="field-hint">
               已通过审核，正在等待这个城市的展示位。
+            </p>
+            <label
+              v-if="story.reviewStatus === 'APPROVED'"
+              class="invitation-toggle"
+              :for="`story-invite-${story.id}`"
+            >
+              <input
+                :id="`story-invite-${story.id}`"
+                type="checkbox"
+                :checked="story.acceptsPassageInvites"
+                :disabled="busyId === story.id"
+                @change="toggleInviteOptIn(story)"
+              />
+              接受共途邀请
+            </label>
+            <p v-if="story.reviewStatus === 'APPROVED'" class="field-hint">
+              开启后，读者可以从这篇故事向你发出邀请；你仍可在接受前拒绝。
             </p>
             <p v-if="story.reviewStatus === 'REMOVED' && story.removedBy" class="field-hint">
               {{ story.removedBy === 'AUTHOR' ? '由你撤回公开授权。' : '由管理员下架。' }}

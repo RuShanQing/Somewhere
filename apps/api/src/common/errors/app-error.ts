@@ -11,6 +11,9 @@ export type ErrorCode =
   | 'STORY_STATE_CONFLICT'
   | 'PASSAGE_STATE_CONFLICT'
   | 'POSTCARD_ALREADY_REPLIED'
+  | 'INVITATION_NOT_ALLOWED'
+  | 'INVITATION_ALREADY_PENDING'
+  | 'INVITATION_STATE_CONFLICT'
   | 'CONTACT_BLOCKED'
   | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
@@ -71,6 +74,30 @@ export class AppError extends Error {
 
   static postcardAlreadyReplied(): AppError {
     return new AppError('POSTCARD_ALREADY_REPLIED', 409, '这封信已经回过一次了');
+  }
+
+  static invitationNotAllowed(message = '当前不能发出或接受这段共途邀请'): AppError {
+    return new AppError('INVITATION_NOT_ALLOWED', 403, message);
+  }
+
+  static invitationAlreadyPending(): AppError {
+    return new AppError(
+      'INVITATION_ALREADY_PENDING',
+      409,
+      '你们之间已经有一段等待回应的共途邀请',
+    );
+  }
+
+  static invitationStateConflict(message = '这段邀请的状态已经变化'): AppError {
+    return new AppError('INVITATION_STATE_CONFLICT', 409, message);
+  }
+
+  static invitationLimitReached(): AppError {
+    return new AppError(
+      'RATE_LIMITED',
+      429,
+      '这段时间发出的邀请已经够多了，请让它们先被看见',
+    );
   }
 
   static contactBlocked(): AppError {

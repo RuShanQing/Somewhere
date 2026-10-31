@@ -92,6 +92,15 @@ test('REPLY AC-06 收件人回信、送达对方并在移动端可读', async ({
   await expect(page.getByText('这是慢慢抵达的回信。')).toBeVisible();
   await expect(page.getByText('已抵达')).toBeVisible();
 
+  await page.goto(`/passages/${passageId}`);
+  await expect(page.locator('.passage-status-badge')).toContainText('已完成');
+  await expect(page.getByRole('button', { name: '完成这段共途' })).toHaveCount(0);
+  await expect(
+    page.getByText('共途完成不等于成为信友；长期通信许可需要双方另行同意。'),
+  ).toBeVisible();
+  await capture(page, 'reply-passage-completed');
+  await page.goto(`/postcards/${replyId}`);
+
   await page.setViewportSize({ width: 390, height: 844 });
   const layout = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,

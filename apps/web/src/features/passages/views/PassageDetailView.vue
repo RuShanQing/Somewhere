@@ -77,9 +77,7 @@ async function load(): Promise<void> {
   }
 }
 
-async function runAction(
-  action: 'pause' | 'resume' | 'complete' | 'archive',
-): Promise<void> {
+async function runAction(action: 'pause' | 'resume' | 'archive'): Promise<void> {
   if (!passage.value || actionPending.value) {
     return;
   }
@@ -92,18 +90,14 @@ async function runAction(
         ? await api.pausePassage(passage.value.id)
         : action === 'resume'
           ? await api.resumePassage(passage.value.id)
-          : action === 'complete'
-            ? await api.completePassage(passage.value.id)
-            : await api.archivePassage(passage.value.id);
+          : await api.archivePassage(passage.value.id);
     passage.value = updated;
     actionNotice.value =
       action === 'pause'
         ? '已停泊。对方无法替你续程。'
         : action === 'resume'
           ? '已续程。是否继续通信仍由双方各自决定。'
-          : action === 'complete'
-            ? '这段共途已完成，不会自动成为信友。'
-            : '这段共途已归档，历史仍按原有权限保留。';
+          : '这段共途已归档，历史仍按原有权限保留。';
   } catch (error) {
     actionError.value = toFriendlyPassageMessage(error);
   } finally {
@@ -269,6 +263,10 @@ onMounted(() => {
             }}
           </p>
 
+          <p v-if="passage.progressStatus === 'ACTIVE'" class="passage-hint">
+            双方各有一封明信片送达后，这段共途会自动完成；你也可以随时归档。
+          </p>
+
           <p v-if="passage.progressStatus === 'COMPLETED'" class="passage-hint">
             共途完成不等于成为信友；长期通信许可需要双方另行同意。
           </p>
@@ -298,15 +296,6 @@ onMounted(() => {
               @click="runAction('resume')"
             >
               续程
-            </button>
-            <button
-              v-if="passage.progressStatus === 'ACTIVE'"
-              class="button button-quiet"
-              type="button"
-              :disabled="actionPending"
-              @click="runAction('complete')"
-            >
-              完成这段共途
             </button>
             <button
               v-if="passage.progressStatus !== 'ARCHIVED'"
