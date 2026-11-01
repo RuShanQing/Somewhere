@@ -6,7 +6,10 @@ import {
   type PassageSummary,
 } from '../src/shared/api/client';
 import { useInvitations } from '../src/features/passages/composables/useInvitations';
-import { toFriendlyInvitationMessage } from '../src/features/passages/messages';
+import {
+  toFriendlyContinuationMessage,
+  toFriendlyInvitationMessage,
+} from '../src/features/passages/messages';
 
 function invitation(overrides: Partial<Invitation> = {}): Invitation {
   return {
@@ -122,5 +125,19 @@ describe('邀请提示文案', () => {
 
   it('未知错误回落到通用网络提示', () => {
     expect(toFriendlyInvitationMessage(new Error('boom'))).toBe('网络暂时不可用，请稍后再试。');
+  });
+});
+
+describe('续程提示文案', () => {
+  it('进行中或已有新共途时说明先完成或归档', () => {
+    expect(
+      toFriendlyContinuationMessage(new ApiError('PASSAGE_STATE_CONFLICT', 409, '冲突')),
+    ).toContain('完成或归档后才能开启下一程');
+  });
+
+  it('封锁时不暴露对方设置', () => {
+    expect(toFriendlyContinuationMessage(new ApiError('CONTACT_BLOCKED', 403, '封锁'))).toBe(
+      '当前无法与这位用户联系。',
+    );
   });
 });

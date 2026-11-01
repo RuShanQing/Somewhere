@@ -17,6 +17,14 @@ export class InvitationStoryDto {
   title!: string;
 }
 
+export class InvitationPreviousPassageDto {
+  @ApiProperty({ description: '上一程共途 ID' })
+  id!: string;
+
+  @ApiProperty({ description: '上一程主题；不复制旧共途正文或状态' })
+  topic!: string;
+}
+
 export class InvitationCounterpartDto {
   @ApiProperty({ description: '对方用户 ID；仅双方当事人可见' })
   id!: string;
@@ -44,6 +52,13 @@ export class InvitationDto {
     description: '来源故事；故事撤回/下架后为 null',
   })
   story!: InvitationStoryDto | null;
+
+  @ApiPropertyOptional({
+    type: () => InvitationPreviousPassageDto,
+    nullable: true,
+    description: '续程来源；故事来源邀请为 null',
+  })
+  previousPassage!: InvitationPreviousPassageDto | null;
 
   @ApiProperty({ type: () => InvitationCounterpartDto })
   counterpart!: InvitationCounterpartDto;

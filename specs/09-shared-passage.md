@@ -73,9 +73,10 @@
 | GET | `/api/v1/passages/:id` | 仅本人参与者读取；非参与者统一 404 |
 | POST | `/api/v1/passages/:id/pause` | 只暂停本人授权；重复调用幂等 |
 | POST | `/api/v1/passages/:id/resume` | 恢复本人意愿，但不覆盖他人状态 |
+| POST | `/api/v1/passages/:id/continue` | 从已完成/已归档共途发起续程邀请；接受后创建新的 Passage ID |
 | POST | `/api/v1/passages/:id/archive` | 经历级归档，不擅自删除对方的内容 |
 
-关系发起的双方同意流程由 TASK-014 实现：故事作者显式开启邀请，读者创建 PENDING 邀请，接收者接受后才在事务内创建共途。**仍然不提供** `POST /api/v1/passages`；公开创建接口会让一方替另一方表达同意，违反 PASSAGE-04.1。完成由 TASK-015 改为投递链路自动判定，**不提供** `POST /api/v1/passages/:id/complete`；测试夹具仍可用非生产脚本建立历史共途或已完成共途，但邀请、接受与自动完成路径必须通过 HTTP/Worker 验证。
+关系发起的双方同意流程由 TASK-014 实现：故事作者显式开启邀请，读者创建 PENDING 邀请，接收者接受后才在事务内创建共途。TASK-016 增加“从上一程续程”的第二种来源：已完成/已归档共途的参与者可以发起续程邀请，对方接受后创建新的 Passage ID，旧共途不被改写。**仍然不提供** `POST /api/v1/passages`；公开创建接口会让一方替另一方表达同意，违反 PASSAGE-04.1。完成由 TASK-015 改为投递链路自动判定，**不提供** `POST /api/v1/passages/:id/complete`；测试夹具仍可用非生产脚本建立历史共途或已完成共途，但邀请、接受、续程与自动完成路径必须通过 HTTP/Worker 验证。
 
 详情与列表返回本人可观察的 `permissions.canSend`，由 `PassagePolicy` 计算：查看者是参与者、恰好两名参与者、进度为 `ACTIVE`、双方均为 `ALLOW` 时才为 true。记忆可见性不参与该判定，也不由 `progress_status` 推导。
 
@@ -241,3 +242,52 @@ A 寄出原信（DELIVERED）
 - 只有一方送达、同一方多封、另一方受限时不完成；`ONGOING/SEASONAL` 不自动完成，仍可继续交换并形成多页。
 - 已归档共途不因后续送达变成 `COMPLETED`；重复扫描/并发扫描不重复写事件。
 - 手动完成端点 404；Web 无完成按钮；既有停泊、续程、归档、回信、日记、信友与封锁回归通过。
+
+## PASSAGE-12 续程与新的 Passage ID（TASK-016 实现）
+
+> 2026-10-31 实现并验收。续程是“新一程”，不是旧共途的状态回退，也不是自动建立信友。
+> 本文件仍不设计信友发起新共途（PAS-06）的专项流程。
+
+### 12.1 目标与规则
+
+- 只有上一程的**参与者**可以从 `COMPLETED` 或 `ARCHIVED` 共途发起续程邀请；`ACTIVE` 不能续程。
+- 续程不是直接创建共途：仍由发起人创建 PENDING 邀请，对方接受后才在事务内创建新的 Passage ID。
+- 新共途使用新的 UUID，`kind = ONE_OFF`，`progressStatus = ACTIVE`，`previousPassageId` 指向上一程。
+- 旧共途的主题、进度、`completedAt` / `archivedAt`、明信片、双城日记与个人记忆**不被改写、复制或删除**。
+- 旧共途不自动归档；也不因为续程被隐藏。新共途与旧共途是两段独立经历。
+- 新共途仍是两人共途；不改变参与者、不自动成为信友、不改变任何一方 `consent_state`。
+- 续程不绕过封锁、接信状态、每日 2 次邀请限额、同一对用户最多一个 PENDING、以及“除上一程外还有未归档共途”检查。
+- 主题 1–80 字符，去首尾空白；可以沿用旧主题，也可以写新主题。
+
+### 12.2 数据模型
+
+- `passages.previous_passage_id UUID NULL`：指向上一程；FK `ON DELETE RESTRICT`；自指检查 `previous_passage_id <> id`；索引。
+- `passage_invitations.previous_passage_id UUID NULL`：续程邀请的来源；FK `ON DELETE RESTRICT`；索引。
+- `passage_invitations.story_id` 改为可空；检查 `story_id` 与 `previous_passage_id` **恰好一个非空**。
+- 不新增正文、不复制旧主题、不做数据回填。
+
+### 12.3 API 与 DTO
+
+- `POST /api/v1/passages/:id/continue`，body 只含 `topic`；返回 `InvitationDto`，201。
+- `PassageSummaryDto` 增加 `previousPassage: { id, topic } | null`。
+- `InvitationDto` 增加 `previousPassage: { id, topic } | null`；故事邀请为 `null`。
+- 接受仍使用 `POST /api/v1/invitations/:id/accept`；新共途在同一事务中创建。
+- 错误：未登录 401；非参与者/`ADMIN`/非法 UUID 404；`ACTIVE` 409 `PASSAGE_STATE_CONFLICT`；对方非 `OPEN` 403 `INVITATION_NOT_ALLOWED`；封锁 403 `CONTACT_BLOCKED`；重复 PENDING 409 `INVITATION_ALREADY_PENDING`；另有未归档共途 409 `INVITATION_STATE_CONFLICT`；主题非法 422。
+- 不返回 email、正文、作者 ID、坐标、密码或会话字段。
+
+### 12.4 Web
+
+- 共途详情在 `COMPLETED/ARCHIVED` 时显示「开启下一程」；`ACTIVE` 时不显示。
+- 新共途详情显示「续自」并链接上一程；旧共途不显示反向链接。
+- 新增 `/passages/:id/continue`：旧主题上下文、主题输入、提交、四态。
+- `/passages` 邀请区域显示「续自：旧主题」；接受后进入新共途详情。
+- 同一路由组件切换 `:id` 时必须重新读取详情，不能复用旧页面数据。
+- 390px 无横向溢出、键盘可用；不显示通知、已读或倒计时。
+
+### 12.5 验收
+
+- `COMPLETED` / `ARCHIVED` 参与者可以创建续程邀请；`ACTIVE`、非参与者、`ADMIN` 非参与者、对方 RESTING、封锁、重复 PENDING、另有未归档共途均按约定拒绝。
+- 接受后新 Passage ID 与旧 ID 不同；新共途 `previousPassage` 正确、ACTIVE、两名参与者、可寄信。
+- 旧共途的主题、进度、完成/归档时间、信件与日记保持不变；不自动归档旧共途。
+- 数据库拒绝“无来源邀请”和“上一程指向自己”；迁移可空库重放。
+- Web 详情入口、续程页、邀请区域、路由参数刷新与 390px 可用；既有共途、邮局、回信、日记、信友、封锁、故事与认证回归通过。

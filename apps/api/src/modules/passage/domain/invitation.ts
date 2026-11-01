@@ -151,3 +151,44 @@ export function invitationCreateBlockReason(
   }
   return null;
 }
+
+export type ContinuationBlockReason =
+  | 'NOT_ACCESSIBLE'
+  | 'NOT_COMPLETED'
+  | 'COUNTERPART_NOT_OPEN'
+  | 'BLOCKED';
+
+export interface ContinuationCreateContext {
+  previousStatus: 'ACTIVE' | 'COMPLETED' | 'ARCHIVED' | null;
+  isParticipant: boolean;
+  participantCount: number;
+  counterpartOpen: boolean;
+  blocked: boolean;
+}
+
+/**
+ * 续程资格：只能从已结束（COMPLETED/ARCHIVED）的共途发起，
+ * 且对方当前 OPEN、双方未封锁。重复 PENDING 与“已有另一段未归档共途”
+ * 由 Repository 事务按数据库事实判断。
+ */
+export function continuationCreateBlockReason(
+  context: ContinuationCreateContext,
+): ContinuationBlockReason | null {
+  if (
+    !context.previousStatus ||
+    !context.isParticipant ||
+    context.participantCount !== 2
+  ) {
+    return 'NOT_ACCESSIBLE';
+  }
+  if (context.previousStatus === 'ACTIVE') {
+    return 'NOT_COMPLETED';
+  }
+  if (!context.counterpartOpen) {
+    return 'COUNTERPART_NOT_OPEN';
+  }
+  if (context.blocked) {
+    return 'BLOCKED';
+  }
+  return null;
+}

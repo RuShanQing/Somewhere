@@ -4,7 +4,7 @@
 
 ## 0. 当前实现进度（2026-10-31）
 
-> 截至 TASK-015 完成。这里只记录代码与验收状态，不代表 PRD 全部完成；实际结果以 `tasks/current.md` 和 `artifacts/verification/` 为准。
+> 截至 TASK-016 完成。这里只记录代码与验收状态，不代表 PRD 全部完成；实际结果以 `tasks/current.md` 和 `artifacts/verification/` 为准。
 
 | 规范 | 当前状态 | 已实现 | 尚未实现 |
 |---|---|---|---|
@@ -16,7 +16,7 @@
 | [06-city-stories.md](06-city-stories.md) | TASK-005 完成；TASK-014 补开关 | 故事草稿/提交/撤回、管理员审核、公开故事站与详情、城市容量与提交配额、故事级“接受共途邀请”开关 | 显示城市/上地图、匿名作者、30 天轮换 |
 | [07-world-memory-map.md](07-world-memory-map.md) | TASK-006 完成 | 城市聚合接口、`/discover/map` 城市入口页、单城市故事页；复用同一 `Story ID` 与审核状态 | 地图渲染技术（MAP-06 明确列为非目标） |
 | [08-goodwill-relay.md](08-goodwill-relay.md) | 未开始（P1） | 无 | 接力匹配、匿名、终止 |
-| [09-shared-passage.md](09-shared-passage.md) | TASK-015 自动完成 | 列表/详情、停泊/续程/归档、`canSend`、非生产 seed、并发与幂等、邮局 `passage_id` 接入、共途内回信闭环、故事来源邀请/接受/拒绝/取消、双方各一封送达后自动完成（仅 `ONE_OFF`） | 信友发起新共途、续程专门入口、纪念册、通知 |
+| [09-shared-passage.md](09-shared-passage.md) | TASK-016 续程完成 | 列表/详情、停泊/续程/归档、`canSend`、非生产 seed、并发与幂等、邮局 `passage_id` 接入、共途内回信闭环、故事来源邀请/接受/拒绝/取消、双方各一封送达后自动完成（仅 `ONE_OFF`）、从已完成/已归档共途发起续程并创建新 Passage ID | 信友发起新共途、纪念册、通知 |
 | [10-penpals.md](10-penpals.md) | TASK-010 完成 | 双方同意、撤销/拒绝、三组列表、封锁优先、邮局收件人接入 | 信友发起新共途、信友专属暂停、通知、纪念册 |
 | [11-memories.md](11-memories.md) | TASK-013 完成 | 个人记忆 CRUD、双城日记 `diary_pages` 幂等生成、列表（无正文）与只读双页（双方可读、第三人 404） | 共同手帐、来源引用、公开/分享/导出、日记删除 |
 | [12-safety-and-moderation.md](12-safety-and-moderation.md) | TASK-010 封锁覆盖信友 | 通用 Origin/限流/错误基线、`ADMIN` 故事审核与审计、`user_blocks`、封锁列表/创建/解除、邮局/共途/信友拦截 | 举报、通用安全处置、`RESTRICT`、封锁后隐藏历史 |
@@ -24,8 +24,8 @@
 | [14-story-deferred-scope.md](14-story-deferred-scope.md) | 范围决策 | TASK-005 已按边界实现；TASK-014 补邀请开关 | 显示城市/上地图、匿名作者、30 天轮换等 |
 | [15-roles-and-permissions.md](15-roles-and-permissions.md) | 规划（未实现） | 当前仍为 `USER/ADMIN`；`GUEST` 仅表示未登录 | `MODERATOR` 最小切片、`ADMIN` 用户/角色管理、`CURATOR` 与精选专题 |
 
-**最近任务**：TASK-001 基础工程与认证；TASK-002 AUTH 收敛；TASK-003 城市与最小资料；TASK-004 邮局与距离延迟投递；TASK-005 城市故事站与最小审核闭环；TASK-006 世界记忆地图业务入口；TASK-007 共途状态与参与者许可；TASK-008 共途通信许可接入邮局；TASK-009 最小封锁；TASK-010 双向信友与邮局接入；TASK-011 个人记忆（DONE）；TASK-012 共途回信（DONE）；TASK-013 双城日记（DONE）；TASK-014 共途邀请与故事开关（DONE）；TASK-015 自动完成判定（DONE）。
-**下一任务**：建议从 PAS-04 续程、PAS-06 信友发起新共途、通知或举报中选择一个 P0 缺口，待批准。邀请专项测试已由 TASK-014 完成并限定范围；仍不进入二维/三维地图渲染。
+**最近任务**：TASK-001 基础工程与认证；TASK-002 AUTH 收敛；TASK-003 城市与最小资料；TASK-004 邮局与距离延迟投递；TASK-005 城市故事站与最小审核闭环；TASK-006 世界记忆地图业务入口；TASK-007 共途状态与参与者许可；TASK-008 共途通信许可接入邮局；TASK-009 最小封锁；TASK-010 双向信友与邮局接入；TASK-011 个人记忆（DONE）；TASK-012 共途回信（DONE）；TASK-013 双城日记（DONE）；TASK-014 共途邀请与故事开关（DONE）；TASK-015 自动完成判定（DONE）；TASK-016 续程与新的 Passage ID（DONE）。
+**下一任务**：建议从 PAS-06 信友发起新共途、通知或举报中选择一个 P0 缺口，待批准。邀请专项测试已由 TASK-014 完成并限定范围；仍不进入二维/三维地图渲染。
 **角色规划**：四角色设计已记录在 [15-roles-and-permissions.md](15-roles-and-permissions.md)，但不改变上述顺序；`MODERATOR`、`ADMIN` 角色管理、`CURATOR` 均需另立任务，当前不得实现。`ADMIN` 不允许查看其他用户的邮箱，也不允许读取私人信件或私人记忆。
 
 ## 1. 四个主导航与规格映射

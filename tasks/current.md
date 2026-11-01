@@ -1,153 +1,161 @@
-# 当前开发任务 · TASK-015
+# 当前开发任务 · TASK-016
 
-状态：**DONE（TASK-015 已完成并通过门禁，等待下一任务指令）**
+状态：**DONE（TASK-016 已完成并通过门禁，等待下一任务指令）**
 
-任务名称：**PAS-02 切片：完成判定由双方已送达明信片自动决定**
+任务名称：**PAS-04 切片：续程邀请、新的 Passage ID 与旧共途保留**
 
-任务类型：P0 共途 / 完成判定
+任务类型：P0 共途 / 续程
 
 优先级：P0
 
-变更授权：本文件授权范围内；TASK-014 验收记录已归档到 `tasks/archive/TASK-014.md`。
+变更授权：本文件授权范围内；TASK-015 验收记录已归档到 `tasks/archive/TASK-015.md`。
 
 ## 1. 背景与目标
 
-PRD 规定共途的 MVP 完成条件是「双方各寄一张已成功送达的明信片」，`POST /passages/{id}/complete` 应由服务端判断，不能相信前端标记。TASK-007 当时没有投递链路，先提供了手动完成端点；TASK-012/013 补齐回信与双城日记后，这个缺口会让「一封都没寄」的共途也能被标记完成。
+PRD 的 PAS-04 要求“创建新 Passage ID，旧共途内容不被改写”。TASK-014 的邀请只能来自故事，TASK-015 补上了自动完成，但仓库仍没有“从上一程发起下一程”的产品入口。
 
 本任务只做：
 
 ```text
-双方各有一封 DELIVERED 明信片（同一 passage）
-→ Worker 投递后自动 COMPLETED
-→ 写一条 COMPLETED 事件
-→ 移除手动完成端点与按钮
+已完成/已归档的共途
+→ 参与者发起续程邀请
+→ 对方接受
+→ 新的 Passage ID（ACTIVE）
+→ 旧共途的主题、状态、时间、信件与日记不变
 ```
 
-不实现通知、续程、信友联动、共同手帐或新的状态维度。
+不实现 PAS-06 信友发起新共途、通知、共同手帐、地图渲染、角色扩展或认证改动。
 
 ## 2. 已确认的范围决策
 
 | 决策 | 结论 |
 |---|---|
-| 完成条件 | 同一 `passage_id` 内，两名参与者各自至少有一封 `status=DELIVERED` 的明信片 |
-| 发送者判定 | 按 `sender_id` 去重；两名参与者都必须出现在已送达发送者集合中 |
-| 受限内容 | `RESTRICTED`、`IN_TRANSIT` 都不计入完成条件 |
-| 触发方 | `PostcardDeliveryService.deliverDue()` 在投递后调用完成判定；不新增 Worker |
-| 补偿 | 每轮扫描执行一次已完成候选的对账；历史遗漏可在下一轮自动补上 |
-| 事件 actor | 最近一封已送达明信片的发送者；必须是该共途参与者 |
-| 共途类型 | 仅 `ONE_OFF` 自动完成；`ONGOING` / `SEASONAL` 保持 `ACTIVE`，可继续交换并形成多页，归档结束 |
-| 只允许 ACTIVE | `ARCHIVED` 是终态，不自动改成 COMPLETED；`COMPLETED` 重复判定为 NOOP |
-| 通信意愿 | 停泊 / `CLOSED` 不阻止已经发生的完成；完成不回写 `consent_state` |
-| 双城日记 | 仍由既有 `MemoryService.generateDueDiaries()` 独立生成，不依赖 `progress_status` |
-| 手动完成 | **移除** `POST /api/v1/passages/{id}/complete` 与 Web「完成这段共途」按钮 |
-| 数据库 | 不新增表、不新增列、不做数据迁移；使用既有 `postcards`、`passages`、`passage_events` |
-| 通知 | 不做；完成状态在下次读取共途时可见 |
+| 来源 | 只能从 `COMPLETED` / `ARCHIVED` 共途发起；`ACTIVE` 返回 409 |
+| 发起人 | 必须是上一程的参与者；非参与者、`ADMIN` 非参与者统一 404 |
+| 接收者 | 上一程的另一名参与者；对方必须 `OPEN`，任一方向封锁拒绝 |
+| 同意 | 续程仍走邀请/接受；不提供直接创建新共途的 HTTP 入口 |
+| 新共途 | 新 UUID、`kind=ONE_OFF`、`ACTIVE`、两名参与者、`previous_passage_id` 指向上一程 |
+| 旧共途 | 不自动归档、不改主题、不改进度、不改时间、不复制/删除信件与日记 |
+| 来源字段 | 邀请必须恰好有一个来源：`story_id` 或 `previous_passage_id` |
+| 重复 | 同一对用户最多一个 PENDING；除上一程外还有未归档共途时拒绝 |
+| 限额 | 继承每日 2 次邀请限额 |
+| 主题 | 新主题 1–80 字符；可以沿用或改写上一程主题 |
+| 回链 | 新共途返回 `previousPassage`；旧共途不新增反向字段 |
+| 通知 | 不做；续程邀请在 `/passages` 邀请区域可见 |
 
 ## 3. 功能范围
 
-### 3.1 领域与仓储
+### 3.1 数据库
 
-- 新增纯函数 `apps/api/src/modules/passage/domain/passage-completion.ts`：
-  - `isBilateralDeliveryComplete(participantIds, deliveredSenderIds)`。
-- `PassageRepository` 增加 `findByIdWithParticipants(id)`；不改变既有写操作语义。
-- 新增 `PassageCompletionService`：
-  - 读取共途与参与者；
-  - 只处理 `ACTIVE`；
-  - 用纯函数确认双方都已送达；
-  - 复用 `applyProgressAction('COMPLETE')` 写状态与事件；
-  - 并发归档导致的 `PASSAGE_STATE_CONFLICT` 视为 NOOP。
-- `PassageModule` 导出 `PassageCompletionService`。
+新增一次迁移 `20261031120000_add_passage_continuation`：
 
-### 3.2 投递链路
+- `passages.previous_passage_id UUID NULL`
+  - FK → `passages(id)` `ON DELETE RESTRICT`
+  - `CHECK (previous_passage_id IS NULL OR previous_passage_id <> id)`
+  - 索引 `(previous_passage_id)`
+- `passage_invitations.story_id` 改为可空
+- `passage_invitations.previous_passage_id UUID NULL`
+  - FK → `passages(id)` `ON DELETE RESTRICT`
+  - `CHECK ((story_id IS NOT NULL) <> (previous_passage_id IS NOT NULL))`
+  - 索引 `(previous_passage_id)`
+- 不新增表、不新增正文、不做数据回填。
 
-- `PostcardRepository` 增加只读查询：
-  - `findBilateralDeliveredPassages(limit)`：只读 `postcards`，按 `passage_id` 分组，返回 `{ passageId, senderIds, actorId }`；
-  - 不 join `passages`，不跨模块读取共途表。
-- `PostcardDeliveryService.deliverDue()`：
-  1. 执行既有投递；
-  2. 调用完成判定对账；
-  3. 返回投递数量。
-- 单个候选完成失败不阻塞同批其它候选；完成失败不回滚已投递的明信片，下一轮扫描重试。
-- `run-delivery-once` 与 Worker 不需要新增调用。
+### 3.2 后端接口
 
-### 3.3 API / Web
+| Method | Path | 说明 |
+|---|---|---|
+| POST | `/api/v1/passages/:id/continue` | body 只含 `topic`；创建 PENDING 续程邀请，返回 `InvitationDto` |
 
-- 删除 `POST /api/v1/passages/:id/complete`。
-- `PassageService.complete()` 删除；`archive` 保持不变。
-- `packages/api-client` 删除 `completePassage`；契约路径从 44 降到 43。
-- `PassageDetailView` 删除完成按钮、`complete` action 与成功文案；ACTIVE 时显示说明：
-  - 「双方各有一封明信片送达后，这段共途会自动完成；你也可以随时归档。」
-- 已完成共途仍显示「已完成」徽标与信友入口；不显示手动完成入口。
+规则：
+
+- 未登录 401 `AUTH_REQUIRED`；
+- 非参与者、非法 UUID、`ADMIN` 非参与者：404 `RESOURCE_NOT_ACCESSIBLE`；
+- `ACTIVE` 上一程：409 `PASSAGE_STATE_CONFLICT`；
+- 对方非 `OPEN`：403 `INVITATION_NOT_ALLOWED`；
+- 封锁：403 `CONTACT_BLOCKED`；
+- 已有 PENDING：409 `INVITATION_ALREADY_PENDING`；
+- 除上一程外还有未归档共途：409 `INVITATION_STATE_CONFLICT`；
+- 主题非法：422 `VALIDATION_ERROR`；
+- 创建不生成明信片。
+
+接受仍使用 `POST /api/v1/invitations/:id/accept`；事务内创建新共途并写入 `previous_passage_id`。
+
+### 3.3 DTO / 契约
+
+- `PassageSummaryDto` 增加 `previousPassage: { id, topic } | null`。
+- `InvitationDto` 增加 `previousPassage: { id, topic } | null`。
+- `CreateContinuationInvitationDto` 只含 `topic`；来源由路径解析。
+- 不返回 email、正文、作者 ID、坐标、密码或会话字段。
+- OpenAPI 路径从 43 增至 44；重新生成客户端。
+
+### 3.4 Web
+
+- `/passages/:id`：`COMPLETED/ARCHIVED` 时显示「开启下一程」；展示「续自」链接。
+- 新增 `/passages/:id/continue`：旧主题上下文、下一程主题、提交、四态。
+- `/passages` 邀请区域：续程邀请显示「续自：旧主题」。
+- 修复同一路由组件切换 `:id` 时不重新加载的问题。
+- 390px 无横向溢出、键盘可用；不显示通知/已读/倒计时。
 
 ## 4. 明确不做
 
-- 不新增 `COMPLETION_PENDING`、`completed_by`、`delivery_count` 或任何新表/列。
-- 不改变停泊、续程、归档、信友、封锁、记忆可见性规则。
-- 不改变明信片投递时间、在途保密、回信规则。
-- 不增加通知、已读、倒计时或“等待完成”提醒。
-- 不做历史数据回填迁移；由 Worker 对账自然补上。
-- 不做 PAS-04 续程、PAS-06 信友发起新共途、举报、角色扩展。
+- PAS-06 信友发起新共途；
+- 自动归档旧共途、旧共途反向 `continuedBy` 字段、续程树/多级时间线；
+- 复制旧主题、信件正文、日记或记忆；
+- 通知、邀请附言、用户搜索；
+- 修改 TASK-015 的自动完成规则；
+- 修改故事邀请开关、认证、会话、密码、角色；
+- 举报、`RESTRICTED` 写入口、地图渲染、善意接力、共同手帐。
 
 ## 5. 工作拆分
 
-- [x] `T15-01` 任务卡、`specs/09`、`specs/00-index.md`、`docs/architecture.md`、`docs/testing.md` 口径。
-- [x] `T15-02` RED：完成纯函数、投递后自动完成、未满足条件、归档终态、并发幂等、手动端点 404。
-- [x] `T15-03` 领域纯函数、`PassageRepository.findByIdWithParticipants`、`PassageCompletionService`。
-- [x] `T15-04` `PostcardRepository` 候选查询与 `PostcardDeliveryService` 对账接入。
-- [x] `T15-05` 删除手动完成端点/服务/客户端，重生成 OpenAPI 与契约。
-- [x] `T15-06` Web 详情页移除按钮并补充自动完成说明。
-- [x] `T15-07` 调整集成、E2E、Smoke；全量 `pnpm verify`。
-- [x] `T15-08` 故障注入、证据归档、文档同步。
+- [x] `T16-01` 任务卡、`specs/09` PASSAGE-12、`specs/00-index`、`docs/architecture`、`docs/testing` 口径。
+- [x] `T16-02` RED：续程资格纯函数、创建/接受、旧共途不变、数据库来源约束、契约、E2E、Smoke。
+- [x] `T16-03` 迁移与 Prisma 自关联；更新清库顺序（如需要）。
+- [x] `T16-04` 邀请来源可空、续程创建服务、接受事务写入 `previous_passage_id`。
+- [x] `T16-05` DTO、OpenAPI、客户端与契约。
+- [x] `T16-06` Web：详情入口、续程页、邀请区域、路由参数刷新。
+- [x] `T16-07` E2E、Smoke、全量 `pnpm verify`。
+- [x] `T16-08` 故障注入、证据归档、文档同步。
 
 ## 6. 验收条件
 
-### AC-01 · 自动完成
+### AC-01 · 创建续程邀请
 
-Given 同一段 ACTIVE `ONE_OFF` 共途内 A、B 各有一封 `IN_TRANSIT` 明信片已到期；When Worker 投递；Then 两封都 `DELIVERED`，共途变为 `COMPLETED`、`completedAt` 非空、恰好一条 `COMPLETED` 事件；`canSend=false`。
+Given 一段 `COMPLETED` 或 `ARCHIVED` 共途的参与者；When `POST /passages/:id/continue`；Then 201 PENDING，`previousPassage` 正确，`story=null`；ACTIVE 409；非参与者/ADMIN 404；对方非 OPEN 403；封锁 403；重复 PENDING 409；除上一程外有未归档共途 409；主题 1–80。
 
-### AC-02 · 未满足条件
+### AC-02 · 接受与旧共途不变
 
-Given 只有 A 送达、或 A 有两封而 B 没有、或 B 的明信片为 `RESTRICTED`、或共途已 `ARCHIVED`、或共途为 `ONGOING/SEASONAL`；When Worker 投递/对账；Then 共途保持 `ACTIVE` 或 `ARCHIVED`，不写 `COMPLETED` 事件；`ONGOING/SEASONAL` 仍可继续交换并生成多页日记。
+Given 接收者接受续程邀请；When 事务完成；Then 新 Passage ID 与旧 ID 不同，`previousPassage` 指向旧 ID，新共途 ACTIVE、两名参与者、`canSend=true`；旧共途主题、进度、`completedAt/archivedAt`、信件与日记不变；不自动归档旧共途。
 
-### AC-03 · 幂等与并发
+### AC-03 · 数据库
 
-Given 两封都已送达；When Worker 重复扫描或两个进程并发扫描；Then 共途只完成一次，`COMPLETED` 事件恰好一条；重复完成不改变 `completedAt`。
+只有一次新增迁移；空库可重放；`story_id` 可空、`previous_passage_id` 外键、来源恰好一个检查、自指检查、索引存在；无来源邀请与自指上一程被数据库拒绝。
 
-### AC-04 · 手动入口移除
+### AC-04 · 列表与 DTO
 
-Given 任一参与者；When 调用 `POST /api/v1/passages/:id/complete`；Then 404，不改变状态、不写事件；Web 不再显示「完成这段共途」。
+续程邀请在 `incoming/outgoing` 中显示 `previousPassage`；故事邀请为 `null`；列表不返回 email、正文、作者 ID、坐标。
 
-### AC-05 · 回归
+### AC-05 · Web
 
-- 停泊 / 续程 / 归档语义不变；归档后仍可读；重复归档幂等。
-- 完成不回写双方 `consent_state`；停泊或 `CLOSED` 不阻止已发生的完成。
-- 双城日记仍由两封已送达生成，列表/详情权限不变。
-- 信友资格仍只依据 `completedAt`，新自动完成可正常请求信友。
-- 既有邮局、回信、封锁、邀请、故事、认证测试保持通过。
+详情页 `COMPLETED/ARCHIVED` 可进入续程页；续程页提交后显示等待回应；邀请区域显示「续自」；接受后新详情显示「续自」并可寄信；旧详情仍显示原状态；390px 无横向溢出；键盘可用。
 
-### AC-06 · 数据库与契约
+### AC-06 · 回归与门禁
 
-- 无新增迁移；既有 `passages`、`postcards`、`passage_events` 约束不变。
-- OpenAPI 移除 `/api/v1/passages/{id}/complete`；路径总数为 43；客户端生成一致。
-- 响应字段白名单不变，不泄露正文、email、作者 ID 或坐标。
+TASK-001～015 全部测试保持通过；`pnpm lint`、`typecheck`、`build`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`pnpm verify` 实际运行并 exit 0；故障注入后返回非 0 并恢复。
 
-### AC-07 · Web
+### AC-07 · 安全
 
-Given 双方各有一封已送达；When 参与者打开共途详情；Then 显示「已完成」、隐藏「写一张明信片」、不显示完成按钮；390px 无横向溢出；归档仍可用。
-
-### AC-08 · 回归与门禁
-
-TASK-001～014 全部测试保持通过；`pnpm lint`、`typecheck`、`build`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`pnpm verify` 实际运行并 exit 0；故障注入后返回非 0 并恢复。
+续程不绕过封锁、接信状态、参与者校验或每日限额；`ADMIN` 无私人内容直通权限；响应/日志无 email、正文、坐标、密码或会话。
 
 ## 7. 开发步骤
 
-1. 文档口径与本任务卡。
-2. RED：纯函数矩阵、投递后完成、未满足条件、归档终态、并发幂等、手动 404。
-3. 领域纯函数与完成服务。
-4. 投递仓储候选查询与 Worker 对账接入。
-5. 删除手动端点/服务/客户端并重生成契约。
-6. Web 详情调整。
-7. 集成、E2E、Smoke 调整与全量回归。
+1. 文档口径与任务卡。
+2. RED：续程纯函数、创建/接受、旧共途不变、数据库约束、契约、E2E、Smoke。
+3. 迁移与 Prisma Client。
+4. 邀请来源与接受事务。
+5. DTO、OpenAPI 与契约。
+6. Web 页面与路由刷新。
+7. E2E、Smoke、全量回归。
 8. 故障注入、证据归档、文档同步。
 
 ## 8. 执行记录（完成后填写）
@@ -156,35 +164,33 @@ TASK-001～014 全部测试保持通过；`pnpm lint`、`typecheck`、`build`、
 |---|---|
 | 开始时间 | 2026-10-31（UTC+8） |
 | 环境 | macOS；Node v24.20.0；pnpm 12.15.0；PostgreSQL 17.11；Playwright 1.64.1 + 本机 Chrome |
-| 代码变更 | `passage/domain/passage-completion.ts`；`PassageRepository.findByIdWithParticipants`；`PassageCompletionService`；`PostcardRepository.findBilateralDeliveredPassages`；`PostcardDeliveryService` 投递后对账；删除 `POST /passages/:id/complete`、`PassageService.complete` 与 Web 完成按钮；`seed-passage.mjs --completed`；OpenAPI 客户端与契约；集成/E2E/Smoke |
-| 新增 / 更新测试 | 后端单元 22 文件 / 149 用例（新增 1 文件 / 4 用例）；Web 单元 11 文件 / 72 用例（不变）；集成 14 文件 / 143 用例（净增 3 条）；契约 43 条路径（移除 1 条手动完成）；Playwright 25 用例（修改回信/共途/信友路径，数量不变）；Smoke 23 项（修改信友完成准备与手动 404 检查，数量不变） |
+| 代码变更 | 第 15 次迁移 `20261031120000_add_passage_continuation`；`passages.previous_passage_id`；`passage_invitations.story_id` 可空 + `previous_passage_id` + 来源恰好一个检查；`continuationCreateBlockReason`；`PassageInvitationService.createContinuation`；接受事务写入 `previous_passage_id`；`POST /passages/:id/continue`；`PassageSummaryDto`/`InvitationDto` 增加 `previousPassage`；`CreateContinuationInvitationDto`；Web 详情「开启下一程」「续自」、`/passages/:id/continue`、邀请区域「续自」、详情路由参数刷新；OpenAPI/客户端/契约/E2E/Smoke |
+| 新增 / 更新测试 | 后端单元 22 文件 / 153 用例（新增 4 条续程资格）；Web 单元 11 文件 / 74 用例（新增 2 条续程提示）；集成 15 文件 / 153 用例（新增 1 文件 / 10 条）；契约 44 条路径（新增 1 条）；Playwright 26 用例（新增 1 条）；Smoke 24 项（新增 1 项） |
 | 实际运行命令 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm test:unit`、`pnpm test:integration`、`pnpm test:contract`、`pnpm test:architecture`、`pnpm test:e2e`、`pnpm test:smoke`、`pnpm verify`；故障注入后再次 `pnpm verify` |
-| 通过项 | 全部命令 exit 0；`pnpm verify` 9/9 PASS；证据 `artifacts/verification/TASK-015/final-verify.log`、`artifacts/verification/TASK-015/verify/2026-10-31T08-50-15-526Z` |
-| 未通过 / 阻塞 | 无遗留阻塞。实现中发现 `ONGOING` 共途若也自动完成，会导致 TASK-013 的多页日记不可达；已收敛为仅 `ONE_OFF` 自动完成，`ONGOING/SEASONAL` 保持 ACTIVE 直到归档，并有集成测试覆盖 |
+| 通过项 | 全部命令 exit 0；`pnpm verify` 9/9 PASS；证据 `artifacts/verification/TASK-016/final-verify.log`、`artifacts/verification/TASK-016/verify/2026-11-01T05-48-17-128Z` |
+| 未通过 / 阻塞 | 无遗留阻塞。首次 E2E 暴露 `/passages/:id` 参数切换时组件复用旧详情；已增加路由参数 watch 并复跑通过 |
 | 验收结论 | **DONE · PASS** |
 
 ### 8.1 验收证据（实测）
 
 | 验收项 | 证据 | 结果 |
 |---|---|---|
-| AC-01 自动完成 | 集成：`ONE_OFF` 双方各一封投递后 `COMPLETED`、`completedAt` 非空、恰一条 `COMPLETED` 事件、`canSend=false`、许可仍为 ALLOW | PASS |
-| AC-02 未满足条件 | 集成：只有一方送达、同一方两封、另一方 `RESTRICTED` 均保持 ACTIVE；已归档共途保持 ARCHIVED 且不写 `COMPLETED`；`ONGOING` 多页交换仍可继续 | PASS |
-| AC-03 幂等与并发 | 集成：重复扫描不重复事件；自动完成与归档并发时终态为 COMPLETED/ARCHIVED 且事件不超过 1 条 | PASS |
-| AC-04 手动入口移除 | 集成：`POST /passages/:id/complete` 返回 404 且不改变状态；Web E2E 无完成按钮；Smoke 断言 404 | PASS |
-| AC-05 回归 | 停泊/续程/归档、回信、双城日记、信友资格、封锁、邀请、故事、认证测试全部通过；日记在停泊且自动完成后仍可读 | PASS |
-| AC-06 数据库与契约 | 无新增迁移；契约 43 条路径，OpenAPI 与客户端一致；字段白名单不变 | PASS |
-| AC-07 Web | E2E：回信送达后共途显示「已完成」、无完成按钮、无写信入口；390px 无横向溢出；归档仍可用 | PASS |
-| AC-08 回归与门禁 | 单元 149、Web 72、集成 143、契约 43、E2E 25、Smoke 23 全部通过；`pnpm verify` 9/9 PASS；故障注入 integration + E2E FAIL、exit 1 | PASS |
+| AC-01 创建续程 | 集成：ACTIVE 409；COMPLETED/ARCHIVED 201；非参与者/ADMIN 404；RESTING 403；封锁 403；重复 PENDING 409；另有未归档共途 409；主题 1–80 | PASS |
+| AC-02 接受与旧共途不变 | 集成：新 UUID、`previousPassage` 正确、新 ACTIVE/两名参与者/`canSend=true`；旧主题、进度、完成时间不变；新共途可寄信 | PASS |
+| AC-03 数据库 | 第 15 次迁移；`story_id` 可空、`previous_passage_id` 外键、来源恰好一个检查、自指检查、索引；无来源邀请与自指上一程被拒绝 | PASS |
+| AC-04 列表与 DTO | 续程邀请显示 `previousPassage`；故事邀请为 `null`；字段白名单无 email/正文/作者 ID/坐标 | PASS |
+| AC-05 Web | E2E：已完成详情 → 开启下一程 → 对方接受 → 新详情「续自」/旧主题链接/可寄信；旧详情仍已完成；390px 无横向溢出 | PASS |
+| AC-06 回归与门禁 | 单元 153、Web 74、集成 153、契约 44、E2E 26、Smoke 24 全部通过；`pnpm verify` 9/9 PASS；故障注入 integration/E2E/Smoke FAIL、exit 1 | PASS |
+| AC-07 安全 | 续程不绕过参与者、接信状态、封锁与限额；`ADMIN` 非参与者 404；响应无 email/正文/坐标/密码/会话 | PASS |
 
 补充说明：
 
-- RED：完成纯函数模块不存在时单元测试失败（`red-completion-unit.log`）；自动完成未实现、手动端点仍存在时集成 2 条失败（`red-completion-api.log`）。
-- 失败证明：临时关闭 `PostcardDeliveryService` 的完成对账后，集成「双方各一封送达后自动完成」与 E2E 回信用例失败，`pnpm verify` 在 `test:integration` 与 `test:e2e` 判 FAIL、exit 1；日志 `red/verify-failure-proof.log`、`red/verify-gate-failure.log`。恢复后全量门禁 9/9 PASS。
-- 设计收敛：`ONE_OFF` 自动完成；`ONGOING/SEASONAL` 保持 ACTIVE，可继续交换并形成多页，归档结束。这样既满足“双方各一封送达后完成”，也不破坏 TASK-013 的多页日记。
-- 状态：完成不写 `consent_state`；停泊/`CLOSED` 不阻止已发生的送达事实。事件 `actor_id` 为最近一封已送达明信片的发送者。
-- 历史数据：无回填迁移；历史 ACTIVE `ONE_OFF` 共途若已满足条件，会在下一次 Worker 对账时自动完成。
-- 仍未实现：通知、PAS-04 续程专门入口、PAS-06 信友发起新共途、举报与角色扩展。
+- RED：`continuationCreateBlockReason` 缺失时续程单元失败（`red-continuation-unit.log`）；`POST /passages/:id/continue` 未注册时集成 404（`red-continuation-api.log`）。
+- 失败证明：临时在接受事务中丢弃 `previousPassageId` 后，集成续程用例、E2E 与 Smoke 均失败，`pnpm verify` 在 `test:integration`、`test:e2e`、`test:smoke` 判 FAIL、exit 1；日志 `red/verify-failure-proof.log`、`red/verify-gate-failure.log`。恢复后全量门禁 9/9 PASS。
+- 设计：新共途 `kind=ONE_OFF`；旧共途不自动归档、不复制内容、不新增反向链接；续程仍走邀请/接受，没有直接创建新 Passage 的 HTTP 入口。
+- 迁移：第 15 次迁移在测试库应用；开发库如未升级需运行 `pnpm db:migrate`。
+- 仍未实现：PAS-06 信友发起新共途、通知、举报、角色扩展、续程树/多级时间线。
 
 ## 9. 下一步
 
-TASK-015 已完成并验收。下一任务建议从 PAS-04 续程、PAS-06 信友发起新共途、通知或举报中选择一个 P0 缺口，待批准。不自动进入下一任务。
+TASK-016 已完成并验收。下一任务建议从 PAS-06 信友发起新共途、通知或举报中选择一个 P0 缺口，待批准。不自动进入下一任务。

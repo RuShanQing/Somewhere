@@ -1,6 +1,6 @@
 # Somewhere · 工程架构（目标架构）
 
-状态：**目标架构 + TASK-001～TASK-015 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定已完成；共同手帐、通知、举报、完整安全处置与角色扩展仍是设计，仓库中不存在对应业务实现。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）与 TASK-015（自动完成）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
+状态：**目标架构 + TASK-001～TASK-016 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID 已完成；共同手帐、通知、举报、完整安全处置与角色扩展仍是设计，仓库中不存在对应业务实现。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）与 TASK-016（续程）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
 
 ## 1. 架构目标与优先级
 
@@ -72,7 +72,7 @@ somewhere/
 | DeliveryModule | 距离与延迟纯策略 | `DeliveryPolicy` |
 | StoryModule | 城市故事、审核状态与故事级邀请开关 | `ApprovedStoryReader`（公开故事与邀请目标窄读取） |
 | DiscoveryModule | 发现入口、主题筛选、世界记忆地图城市聚合 | 组合 `ApprovedStoryReader` + `CityService`；只读；不复制故事表、不新增可见性条件 |
-| PassageModule | 共途经历状态、参与者、停泊 / 续程、故事来源邀请与创建、投递后自动完成 | `PassagePolicy`, `PassageReader`, `PassageCompletionService`；邀请 HTTP 由同模块 `InvitationsController` 提供 |
+| PassageModule | 共途经历状态、参与者、停泊 / 恢复、故事来源邀请、续程与新 Passage ID、投递后自动完成 | `PassagePolicy`, `PassageReader`, `PassageCompletionService`；邀请与续程 HTTP 由同模块 `InvitationsController` / `PassagesController` 提供 |
 | PenpalModule | 双向信友授权 | `PenpalPolicy`, `PenpalReader` |
 | MemoryModule | 个人记忆 CRUD；双城日记生成 / 读取（已实现）；共同手帐 P1 | 导出 `MemoryService`（Worker 生成用）；单向依赖 `PostcardModule.PostcardReader` 与 `PassageModule.PassageReader`；`MemoryReader` / `MemoryPolicy` 仍规划 |
 | RelayModule | 善意接力（P1） | 接力匿名聚合查询 |
@@ -107,8 +107,8 @@ TASK-004 的实际安排：`DeliveryModule` 只导出纯 `DeliveryPolicy`；`Pos
 | `postcard_drafts` | id, owner_id, recipient_id?, body, updated_at | 仅作者读写；草稿不等于已寄出 |
 | `stories` | id, author_id, city_id, title, body, topic_tags, review_status, invite_opt_in, public_consent_at?, submitted_at?, reviewed_at?, published_at?, archived_at? | 故事站与地图使用同一表；仅 APPROVED 且已发布未归档对外；邀请开关默认 false |
 | `story_review_actions` | id, story_id, moderator_id, action, reason_code?, created_at | 故事审核审计；只追加，不向公众展示 |
-| `passages` | id, topic, kind, progress_status, created_at, updated_at, completed_at?, archived_at? | 记录一段经历，不等于联系人；归档为经历级终态 |
-| `passage_invitations` | id, initiator_id, receiver_id, story_id, topic, state, created_at, expires_at, responded_at?, passage_id?, pending_pair_key? | 故事来源邀请；同一对用户最多一个 PENDING；接受事务内创建唯一共途；不存信件正文 |
+| `passages` | id, topic, kind, progress_status, previous_passage_id?, created_at, updated_at, completed_at?, archived_at? | 记录一段经历，不等于联系人；归档为经历级终态；续程创建新 ID，旧共途不被改写 |
+| `passage_invitations` | id, initiator_id, receiver_id, story_id?, previous_passage_id?, topic, state, created_at, expires_at, responded_at?, passage_id?, pending_pair_key? | 来源恰好一个：故事或上一程；同一对用户最多一个 PENDING；接受事务内创建唯一共途；不存信件正文 |
 | `passage_participants` | passage_id, user_id, consent_state, paused_at?, last_confirmed_at? | 两人分别控制自己的许可；主键 `(passage_id,user_id)`；不建 `resume_after` |
 | `passage_events` | id, passage_id, actor_id, event_type, metadata_redacted?, created_at | 只记录状态迁移，不保存任何信件或用户文本 |
 | `penpal_consents` | owner_id, counterpart_id, consent_state, consented_at?, revoked_at? | 两条单方记录；`ALLOW/REVOKED`；复合主键；长期联系必须双方同意 |
@@ -167,7 +167,7 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 - `GET /stories?cityId=&topic=&cursor=`、`GET /stories/:id`、`POST /stories`、`GET /stories/mine`、`PATCH /stories/:id`、`POST /stories/:id/submit`、`POST /stories/:id/withdraw`、`DELETE /stories/:id`
 - `GET /discovery/cities?topic=`（世界记忆地图城市聚合；匿名可读，只读）
 - `GET /moderation/queue`、`POST /moderation/stories/:id/decision`（仅 `ADMIN`）
-- `GET /passages?status=`、`GET /passages/:id`、`POST /passages/:id/pause|resume|archive`（无直接创建端点；无手动完成端点，完成由 Worker 在双方各一封送达后自动判定）
+- `GET /passages?status=`、`GET /passages/:id`、`POST /passages/:id/pause|resume|archive`、`POST /passages/:id/continue`（无直接创建端点；无手动完成端点，完成由 Worker 在双方各一封送达后自动判定；续程仍走邀请/接受）
 - `GET/POST /invitations`、`POST /invitations/:id/accept|decline|cancel`（邀请是唯一创建入口）
 - `PATCH /stories/:id/invite-opt-in`（作者故事级邀请开关）
 - `GET /memories/diaries`、`GET /memories/diaries/:id`、`GET/POST /memories/personal`、`PATCH/DELETE /memories/personal/:id`
@@ -411,7 +411,7 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - 邀请：`GET/POST /invitations`、`POST /invitations/:id/accept|decline|cancel`；不接收 `receiverId`，接收者由故事作者解析；创建检查公开故事、开关、接收者 `OPEN`、双向封锁、既有未归档共途、同一对 PENDING 与滚动 24 小时 2 次限额；接受在事务内创建 `passages`、两条参与者与 `CREATED` 事件。
 - 过期：7 天，`GET` 只过滤不写库；创建/接受/拒绝/取消时懒过期并清空 key；不新增 Worker。
 - Web：故事详情邀请入口、`/passages/invite/:storyId`、`/passages` 收到/发出邀请区域、写作页与我方故事开关。
-- 仍未实现：通知、邀请附言、用户搜索、PAS-04 续程专门入口、PAS-06 信友发起新共途、举报与角色扩展。
+- 仍未实现：通知、邀请附言、用户搜索、PAS-06 信友发起新共途、举报与角色扩展。
 
 ### 13.17 TASK-015 自动完成判定实现（2026-10-31）
 
@@ -422,7 +422,18 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - 规则：只有一方送达、同一方多封、另一方 `RESTRICTED/IN_TRANSIT` 不完成；`ONGOING/SEASONAL` 保持 `ACTIVE` 以继续交换并形成多页；完成不回写 `consent_state`，不自动建立信友。
 - API：删除 `POST /passages/:id/complete` 与 `PassageService.complete()`；Web 详情移除完成按钮，显示自动完成说明。
 - 历史数据：不提供回填迁移；历史 ACTIVE `ONE_OFF` 共途在下一次 Worker 对账时自动补完成。
-- 仍未实现：通知、PAS-04 续程专门入口、PAS-06 信友发起新共途、举报与角色扩展。
+- 仍未实现：通知、PAS-06 信友发起新共途、举报与角色扩展。
+
+### 13.18 TASK-016 续程与新的 Passage ID 实现（2026-10-31）
+
+- 数据表：新增第 15 次迁移 `20261031120000_add_passage_continuation`；`passages.previous_passage_id` 可空自关联外键、自指检查与索引；`passage_invitations.story_id` 改为可空，新增 `previous_passage_id` 外键与索引；检查 `story_id` 与 `previous_passage_id` 恰好一个非空。无数据回填、无正文复制。
+- 领域：`continuationCreateBlockReason` 纯函数判断来源存在、参与者、恰好两人、上一程 COMPLETED/ARCHIVED、对方 OPEN、封锁；`ACTIVE` 返回 409。
+- 服务：`PassageInvitationService.createContinuation` 读取上一程与对方资料，检查每日限额、PENDING、其他未归档共途，创建 `story_id=null` 的续程邀请；`createContinuation` 服务入口不传 `receiverId`，接收者由上一程参与者解析。
+- 接受事务：`PassageInvitationRepository.accept` 创建新 `passages` 行并写入 `previous_passage_id`；旧共途只读，不自动归档、不改进度或时间。
+- DTO：`PassageSummaryDto` 与 `InvitationDto` 增加 `previousPassage`；`CreateContinuationInvitationDto` 只含 `topic`。
+- API：`POST /passages/:id/continue`；OpenAPI 43 → 44 条路径；客户端生成与契约同步。
+- Web：详情页「开启下一程」、`/passages/:id/continue`、邀请区域「续自」、详情「续自」链接；修复详情路由参数切换时组件不重新加载的问题。
+- 仍未实现：PAS-06 信友发起新共途、通知、举报、续程树/反向链接、旧共途自动归档。
 
 ## 14. 角色与权限规划（未实现）
 

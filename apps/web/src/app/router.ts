@@ -95,6 +95,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '邀请共途', requiresAuth: true, mainNav: true },
   },
   {
+    path: '/passages/:id/continue',
+    name: 'passage-continue',
+    component: () => import('../features/passages/views/ContinuePassageView.vue'),
+    meta: { title: '开启下一程', requiresAuth: true, mainNav: true },
+  },
+  {
     path: '/passages/:id',
     name: 'passage-detail',
     component: () => import('../features/passages/views/PassageDetailView.vue'),

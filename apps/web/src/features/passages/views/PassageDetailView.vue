@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import {
   api,
@@ -37,7 +37,7 @@ const penpalNotice = ref<string | null>(null);
 const penpalError = ref<string | null>(null);
 const isPenpalRevokeConfirming = ref(false);
 
-const id = String(route.params.id ?? '');
+const passageId = computed(() => String(route.params.id ?? ''));
 const counterpartId = computed(() => passage.value?.counterpart.id ?? '');
 const isBlocked = computed(() =>
   Boolean(
@@ -67,7 +67,7 @@ async function load(): Promise<void> {
   loadError.value = null;
   unavailable.value = false;
   try {
-    passage.value = await api.passageDetail(id);
+    passage.value = await api.passageDetail(passageId.value);
   } catch (error) {
     passage.value = null;
     loadError.value = toFriendlyPassageMessage(error);
@@ -194,6 +194,10 @@ async function confirmBlock(): Promise<void> {
   }
 }
 
+watch(passageId, () => {
+  void load();
+});
+
 onMounted(() => {
   void load();
   void loadBlockState();
@@ -244,6 +248,16 @@ onMounted(() => {
             <div>
               <dt>类型</dt>
               <dd>{{ passage.kind === 'ONE_OFF' ? '一次交换' : passage.kind === 'ONGOING' ? '继续交换' : '季节性分享' }}</dd>
+            </div>
+            <div v-if="passage.previousPassage">
+              <dt>续自</dt>
+              <dd>
+                <RouterLink
+                  :to="{ name: 'passage-detail', params: { id: passage.previousPassage.id } }"
+                >
+                  {{ passage.previousPassage.topic }}
+                </RouterLink>
+              </dd>
             </div>
             <div>
               <dt>通信意愿</dt>
@@ -297,6 +311,13 @@ onMounted(() => {
             >
               续程
             </button>
+            <RouterLink
+              v-if="passage.progressStatus !== 'ACTIVE' && !isBlocked"
+              class="button"
+              :to="{ name: 'passage-continue', params: { id: passage.id } }"
+            >
+              开启下一程
+            </RouterLink>
             <button
               v-if="passage.progressStatus !== 'ARCHIVED'"
               class="button button-quiet"

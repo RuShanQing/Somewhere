@@ -2,20 +2,22 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, type PassageInvitation } from '@prisma/client';
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
-import type { PassageRecord } from '../passage.types';
+import { PASSAGE_RECORD_INCLUDE, type PassageRecord } from '../passage.types';
 import type { PassageInvitationState } from '../domain/invitation';
 
 const LIST_LIMIT = 50;
-const RECORD_INCLUDE = { participants: true } as const;
 
 export interface CreateInvitationInput {
   initiatorId: string;
   receiverId: string;
-  storyId: string;
+  storyId: string | null;
+  previousPassageId?: string | null;
   topic: string;
   now: Date;
   expiresAt: Date;
   pendingPairKey: string;
+  /** 续程时忽略上一段共途本身，只检查是否还存在别的未归档共途。 */
+  excludePassageId?: string | null;
 }
 
 export type InvitationAcceptResult =
@@ -75,6 +77,9 @@ export class PassageInvitationRepository {
         const openPassages = await tx.passage.count({
           where: {
             progressStatus: { not: 'ARCHIVED' },
+            ...(input.excludePassageId
+              ? { id: { not: input.excludePassageId } }
+              : {}),
             AND: [
               { participants: { some: { userId: input.initiatorId } } },
               { participants: { some: { userId: input.receiverId } } },
@@ -92,6 +97,7 @@ export class PassageInvitationRepository {
             initiatorId: input.initiatorId,
             receiverId: input.receiverId,
             storyId: input.storyId,
+            previousPassageId: input.previousPassageId ?? null,
             topic: input.topic,
             expiresAt: input.expiresAt,
             pendingPairKey: input.pendingPairKey,
@@ -181,6 +187,7 @@ export class PassageInvitationRepository {
         data: {
           topic: invitation.topic,
           kind: 'ONE_OFF',
+          previousPassageId: invitation.previousPassageId,
           participants: {
             create: [
               { userId: invitation.initiatorId },
@@ -198,7 +205,7 @@ export class PassageInvitationRepository {
             },
           },
         },
-        include: RECORD_INCLUDE,
+        include: PASSAGE_RECORD_INCLUDE,
       });
 
       const updated = await tx.passageInvitation.updateMany({

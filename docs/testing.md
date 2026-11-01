@@ -1,6 +1,6 @@
 # Somewhere · 测试与独立验收规则
 
-> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-015 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–15 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请与自动完成任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
+> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-016 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–16 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成与续程任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
 
 ## 1. 测试的目标
 
@@ -332,7 +332,7 @@ TASK-011 增补（个人记忆 CRUD 与私有边界）：
 - TASK-010 最终证据：`artifacts/verification/TASK-010/verify/2026-10-30T06-25-41-779Z/`、`artifacts/verification/TASK-010/final-verify.log`；失败证明 `artifacts/verification/TASK-010/red/verify-failure-proof.log`
 - TASK-011 最终证据：`artifacts/verification/TASK-011/verify/2026-10-30T06-44-14-925Z/`、`artifacts/verification/TASK-011/final-verify.log`；失败证明 `artifacts/verification/TASK-011/red/verify-failure-proof.log`
 
-SMOKE-05（关系与记忆权限）中的共途停泊 / 归档、共途发信许可、最小封锁、信友授权、个人记忆私有边界、双城日记、邀请接受与自动完成已由 TASK-007～TASK-015 的 E2E 与 Smoke 覆盖。SMOKE-04 的故事站与地图两部分已由 TASK-005 / TASK-006 启用。举报、通用安全处置、`RESTRICT`、通知、共同手帐与 CI 流水线仍未实现。E2E 目前使用本机 Chrome（`channel: chrome`），CI 需改为 `pnpm exec playwright install chromium` 或提供等效浏览器。TASK-014 最终证据：`artifacts/verification/TASK-014/verify/2026-10-31T08-20-01-511Z/`、`artifacts/verification/TASK-014/final-verify.log`；失败证明 `artifacts/verification/TASK-014/red/verify-failure-proof.log`。TASK-015 最终证据：`artifacts/verification/TASK-015/verify/2026-10-31T08-50-15-526Z/`、`artifacts/verification/TASK-015/final-verify.log`；失败证明 `artifacts/verification/TASK-015/red/verify-failure-proof.log`。
+SMOKE-05（关系与记忆权限）中的共途停泊 / 归档、共途发信许可、最小封锁、信友授权、个人记忆私有边界、双城日记、邀请接受、自动完成与续程已由 TASK-007～TASK-016 的 E2E 与 Smoke 覆盖。SMOKE-04 的故事站与地图两部分已由 TASK-005 / TASK-006 启用。举报、通用安全处置、`RESTRICT`、通知、共同手帐与 CI 流水线仍未实现。E2E 目前使用本机 Chrome（`channel: chrome`），CI 需改为 `pnpm exec playwright install chromium` 或提供等效浏览器。TASK-014 最终证据：`artifacts/verification/TASK-014/verify/2026-10-31T08-20-01-511Z/`、`artifacts/verification/TASK-014/final-verify.log`；失败证明 `artifacts/verification/TASK-014/red/verify-failure-proof.log`。TASK-015 最终证据：`artifacts/verification/TASK-015/verify/2026-10-31T08-50-15-526Z/`、`artifacts/verification/TASK-015/final-verify.log`；失败证明 `artifacts/verification/TASK-015/red/verify-failure-proof.log`。TASK-016 最终证据：`artifacts/verification/TASK-016/verify/2026-11-01T05-48-17-128Z/`、`artifacts/verification/TASK-016/final-verify.log`；失败证明 `artifacts/verification/TASK-016/red/verify-failure-proof.log`。
 
 ## 12. 角色与权限测试计划（规划，未执行）
 
@@ -562,3 +562,39 @@ pnpm verify
 - 故障注入：临时关闭 `PostcardDeliveryService` 的完成对账后，集成「双方各一封送达后自动完成」与 E2E 回信用例失败，`pnpm verify` 在 `test:integration`、`test:e2e` 判 FAIL、exit 1；日志 `artifacts/verification/TASK-015/red/verify-failure-proof.log`、`red/verify-gate-failure.log`。恢复后全量门禁 9/9 PASS。
 - 设计收敛：`ONGOING/SEASONAL` 不自动完成，否则 TASK-013 的多页日记在第一次交换后即被 409 阻断；该规则由多页日记集成用例守住。
 - 最终证据：`artifacts/verification/TASK-015/final-verify.log`、`artifacts/verification/TASK-015/verify/2026-10-31T08-50-15-526Z`。
+
+## 16. TASK-016 续程测试计划（已完成）
+
+> 2026-10-31 记录。续程从已完成/已归档共途发起，仍走邀请/接受；接受后创建新 Passage ID，旧共途不被改写。
+
+### 16.1 单元
+
+- `continuationCreateBlockReason`：来源存在、参与者、恰好两人、`COMPLETED/ARCHIVED`、`ACTIVE` 拒绝、对方 OPEN、封锁。
+- 状态/来源优先级：`ACTIVE` 优先于封锁；不存在/非参与者/人数不为 2 统一 `NOT_ACCESSIBLE`。
+- 既有邀请状态机、主题长度、`pending_pair_key` 回归保持通过。
+
+### 16.2 集成
+
+- 匿名 401；参与者可创建续程邀请；非参与者与 `ADMIN` 404。
+- `ACTIVE` 409；`COMPLETED/ARCHIVED` 201；对方 RESTING 403；封锁 403。
+- 重复 PENDING 409；除上一程外还有未归档共途 409。
+- 接受后新 Passage ID 与旧 ID 不同，`previousPassage` 正确，ACTIVE、两名参与者、`canSend=true`；旧共途主题/进度/完成时间不变。
+- 新共途可创建并寄出绑定 `passageId` 的明信片。
+- 拒绝/取消不创建新共途；数据库拒绝无来源邀请与自指上一程。
+- 既有邀请、共途、自动完成、回信、日记、信友、封锁、故事与认证回归保持通过。
+
+### 16.3 契约 / E2E / Smoke
+
+- 契约新增 `POST /api/v1/passages/{id}/continue`，路径 43 → 44；`PassageSummaryDto`/`InvitationDto` 增加 `previousPassage`；`CreateContinuationInvitationDto` 只含 `topic`。
+- E2E：已完成共途 → 开启下一程 → 对方在 `/passages` 看到「续自」并接受 → 新详情显示「续自」、旧主题链接、可寄信 → 旧详情仍为已完成 → 390px 无横向溢出。
+- Smoke：已完成共途 → 续程邀请 → 接受 → 新 Passage ID、旧共途不变、新共途可发信；手动完成端点仍 404。
+- 路由回归：详情组件在 `/passages/:id` 参数变化时重新加载，避免同一组件复用旧数据。
+
+### 16.4 门禁实测
+
+实测（2026-10-31）：后端单元 22 文件 / 153 用例（新增 4 条续程资格）；Web 单元 11 文件 / 74 用例（新增 2 条续程提示）；集成 15 文件 / 153 用例（新增 1 文件 / 10 条）；契约 44 条路径（新增 1 条）；Playwright 26 用例（新增 1 条）；Smoke 24 项（新增 1 项）；`pnpm verify` 9/9 PASS、exit 0。
+
+- 红灯证据：`continuationCreateBlockReason` 缺失时单元失败（`artifacts/verification/TASK-016/red/red-continuation-unit.log`）；`POST /passages/:id/continue` 未注册时集成 404（`red/red-continuation-api.log`）。
+- 故障注入：临时在接受事务中丢弃 `previousPassageId` 后，集成续程用例、E2E 与 Smoke 均失败，`pnpm verify` 在 `test:integration`、`test:e2e`、`test:smoke` 判 FAIL、exit 1；日志 `artifacts/verification/TASK-016/red/verify-failure-proof.log`、`red/verify-gate-failure.log`。恢复后全量门禁 9/9 PASS。
+- 设计说明：新共途 `kind=ONE_OFF`，旧共途不自动归档；续程不是 `ONGOING` 的继续交换，而是新的 Passage ID。
+- 最终证据：`artifacts/verification/TASK-016/final-verify.log`、`artifacts/verification/TASK-016/verify/2026-11-01T05-48-17-128Z`。

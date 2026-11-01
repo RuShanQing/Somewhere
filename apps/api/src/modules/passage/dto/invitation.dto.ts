@@ -15,3 +15,14 @@ export class CreateInvitationDto {
   @IsString({ message: '主题必须是字符串' })
   topic!: string;
 }
+
+export class CreateContinuationInvitationDto {
+  @ApiProperty({
+    description: '下一程的共同主题，1–80 个 Unicode 字符；旧共途主题不会被改写',
+    example: '再交换一个春天',
+    minLength: 1,
+    maxLength: 80,
+  })
+  @IsString({ message: '主题必须是字符串' })
+  topic!: string;
+}

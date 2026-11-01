@@ -3,7 +3,7 @@ import type { PassageKind, PassageProgressStatus } from '@prisma/client';
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { decidePassageAction } from '../domain/passage-state';
-import type { PassageRecord } from '../passage.types';
+import { PASSAGE_RECORD_INCLUDE, type PassageRecord } from '../passage.types';
 
 export interface CreatePassageInput {
   topic: string;
@@ -16,8 +16,6 @@ export interface PassageActionResult {
   record: PassageRecord;
   outcome: 'APPLY' | 'NOOP';
 }
-
-const RECORD_INCLUDE = { participants: true } as const;
 
 /**
  * 共途持久化。
@@ -40,7 +38,7 @@ export class PassageRepository {
         participants: { some: { userId } },
         ...(statuses ? { progressStatus: { in: statuses } } : {}),
       },
-      include: RECORD_INCLUDE,
+      include: PASSAGE_RECORD_INCLUDE,
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     });
   }
@@ -48,7 +46,7 @@ export class PassageRepository {
   async findForUser(id: string, userId: string): Promise<PassageRecord | null> {
     return this.prisma.passage.findFirst({
       where: { id, participants: { some: { userId } } },
-      include: RECORD_INCLUDE,
+      include: PASSAGE_RECORD_INCLUDE,
     });
   }
 
@@ -56,7 +54,18 @@ export class PassageRepository {
   async findByIdWithParticipants(id: string): Promise<PassageRecord | null> {
     return this.prisma.passage.findUnique({
       where: { id },
-      include: RECORD_INCLUDE,
+      include: PASSAGE_RECORD_INCLUDE,
+    });
+  }
+
+  /** 邀请列表只读取上一程的主题，不读取正文或状态。 */
+  async findTopicsByIds(ids: string[]): Promise<Array<{ id: string; topic: string }>> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return this.prisma.passage.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, topic: true },
     });
   }
 
@@ -105,7 +114,7 @@ export class PassageRepository {
           },
         },
       },
-      include: RECORD_INCLUDE,
+      include: PASSAGE_RECORD_INCLUDE,
     });
   }
 
@@ -121,7 +130,7 @@ export class PassageRepository {
           id: input.passageId,
           participants: { some: { userId: input.userId } },
         },
-        include: RECORD_INCLUDE,
+        include: PASSAGE_RECORD_INCLUDE,
       });
       if (!passage) {
         return null;
@@ -165,7 +174,7 @@ export class PassageRepository {
       if (updated.count !== 1) {
         const latest = await tx.passage.findUniqueOrThrow({
           where: { id: input.passageId },
-          include: RECORD_INCLUDE,
+          include: PASSAGE_RECORD_INCLUDE,
         });
         return { record: latest, outcome: 'NOOP' };
       }
@@ -184,7 +193,7 @@ export class PassageRepository {
 
       const record = await tx.passage.findUniqueOrThrow({
         where: { id: input.passageId },
-        include: RECORD_INCLUDE,
+        include: PASSAGE_RECORD_INCLUDE,
       });
       return { record, outcome: 'APPLY' };
     });
@@ -202,7 +211,7 @@ export class PassageRepository {
           id: input.passageId,
           participants: { some: { userId: input.userId } },
         },
-        include: RECORD_INCLUDE,
+        include: PASSAGE_RECORD_INCLUDE,
       });
       if (!passage) {
         return null;
@@ -235,7 +244,7 @@ export class PassageRepository {
       if (updated.count !== 1) {
         const latest = await tx.passage.findUniqueOrThrow({
           where: { id: input.passageId },
-          include: RECORD_INCLUDE,
+          include: PASSAGE_RECORD_INCLUDE,
         });
         return { record: latest, outcome: 'NOOP' };
       }
@@ -254,7 +263,7 @@ export class PassageRepository {
 
       const record = await tx.passage.findUniqueOrThrow({
         where: { id: input.passageId },
-        include: RECORD_INCLUDE,
+        include: PASSAGE_RECORD_INCLUDE,
       });
       return { record, outcome: 'APPLY' };
     });

@@ -236,6 +236,7 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
       'kind',
       'me',
       'permissions',
+      'previousPassage',
       'progressStatus',
       'topic',
       'updatedAt',

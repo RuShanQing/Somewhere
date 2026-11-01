@@ -95,33 +95,33 @@ enum PassageInvitationState {
 }
 
 model User {
-  id                 String              @id @default(uuid()) @db.Uuid
-  emailNormalized    String              @unique @map("email_normalized") @db.VarChar(254)
-  passwordHash       String              @map("password_hash") @db.VarChar(255)
-  nickname           String              @db.VarChar(32)
-  role               UserRole            @default(USER)
-  adultConfirmedAt   DateTime            @map("adult_confirmed_at") @db.Timestamptz(3)
-  emailVerifiedAt    DateTime?           @map("email_verified_at") @db.Timestamptz(3)
-  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
-  sessions           Session[]
-  profile            Profile?
-  sentPostcards      Postcard[]          @relation("PostcardSender")
-  receivedPostcards  Postcard[]          @relation("PostcardReceiver")
-  draftOwner         PostcardDraft[]     @relation("DraftOwner")
-  draftRecipient     PostcardDraft[]     @relation("DraftRecipient")
-  authoredStories    Story[]             @relation("StoryAuthor")
-  reviewedStories    Story[]             @relation("StoryReviewer")
-  storyReviewActions StoryReviewAction[]
-  passageParts       PassageParticipant[] @relation("PassageParticipant")
-  passageEvents      PassageEvent[]       @relation("PassageEventActor")
-  blocksCreated      UserBlock[]          @relation("UserBlockBlocker")
-  blocksReceived     UserBlock[]          @relation("UserBlockBlocked")
-  personalMemories   PersonalMemory[]
-  penpalConsentsGiven    PenpalConsent[] @relation("PenpalConsentOwner")
-  penpalConsentsReceived PenpalConsent[] @relation("PenpalConsentCounterpart")
-  passageInvitationsSent     PassageInvitation[] @relation("PassageInvitationInitiator")
-  passageInvitationsReceived PassageInvitation[] @relation("PassageInvitationReceiver")
+  id                         String               @id @default(uuid()) @db.Uuid
+  emailNormalized            String               @unique @map("email_normalized") @db.VarChar(254)
+  passwordHash               String               @map("password_hash") @db.VarChar(255)
+  nickname                   String               @db.VarChar(32)
+  role                       UserRole             @default(USER)
+  adultConfirmedAt           DateTime             @map("adult_confirmed_at") @db.Timestamptz(3)
+  emailVerifiedAt            DateTime?            @map("email_verified_at") @db.Timestamptz(3)
+  createdAt                  DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions                   Session[]
+  profile                    Profile?
+  sentPostcards              Postcard[]           @relation("PostcardSender")
+  receivedPostcards          Postcard[]           @relation("PostcardReceiver")
+  draftOwner                 PostcardDraft[]      @relation("DraftOwner")
+  draftRecipient             PostcardDraft[]      @relation("DraftRecipient")
+  authoredStories            Story[]              @relation("StoryAuthor")
+  reviewedStories            Story[]              @relation("StoryReviewer")
+  storyReviewActions         StoryReviewAction[]
+  passageParts               PassageParticipant[] @relation("PassageParticipant")
+  passageEvents              PassageEvent[]       @relation("PassageEventActor")
+  blocksCreated              UserBlock[]          @relation("UserBlockBlocker")
+  blocksReceived             UserBlock[]          @relation("UserBlockBlocked")
+  personalMemories           PersonalMemory[]
+  penpalConsentsGiven        PenpalConsent[]      @relation("PenpalConsentOwner")
+  penpalConsentsReceived     PenpalConsent[]      @relation("PenpalConsentCounterpart")
+  passageInvitationsSent     PassageInvitation[]  @relation("PassageInvitationInitiator")
+  passageInvitationsReceived PassageInvitation[]  @relation("PassageInvitationReceiver")
 
   @@map("users")
 }
@@ -281,32 +281,37 @@ model StoryReviewAction {
 }
 
 model Passage {
-  id             String                @id @default(uuid()) @db.Uuid
-  topic          String                @db.VarChar(80)
-  kind           PassageKind
-  progressStatus PassageProgressStatus @default(ACTIVE) @map("progress_status")
-  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
-  completedAt    DateTime?             @map("completed_at") @db.Timestamptz(3)
-  archivedAt     DateTime?             @map("archived_at") @db.Timestamptz(3)
+  id                String                @id @default(uuid()) @db.Uuid
+  topic             String                @db.VarChar(80)
+  kind              PassageKind
+  progressStatus    PassageProgressStatus @default(ACTIVE) @map("progress_status")
+  previousPassageId String?               @map("previous_passage_id") @db.Uuid
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt       DateTime?             @map("completed_at") @db.Timestamptz(3)
+  archivedAt        DateTime?             @map("archived_at") @db.Timestamptz(3)
 
-  participants PassageParticipant[]
-  events       PassageEvent[]
-  drafts       PostcardDraft[]      @relation("DraftPassage")
-  postcards    Postcard[]           @relation("PostcardPassage")
-  diaryPages   DiaryPage[]          @relation("PassageDiaryPages")
-  invitations  PassageInvitation[]
+  participants        PassageParticipant[]
+  events              PassageEvent[]
+  drafts              PostcardDraft[]      @relation("DraftPassage")
+  postcards           Postcard[]           @relation("PostcardPassage")
+  diaryPages          DiaryPage[]          @relation("PassageDiaryPages")
+  invitations         PassageInvitation[]
+  previousPassage     Passage?             @relation("PassageContinuation", fields: [previousPassageId], references: [id], onDelete: Restrict)
+  continuations       Passage[]            @relation("PassageContinuation")
+  previousInvitations PassageInvitation[]  @relation("PassageInvitationPrevious")
 
   @@index([progressStatus, updatedAt])
+  @@index([previousPassageId])
   @@map("passages")
 }
 
 model PassageParticipant {
-  passageId       String               @map("passage_id") @db.Uuid
-  userId          String               @map("user_id") @db.Uuid
-  consentState    PassageConsentState  @default(ALLOW) @map("consent_state")
-  pausedAt        DateTime?            @map("paused_at") @db.Timestamptz(3)
-  lastConfirmedAt DateTime?            @map("last_confirmed_at") @db.Timestamptz(3)
+  passageId       String              @map("passage_id") @db.Uuid
+  userId          String              @map("user_id") @db.Uuid
+  consentState    PassageConsentState @default(ALLOW) @map("consent_state")
+  pausedAt        DateTime?           @map("paused_at") @db.Timestamptz(3)
+  lastConfirmedAt DateTime?           @map("last_confirmed_at") @db.Timestamptz(3)
 
   passage Passage @relation(fields: [passageId], references: [id], onDelete: Restrict)
   user    User    @relation("PassageParticipant", fields: [userId], references: [id], onDelete: Restrict)
@@ -393,25 +398,28 @@ model DiaryPage {
 
 /// 故事来源的共途邀请。接受后才创建 passage；本表不保存任何信件正文。
 model PassageInvitation {
-  id             String                  @id @default(uuid()) @db.Uuid
-  initiatorId    String                  @map("initiator_id") @db.Uuid
-  receiverId     String                  @map("receiver_id") @db.Uuid
-  storyId        String                  @map("story_id") @db.Uuid
-  topic          String                  @db.VarChar(80)
-  state          PassageInvitationState  @default(PENDING)
-  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
-  expiresAt      DateTime                @map("expires_at") @db.Timestamptz(3)
-  respondedAt    DateTime?               @map("responded_at") @db.Timestamptz(3)
-  passageId      String?                 @unique @map("passage_id") @db.Uuid
-  pendingPairKey String?                 @unique @map("pending_pair_key") @db.VarChar(73)
+  id                String                 @id @default(uuid()) @db.Uuid
+  initiatorId       String                 @map("initiator_id") @db.Uuid
+  receiverId        String                 @map("receiver_id") @db.Uuid
+  storyId           String?                @map("story_id") @db.Uuid
+  previousPassageId String?                @map("previous_passage_id") @db.Uuid
+  topic             String                 @db.VarChar(80)
+  state             PassageInvitationState @default(PENDING)
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt         DateTime               @map("expires_at") @db.Timestamptz(3)
+  respondedAt       DateTime?              @map("responded_at") @db.Timestamptz(3)
+  passageId         String?                @unique @map("passage_id") @db.Uuid
+  pendingPairKey    String?                @unique @map("pending_pair_key") @db.VarChar(73)
 
-  initiator User     @relation("PassageInvitationInitiator", fields: [initiatorId], references: [id], onDelete: Cascade)
-  receiver  User     @relation("PassageInvitationReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
-  story     Story    @relation(fields: [storyId], references: [id], onDelete: Restrict)
-  passage   Passage? @relation(fields: [passageId], references: [id], onDelete: Restrict)
+  initiator       User     @relation("PassageInvitationInitiator", fields: [initiatorId], references: [id], onDelete: Cascade)
+  receiver        User     @relation("PassageInvitationReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  story           Story?   @relation(fields: [storyId], references: [id], onDelete: Restrict)
+  passage         Passage? @relation(fields: [passageId], references: [id], onDelete: Restrict)
+  previousPassage Passage? @relation("PassageInvitationPrevious", fields: [previousPassageId], references: [id], onDelete: Restrict)
 
   @@index([receiverId, state, createdAt])
   @@index([initiatorId, state, createdAt])
   @@index([state, expiresAt])
+  @@index([previousPassageId])
   @@map("passage_invitations")
 }

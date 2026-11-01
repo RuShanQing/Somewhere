@@ -95,6 +95,7 @@ try {
     '/api/v1/passages/{id}',
     '/api/v1/passages/{id}/pause',
     '/api/v1/passages/{id}/resume',
+    '/api/v1/passages/{id}/continue',
     '/api/v1/passages/{id}/archive',
     '/api/v1/invitations',
     '/api/v1/invitations/{id}/accept',
@@ -307,9 +308,10 @@ try {
   if (
     !passageSchema.includes('"progressStatus"') ||
     !passageSchema.includes('"consentState"') ||
-    !passageSchema.includes('"canSend"')
+    !passageSchema.includes('"canSend"') ||
+    !passageSchema.includes('"previousPassage"')
   ) {
-    fail('共途契约缺少进度、意愿或许可字段');
+    fail('共途契约缺少进度、意愿、许可或续程来源字段');
   }
   if (
     /"email"\s*:/.test(passageSchema) ||
@@ -550,15 +552,29 @@ try {
   const invitationCounterpartSchema = JSON.stringify(
     document.components?.schemas?.InvitationCounterpartDto ?? {},
   );
+  const invitationPreviousSchema = JSON.stringify(
+    document.components?.schemas?.InvitationPreviousPassageDto ?? {},
+  );
   const invitationCreateSchema = JSON.stringify(
     document.components?.schemas?.CreateInvitationDto ?? {},
+  );
+  const continuationCreateSchema = JSON.stringify(
+    document.components?.schemas?.CreateContinuationInvitationDto ?? {},
   );
   const invitationActionSchema = JSON.stringify(
     document.components?.schemas?.InvitationActionResponseDto ?? {},
   );
-  const invitationAll = `${invitationSchema}${invitationListSchema}${invitationStorySchema}${invitationCounterpartSchema}${invitationCreateSchema}${invitationActionSchema}`;
+  const invitationAll = `${invitationSchema}${invitationListSchema}${invitationStorySchema}${invitationCounterpartSchema}${invitationPreviousSchema}${invitationCreateSchema}${continuationCreateSchema}${invitationActionSchema}`;
 
-  for (const field of ['"id"', '"direction"', '"state"', '"topic"', '"story"', '"counterpart"']) {
+  for (const field of [
+    '"id"',
+    '"direction"',
+    '"state"',
+    '"topic"',
+    '"story"',
+    '"previousPassage"',
+    '"counterpart"',
+  ]) {
     if (!invitationSchema.includes(field)) {
       fail(`InvitationDto 缺少 ${field}`);
     }
@@ -574,6 +590,13 @@ try {
   }
   if (invitationCreateSchema.includes('"receiverId"')) {
     fail('CreateInvitationDto 不能接受 receiverId，接收者必须由故事作者解析');
+  }
+  if (
+    !continuationCreateSchema.includes('"topic"') ||
+    continuationCreateSchema.includes('"storyId"') ||
+    continuationCreateSchema.includes('"previousPassageId"')
+  ) {
+    fail('CreateContinuationInvitationDto 只接受 topic，来源由路径解析');
   }
   if (
     /"email"\s*:|"body"\s*:|authorId|ownerId|centroidLat|centroidLon|password|session|receiverId/i.test(
@@ -600,6 +623,15 @@ try {
   );
   if (invitationCreateSchemaName !== 'InvitationDto') {
     fail(`邀请创建响应必须使用 InvitationDto，实际为 ${invitationCreateSchemaName}`);
+  }
+  const continuationCreateResponse = responseSchemaName(
+    document,
+    '/api/v1/passages/{id}/continue',
+    'post',
+    '201',
+  );
+  if (continuationCreateResponse !== 'InvitationDto') {
+    fail(`续程创建响应必须使用 InvitationDto，实际为 ${continuationCreateResponse}`);
   }
   const invitationAcceptSchemaName = responseSchemaName(
     document,

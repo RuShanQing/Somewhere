@@ -26,6 +26,33 @@ export function toFriendlyPassageMessage(error: unknown): string {
   return '网络暂时不可用，请稍后再试。';
 }
 
+/** 续程提示；旧共途状态与主题不会被改写。 */
+export function toFriendlyContinuationMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'RESOURCE_NOT_ACCESSIBLE':
+        return '这段共途现在不可访问，可能不在你的参与范围内。';
+      case 'PASSAGE_STATE_CONFLICT':
+        return '这段共途还在进行中，或你们已有一段新的共途；完成或归档后才能开启下一程。';
+      case 'INVITATION_NOT_ALLOWED':
+        return '对方当前不接收新的共途邀请。';
+      case 'INVITATION_ALREADY_PENDING':
+        return '你们之间已经有一段等待回应的邀请。';
+      case 'INVITATION_STATE_CONFLICT':
+        return '邀请或共途状态已经变化，请刷新后重试。';
+      case 'CONTACT_BLOCKED':
+        return '当前无法与这位用户联系。';
+      case 'RATE_LIMITED':
+        return '这段时间发出的邀请已经够多了，请过一会儿再试。';
+      case 'VALIDATION_ERROR':
+        return '请检查主题：1–80 个字符，且不能全是空白。';
+      default:
+        return toFriendlyAuthMessage(error);
+    }
+  }
+  return '网络暂时不可用，请稍后再试。';
+}
+
 /** 邀请相关提示；不把对方的接信设置或账号是否存在暴露给第三人。 */
 export function toFriendlyInvitationMessage(error: unknown): string {
   if (error instanceof ApiError) {

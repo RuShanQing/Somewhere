@@ -191,6 +191,9 @@ export class PassageService {
       updatedAt: record.updatedAt.toISOString(),
       completedAt: record.completedAt?.toISOString() ?? null,
       archivedAt: record.archivedAt?.toISOString() ?? null,
+      previousPassage: record.previousPassage
+        ? { id: record.previousPassage.id, topic: record.previousPassage.topic }
+        : null,
       me: {
         consentState: me?.consentState ?? 'CLOSED',
         pausedAt: me?.pausedAt?.toISOString() ?? null,

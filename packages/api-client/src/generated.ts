@@ -325,6 +325,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/passages/{id}/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发起续程邀请
+         * @description 只能从已完成或已归档的共途发起；对方接受后才创建新的 Passage ID，旧共途内容与状态不被改写。
+         */
+        post: operations["PassagesController_continuePassage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/passages/{id}/pause": {
         parameters: {
             query?: never;
@@ -1214,6 +1234,12 @@ export interface components {
             originCity: components["schemas"]["PostcardCityDto"];
             destinationCity: components["schemas"]["PostcardCityDto"];
         };
+        PassagePreviousDto: {
+            /** @description 上一程共途 ID */
+            id: string;
+            /** @description 上一程主题；旧共途内容不被改写 */
+            topic: string;
+        };
         PassageSelfDto: {
             /**
              * @description 本人当前通信意愿
@@ -1277,6 +1303,8 @@ export interface components {
             completedAt?: string | null;
             /** @description 归档时间 */
             archivedAt?: string | null;
+            /** @description 续程来源；首程为 null */
+            previousPassage?: components["schemas"]["PassagePreviousDto"] | null;
             me: components["schemas"]["PassageSelfDto"];
             counterpart: components["schemas"]["PassageCounterpartDto"];
             permissions: components["schemas"]["PassagePermissionsDto"];
@@ -1284,11 +1312,24 @@ export interface components {
         PassageListDto: {
             items: components["schemas"]["PassageSummaryDto"][];
         };
+        CreateContinuationInvitationDto: {
+            /**
+             * @description 下一程的共同主题，1–80 个 Unicode 字符；旧共途主题不会被改写
+             * @example 再交换一个春天
+             */
+            topic: string;
+        };
         InvitationStoryDto: {
             /** @description 故事 ID */
             id: string;
             /** @description 故事标题；不返回正文 */
             title: string;
+        };
+        InvitationPreviousPassageDto: {
+            /** @description 上一程共途 ID */
+            id: string;
+            /** @description 上一程主题；不复制旧共途正文或状态 */
+            topic: string;
         };
         InvitationCounterpartDto: {
             /** @description 对方用户 ID；仅双方当事人可见 */
@@ -1313,6 +1354,8 @@ export interface components {
             topic: string;
             /** @description 来源故事；故事撤回/下架后为 null */
             story?: components["schemas"]["InvitationStoryDto"] | null;
+            /** @description 续程来源；故事来源邀请为 null */
+            previousPassage?: components["schemas"]["InvitationPreviousPassageDto"] | null;
             counterpart: components["schemas"]["InvitationCounterpartDto"];
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;
@@ -2503,6 +2546,63 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    PassagesController_continuePassage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateContinuationInvitationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

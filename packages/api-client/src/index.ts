@@ -40,11 +40,14 @@ export type PassageList = components['schemas']['PassageListDto'];
 export type PassageProgressStatus = PassageSummary['progressStatus'];
 export type PassageConsentState = PassageSummary['me']['consentState'];
 export type InvitationStory = components['schemas']['InvitationStoryDto'];
+export type InvitationPreviousPassage = components['schemas']['InvitationPreviousPassageDto'];
 export type InvitationCounterpart = components['schemas']['InvitationCounterpartDto'];
 export type Invitation = components['schemas']['InvitationDto'];
 export type InvitationList = components['schemas']['InvitationListDto'];
 export type InvitationActionResponse = components['schemas']['InvitationActionResponseDto'];
 export type CreateInvitationInput = components['schemas']['CreateInvitationDto'];
+export type CreateContinuationInvitationInput =
+  components['schemas']['CreateContinuationInvitationDto'];
 export type StoryInviteOptInInput = components['schemas']['StoryInviteOptInDto'];
 export type StoryInviteOptInResponse = components['schemas']['StoryInviteOptInResponseDto'];
 export type BlockedUser = components['schemas']['BlockedUserDto'];
@@ -162,6 +165,10 @@ export interface ApiClient {
   decideStory(id: string, input: StoryDecisionInput): Promise<StoryDecisionResult>;
   passages(params?: PassageListParams): Promise<PassageList>;
   passageDetail(id: string): Promise<PassageSummary>;
+  continuePassage(
+    id: string,
+    input: CreateContinuationInvitationInput,
+  ): Promise<Invitation>;
   pausePassage(id: string): Promise<PassageSummary>;
   resumePassage(id: string): Promise<PassageSummary>;
   archivePassage(id: string): Promise<PassageSummary>;
@@ -336,6 +343,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<PassageList>(withQuery('/api/v1/passages', params)),
     passageDetail: (id) =>
       request<PassageSummary>(`/api/v1/passages/${encodeURIComponent(id)}`),
+    continuePassage: (id, input) =>
+      request<Invitation>(
+        `/api/v1/passages/${encodeURIComponent(id)}/continue`,
+        { method: 'POST', body: input },
+      ),
     pausePassage: (id) =>
       request<PassageSummary>(`/api/v1/passages/${encodeURIComponent(id)}/pause`, {
         method: 'POST',

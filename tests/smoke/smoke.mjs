@@ -962,6 +962,64 @@ async function runHttpChecks() {
   );
   pass('信友：双向同意→ACTIVE→收件人→撤销，响应无邮箱/接信状态/时间');
 
+  // ---- 续程：已完成 → 新邀请 → 接受 → 新 Passage ID，旧共途不变 ----
+  const continuationResponse = await fetch(
+    `${apiBase}/api/v1/passages/${penpalPassage.id}/continue`,
+    {
+      method: 'POST',
+      headers: { ...origin, cookie: loginSession.pair },
+      body: JSON.stringify({ topic: '冒烟续程' }),
+    },
+  );
+  const continuationText = await continuationResponse.text();
+  assert(
+    continuationResponse.status === 201,
+    `创建续程邀请返回 ${continuationResponse.status}`,
+  );
+  assert(!/"email"\s*:/.test(continuationText), '续程邀请响应泄露 email');
+  const continuation = JSON.parse(continuationText);
+  assert(continuation.state === 'PENDING', '续程邀请创建后不是 PENDING');
+  assert(continuation.story === null, '续程邀请不应带故事来源');
+  assert(
+    continuation.previousPassage?.id === penpalPassage.id,
+    '续程邀请未指向上一程',
+  );
+
+  const acceptedContinuation = await fetch(
+    `${apiBase}/api/v1/invitations/${continuation.id}/accept`,
+    { method: 'POST', headers: { ...origin, cookie: penpalSession.pair } },
+  );
+  assert(
+    acceptedContinuation.status === 200,
+    `接受续程邀请返回 ${acceptedContinuation.status}`,
+  );
+  const nextPassage = await acceptedContinuation.json();
+  assert(nextPassage.id !== penpalPassage.id, '续程没有创建新的 Passage ID');
+  assert(nextPassage.topic === '冒烟续程', '续程主题不正确');
+  assert(nextPassage.progressStatus === 'ACTIVE', '续程后新共途不是 ACTIVE');
+  assert(
+    nextPassage.previousPassage?.id === penpalPassage.id,
+    '新共途未保存上一程引用',
+  );
+  assert(nextPassage.permissions.canSend === true, '续程后新共途不能发信');
+
+  const oldPassageAfterContinuation = await fetch(
+    `${apiBase}/api/v1/passages/${penpalPassage.id}`,
+    { headers: { cookie: loginSession.pair } },
+  );
+  const oldPassageBody = await oldPassageAfterContinuation.json();
+  assert(
+    oldPassageBody.progressStatus === 'COMPLETED',
+    '续程后旧共途状态被改写',
+  );
+  assert(oldPassageBody.previousPassage === null, '旧共途不应反向指向新共途');
+
+  await fetch(`${apiBase}/api/v1/passages/${nextPassage.id}/archive`, {
+    method: 'POST',
+    headers: { ...origin, cookie: loginSession.pair },
+  });
+  pass('续程：已完成→新邀请→接受→新 Passage ID，旧共途状态与主题不变');
+
   // ---- 个人记忆：本人 CRUD、越权 404 与隐私字段 ----
   const anonymousMemories = await fetch(`${apiBase}/api/v1/memories/personal`);
   assert(anonymousMemories.status === 401, `匿名个人记忆列表返回 ${anonymousMemories.status}`);

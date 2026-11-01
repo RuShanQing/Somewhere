@@ -55,6 +55,7 @@ interface InvitationBody {
   state: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'EXPIRED';
   topic: string;
   story: { id: string; title: string } | null;
+  previousPassage: { id: string; topic: string } | null;
   counterpart: { id: string; nickname: string };
   createdAt: string;
   expiresAt: string;
@@ -286,6 +287,7 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
     expect(created.topic).toBe(TOPIC);
     expect(created.direction).toBe('OUTGOING');
     expect(created.story).toEqual({ id: story.id, title: story.title });
+    expect(created.previousPassage).toBeNull();
     expect(created.counterpart.id).toBe(author.id);
     expect(created.counterpart.nickname).toBe(author.nickname);
 

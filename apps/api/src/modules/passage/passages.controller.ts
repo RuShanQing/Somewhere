@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -9,8 +10,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  ApiCookieAuth,
   ApiConflictResponse,
+  ApiCookieAuth,
+  ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -23,10 +25,13 @@ import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { SessionGuard } from '../auth/guards/session.guard';
 import { PassageListQueryDto } from './dto/passage.dto';
+import { CreateContinuationInvitationDto } from './dto/invitation.dto';
+import { InvitationDto } from './dto/invitation-response.dto';
 import {
   PassageListDto,
   PassageSummaryDto,
 } from './dto/passage-response.dto';
+import { PassageInvitationService } from './passage-invitation.service';
 import { PassageService } from './passage.service';
 
 const passageIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
@@ -36,7 +41,10 @@ const passageIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404
 @Controller('passages')
 @UseGuards(SessionGuard)
 export class PassagesController {
-  constructor(private readonly passages: PassageService) {}
+  constructor(
+    private readonly passages: PassageService,
+    private readonly invitations: PassageInvitationService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -66,6 +74,26 @@ export class PassagesController {
     @Param('id', passageIdPipe) id: string,
   ): Promise<PassageSummaryDto> {
     return this.passages.get(user, id);
+  }
+
+  @Post(':id/continue')
+  @HttpCode(201)
+  @ApiOperation({
+    summary: '发起续程邀请',
+    description:
+      '只能从已完成或已归档的共途发起；对方接受后才创建新的 Passage ID，旧共途内容与状态不被改写。',
+  })
+  @ApiCreatedResponse({ type: InvitationDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiConflictResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })
+  continuePassage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', passageIdPipe) id: string,
+    @Body() dto: CreateContinuationInvitationDto,
+  ): Promise<InvitationDto> {
+    return this.invitations.createContinuation(user, id, dto);
   }
 
   @Post(':id/pause')

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  continuationCreateBlockReason,
   decideInvitationAction,
   invitationCreateBlockReason,
   isInvitationExpired,
   pendingPairKey,
   validateInvitationTopic,
+  type ContinuationCreateContext,
   type InvitationCreateContext,
 } from '../../src/modules/passage/domain/invitation';
 
@@ -149,5 +151,43 @@ describe('邀请创建资格', () => {
   it('同一对用户已有 PENDING 或未归档共途时拒绝', () => {
     expect(reason({ hasPending: true })).toBe('ALREADY_PENDING');
     expect(reason({ hasOpenPassage: true })).toBe('OPEN_PASSAGE_EXISTS');
+  });
+});
+
+describe('续程资格', () => {
+  const base: ContinuationCreateContext = {
+    previousStatus: 'COMPLETED',
+    isParticipant: true,
+    participantCount: 2,
+    counterpartOpen: true,
+    blocked: false,
+  };
+
+  function reason(
+    overrides: Partial<ContinuationCreateContext>,
+  ): string | null {
+    return continuationCreateBlockReason({ ...base, ...overrides });
+  }
+
+  it('已完成或已归档、对方 OPEN、无封锁时允许续程', () => {
+    expect(reason({})).toBeNull();
+    expect(reason({ previousStatus: 'ARCHIVED' })).toBeNull();
+  });
+
+  it('ACTIVE 共途不能续程', () => {
+    expect(reason({ previousStatus: 'ACTIVE' })).toBe('NOT_COMPLETED');
+  });
+
+  it('不存在、非参与者或参与者数不为 2 时统一不可访问', () => {
+    expect(reason({ previousStatus: null })).toBe('NOT_ACCESSIBLE');
+    expect(reason({ isParticipant: false })).toBe('NOT_ACCESSIBLE');
+    expect(reason({ participantCount: 1 })).toBe('NOT_ACCESSIBLE');
+    expect(reason({ participantCount: 3 })).toBe('NOT_ACCESSIBLE');
+  });
+
+  it('对方不接新邀请或封锁时拒绝，且状态判断优先', () => {
+    expect(reason({ counterpartOpen: false })).toBe('COUNTERPART_NOT_OPEN');
+    expect(reason({ blocked: true })).toBe('BLOCKED');
+    expect(reason({ previousStatus: 'ACTIVE', blocked: true })).toBe('NOT_COMPLETED');
   });
 });

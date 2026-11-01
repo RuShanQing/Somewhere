@@ -6,12 +6,16 @@ import { ProfileReader, type MailProfile } from '../profile/profile-reader.servi
 import { BlockPolicy } from '../safety/block-policy.service';
 import { ApprovedStoryReader } from '../story/approved-story-reader.service';
 import {
+  continuationCreateBlockReason,
   invitationCreateBlockReason,
   pendingPairKey,
   validateInvitationTopic,
   type PassageInvitationState,
 } from './domain/invitation';
-import type { CreateInvitationDto } from './dto/invitation.dto';
+import type {
+  CreateContinuationInvitationDto,
+  CreateInvitationDto,
+} from './dto/invitation.dto';
 import type {
   InvitationActionResponseDto,
   InvitationDto,
@@ -19,6 +23,7 @@ import type {
 } from './dto/invitation-response.dto';
 import type { PassageSummaryDto } from './dto/passage-response.dto';
 import { PassageInvitationRepository } from './repositories/passage-invitation.repository';
+import { PassageRepository } from './repositories/passage.repository';
 import { PassageService } from './passage.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -27,7 +32,8 @@ interface InvitationRow {
   id: string;
   initiatorId: string;
   receiverId: string;
-  storyId: string;
+  storyId: string | null;
+  previousPassageId: string | null;
   topic: string;
   state: PassageInvitationState;
   createdAt: Date;
@@ -42,6 +48,7 @@ export class PassageInvitationService {
     private readonly blocks: BlockPolicy,
     private readonly stories: ApprovedStoryReader,
     private readonly passages: PassageService,
+    private readonly passageRecords: PassageRepository,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -106,6 +113,83 @@ export class PassageInvitationService {
       user.id,
       new Map([[receiverProfile.userId, receiverProfile]]),
       new Map([[story.storyId, story.title]]),
+      new Map(),
+    );
+  }
+
+  async createContinuation(
+    user: AuthenticatedUser,
+    previousPassageId: string,
+    input: CreateContinuationInvitationDto,
+  ): Promise<InvitationDto> {
+    const topic = validateInvitationTopic(input.topic);
+    if (!topic.ok) {
+      throw AppError.validation([
+        topic.reason === 'blank' ? 'topic:blank' : 'topic:length',
+      ]);
+    }
+
+    const previous = await this.passageRecords.findForUser(previousPassageId, user.id);
+    if (!previous) {
+      throw AppError.resourceNotAccessible();
+    }
+    const counterpart = previous.participants.find(
+      (participant) => participant.userId !== user.id,
+    );
+    if (!counterpart) {
+      throw AppError.resourceNotAccessible();
+    }
+    const counterpartProfile = (
+      await this.profiles.findMailProfiles([counterpart.userId])
+    )[0];
+    const blocked = await this.blocks.isBlockedEitherDirection(
+      user.id,
+      counterpart.userId,
+    );
+
+    const reason = continuationCreateBlockReason({
+      previousStatus: previous.progressStatus,
+      isParticipant: true,
+      participantCount: previous.participants.length,
+      counterpartOpen: counterpartProfile?.receptionMode === 'OPEN',
+      blocked,
+    });
+    if (reason) {
+      throw this.toContinuationError(reason);
+    }
+    if (!counterpartProfile) {
+      throw AppError.resourceNotAccessible();
+    }
+
+    const now = new Date();
+    const since = new Date(now.getTime() - DAY_MS);
+    const recentCount = await this.invitations.countCreatedSince(user.id, since);
+    if (recentCount >= this.config.passageInvitationMaxPerDay) {
+      throw AppError.invitationLimitReached();
+    }
+
+    const pairKey = pendingPairKey(user.id, counterpart.userId);
+    const expiresAt = new Date(
+      now.getTime() + this.config.passageInvitationTtlDays * DAY_MS,
+    );
+    const record = await this.invitations.createPending({
+      initiatorId: user.id,
+      receiverId: counterpart.userId,
+      storyId: null,
+      previousPassageId: previous.id,
+      topic: topic.value,
+      now,
+      expiresAt,
+      pendingPairKey: pairKey,
+      excludePassageId: previous.id,
+    });
+
+    return this.toDto(
+      record,
+      user.id,
+      new Map([[counterpartProfile.userId, counterpartProfile]]),
+      new Map(),
+      new Map([[previous.id, previous.topic]]),
     );
   }
 
@@ -128,9 +212,16 @@ export class PassageInvitationService {
     const counterpartIds = visible.map((row) =>
       row.receiverId === user.id ? row.initiatorId : row.receiverId,
     );
-    const [profiles, storySummaries] = await Promise.all([
+    const storyIds = visible
+      .map((row) => row.storyId)
+      .filter((id): id is string => Boolean(id));
+    const previousPassageIds = visible
+      .map((row) => row.previousPassageId)
+      .filter((id): id is string => Boolean(id));
+    const [profiles, storySummaries, previousTopics] = await Promise.all([
       this.profiles.findMailProfiles(counterpartIds),
-      this.stories.findPublicSummaries(visible.map((row) => row.storyId)),
+      this.stories.findPublicSummaries(storyIds),
+      this.passageRecords.findTopicsByIds(previousPassageIds),
     ]);
     const profileById = new Map(
       profiles.map((profile) => [profile.userId, profile]),
@@ -138,13 +229,16 @@ export class PassageInvitationService {
     const titleById = new Map(
       storySummaries.map((story) => [story.id, story.title]),
     );
+    const previousTopicById = new Map(
+      previousTopics.map((passage) => [passage.id, passage.topic]),
+    );
 
     return {
       incoming: visibleIncoming.map((row) =>
-        this.toDto(row, user.id, profileById, titleById),
+        this.toDto(row, user.id, profileById, titleById, previousTopicById),
       ),
       outgoing: visibleOutgoing.map((row) =>
-        this.toDto(row, user.id, profileById, titleById),
+        this.toDto(row, user.id, profileById, titleById, previousTopicById),
       ),
     };
   }
@@ -244,22 +338,52 @@ export class PassageInvitationService {
     }
   }
 
+  private toContinuationError(
+    reason: ReturnType<typeof continuationCreateBlockReason>,
+  ): AppError {
+    switch (reason) {
+      case 'NOT_ACCESSIBLE':
+        return AppError.resourceNotAccessible();
+      case 'NOT_COMPLETED':
+        return AppError.passageStateConflict(
+          '这段共途还在进行中，完成或归档后才能续程',
+        );
+      case 'COUNTERPART_NOT_OPEN':
+        return AppError.invitationNotAllowed('对方当前不接收新的共途邀请');
+      case 'BLOCKED':
+        return AppError.contactBlocked();
+      default:
+        return AppError.invitationNotAllowed();
+    }
+  }
+
   private toDto(
     row: InvitationRow,
     viewerId: string,
     profileById: Map<string, MailProfile>,
     titleById: Map<string, string>,
+    previousTopicById: Map<string, string>,
   ): InvitationDto {
     const isIncoming = row.receiverId === viewerId;
     const counterpartId = isIncoming ? row.initiatorId : row.receiverId;
     const counterpart = profileById.get(counterpartId);
-    const title = titleById.get(row.storyId);
+    const storyTitle = row.storyId ? titleById.get(row.storyId) : undefined;
+    const previousTopic = row.previousPassageId
+      ? previousTopicById.get(row.previousPassageId)
+      : undefined;
     return {
       id: row.id,
       direction: isIncoming ? 'INCOMING' : 'OUTGOING',
       state: row.state,
       topic: row.topic,
-      story: title === undefined ? null : { id: row.storyId, title },
+      story:
+        row.storyId && storyTitle !== undefined
+          ? { id: row.storyId, title: storyTitle }
+          : null,
+      previousPassage:
+        row.previousPassageId && previousTopic !== undefined
+          ? { id: row.previousPassageId, topic: previousTopic }
+          : null,
       counterpart: {
         id: counterpartId,
         nickname: counterpart?.nickname ?? '一位旅人',

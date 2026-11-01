@@ -15,6 +15,14 @@ export class PassageCityDto {
   countryCode!: string;
 }
 
+export class PassagePreviousDto {
+  @ApiProperty({ description: '上一程共途 ID' })
+  id!: string;
+
+  @ApiProperty({ description: '上一程主题；旧共途内容不被改写' })
+  topic!: string;
+}
+
 export class PassageSelfDto {
   @ApiProperty({ enum: PASSAGE_CONSENT_STATES, description: '本人当前通信意愿' })
   consentState!: (typeof PASSAGE_CONSENT_STATES)[number];
@@ -68,6 +76,13 @@ export class PassageSummaryDto {
 
   @ApiPropertyOptional({ type: String, nullable: true, description: '归档时间' })
   archivedAt!: string | null;
+
+  @ApiPropertyOptional({
+    type: () => PassagePreviousDto,
+    nullable: true,
+    description: '续程来源；首程为 null',
+  })
+  previousPassage!: PassagePreviousDto | null;
 
   @ApiProperty({ type: () => PassageSelfDto })
   me!: PassageSelfDto;
