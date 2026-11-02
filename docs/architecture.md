@@ -1,6 +1,6 @@
 # Somewhere · 工程架构（目标架构）
 
-状态：**目标架构 + TASK-001～TASK-016 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID 已完成；共同手帐、通知、举报、完整安全处置与角色扩展仍是设计，仓库中不存在对应业务实现。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）与 TASK-016（续程）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
+状态：**目标架构 + TASK-001～TASK-020 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点已完成；共同手帐、私人内容举报、`RESTRICT`、完整安全处置与角色扩展仍是设计，仓库中不存在对应业务实现。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）与 TASK-020（`MODERATOR` 最小切片）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
 
 ## 1. 架构目标与优先级
 
@@ -60,7 +60,7 @@ somewhere/
 └── artifacts/verification/        # 忽略 Git 的实际检查证据
 ```
 
-**目录是未来目标**；TASK-001 已创建 `apps/web`、`apps/api`、`packages/api-client`、`tests/{e2e,contract,architecture,smoke}`、`infra/postgres` 与 `scripts/verify.mjs`；TASK-003 新增 `modules/profile`；TASK-004 新增 `modules/postcard`、`modules/delivery`、`src/worker` 与 `src/tools/run-delivery-once.ts`；TASK-005 新增 `modules/story` 与 Web `features/moderation`；TASK-006 新增 `modules/discovery`；TASK-007 新增 `modules/passage`；TASK-009 新增 `modules/safety`；TASK-010 新增 `modules/penpal` 与 Web `features/penpals`；TASK-011 新增 `modules/memory` 并启用 Web `features/memories` 的个人记忆区域；TASK-014 在既有 `modules/passage` 内新增邀请表、邀请 Controller / Repository / Service，并在 Web `features/passages` 增加邀请页与共途邀请区域，未新建模块。`src/modules` 中除 `auth`/`health`/`profile`/`postcard`/`delivery`/`story`/`discovery`/`passage`/`safety`/`penpal`/`memory` 之外的领域模块仍不存在，不得把目录图当成已实现功能。
+**目录是未来目标**；TASK-001 已创建 `apps/web`、`apps/api`、`packages/api-client`、`tests/{e2e,contract,architecture,smoke}`、`infra/postgres` 与 `scripts/verify.mjs`；TASK-003 新增 `modules/profile`；TASK-004 新增 `modules/postcard`、`modules/delivery`、`src/worker` 与 `src/tools/run-delivery-once.ts`；TASK-005 新增 `modules/story` 与 Web `features/moderation`；TASK-006 新增 `modules/discovery`；TASK-007 新增 `modules/passage`；TASK-009 新增 `modules/safety`；TASK-010 新增 `modules/penpal` 与 Web `features/penpals`；TASK-011 新增 `modules/memory` 并启用 Web `features/memories` 的个人记忆区域；TASK-014 在既有 `modules/passage` 内新增邀请表、邀请 Controller / Repository / Service，并在 Web `features/passages` 增加邀请页与共途邀请区域，未新建模块。TASK-019 新增 `modules/notification`（送达通知）与 Web `features/notifications`。`src/modules` 中除 `auth`/`health`/`profile`/`postcard`/`delivery`/`story`/`discovery`/`passage`/`safety`/`penpal`/`memory`/`notification` 之外的领域模块仍不存在，不得把目录图当成已实现功能。
 
 ## 4. 后端模块与依赖边界
 
@@ -72,12 +72,12 @@ somewhere/
 | DeliveryModule | 距离与延迟纯策略 | `DeliveryPolicy` |
 | StoryModule | 城市故事、审核状态与故事级邀请开关 | `ApprovedStoryReader`（公开故事与邀请目标窄读取） |
 | DiscoveryModule | 发现入口、主题筛选、世界记忆地图城市聚合 | 组合 `ApprovedStoryReader` + `CityService`；只读；不复制故事表、不新增可见性条件 |
-| PassageModule | 共途经历状态、参与者、停泊 / 恢复、故事来源邀请、续程与新 Passage ID、投递后自动完成 | `PassagePolicy`, `PassageReader`, `PassageCompletionService`；邀请与续程 HTTP 由同模块 `InvitationsController` / `PassagesController` 提供 |
-| PenpalModule | 双向信友授权 | `PenpalPolicy`, `PenpalReader` |
+| PassageModule | 共途经历状态、参与者、停泊 / 恢复、故事来源邀请、续程与新 Passage ID、投递后自动完成 | `PassagePolicy`, `PassageReader`, `PassageCompletionService`, `PassageInvitationService`（供信友入口创建邀请）；邀请与续程 HTTP 由同模块 `InvitationsController` / `PassagesController` 提供 |
+| PenpalModule | 双向信友授权；信友发起新共途入口 | `PenpalPolicy`, `PenpalReader`；PAS-06 HTTP 入口由同模块 `PenpalsController` 提供 |
 | MemoryModule | 个人记忆 CRUD；双城日记生成 / 读取（已实现）；共同手帐 P1 | 导出 `MemoryService`（Worker 生成用）；单向依赖 `PostcardModule.PostcardReader` 与 `PassageModule.PassageReader`；`MemoryReader` / `MemoryPolicy` 仍规划 |
 | RelayModule | 善意接力（P1） | 接力匿名聚合查询 |
-| SafetyModule | 封锁与安全基线（举报、通用处置仍规划） | `BlockPolicy`；举报/审核处置为规划 |
-| NotificationModule | 送达通知、通知偏好 | `NotificationPublisher` |
+| SafetyModule | 封锁、公开故事举报与安全基线（私人内容举报、`RESTRICT`、通用处置仍规划） | `BlockPolicy`；举报仓储/服务内部使用；单向依赖 `StoryModule.ApprovedStoryReader` 与 `StoryModule.StoryService` |
+| NotificationModule | 送达站内通知、未读数与标记已处理（通知偏好仍规划） | `NotificationService`；单向依赖 `PostcardModule.PostcardReader`，不反向依赖 |
 
 依赖方向：`HTTP Controller → Application Service → Domain Policy → Repository / DB`。跨模块只能依赖对方导出的 `Reader/Policy/Service` 接口；**禁止**在另一模块中直接导入其 Prisma 表访问实现。领域策略只接受输入数据，不依赖 NestJS、Vue 或数据库。
 
@@ -89,7 +89,7 @@ TASK-007 的实际安排：`PassageModule` 拥有 `passages`、`passage_particip
 
 TASK-009 的实际安排：新增 `SafetyModule`，拥有 `user_blocks` 与 `BlockRepository`，导出 `BlockPolicy`；`PostcardModule` 与 `PassageModule` 单向依赖 `SafetyModule`，不访问封锁表。`BlockPolicy` 只返回“是否可联系”，不暴露封锁方向或原因。`PassageService` 在 `canSend` 上叠加封锁，`PostcardService` 在收件人、草稿与发送前检查封锁；`PassageSummaryDto.counterpart` 增加 `id` 供 Web 封锁入口使用。举报、完整处置与 `RESTRICT` 仍不在本任务。
 
-TASK-010 的实际安排：新增 `PenpalModule`，拥有 `penpal_consents`、`PenpalRepository`、`PenpalService`，导出 `PenpalPolicy` 与 `PenpalReader`。`PenpalModule` 单向依赖 `AuthModule`、`ProfileModule`、`PassageModule`（新增 `PassageReader.hasCompletedPassageWith`）与 `SafetyModule`；`PostcardModule` 依赖 `PenpalReader`，把有效信友合并进既有收件人解析层。**规则：`PassageModule` 不得反向依赖 `PenpalModule`**，因此共途 DTO 不携带信友状态；未来 PAS-06 的“信友发起新共途”入口应放在 `PenpalModule` 或更高层组合，避免循环依赖。
+TASK-010 的实际安排：新增 `PenpalModule`，拥有 `penpal_consents`、`PenpalRepository`、`PenpalService`，导出 `PenpalPolicy` 与 `PenpalReader`。`PenpalModule` 单向依赖 `AuthModule`、`ProfileModule`、`PassageModule`（新增 `PassageReader.hasCompletedPassageWith`）与 `SafetyModule`；`PostcardModule` 依赖 `PenpalReader`，把有效信友合并进既有收件人解析层。**规则：`PassageModule` 不得反向依赖 `PenpalModule`**，因此共途 DTO 不携带信友状态；TASK-017 的 PAS-06“信友发起新共途”入口按此规则放在 `PenpalModule`，调用 `PassageModule` 导出的邀请服务，避免循环依赖。
 
 TASK-004 的实际安排：`DeliveryModule` 只导出纯 `DeliveryPolicy`；`PostcardModule` 拥有明信片表并通过 `PostcardDeliveryService` 提供到期领取；`src/worker/main.ts` 是组合根，循环调用该服务。这样避免 Postcard 与 Delivery 循环依赖，Worker 不暴露 HTTP。
 
@@ -116,9 +116,9 @@ TASK-004 的实际安排：`DeliveryModule` 只导出纯 `DeliveryPolicy`；`Pos
 | `personal_memories` | id, owner_id, title, body, created_at, updated_at | 私人默认；TASK-011 不落 `source_type/source_id`，不提供 visibility/is_public |
 | `shared_notebooks` | id, passage_id, title, status | P1，独立共享授权 |
 | `user_blocks` | blocker_id, blocked_id, created_at | 最高优先级拒绝新的关系行为 |
-| `reports` | id, reporter_id, target_type, target_id, reason, status | 仅审核人员可查投诉详情 |
-| `moderation_actions` | id, moderator_id, target_type, target_id, action, created_at | 可追溯审核 |
-| `notifications` | id, user_id, kind, target_id, event_key, created_at, dismissed_at | 不携带信件正文 |
+| `reports` | id, reporter_id, target_type, target_id, reason, details?, status, open_key?, resolved_at?, resolved_by_id?, resolution_action? | TASK-018 只允许 `STORY`；仅 ADMIN 可查；不复制正文/私人内容 |
+| `moderation_actions` | id, moderator_id, target_type, target_id, action, created_at | 规划；TASK-018 复用 `story_review_actions` 与举报行，不建此表 |
+| `notifications` | id, user_id, kind, target_type, target_id, event_key, created_at, dismissed_at | 不携带信件正文；`(user_id, kind, event_key)` 唯一，`event_key = postcard_delivered:<postcardId>` |
 | `relay_notes` | id, chain_id, sender_id, recipient_id?, body, review_status | P1；不推导“欠谁回信” |
 
 当前实际落库与上表略有差异：昵称仍在 `users.nickname`，`profiles` 只存 `city_id` 与 `reception_mode`；`bio`、`languages`、`topicTags`、`profileVisibility` 尚未实现。完整 Profile 任务再评估是否迁移，避免双写。
@@ -166,12 +166,16 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 - `GET /postcards/inbox`、`GET /postcards/transit`、`GET /postcards/:id`
 - `GET /stories?cityId=&topic=&cursor=`、`GET /stories/:id`、`POST /stories`、`GET /stories/mine`、`PATCH /stories/:id`、`POST /stories/:id/submit`、`POST /stories/:id/withdraw`、`DELETE /stories/:id`
 - `GET /discovery/cities?topic=`（世界记忆地图城市聚合；匿名可读，只读）
-- `GET /moderation/queue`、`POST /moderation/stories/:id/decision`（仅 `ADMIN`）
+- `GET /moderation/queue`、`POST /moderation/stories/:id/decision`（`MODERATOR`/`ADMIN`）
+- `GET /moderation/reports`、`POST /moderation/reports/:id/decision`（`MODERATOR`/`ADMIN`）
 - `GET /passages?status=`、`GET /passages/:id`、`POST /passages/:id/pause|resume|archive`、`POST /passages/:id/continue`（无直接创建端点；无手动完成端点，完成由 Worker 在双方各一封送达后自动判定；续程仍走邀请/接受）
 - `GET/POST /invitations`、`POST /invitations/:id/accept|decline|cancel`（邀请是唯一创建入口）
 - `PATCH /stories/:id/invite-opt-in`（作者故事级邀请开关）
 - `GET /memories/diaries`、`GET /memories/diaries/:id`、`GET/POST /memories/personal`、`PATCH/DELETE /memories/personal/:id`
-- `POST /safety/reports`、`POST /safety/blocks`
+- `GET /penpals`、`POST /penpals/consent`、`DELETE /penpals/:counterpartId/consent`、`POST /penpals/:counterpartId/passage-invitations`
+- `POST /safety/reports`、`GET /moderation/reports`、`POST /moderation/reports/:id/decision`
+- `POST /safety/blocks`、`GET /safety/blocks`、`DELETE /safety/blocks/:userId`
+- `GET /notifications`、`GET /notifications/unread-count`、`POST /notifications/:id/dismiss`
 
 成功返回约定 DTO；错误统一 JSON：
 ```json
@@ -194,8 +198,8 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 - 初版仅面向自声明已满 18 岁的用户；年龄声明并非真实身份核验，公开部署前需另行评估合规。
 - 地理信息停留在城市级，个人可以选择不公开所在地；不收集精确定位。
 - 资源访问策略应检查：身份、所属者、成员资格、授权、封锁、安全状态、送达/审核状态。
-- TASK-005 已实现：用户角色为 `USER | ADMIN`，只有 `ADMIN` 可访问城市故事审核接口；角色通过非生产脚本 `admin:grant` 授予，注册不可自选；会话每次从数据库解析当前角色。详见 `specs/02-auth.md` 的 AUTH-08 与 `specs/12-safety-and-moderation.md`。
-- 角色扩展为规划：目标角色 `USER | MODERATOR | CURATOR | ADMIN`，`GUEST` 只是未登录状态，不写入数据库。采用单枚举 + 权限蕴含；`ADMIN` 不能查看其他用户的邮箱，也不能读取私人明信片、共同日记或个人记忆。完整边界见 `specs/15-roles-and-permissions.md`；当前代码尚未实现 `MODERATOR` / `CURATOR` 或后台用户管理。
+- TASK-005 已实现：用户角色为 `USER | ADMIN`，只有 `ADMIN` 可访问城市故事审核接口；TASK-020 起扩展为 `USER | MODERATOR | ADMIN`，审核与举报处理要求 `MODERATOR`（`ADMIN` 通过权限蕴含自动满足）。角色通过非生产脚本 `role:grant --email=… --role=MODERATOR|ADMIN` 授予，注册不可自选；会话每次从数据库解析当前角色。详见 `specs/02-auth.md` 的 AUTH-08/AUTH-09 与 `specs/12-safety-and-moderation.md`。
+- 角色扩展仍为规划：目标角色 `USER | MODERATOR | CURATOR | ADMIN`，`GUEST` 只是未登录状态，不写入数据库。采用单枚举 + 权限蕴含；`MODERATOR` 与 `ADMIN` 都不能查看其他用户的邮箱，也不能读取私人明信片、共同日记或个人记忆。完整边界见 `specs/15-roles-and-permissions.md`；`CURATOR` 与后台用户管理仍未实现。
 - 被删除、撤回授权或审核下架的公开内容要从城市故事站和地图两个入口同时消失。
 - TASK-009 已实现最小封锁：`user_blocks(blocker_id, blocked_id)` 单向记录，任一方封锁即阻止双方新的邮局与共途通信；封锁不删除历史，已送达信件的读取权保持不变。`BlockPolicy` 是唯一跨模块读取入口。
 - TASK-010 已实现双向信友：`penpal_consents(owner_id, counterpart_id, consent_state, consented_at, revoked_at)` 保存两条单方记录，聚合状态由纯函数派生；`PenpalPolicy.canContinueContact` 是跨模块唯一判定入口，`PenpalReader.listActiveCounterpartIds` 只向邮局提供有效信友 ID。任一方向封锁优先于信友；撤销与拒绝不删除共途或信件。
@@ -210,7 +214,7 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 | 发现 | `/discover`、`/discover/map`、`/discover/map/:cityId` | 城市故事站、世界记忆地图城市入口、单城市故事 |
 | 共途 | `/passages`、`/passages/:id` | 我的共途、明信片、续程 / 停泊；信友入口 `/penpals` |
 | 纪念册 | `/memories` | 双城日记（未开放）、共同手帐（P1）、个人记忆 CRUD |
-| 非主导航 | `/auth/*`, `/settings`, `/penpals`, `/post-office/compose/:id?`, `/discover/stories/:id`, `/postcards/:id` | 登录、设置、信友、写信、故事详情 |
+| 非主导航 | `/auth/*`, `/settings`, `/penpals`, `/notifications`, `/post-office/compose/:id?`, `/discover/stories/:id`, `/postcards/:id` | 登录、设置、信友、通知、写信、故事详情 |
 
 规划中的后台路由（当前不存在，不得实现假页面）：`/moderation`（故事审核，`MODERATOR/ADMIN`）、`/admin/users`（用户与角色管理，`ADMIN`）、`/admin/role-changes`（角色变更审计，`ADMIN`）。现有 `/admin/moderation` 在角色扩展任务中再评估是否改名为 `/moderation`。
 
@@ -433,11 +437,54 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - DTO：`PassageSummaryDto` 与 `InvitationDto` 增加 `previousPassage`；`CreateContinuationInvitationDto` 只含 `topic`。
 - API：`POST /passages/:id/continue`；OpenAPI 43 → 44 条路径；客户端生成与契约同步。
 - Web：详情页「开启下一程」、`/passages/:id/continue`、邀请区域「续自」、详情「续自」链接；修复详情路由参数切换时组件不重新加载的问题。
-- 仍未实现：PAS-06 信友发起新共途、通知、举报、续程树/反向链接、旧共途自动归档。
+- 当时仍未实现：PAS-06 信友发起新共途（TASK-017 已补）、通知、举报、续程树/反向链接、旧共途自动归档。
 
-## 14. 角色与权限规划（未实现）
+### 13.19 TASK-017 信友发起新共途实现（2026-11-01）
 
-> 2026-10-29 记录，当前代码仍为 `USER | ADMIN`。完整规范见 `specs/15-roles-and-permissions.md`；不得把本节当作已实现能力。
+- 数据表：**无变更、无迁移**；复用 `passage_invitations` 的 `story_id=NULL` + `previous_passage_id` 与既有来源检查。
+- 边界：HTTP 入口放在 `PenpalModule`，`PassageModule` 不反向依赖信友模块；只导出 `PassageInvitationService` 给信友入口使用。
+- 读取：`PassageReader.findLatestEndedWith(userId, counterpartId)` 只返回最近一段 `COMPLETED/ARCHIVED` 共途的 `{ id, topic }`；排序按 `completedAt/archivedAt` 的较晚者，由纯函数 `selectLatestEndedPassage` 决定。
+- 创建：`PenpalService.startPassage` 校验 ACTIVE 信友、自指、封锁、`receptionMode=OPEN`，然后调用既有 `PassageInvitationService.createContinuation`；不复制邀请规则。
+- API：`POST /api/v1/penpals/{counterpartId}/passage-invitations`，body 只含 `topic`，201 返回 `{ id, state, expiresAt }`；OpenAPI 44 → 45 条路径。
+- DTO：`CreatePenpalPassageInvitationDto` 与 `PenpalPassageInvitationDto` 位于 `PenpalModule`，避免跨模块导入 `InvitationDto`。
+- 接受：继续使用 `POST /invitations/:id/accept`；新共途写入 `previous_passage_id`，旧共途只读；撤销信友不自动取消已发出的具体邀请。
+- 仍未实现：独立 `source=PENPAL` 模型、通知、私人内容举报（公开故事举报已由 TASK-018 补）、续程树/反向链接、共同手帐。
+
+### 13.20 TASK-018 公开故事举报实现（2026-11-01）
+
+- 数据表：新增第 16 次迁移 `20261101090324_add_reports`；`reports` 表、`ReportTargetType/ReportReason/ReportStatus/ReportResolution` 枚举、来源/处理状态检查、`open_key` 唯一、`details` 非空白检查与 `(status,created_at)`、`(target_type,target_id)`、`(reporter_id,created_at)` 索引；无回填、不复制正文。
+- 领域：`safety/domain/report.ts` 统一补充说明 500 字符、`openKey`、创建拦截顺序与裁决状态映射；只允许 `STORY`。
+- `SafetyModule`：新增 `ReportRepository`、`ReportService`，`POST /safety/reports`、`GET/POST /moderation/reports`；单向依赖 `StoryModule.ApprovedStoryReader` 与 `StoryModule.StoryService`；故事下架复用 `removeStoryForModeration` 与既有 `story_review_actions`；不新增 `moderation_actions`，不读取私人内容。
+- 规则：举报不自动隐藏故事；仅 ADMIN 队列/裁决；管理员不能处理针对自己故事的举报；重复 OPEN 409；每日 5 次；故事已不可见时只允许驳回；`REMOVE_STORY` 与故事站/地图同步消失。
+- DTO：`CreateReportDto`、`ReportCreatedDto`、`ReportDto`、`ReportListDto`、`ReportDecisionDto`、`ReportDecisionResponseDto`；OpenAPI 45 → 48 条路径；重新生成客户端。
+- Web：故事详情举报表单、`/admin/moderation/reports`、`/admin/moderation`「查看举报」入口、共享原因/状态/错误文案；390px 与键盘可用。
+- 仍未实现：私人明信片/共途/日记举报、证据读取、`RESTRICT`、`MODERATOR`、通知、申诉、附件、自动审核。
+
+### 13.21 TASK-019 明信片送达通知实现（2026-11-01）
+
+- 数据表：新增第 17 次迁移 `20261101120000_add_notifications`；`notifications` 表、`NotificationKind`/`NotificationTargetType` 枚举、`(user_id, kind, event_key)` 唯一键、`dismissed_at >= created_at` 检查与 `(user_id, created_at DESC, id DESC)` 索引；无回填、不复制正文。
+- 领域：`notification/domain/notification.ts` 负责 `eventKey`、7 天扫描窗口与游标编解码；不依赖 NestJS / Prisma。
+- `NotificationModule`：`GET /notifications`、`GET /notifications/unread-count`、`POST /notifications/:id/dismiss`；单向依赖 `AuthModule.SessionGuard` 与 `PostcardModule.PostcardReader`，`PostcardModule` 不反向依赖。
+- 读取：`PostcardReader.listDeliveredBetween(from,to)` 只返回 `{postcardId, receiverId, deliveredAt}`，不含正文、寄件人、城市。
+- 生成：`NotificationService.syncDeliveredPostcards()` 按最近 7 天已送达记录派生通知，`createMany({skipDuplicates})` 由唯一键兜底；Worker 组合根与 `run-delivery-once` 在投递后调用，失败只记日志、不回滚投递。
+- DTO：`NotificationDto`、`NotificationListDto`、`NotificationUnreadCountDto`、`NotificationDismissResponseDto`；OpenAPI 48 → 51 条路径；重新生成客户端。
+- Web：`/notifications` 通知中心、页头未读红点（数字 + `aria-label`）、标记已处理与加载更多；未读数在进入页面、操作与路由切换后刷新，不使用浏览器存储。
+- 仍未实现：`STORY_REVIEW_DECIDED`、`ACCOUNT_SECURITY`、通知偏好、邮件、批量已读、实时推送。
+
+### 13.22 TASK-020 MODERATOR 最小切片（2026-11-01）
+
+- 数据表：新增第 18 次迁移 `20261101140000_add_moderator_role`；只执行 `ALTER TYPE "UserRole" ADD VALUE 'MODERATOR'`，不新增表/列、不回填、不在同一迁移中使用新值。
+- 领域：`common/http/role-permissions.ts` 是角色蕴含的唯一来源：`PLATFORM_ROLES`、`ROLE_IMPLICATIONS`、`grantedRoles`、`hasRequiredRole`；不依赖 NestJS / Prisma。
+- 守卫：`RolesGuard` 改为调用 `hasRequiredRole`，`@Roles` 只写最低所需角色；`roles.decorator.ts` 的入参类型改为 `PlatformRole`，不再从 Prisma 导入枚举类型。
+- 权限：`story/moderation.controller.ts` 与 `safety/reports-moderation.controller.ts` 的类级装饰器由 `@Roles('ADMIN')` 改为 `@Roles('MODERATOR')`，`ADMIN` 通过蕴含继续可用；自审与自举报冲突规则沿用「操作者 id 是否等于作者 id」，与角色无关。
+- DTO：`AuthSessionUserDto` / `AuthUserDto` 的 `role` 枚举改为三值，描述同步；OpenAPI 路径数仍为 51。
+- 脚本：`scripts/grant-admin.mjs` 更名为 `grant-role.mjs`，npm script 改为 `role:grant`，新增 `--role=MODERATOR|ADMIN`（缺省 `ADMIN`，非法值退出非 0，仍拒绝生产环境），未保留旧别名。
+- Web：`shared/authz/roles.ts` 提供 `canModerateRole`，会话 store 的 `isModerator` 更名为 `canModerate`，路由守卫与页头入口随之调整；不新增页面。
+- 仍未实现：`CURATOR`、`GET/PATCH /admin/users`、`role_changes` 审计、最后管理员保护、一人多角色、私人内容举报证据读取与 `RESTRICT`。
+
+## 14. 角色与权限（TASK-020 实现 R1，其余仍规划）
+
+> 2026-10-29 记录目标；2026-11-01 TASK-020 实现 R1：`USER | MODERATOR | ADMIN`、权限蕴含、4 个后台端点开放给 `MODERATOR`、`role:grant` 授权脚本。`CURATOR`、用户管理、角色变更审计仍未实现。完整规范见 `specs/15-roles-and-permissions.md`。
 
 ### 14.1 角色模型
 
@@ -463,15 +510,15 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - `PATCH /api/v1/admin/users/:id/role`：仅 `ADMIN`；不能授予 `GUEST`；不能降级最后一个 `ADMIN`；建议禁止修改自己的角色；成功后写 `role_changes` 审计。
 - `GET /api/v1/admin/role-changes`：仅 `ADMIN`；只追加审计，不含 email 或私人内容。
 - 角色管理与审计归 `AuthModule.RoleService`（规划），与 `users` 更新保持同一事务；不新增独立 `AdminModule` 访问 `users` 表，避免绕过 AuthModule 边界。
-- 审核接口从当前 `@Roles('ADMIN')` 调整为允许 `MODERATOR`（ADMIN 蕴含），在独立任务中完成。
+- 审核接口已由 TASK-020 从 `@Roles('ADMIN')` 调整为 `@Roles('MODERATOR')`（ADMIN 通过蕴含满足），覆盖故事审核与举报处理共 4 个端点。
 - 任何后台角色都不获得 `PostcardService` / 未来 `MemoryReader` 的私人内容直通权限；举报证据读取必须是独立、最小、受审计的流程。
 
 ### 14.4 分阶段
 
-1. R0：保持现状，补 GUEST 匿名/401 回归测试。
-2. R1：`MODERATOR` 最小切片（枚举、权限蕴含、审核接口、非生产授予脚本、测试）。
+1. R0：保持现状，补 GUEST 匿名/401 回归测试（已由 TASK-001/002 的认证回归覆盖）。
+2. R1：`MODERATOR` 最小切片（枚举、权限蕴含、审核接口、非生产授予脚本、测试）——TASK-020 已完成，举报处理一并开放。
 3. R2：`ADMIN` 用户与角色管理（用户列表、角色变更、审计、最后管理员保护、后台页面）。
-4. R3：`MODERATOR` 举报处理（依赖 SafetyModule 举报）。
+4. R3：私人内容举报的证据读取审计（公开故事举报处理已随 R1 完成）。
 5. R4：`CURATOR` + 精选专题（P1，依赖独立产品 Spec）。
 
 角色扩展不得与信友、纪念册、举报功能混在同一个任务中。

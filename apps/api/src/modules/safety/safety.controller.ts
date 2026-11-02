@@ -10,12 +10,18 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiConflictResponse,
   ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNoContentResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
@@ -23,6 +29,9 @@ import type { AuthenticatedUser } from '../../common/http/request.types';
 import { SessionGuard } from '../auth/guards/session.guard';
 import { BlockUserDto } from './dto/block.dto';
 import { BlockedUserDto, BlockListDto } from './dto/block-response.dto';
+import { CreateReportDto } from './dto/report.dto';
+import { ReportCreatedDto } from './dto/report-response.dto';
+import { ReportService } from './report.service';
 import { SafetyService } from './safety.service';
 
 const userIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
@@ -32,7 +41,31 @@ const userIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 })
 @Controller('safety')
 @UseGuards(SessionGuard)
 export class SafetyController {
-  constructor(private readonly safety: SafetyService) {}
+  constructor(
+    private readonly safety: SafetyService,
+    private readonly reports: ReportService,
+  ) {}
+
+  @Post('reports')
+  @HttpCode(201)
+  @ApiOperation({
+    summary: '举报公开城市故事',
+    description:
+      '只接受 targetType=STORY；举报不自动隐藏故事。管理员处理前故事仍然公开。',
+  })
+  @ApiCreatedResponse({ type: ReportCreatedDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiForbiddenResponse({ type: ErrorResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiConflictResponse({ type: ErrorResponseDto })
+  @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })
+  @ApiTooManyRequestsResponse({ type: ErrorResponseDto })
+  report(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateReportDto,
+  ): Promise<ReportCreatedDto> {
+    return this.reports.create(user, dto);
+  }
 
   @Get('blocks')
   @ApiOperation({

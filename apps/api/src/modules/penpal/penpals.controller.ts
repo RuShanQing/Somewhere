@@ -10,13 +10,16 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiConflictResponse,
   ApiCookieAuth,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
@@ -24,10 +27,14 @@ import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { SessionGuard } from '../auth/guards/session.guard';
-import { PenpalConsentDto } from './dto/penpal.dto';
+import {
+  CreatePenpalPassageInvitationDto,
+  PenpalConsentDto,
+} from './dto/penpal.dto';
 import {
   PenpalConsentResultDto,
   PenpalOverviewDto,
+  PenpalPassageInvitationDto,
 } from './dto/penpal-response.dto';
 import { PenpalService } from './penpal.service';
 
@@ -69,6 +76,28 @@ export class PenpalsController {
     @Body() dto: PenpalConsentDto,
   ): Promise<PenpalConsentResultDto> {
     return this.penpals.consent(user, dto.counterpartId);
+  }
+
+  @Post(':counterpartId/passage-invitations')
+  @HttpCode(201)
+  @ApiOperation({
+    summary: '信友发起新共途',
+    description:
+      '仅 ACTIVE 信友；服务端以双方最近一段已结束共途作为上一程，创建 PENDING 续程邀请。对方接受后才创建新的 Passage ID。',
+  })
+  @ApiCreatedResponse({ type: PenpalPassageInvitationDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiForbiddenResponse({ type: ErrorResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiConflictResponse({ type: ErrorResponseDto })
+  @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })
+  @ApiTooManyRequestsResponse({ type: ErrorResponseDto })
+  startPassage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('counterpartId', counterpartIdPipe) counterpartId: string,
+    @Body() dto: CreatePenpalPassageInvitationDto,
+  ): Promise<PenpalPassageInvitationDto> {
+    return this.penpals.startPassage(user, counterpartId, dto);
   }
 
   @Delete(':counterpartId/consent')

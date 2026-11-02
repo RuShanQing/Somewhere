@@ -3,6 +3,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../app.module';
 import { MemoryService } from '../modules/memory/memory.service';
+import { NotificationService } from '../modules/notification/notification.service';
 import { PostcardDeliveryService } from '../modules/postcard/postcard-delivery.service';
 
 async function main(): Promise<void> {
@@ -11,9 +12,10 @@ async function main(): Promise<void> {
   try {
     const size = Number.isFinite(batchSize) && batchSize > 0 ? batchSize : 50;
     const delivered = await app.get(PostcardDeliveryService).deliverDue(size);
+    const notifications = await app.get(NotificationService).syncDeliveredPostcards();
     const diaries = await app.get(MemoryService).generateDueDiaries(size);
     process.stdout.write(
-      `${JSON.stringify({ delivered, diaries, at: new Date().toISOString() })}\n`,
+      `${JSON.stringify({ delivered, notifications, diaries, at: new Date().toISOString() })}\n`,
     );
   } finally {
     await app.close();

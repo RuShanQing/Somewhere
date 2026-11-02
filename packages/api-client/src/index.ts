@@ -60,6 +60,18 @@ export type PenpalPending = components['schemas']['PenpalPendingDto'];
 export type PenpalOverview = components['schemas']['PenpalOverviewDto'];
 export type PenpalConsentInput = components['schemas']['PenpalConsentDto'];
 export type PenpalConsentResult = components['schemas']['PenpalConsentResultDto'];
+export type CreatePenpalPassageInvitationInput =
+  components['schemas']['CreatePenpalPassageInvitationDto'];
+export type PenpalPassageInvitation = components['schemas']['PenpalPassageInvitationDto'];
+export type CreateReportInput = components['schemas']['CreateReportDto'];
+export type ReportCreated = components['schemas']['ReportCreatedDto'];
+export type ReportStory = components['schemas']['ReportStoryDto'];
+export type ReportReporter = components['schemas']['ReportReporterDto'];
+export type ReportTarget = components['schemas']['ReportTargetDto'];
+export type Report = components['schemas']['ReportDto'];
+export type ReportList = components['schemas']['ReportListDto'];
+export type ReportDecisionInput = components['schemas']['ReportDecisionDto'];
+export type ReportDecisionResult = components['schemas']['ReportDecisionResponseDto'];
 export type PersonalMemory = components['schemas']['PersonalMemoryDto'];
 export type PersonalMemoryList = components['schemas']['PersonalMemoryListDto'];
 export type CreatePersonalMemoryInput = components['schemas']['CreatePersonalMemoryDto'];
@@ -69,6 +81,12 @@ export type DiarySummary = components['schemas']['DiarySummaryDto'];
 export type DiaryList = components['schemas']['DiaryListDto'];
 export type DiaryPostcard = components['schemas']['DiaryPostcardDto'];
 export type DiaryDetail = components['schemas']['DiaryDetailDto'];
+export type NotificationTarget = components['schemas']['NotificationTargetDto'];
+export type Notification = components['schemas']['NotificationDto'];
+export type NotificationList = components['schemas']['NotificationListDto'];
+export type NotificationUnreadCount = components['schemas']['NotificationUnreadCountDto'];
+export type NotificationDismissResult =
+  components['schemas']['NotificationDismissResponseDto'];
 
 export interface PostcardListParams {
   limit?: number;
@@ -93,6 +111,17 @@ export interface CityMemoryParams {
 
 export interface PassageListParams {
   status?: 'ALL' | PassageProgressStatus;
+}
+
+export interface ReportListParams {
+  status?: 'OPEN' | 'ALL';
+  limit?: number;
+  offset?: number;
+}
+
+export interface NotificationListParams {
+  cursor?: string;
+  limit?: number;
 }
 
 /** 服务端错误码在前端唯一映射；未知状态仍保留 HTTP 状态码用于诊断。 */
@@ -163,6 +192,9 @@ export interface ApiClient {
   cancelInvitation(id: string): Promise<InvitationActionResponse>;
   moderationQueue(params?: ModerationQueueParams): Promise<ModerationQueue>;
   decideStory(id: string, input: StoryDecisionInput): Promise<StoryDecisionResult>;
+  createReport(input: CreateReportInput): Promise<ReportCreated>;
+  moderationReports(params?: ReportListParams): Promise<ReportList>;
+  decideReport(id: string, input: ReportDecisionInput): Promise<ReportDecisionResult>;
   passages(params?: PassageListParams): Promise<PassageList>;
   passageDetail(id: string): Promise<PassageSummary>;
   continuePassage(
@@ -178,6 +210,10 @@ export interface ApiClient {
   penpals(): Promise<PenpalOverview>;
   consentPenpal(input: PenpalConsentInput): Promise<PenpalConsentResult>;
   revokePenpalConsent(counterpartId: string): Promise<void>;
+  createPenpalPassageInvitation(
+    counterpartId: string,
+    input: CreatePenpalPassageInvitationInput,
+  ): Promise<PenpalPassageInvitation>;
   personalMemories(query?: { limit?: number; offset?: number }): Promise<PersonalMemoryList>;
   createPersonalMemory(input: CreatePersonalMemoryInput): Promise<PersonalMemory>;
   updatePersonalMemory(
@@ -187,6 +223,9 @@ export interface ApiClient {
   deletePersonalMemory(id: string): Promise<void>;
   diaries(query?: { limit?: number; offset?: number }): Promise<DiaryList>;
   diary(id: string): Promise<DiaryDetail>;
+  notifications(params?: NotificationListParams): Promise<NotificationList>;
+  notificationUnreadCount(): Promise<NotificationUnreadCount>;
+  dismissNotification(id: string): Promise<NotificationDismissResult>;
 }
 
 interface RequestOptions {
@@ -339,6 +378,15 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         `/api/v1/moderation/stories/${encodeURIComponent(id)}/decision`,
         { method: 'POST', body: input },
       ),
+    createReport: (input) =>
+      request<ReportCreated>('/api/v1/safety/reports', { method: 'POST', body: input }),
+    moderationReports: (params) =>
+      request<ReportList>(withQuery('/api/v1/moderation/reports', params)),
+    decideReport: (id, input) =>
+      request<ReportDecisionResult>(
+        `/api/v1/moderation/reports/${encodeURIComponent(id)}/decision`,
+        { method: 'POST', body: input },
+      ),
     passages: (params) =>
       request<PassageList>(withQuery('/api/v1/passages', params)),
     passageDetail: (id) =>
@@ -377,6 +425,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<void>(`/api/v1/penpals/${encodeURIComponent(counterpartId)}/consent`, {
         method: 'DELETE',
       }),
+    createPenpalPassageInvitation: (counterpartId, input) =>
+      request<PenpalPassageInvitation>(
+        `/api/v1/penpals/${encodeURIComponent(counterpartId)}/passage-invitations`,
+        { method: 'POST', body: input },
+      ),
     personalMemories: (query) => {
       const params = new URLSearchParams();
       if (query?.limit !== undefined) {
@@ -407,6 +460,14 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     diaries: (query) => request<DiaryList>(withQuery('/api/v1/memories/diaries', query)),
     diary: (id) =>
       request<DiaryDetail>(`/api/v1/memories/diaries/${encodeURIComponent(id)}`),
+    notifications: (params) => request<NotificationList>(withQuery('/api/v1/notifications', params)),
+    notificationUnreadCount: () =>
+      request<NotificationUnreadCount>('/api/v1/notifications/unread-count'),
+    dismissNotification: (id) =>
+      request<NotificationDismissResult>(
+        `/api/v1/notifications/${encodeURIComponent(id)}/dismiss`,
+        { method: 'POST' },
+      ),
   };
 }
 

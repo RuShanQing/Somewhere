@@ -1,17 +1,40 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../../shared/stores/auth';
+import { useNotificationStore } from '../../shared/stores/notifications';
 import { toFriendlyAuthMessage } from '../../shared/api/error-message';
+import { formatUnreadBadge } from '../../shared/notifications/badge';
 import { NAV_ITEMS, isActiveNavItem } from '../navigation';
 
 const auth = useAuthStore();
+const notifications = useNotificationStore();
 const route = useRoute();
 const router = useRouter();
 const isLoggingOut = ref(false);
 const logoutError = ref<string | null>(null);
 
 const userLabel = computed(() => auth.user?.nickname ?? '');
+const unreadBadge = computed(() => formatUnreadBadge(notifications.unreadCount));
+
+// 登录状态变化与每次路由切换都刷新未读数；不使用浏览器存储记录已读。
+watch(
+  () => auth.user?.id ?? null,
+  async (id) => {
+    if (id) {
+      await notifications.refresh();
+    } else {
+      notifications.reset();
+    }
+  },
+  { immediate: true },
+);
+watch(
+  () => route.fullPath,
+  () => {
+    void notifications.refresh();
+  },
+);
 
 async function handleLogout(): Promise<void> {
   if (isLoggingOut.value) {
@@ -62,12 +85,24 @@ async function handleLogout(): Promise<void> {
         </p>
         <div class="account-actions">
           <RouterLink
-            v-if="auth.isModerator"
+            v-if="auth.canModerate"
             class="button button-quiet"
             :to="{ name: 'moderation' }"
             :aria-current="route.name === 'moderation' ? 'page' : undefined"
           >
             审核台
+          </RouterLink>
+          <RouterLink
+            class="button button-quiet notification-entry"
+            :to="{ name: 'notifications' }"
+            :aria-current="route.name === 'notifications' ? 'page' : undefined"
+          >
+            通知
+            <span
+              v-if="unreadBadge"
+              class="notification-dot"
+              :aria-label="`未读通知 ${notifications.unreadCount} 条`"
+            >{{ unreadBadge }}</span>
           </RouterLink>
           <RouterLink
             class="button button-quiet"

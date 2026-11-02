@@ -7,6 +7,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { HealthModule } from './modules/health/health.module';
 import { MemoryModule } from './modules/memory/memory.module';
+import { NotificationModule } from './modules/notification/notification.module';
 import { PassageModule } from './modules/passage/passage.module';
 import { PenpalModule } from './modules/penpal/penpal.module';
 import { PostcardModule } from './modules/postcard/postcard.module';
@@ -28,6 +29,7 @@ import { PrismaModule } from './prisma/prisma.module';
     PassageModule,
     PenpalModule,
     MemoryModule,
+    NotificationModule,
     HealthModule,
   ],
   providers: [JsonLogger, { provide: APP_GUARD, useClass: OriginGuard }],

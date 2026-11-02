@@ -25,6 +25,11 @@ import { PassagesController } from './passages.controller';
     PassageInvitationService,
     PassageCompletionService,
   ],
-  exports: [PassagePolicy, PassageReader, PassageCompletionService],
+  exports: [
+    PassagePolicy,
+    PassageReader,
+    PassageCompletionService,
+    PassageInvitationService,
+  ],
 })
 export class PassageModule {}

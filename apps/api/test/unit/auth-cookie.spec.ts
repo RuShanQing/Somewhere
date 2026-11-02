@@ -25,6 +25,7 @@ function buildConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     storySubmissionWindowDays: 7,
     passageInvitationMaxPerDay: 2,
     passageInvitationTtlDays: 7,
+    reportMaxPerDay: 5,
     ...overrides,
   };
 }

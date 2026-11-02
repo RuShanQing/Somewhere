@@ -49,14 +49,23 @@ export async function resetDatabase(app: INestApplication): Promise<void> {
   const prisma = app.get(PrismaService);
   // cities 是静态目录，跨测试保留；只清空用户、故事、邮局、共途与信友相关数据
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "diary_pages", "passage_invitations", "personal_memories", "penpal_consents", "user_blocks", "passage_events", "passage_participants", "passages", "story_review_actions", "stories", "postcard_drafts", "postcards", "profiles", "sessions", "users" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "notifications", "reports", "diary_pages", "passage_invitations", "personal_memories", "penpal_consents", "user_blocks", "passage_events", "passage_participants", "passages", "story_review_actions", "stories", "postcard_drafts", "postcards", "profiles", "sessions", "users" RESTART IDENTITY CASCADE',
   );
 }
 
 /** 测试夹具：把已注册用户提升为 ADMIN；不通过公开接口绕过角色限制。 */
 export async function promoteToAdmin(app: INestApplication, userId: string): Promise<void> {
+  await promoteToRole(app, userId, 'ADMIN');
+}
+
+/** 测试夹具：设置平台角色；TASK-020 起支持 MODERATOR。 */
+export async function promoteToRole(
+  app: INestApplication,
+  userId: string,
+  role: 'USER' | 'MODERATOR' | 'ADMIN',
+): Promise<void> {
   const prisma = app.get(PrismaService);
-  await prisma.user.update({ where: { id: userId }, data: { role: 'ADMIN' } });
+  await prisma.user.update({ where: { id: userId }, data: { role } });
 }
 
 /** 直接运行 vitest 时也能保证城市目录存在（正常由 prepare-test-db 写入）。 */

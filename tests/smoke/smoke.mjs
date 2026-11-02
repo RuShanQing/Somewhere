@@ -352,6 +352,82 @@ async function runHttpChecks() {
   assert((await deliveredDetail.json()).body === '这是一封冒烟测试明信片。', '送达后收件人读不到正文');
   pass('邮局：草稿→寄出→在途保密→Worker 只投递一次→收件人可读');
 
+  // ---- 送达通知：一条、幂等、未读红点与标记已处理 ----
+  const anonymousNotifications = await fetch(`${apiBase}/api/v1/notifications`);
+  assert(
+    anonymousNotifications.status === 401,
+    `匿名读取通知返回 ${anonymousNotifications.status}`,
+  );
+
+  const notificationResponse = await fetch(`${apiBase}/api/v1/notifications`, {
+    headers: { cookie: recipientSession.pair },
+  });
+  assert(notificationResponse.status === 200, `通知列表返回 ${notificationResponse.status}`);
+  const notificationText = await notificationResponse.text();
+  const notificationBody = JSON.parse(notificationText);
+  assert(
+    notificationBody.items.length === 1,
+    `送达后通知应恰好一条，实际 ${notificationBody.items.length}`,
+  );
+  assert(notificationBody.unreadCount === 1, `未读数应为 1，实际 ${notificationBody.unreadCount}`);
+  assert(
+    notificationBody.items[0].target.id === postcardId,
+    '通知目标不是刚送达的明信片',
+  );
+  for (const forbidden of [
+    '"body"',
+    '"nickname"',
+    '"senderId"',
+    '"email"',
+    '这是一封冒烟测试明信片',
+  ]) {
+    assert(!notificationText.includes(forbidden), `通知响应出现敏感字段 ${forbidden}`);
+  }
+
+  const senderNotifications = await fetch(`${apiBase}/api/v1/notifications`, {
+    headers: { cookie: loginSession.pair },
+  });
+  const senderNotificationBody = await senderNotifications.json();
+  assert(senderNotifications.status === 200, `寄件人通知列表返回 ${senderNotifications.status}`);
+  assert(senderNotificationBody.items.length === 0, '寄件人不应看到送达通知');
+
+  const unreadBefore = await fetch(`${apiBase}/api/v1/notifications/unread-count`, {
+    headers: { cookie: recipientSession.pair },
+  });
+  assert((await unreadBefore.json()).unreadCount === 1, '未读接口数量不正确');
+
+  const notificationId = notificationBody.items[0].id;
+  const dismiss = await fetch(`${apiBase}/api/v1/notifications/${notificationId}/dismiss`, {
+    method: 'POST',
+    headers: { ...origin, cookie: recipientSession.pair },
+  });
+  assert(dismiss.status === 200, `标记已处理返回 ${dismiss.status}`);
+  const dismissBody = await dismiss.json();
+  assert(dismissBody.dismissedAt, '标记已处理缺少时间');
+
+  const dismissAgain = await fetch(`${apiBase}/api/v1/notifications/${notificationId}/dismiss`, {
+    method: 'POST',
+    headers: { ...origin, cookie: recipientSession.pair },
+  });
+  assert(dismissAgain.status === 200, `重复标记返回 ${dismissAgain.status}`);
+  assert(
+    (await dismissAgain.json()).dismissedAt === dismissBody.dismissedAt,
+    '重复标记改变了处理时间',
+  );
+
+  const unreadAfter = await fetch(`${apiBase}/api/v1/notifications/unread-count`, {
+    headers: { cookie: recipientSession.pair },
+  });
+  assert((await unreadAfter.json()).unreadCount === 0, '标记后未读数未归零');
+
+  const otherDismiss = await fetch(`${apiBase}/api/v1/notifications/${notificationId}/dismiss`, {
+    method: 'POST',
+    headers: { ...origin, cookie: loginSession.pair },
+  });
+  assert(otherDismiss.status === 404, `他人标记通知返回 ${otherDismiss.status}`);
+
+  pass('通知：匿名 401→送达一条→寄件人零条→标记幂等→未读归零→无正文/昵称');
+
   // ---- 最小封锁：收件人、发送与解除 ----
   const blockResponse = await fetch(`${apiBase}/api/v1/safety/blocks`, {
     method: 'POST',
@@ -462,11 +538,11 @@ async function runHttpChecks() {
   assert(adminRegistration.status === 201, `管理员注册返回 ${adminRegistration.status}`);
   const adminSession = sessionCookieFrom(adminRegistration);
 
-  const grant = spawnSync('node', ['scripts/grant-admin.mjs', '--email', adminEmail], {
-    cwd: apiRoot,
-    env,
-    stdio: 'inherit',
-  });
+  const grant = spawnSync(
+    'node',
+    ['scripts/grant-role.mjs', '--email', adminEmail, '--role', 'ADMIN'],
+    { cwd: apiRoot, env, stdio: 'inherit' },
+  );
   assert(grant.status === 0, '管理员授予脚本失败');
 
   const queue = await fetch(`${apiBase}/api/v1/moderation/queue`, {
@@ -475,6 +551,52 @@ async function runHttpChecks() {
   assert(queue.status === 200, `管理员审核队列返回 ${queue.status}`);
   const queueBody = await queue.json();
   assert(queueBody.items.some((item) => item.id === storyDraft.id), '审核队列缺少待审核故事');
+
+  // ---- 角色：MODERATOR 最小切片 ----
+  const moderatorEmail = `smoke.moderator.${Date.now()}@example.test`;
+  const moderatorRegistration = await fetch(`${apiBase}/api/v1/auth/register`, {
+    method: 'POST',
+    headers: origin,
+    body: JSON.stringify({
+      email: moderatorEmail,
+      password,
+      nickname: '冒烟审核员',
+      adultConfirmed: true,
+    }),
+  });
+  assert(moderatorRegistration.status === 201, `审核员注册返回 ${moderatorRegistration.status}`);
+  const moderatorSession = sessionCookieFrom(moderatorRegistration);
+
+  const invalidRole = spawnSync(
+    'node',
+    ['scripts/grant-role.mjs', '--email', moderatorEmail, '--role', 'SUPERUSER'],
+    { cwd: apiRoot, env, stdio: 'pipe' },
+  );
+  assert(invalidRole.status !== 0, '非法角色必须被授予脚本拒绝');
+
+  const grantModerator = spawnSync(
+    'node',
+    ['scripts/grant-role.mjs', '--email', moderatorEmail, '--role', 'MODERATOR'],
+    { cwd: apiRoot, env, stdio: 'pipe' },
+  );
+  assert(grantModerator.status === 0, 'MODERATOR 授予脚本失败');
+
+  const moderatorMe = await fetch(`${apiBase}/api/v1/auth/me`, {
+    headers: { cookie: moderatorSession.pair },
+  });
+  assert((await moderatorMe.json()).role === 'MODERATOR', '角色变更未在下一次请求生效');
+
+  const moderatorQueue = await fetch(`${apiBase}/api/v1/moderation/queue`, {
+    headers: { cookie: moderatorSession.pair },
+  });
+  assert(moderatorQueue.status === 200, `MODERATOR 审核队列返回 ${moderatorQueue.status}`);
+
+  const moderatorReports = await fetch(`${apiBase}/api/v1/moderation/reports`, {
+    headers: { cookie: moderatorSession.pair },
+  });
+  assert(moderatorReports.status === 200, `MODERATOR 举报队列返回 ${moderatorReports.status}`);
+
+  pass('角色：MODERATOR 可读审核与举报队列，非法角色被脚本拒绝，角色即时生效');
 
   const decision = await fetch(
     `${apiBase}/api/v1/moderation/stories/${storyDraft.id}/decision`,
@@ -591,6 +713,147 @@ async function runHttpChecks() {
     '撤回后城市仍出现在地图入口',
   );
   pass('城市故事：草稿→审核→公开→撤回，地图与故事站同时消失');
+
+  // ---- 公开故事举报：驳回/下架、权限与响应字段 ----
+  const reportStoryTitle = `冒烟举报故事 ${Date.now()}`;
+  const reportStoryCreate = await fetch(`${apiBase}/api/v1/stories`, {
+    method: 'POST',
+    headers: { ...origin, cookie: loginSession.pair },
+    body: JSON.stringify({
+      cityId,
+      title: reportStoryTitle,
+      body: storyBody,
+      topicTags: ['举报'],
+    }),
+  });
+  assert(reportStoryCreate.status === 201, `创建举报故事返回 ${reportStoryCreate.status}`);
+  const reportStory = await reportStoryCreate.json();
+  await fetch(`${apiBase}/api/v1/stories/${reportStory.id}/submit`, {
+    method: 'POST',
+    headers: { ...origin, cookie: loginSession.pair },
+  });
+  const reportStoryApprove = await fetch(
+    `${apiBase}/api/v1/moderation/stories/${reportStory.id}/decision`,
+    {
+      method: 'POST',
+      headers: { ...origin, cookie: adminSession.pair },
+      body: JSON.stringify({ action: 'APPROVE' }),
+    },
+  );
+  assert(reportStoryApprove.status === 200, `举报故事审核返回 ${reportStoryApprove.status}`);
+
+  const anonymousReport = await fetch(`${apiBase}/api/v1/safety/reports`, {
+    method: 'POST',
+    headers: origin,
+    body: JSON.stringify({
+      targetType: 'STORY',
+      targetId: reportStory.id,
+      reason: 'HARASSMENT',
+    }),
+  });
+  assert(anonymousReport.status === 401, `匿名举报返回 ${anonymousReport.status}`);
+
+  const firstReport = await fetch(`${apiBase}/api/v1/safety/reports`, {
+    method: 'POST',
+    headers: { ...origin, cookie: recipientSession.pair },
+    body: JSON.stringify({
+      targetType: 'STORY',
+      targetId: reportStory.id,
+      reason: 'HARASSMENT',
+      details: '冒烟举报说明',
+    }),
+  });
+  const firstReportText = await firstReport.text();
+  assert(firstReport.status === 201, `创建举报返回 ${firstReport.status}`);
+  assert(!/"email"\s*:/.test(firstReportText), '举报创建响应泄露 email');
+  const firstReportBody = JSON.parse(firstReportText);
+  assert(firstReportBody.status === 'OPEN', '举报创建后不是 OPEN');
+
+  const duplicateReport = await fetch(`${apiBase}/api/v1/safety/reports`, {
+    method: 'POST',
+    headers: { ...origin, cookie: recipientSession.pair },
+    body: JSON.stringify({
+      targetType: 'STORY',
+      targetId: reportStory.id,
+      reason: 'HARASSMENT',
+    }),
+  });
+  assert(duplicateReport.status === 409, `重复举报返回 ${duplicateReport.status}`);
+
+  const normalReportQueue = await fetch(`${apiBase}/api/v1/moderation/reports`, {
+    headers: { cookie: loginSession.pair },
+  });
+  assert(normalReportQueue.status === 403, `普通用户举报队列返回 ${normalReportQueue.status}`);
+
+  const reportQueue = await fetch(`${apiBase}/api/v1/moderation/reports`, {
+    headers: { cookie: adminSession.pair },
+  });
+  const reportQueueText = await reportQueue.text();
+  assert(reportQueue.status === 200, `管理员举报队列返回 ${reportQueue.status}`);
+  assert(
+    !/"email"\s*:|authorId|centroidLat|centroidLon|password|session/i.test(reportQueueText),
+    '举报队列泄露隐私字段',
+  );
+  const reportQueueBody = JSON.parse(reportQueueText);
+  const reportItem = reportQueueBody.items.find((item) => item.id === firstReportBody.id);
+  assert(reportItem, '举报队列缺少新建举报');
+  assert(reportItem.target.story?.body === storyBody, '举报队列缺少公开故事正文');
+
+  const dismissReport = await fetch(
+    `${apiBase}/api/v1/moderation/reports/${firstReportBody.id}/decision`,
+    {
+      method: 'POST',
+      headers: { ...origin, cookie: adminSession.pair },
+      body: JSON.stringify({ action: 'DISMISS' }),
+    },
+  );
+  assert(dismissReport.status === 200, `驳回举报返回 ${dismissReport.status}`);
+  assert((await dismissReport.json()).status === 'DISMISSED', '驳回后举报状态不正确');
+  const storyAfterDismiss = await fetch(`${apiBase}/api/v1/stories/${reportStory.id}`);
+  assert(storyAfterDismiss.status === 200, '驳回举报后故事不应被下架');
+
+  const secondReport = await fetch(`${apiBase}/api/v1/safety/reports`, {
+    method: 'POST',
+    headers: { ...origin, cookie: recipientSession.pair },
+    body: JSON.stringify({
+      targetType: 'STORY',
+      targetId: reportStory.id,
+      reason: 'PRIVACY',
+    }),
+  });
+  assert(secondReport.status === 201, `再次举报返回 ${secondReport.status}`);
+  const secondReportBody = await secondReport.json();
+
+  const removeReport = await fetch(
+    `${apiBase}/api/v1/moderation/reports/${secondReportBody.id}/decision`,
+    {
+      method: 'POST',
+      headers: { ...origin, cookie: adminSession.pair },
+      body: JSON.stringify({ action: 'REMOVE_STORY' }),
+    },
+  );
+  assert(removeReport.status === 200, `下架举报返回 ${removeReport.status}`);
+  assert((await removeReport.json()).status === 'ACTIONED', '下架后举报状态不正确');
+
+  const reportStoryGone = await fetch(`${apiBase}/api/v1/stories/${reportStory.id}`);
+  assert(reportStoryGone.status === 404, '举报下架后故事仍公开');
+  const mapAfterReport = await fetch(`${apiBase}/api/v1/discovery/cities`);
+  const mapAfterReportBody = await mapAfterReport.json();
+  assert(
+    !mapAfterReportBody.items.some((item) => item.city.id === cityId),
+    '举报下架后城市仍出现在地图入口',
+  );
+
+  const repeatReportDecision = await fetch(
+    `${apiBase}/api/v1/moderation/reports/${secondReportBody.id}/decision`,
+    {
+      method: 'POST',
+      headers: { ...origin, cookie: adminSession.pair },
+      body: JSON.stringify({ action: 'DISMISS' }),
+    },
+  );
+  assert(repeatReportDecision.status === 409, `重复裁决返回 ${repeatReportDecision.status}`);
+  pass('公开故事举报：401/409/403、队列无隐私字段、驳回与下架同步生效');
 
   // ---- 共途：停泊、归档与进行中列表 ----
   const passageTopic = `冒烟共途 ${Date.now()}`;
@@ -1019,6 +1282,84 @@ async function runHttpChecks() {
     headers: { ...origin, cookie: loginSession.pair },
   });
   pass('续程：已完成→新邀请→接受→新 Passage ID，旧共途状态与主题不变');
+
+  // ---- PAS-06：信友发起新共途，复用最近一段已结束共途，不新增迁移 ----
+  await fetch(`${apiBase}/api/v1/passages/${penpalPassage.id}/archive`, {
+    method: 'POST',
+    headers: { ...origin, cookie: loginSession.pair },
+  });
+  const restorePenpal = await fetch(`${apiBase}/api/v1/penpals/consent`, {
+    method: 'POST',
+    headers: { ...origin, cookie: loginSession.pair },
+    body: JSON.stringify({ counterpartId: penpalAccount.id }),
+  });
+  assert(restorePenpal.status === 200, `恢复信友返回 ${restorePenpal.status}`);
+  assert((await restorePenpal.json()).state === 'ACTIVE', '恢复后信友未回到 ACTIVE');
+
+  const outsiderPenpalPassage = await fetch(
+    `${apiBase}/api/v1/penpals/${penpalAccount.id}/passage-invitations`,
+    {
+      method: 'POST',
+      headers: { ...origin, cookie: recipientSession.pair },
+      body: JSON.stringify({ topic: '局外人不应成功' }),
+    },
+  );
+  assert(
+    outsiderPenpalPassage.status === 404,
+    `非信友发起新共途返回 ${outsiderPenpalPassage.status}`,
+  );
+
+  const penpalPassageStart = await fetch(
+    `${apiBase}/api/v1/penpals/${penpalAccount.id}/passage-invitations`,
+    {
+      method: 'POST',
+      headers: { ...origin, cookie: loginSession.pair },
+      body: JSON.stringify({ topic: '冒烟信友新共途' }),
+    },
+  );
+  const penpalPassageStartText = await penpalPassageStart.text();
+  assert(
+    penpalPassageStart.status === 201,
+    `信友发起新共途返回 ${penpalPassageStart.status}`,
+  );
+  assert(
+    !/"email"\s*:|"nickname"|centroidLat|centroidLon|password|session/i.test(
+      penpalPassageStartText,
+    ),
+    '信友发起新共途响应泄露隐私字段',
+  );
+  const penpalPassageInvitation = JSON.parse(penpalPassageStartText);
+  assert(
+    Object.keys(penpalPassageInvitation).sort().join(',') === 'expiresAt,id,state',
+    '信友发起新共途响应字段不符合最小契约',
+  );
+  assert(penpalPassageInvitation.state === 'PENDING', '信友发起新共途不是 PENDING');
+
+  const acceptedPenpalPassage = await fetch(
+    `${apiBase}/api/v1/invitations/${penpalPassageInvitation.id}/accept`,
+    { method: 'POST', headers: { ...origin, cookie: penpalSession.pair } },
+  );
+  assert(
+    acceptedPenpalPassage.status === 200,
+    `接受信友新共途返回 ${acceptedPenpalPassage.status}`,
+  );
+  const penpalNewPassage = await acceptedPenpalPassage.json();
+  assert(
+    penpalNewPassage.id !== penpalPassage.id,
+    '信友发起新共途没有创建新的 Passage ID',
+  );
+  assert(penpalNewPassage.progressStatus === 'ACTIVE', '信友新共途不是 ACTIVE');
+  assert(
+    [penpalPassage.id, nextPassage.id].includes(penpalNewPassage.previousPassage?.id),
+    '信友新共途未指向已结束共途',
+  );
+  assert(penpalNewPassage.permissions.canSend === true, '信友新共途不能发信');
+
+  await fetch(`${apiBase}/api/v1/passages/${penpalNewPassage.id}/archive`, {
+    method: 'POST',
+    headers: { ...origin, cookie: loginSession.pair },
+  });
+  pass('信友发起新共途：ACTIVE 信友→PENDING→接受→新 Passage ID，响应无隐私字段');
 
   // ---- 个人记忆：本人 CRUD、越权 404 与隐私字段 ----
   const anonymousMemories = await fetch(`${apiBase}/api/v1/memories/personal`);

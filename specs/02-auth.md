@@ -68,6 +68,8 @@
 ## AUTH-08 平台角色与审核权限（TASK-005 已实现）
 
 > 2026-10-28 已确认并由 TASK-005 实现：城市故事审核由**管理员**角色担任。`users.role` 使用 `USER | ADMIN`；`/auth/me` 与登录/注册响应返回本人角色；审核接口由 `RolesGuard` 强制 `ADMIN`；非生产环境通过 `pnpm --filter @somewhere/api admin:grant --email=<虚构账号>` 授予。集成测试覆盖注册不可自选角色、401/403、自审 403 与角色实时解析。
+>
+> 2026-11-01 TASK-020 更新：角色扩展为 `USER | MODERATOR | ADMIN`，`RolesGuard` 改为权限蕴含（`ADMIN ⊇ MODERATOR ⊇ USER`），故事审核与举报处理要求 `MODERATOR`（`ADMIN` 自动通过）；授予命令改为 `pnpm --filter @somewhere/api role:grant --email=<虚构账号> --role=MODERATOR|ADMIN`。AUTH-08 其余规则（注册不可自选、无管理员登录入口、角色实时解析）不变。
 
 - `users.role` 使用枚举 `USER | ADMIN`，默认 `USER`。
 - 注册、登录、资料修改的 DTO **不得接受** `role`；客户端提交该字段应被 DTO 白名单拒绝（当前为 422）。
@@ -86,11 +88,11 @@
 - 角色撤销后，原会话下一次请求即失去审核权限。
 - TASK-001 / TASK-002 的认证、会话轮换、Cookie、限流与日志脱敏测试保持通过。
 
-## AUTH-09 角色与权限扩展（规划，未实现）
+## AUTH-09 角色与权限扩展（TASK-020 实现 MODERATOR，CURATOR 仍规划）
 
-> 2026-10-29 已确认目标，但**代码尚未实现**。当前实际角色仍为 `USER | ADMIN`，审核接口仍只允许 `ADMIN`。完整设计、权限矩阵和分阶段顺序见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。
+> 2026-10-29 确认目标；2026-11-01 由 TASK-020 实现 R1 最小切片：`users.role` 增加 `MODERATOR`，`RolesGuard` 支持权限蕴含，故事审核与举报处理开放给 `MODERATOR`，授权脚本改为 `role:grant --role=MODERATOR|ADMIN`。**仍未实现**：`CURATOR`、用户管理、角色管理、`role_changes` 审计。完整设计、权限矩阵和分阶段顺序见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。
 
-- 正式账号角色目标为 `USER | MODERATOR | CURATOR | ADMIN`；`GUEST` 只表示未登录，不写入数据库、不创建账号、不发放会话。
+- 正式账号角色目标为 `USER | MODERATOR | CURATOR | ADMIN`；TASK-020 已落地 `USER | MODERATOR | ADMIN`，`CURATOR` 仍需独立产品规范。`GUEST` 只表示未登录，不写入数据库、不创建账号、不发放会话。
 - 本轮采用**单枚举 + 权限蕴含**：`ADMIN` 拥有 `MODERATOR` 与 `CURATOR` 能力；`MODERATOR` / `CURATOR` 同时拥有 `USER` 能力。暂不支持同一账号同时持有 `MODERATOR` 和 `CURATOR`；如后续需要，另做 `user_roles` 架构变更。
 - 角色变更后下一次请求立即生效；`role` 仍是账号属性，不是新的会话状态。
 - `MODERATOR` 审核公开故事与举报，不能管理用户、角色和平台配置，不能读取私人明信片、共同日记或个人记忆，不能审核自己的故事。
@@ -101,7 +103,7 @@
 - 注册、登录、资料修改 DTO 继续不得接受 `role`；前端隐藏入口不构成权限控制。
 - 现有密码哈希、Cookie、单活动会话、Origin 校验、认证限流和日志脱敏规则不因角色扩展改变。
 
-验收（未来任务执行，当前未运行）：
+验收（TASK-020 已执行 `MODERATOR` 部分；`CURATOR` 与角色管理仍未运行）：
 
 - 匿名访问审核/管理接口 401；`USER` 403；`MODERATOR` 可审核；`ADMIN` 可审核和管理。
 - `MODERATOR` / `CURATOR` 不能访问用户与角色管理接口。

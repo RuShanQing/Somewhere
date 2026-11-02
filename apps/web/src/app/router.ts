@@ -71,6 +71,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '我的故事', requiresAuth: true, mainNav: true },
   },
   {
+    path: '/admin/moderation/reports',
+    name: 'moderation-reports',
+    component: () => import('../features/moderation/views/ReportsView.vue'),
+    meta: { title: '举报处理', requiresAuth: true, requiresModerator: true, shell: true },
+  },
+  {
     path: '/admin/moderation',
     name: 'moderation',
     component: () => import('../features/moderation/views/ModerationView.vue'),
@@ -107,6 +113,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '共途详情', requiresAuth: true, mainNav: true },
   },
   {
+    path: '/penpals/:counterpartId/passage',
+    name: 'penpal-start-passage',
+    component: () => import('../features/penpals/views/StartPassageView.vue'),
+    meta: { title: '发起新共途', requiresAuth: true, mainNav: true },
+  },
+  {
     path: '/penpals',
     name: 'penpals',
     component: () => import('../features/penpals/views/PenpalsView.vue'),
@@ -123,6 +135,12 @@ const routes: RouteRecordRaw[] = [
     name: 'diary-detail',
     component: () => import('../features/memories/views/DiaryDetailView.vue'),
     meta: { title: '双城日记', requiresAuth: true, mainNav: true },
+  },
+  {
+    path: '/notifications',
+    name: 'notifications',
+    component: () => import('../features/notifications/views/NotificationsView.vue'),
+    meta: { title: '通知', requiresAuth: true, shell: true },
   },
   {
     path: '/settings',
@@ -167,7 +185,7 @@ router.beforeEach(async (to) => {
     };
   }
 
-  if (to.meta.requiresModerator && !auth.isModerator) {
+  if (to.meta.requiresModerator && !auth.canModerate) {
     return { name: 'forbidden' };
   }
 

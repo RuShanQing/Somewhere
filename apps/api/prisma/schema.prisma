@@ -25,6 +25,7 @@ enum PostcardStatus {
 
 enum UserRole {
   USER
+  MODERATOR
   ADMIN
 }
 
@@ -94,6 +95,37 @@ enum PassageInvitationState {
   EXPIRED
 }
 
+enum ReportTargetType {
+  STORY
+}
+
+enum ReportReason {
+  PRIVACY
+  CONTACT_INFO
+  HARASSMENT
+  ILLEGAL
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  DISMISSED
+  ACTIONED
+}
+
+enum ReportResolution {
+  DISMISS
+  REMOVE_STORY
+}
+
+enum NotificationKind {
+  POSTCARD_DELIVERED
+}
+
+enum NotificationTargetType {
+  POSTCARD
+}
+
 model User {
   id                         String               @id @default(uuid()) @db.Uuid
   emailNormalized            String               @unique @map("email_normalized") @db.VarChar(254)
@@ -122,6 +154,9 @@ model User {
   penpalConsentsReceived     PenpalConsent[]      @relation("PenpalConsentCounterpart")
   passageInvitationsSent     PassageInvitation[]  @relation("PassageInvitationInitiator")
   passageInvitationsReceived PassageInvitation[]  @relation("PassageInvitationReceiver")
+  reportsMade                Report[]             @relation("ReportReporter")
+  reportsResolved            Report[]             @relation("ReportResolver")
+  notifications              Notification[]
 
   @@map("users")
 }
@@ -260,6 +295,7 @@ model Story {
 
   @@index([reviewStatus, submittedAt])
   @@index([reviewStatus, cityId, publishedAt])
+  @@index([reviewStatus, publishedAt(sort: Desc), id(sort: Desc)])
   @@index([authorId, createdAt])
   @@map("stories")
 }
@@ -422,4 +458,46 @@ model PassageInvitation {
   @@index([state, expiresAt])
   @@index([previousPassageId])
   @@map("passage_invitations")
+}
+
+/// 公开故事举报：本阶段只允许 STORY；不复制故事正文，不保存任何私人内容。
+model Report {
+  id               String            @id @default(uuid()) @db.Uuid
+  reporterId       String            @map("reporter_id") @db.Uuid
+  targetType       ReportTargetType  @map("target_type")
+  targetId         String            @map("target_id") @db.Uuid
+  reason           ReportReason
+  details          String?           @db.VarChar(500)
+  status           ReportStatus      @default(OPEN)
+  openKey          String?           @unique @map("open_key") @db.VarChar(100)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  resolvedAt       DateTime?         @map("resolved_at") @db.Timestamptz(3)
+  resolvedById     String?           @map("resolved_by_id") @db.Uuid
+  resolutionAction ReportResolution? @map("resolution_action")
+
+  reporter   User  @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedBy User? @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+  @@index([reporterId, createdAt])
+  @@map("reports")
+}
+
+/// 站内送达通知：只指向明信片 ID，不复制正文、昵称、城市或寄件人。
+model Notification {
+  id          String                 @id @default(uuid()) @db.Uuid
+  userId      String                 @map("user_id") @db.Uuid
+  kind        NotificationKind
+  targetType  NotificationTargetType @map("target_type")
+  targetId    String                 @map("target_id") @db.Uuid
+  eventKey    String                 @map("event_key") @db.VarChar(120)
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  dismissedAt DateTime?              @map("dismissed_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, eventKey])
+  @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("notifications")
 }

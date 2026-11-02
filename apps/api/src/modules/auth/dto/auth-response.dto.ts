@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PLATFORM_ROLES, type PlatformRole } from '../../../common/http/role-permissions';
 
 /** 注册/登录的响应：只包含会话用户字段，不包含 email。 */
 export class AuthSessionUserDto {
@@ -20,11 +21,11 @@ export class AuthSessionUserDto {
   cityId!: string | null;
 
   @ApiProperty({
-    description: '当前账号的平台角色；只有 ADMIN 可访问故事审核接口',
-    enum: ['USER', 'ADMIN'],
+    description: '当前账号的平台角色；MODERATOR 与 ADMIN 可访问审核与举报处理接口',
+    enum: PLATFORM_ROLES,
     example: 'USER',
   })
-  role!: 'USER' | 'ADMIN';
+  role!: PlatformRole;
 }
 
 /** 仅 `/auth/me`（以及未来的本人设置接口）返回的本人资料，额外包含 email。 */
@@ -50,9 +51,9 @@ export class AuthUserDto {
   cityId!: string | null;
 
   @ApiProperty({
-    description: '当前账号的平台角色；只有 ADMIN 可访问故事审核接口',
-    enum: ['USER', 'ADMIN'],
+    description: '当前账号的平台角色；MODERATOR 与 ADMIN 可访问审核与举报处理接口',
+    enum: PLATFORM_ROLES,
     example: 'USER',
   })
-  role!: 'USER' | 'ADMIN';
+  role!: PlatformRole;
 }

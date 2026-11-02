@@ -2,7 +2,7 @@
 
 **优先级：P0** · 主导航：共途 · 归属：PassageModule
 
-> 实现状态（2026-10-31，TASK-014/015）：TASK-007 完成三组状态中的前两组（经历进度、每人通信意愿）、列表 / 详情、停泊 / 续程 / 完成 / 归档与 `PassagePolicy.canSend`；TASK-008/009/010/012/013 补齐邮局 `passage_id`、封锁、信友、回信与双城日记。TASK-014 新增故事来源的邀请、接受、拒绝、取消与创建共途；仍不提供 `POST /passages`，邀请是唯一创建入口。TASK-015 将完成改为投递链路自动判定，移除手动完成端点与按钮。信友发起新共途、纪念册共同手帐与通知仍未实现。邀请专项测试由 TASK-014 明确授权并限定在邀请/接受/拒绝/取消/开关范围。
+> 实现状态（2026-11-01，TASK-017）：TASK-007 完成三组状态中的前两组（经历进度、每人通信意愿）、列表 / 详情、停泊 / 续程 / 完成 / 归档与 `PassagePolicy.canSend`；TASK-008/009/010/012/013 补齐邮局 `passage_id`、封锁、信友、回信与双城日记。TASK-014 新增故事来源的邀请、接受、拒绝、取消与创建共途；仍不提供 `POST /passages`，邀请是唯一创建入口。TASK-015 将完成改为投递链路自动判定，移除手动完成端点与按钮。TASK-016 增加从已完成/已归档共途发起的续程与新 Passage ID。TASK-017 增加信友发起新共途，复用续程链路且不新增迁移。纪念册共同手帐与通知仍未实现。邀请专项测试由 TASK-014 明确授权并限定在邀请/接受/拒绝/取消/开关范围；TASK-017 只补信友入口路径，不重复展开邀请专项矩阵。
 
 ## PASSAGE-01 目标
 
@@ -246,7 +246,7 @@ A 寄出原信（DELIVERED）
 ## PASSAGE-12 续程与新的 Passage ID（TASK-016 实现）
 
 > 2026-10-31 实现并验收。续程是“新一程”，不是旧共途的状态回退，也不是自动建立信友。
-> 本文件仍不设计信友发起新共途（PAS-06）的专项流程。
+> 本文件仍不设计信友发起新共途（PAS-06）的完整专项流程；PASSAGE-13 只记录其最小切片。
 
 ### 12.1 目标与规则
 
@@ -291,3 +291,55 @@ A 寄出原信（DELIVERED）
 - 旧共途的主题、进度、完成/归档时间、信件与日记保持不变；不自动归档旧共途。
 - 数据库拒绝“无来源邀请”和“上一程指向自己”；迁移可空库重放。
 - Web 详情入口、续程页、邀请区域、路由参数刷新与 390px 可用；既有共途、邮局、回信、日记、信友、封锁、故事与认证回归通过。
+
+## PASSAGE-13 信友发起新共途（TASK-017 实现）
+
+> 2026-11-01 实现。PAS-06 采用最小切片：从 ACTIVE 信友进入，接在双方最近一段已结束共途之后；复用 PASSAGE-12 的续程邀请与接受事务，不新增数据库迁移。
+> 本节不重复展开 TASK-014 的邀请状态机、过期与并发接受专项矩阵。
+
+### 13.1 目标与规则
+
+- 只有 `derivePenpalStatus = ACTIVE` 的信友可以发起；单方同意、已撤销、非信友统一 404。
+- 发起人不能是自己；自己返回 422。
+- 接收者必须 `receptionMode = OPEN`；`RESTING/CLOSED` 返回 403 `INVITATION_NOT_ALLOWED`。
+- 任一方向封锁优先：返回 403 `CONTACT_BLOCKED`。
+- 服务端选择双方最近一段 `COMPLETED/ARCHIVED` 共途作为上一程，客户端不传 `previousPassageId`。
+- 仍然只创建 PENDING 邀请；对方接受后才创建新的 Passage ID。**不提供** `POST /passages`。
+- 同一对用户最多一个 PENDING；除上一程外还有未归档共途时 409；每日 2 次邀请限额与其他来源共享。
+- 主题 1–80 字符；邀请阶段不创建明信片。
+- 旧共途的主题、进度、`completedAt/archivedAt`、信件、日记与参与者许可不被改写；不自动归档旧共途。
+- 撤销信友许可不自动取消已经发出的具体邀请；拒绝、取消与封锁仍可用。共途内通信由 `passage_participants` 与封锁独立控制。
+- 不自动建立或撤销信友，不改变 `passage_participants.consent_state`。
+
+### 13.2 API 与 DTO
+
+| Method | Path | 说明 |
+|---|---|---|
+| POST | `/api/v1/penpals/:counterpartId/passage-invitations` | body 只含 `topic`；201 返回最小创建结果 |
+
+- `CreatePenpalPassageInvitationDto` 只含 `topic`。
+- `PenpalPassageInvitationDto` 只含 `id/state/expiresAt`；不返回完整 `InvitationDto`，避免 `PenpalModule` 跨模块导入 DTO。
+- 接受仍使用 `POST /api/v1/invitations/:id/accept`；邀请列表仍由 `GET /api/v1/invitations` 返回。
+- 错误：401；自己 422；非信友/非法 UUID/`ADMIN` 非信友 404；对方非 OPEN 403 `INVITATION_NOT_ALLOWED`；封锁 403 `CONTACT_BLOCKED`；重复 PENDING 409 `INVITATION_ALREADY_PENDING`；其他未归档共途 409 `INVITATION_STATE_CONFLICT`；每日第 3 次 429 `RATE_LIMITED`；主题非法 422。
+
+### 13.3 模块边界
+
+- HTTP 入口在 `PenpalModule`；`PenpalService` 负责信友资格、封锁、接信状态与编排。
+- `PassageModule` 导出 `PassageInvitationService`，并提供只读 `PassageReader.findLatestEndedWith(userId, counterpartId)`；只返回 `{ id, topic }`。
+- **禁止** `PassageModule` 反向依赖 `PenpalModule`；信友判断不得写进共途模块。
+- **禁止** `PenpalModule` 直接访问 `passages` / `passage_invitations` 表；只能调用 PassageModule 公开入口。
+
+### 13.4 Web
+
+- `/penpals` 的「已建立」卡片显示「发起新共途」；收到/发出的请求不显示。
+- 新增 `/penpals/:counterpartId/passage`：对方昵称/城市、主题输入、提交、加载/空/错误/成功四态。
+- `/passages` 邀请区域继续显示「续自：上一程主题」；接受后进入新详情，旧详情保持原状态。
+- 390px 无横向溢出、键盘可用；不显示通知、已读或倒计时。
+
+### 13.5 验收
+
+- ACTIVE 信友可以创建邀请；非信友、单方、已撤销、自己、封锁、RESTING、重复 PENDING、其他未归档共途与每日限额按约定拒绝。
+- 接受后新 Passage ID 与旧 ID 不同；`previousPassage` 正确、ACTIVE、两名参与者、`canSend=true`。
+- 旧共途的主题、进度、完成/归档时间、信件与日记不变；不自动归档旧共途。
+- 不新增迁移；数据库来源检查、自指检查与 `pending_pair_key` 唯一约束仍有效。
+- Web 入口、页面、邀请区域、接受路径与 390px 可用；既有信友、续程、邀请、邮局、回信、日记、封锁、故事与认证回归通过。

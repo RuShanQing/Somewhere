@@ -101,7 +101,9 @@ onMounted(() => {
                 <span class="passage-topic">
                   {{ item.counterpart.nickname }}{{ penpalCityLabel(item.counterpart) }}
                 </span>
-                <span class="passage-hint">你们已同意保持通信。</span>
+                <span class="passage-hint">
+                  你们已同意保持通信。可以接在最近一段已结束的共途之后，开启新一程。
+                </span>
 
                 <div v-if="revokeConfirmId === item.counterpart.id" class="send-confirm">
                   <p class="send-confirm-title">确认撤销与 {{ item.counterpart.nickname }} 的信友许可？</p>
@@ -129,6 +131,15 @@ onMounted(() => {
                 </div>
 
                 <div v-else class="penpal-actions">
+                  <RouterLink
+                    class="button button-quiet"
+                    :to="{
+                      name: 'penpal-start-passage',
+                      params: { counterpartId: item.counterpart.id },
+                    }"
+                  >
+                    发起新共途
+                  </RouterLink>
                   <button
                     class="button button-quiet"
                     type="button"

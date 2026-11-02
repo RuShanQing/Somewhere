@@ -6,7 +6,8 @@ const DEFAULT_BATCH_SIZE = 50;
 const COMPLETION_CANDIDATE_LIMIT = 50;
 
 /**
- * Worker 的唯一投递入口。这里不生成通知，也不读取正文；
+ * Worker 的唯一投递入口。这里不写通知，也不读取正文
+ * （送达通知由 Worker 组合根在投递后派生生成，见 TASK-019）；
  * 重复扫描由数据库条件更新与 SKIP LOCKED 保证只投递一次。
  *
  * 投递完成后对账共途完成条件：同一 passage 内双方各有一封已送达明信片。

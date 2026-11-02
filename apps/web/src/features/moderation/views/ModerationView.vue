@@ -97,14 +97,20 @@ onMounted(() => load(true));
     <PageHeader
       eyebrow="审核"
       title="故事审核台"
-      description="只处理已经提交的故事。通过、驳回或下架都会写入审计；管理员不能审核自己的故事。"
+      description="只处理已经提交的故事。通过、驳回或下架都会写入审计；审核员与管理员都不能审核自己的故事。"
     />
+
+    <div class="form-actions">
+      <RouterLink class="button button-quiet" :to="{ name: 'moderation-reports' }">
+        查看举报
+      </RouterLink>
+    </div>
 
     <p v-if="isLoading" class="form-status" role="status">正在读取待审核故事…</p>
 
     <SectionCard v-else-if="isForbidden" title="没有审核权限">
       <EmptyState
-        title="这个页面只对管理员开放"
+        title="这个页面只对审核员与管理员开放"
         description="普通用户无法查看审核队列，也无法通过修改 URL 获得权限。"
         hint="你仍然可以阅读公开故事。"
       />

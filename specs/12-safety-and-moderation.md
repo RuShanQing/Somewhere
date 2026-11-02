@@ -6,6 +6,10 @@
 > TASK-009 实现状态（2026-10-29）：已实现最小封锁：`user_blocks`、`GET/POST/DELETE /api/v1/safety/blocks`，并在邮局收件人 / 草稿 / 发送与共途 `canSend` 中拦截。**未实现**：举报、完整审核处置、`RESTRICT`、封锁后隐藏已送达历史。当前封锁只阻止新的通信行为，不删除历史。
 >
 > TASK-010 实现状态（2026-10-30）：`PenpalPolicy` 消费 `BlockPolicy`。任一方向封锁时，信友不进入 `ACTIVE`、列表隐藏、新的同意返回 403 `CONTACT_BLOCKED`；撤销始终可用；同意行不被删除，解除封锁后按双方原 `ALLOW` 恢复。
+>
+> TASK-018 实现状态（2026-11-01）：新增公开城市故事举报最小切片：`reports`、`POST /safety/reports`、ADMIN 举报队列与 `DISMISS/REMOVE_STORY` 裁决；下架复用故事审核事务。**未实现**：私人明信片/共途/日记举报、`RESTRICT`、通知与举报申诉。
+>
+> TASK-020 实现状态（2026-11-01）：新增 `MODERATOR` 角色与权限蕴含；故事审核队列/裁决、举报队列/裁决 4 个端点改为要求 `MODERATOR`（`ADMIN` 自动满足）。**未实现**：`CURATOR`、用户与角色管理、`role_changes` 审计、私人内容举报与证据读取、`RESTRICT`。
 
 ## SAFETY-01 风险边界
 
@@ -33,7 +37,7 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - 封锁既不要求说明理由，也不向被封锁者发送特殊羞辱性提示。TASK-009 不改变已送达信件的读取权；历史数据保留，解除封锁后恢复新的通信。
 - 举报支持 `targetType`, `targetId`, `reason`, `details?`，用户只能提交自己有权限触达的对象；速率限制与滥用防控。
 - 被举报对象在调查期间的可见性由审核策略决定，不能自动作为公开定罪。
-- 后台管理员（`ADMIN` 角色，由后端授权）可查看必要证据并执行 `APPROVE/REJECT/REMOVE/RESTRICT`。
+- 后台工作人员（`MODERATOR` 或 `ADMIN`，由后端授权）可在公开内容范围内查看必要证据并执行 `APPROVE/REJECT/REMOVE`；`RESTRICT` 仍无写入口。
 - 封锁或举报不能通过重新建立共途、信友身份、善意接力或更换公开入口绕过。
 
 ## SAFETY-04 接口
@@ -41,16 +45,18 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - `GET /api/v1/safety/blocks`：本人发起的封锁列表；不返回 email 或“谁封锁了我”。TASK-009 已实现。
 - `POST /api/v1/safety/blocks`：封锁用户；重复调用幂等；不能封锁自己；目标不存在 404。TASK-009 已实现。
 - `DELETE /api/v1/safety/blocks/:userId`：由封锁者本人解除；重复调用幂等。TASK-009 已实现。
-- `POST /api/v1/safety/reports`：提交举报（未实现）。
-- `GET /api/v1/moderation/queue`：仅 `ADMIN` 访问；匿名 401，普通用户 403。TASK-005 已实现。
-- `POST /api/v1/moderation/stories/:id/decision`：仅 `ADMIN` 执行故事审核；匿名 401，普通用户 403。TASK-005 已实现。
+- `POST /api/v1/safety/reports`：提交公开故事举报；TASK-018 已实现，本阶段只接受 `targetType=STORY`。
+- `GET /api/v1/moderation/reports?status=OPEN|ALL`：`MODERATOR` 与 `ADMIN` 查看举报队列；TASK-018 已实现，TASK-020 起允许 `MODERATOR`。
+- `POST /api/v1/moderation/reports/:id/decision`：`MODERATOR` 与 `ADMIN` 驳回或下架；TASK-018 已实现，TASK-020 起允许 `MODERATOR`。
+- `GET /api/v1/moderation/queue`：`MODERATOR` 与 `ADMIN` 访问；匿名 401，普通用户 403。TASK-005 已实现，TASK-020 起允许 `MODERATOR`。
+- `POST /api/v1/moderation/stories/:id/decision`：`MODERATOR` 与 `ADMIN` 执行故事审核；匿名 401，普通用户 403。TASK-005 已实现，TASK-020 起允许 `MODERATOR`。
 - `POST /api/v1/moderation/targets/:id/restrict`：安全操作必须审计；仅 `ADMIN`（未实现）。
 
 角色定义、授予方式和会话解析见 [02-auth.md](02-auth.md) 的 AUTH-08（当前实现）与 AUTH-09（规划）；完整四角色设计见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。前端隐藏入口不构成权限控制。
 
 管理员不得审核自己创作的故事：即使拥有 `ADMIN` 角色，对本人故事执行 `APPROVE/REJECT/REMOVE` 返回 403 `FORBIDDEN`，且不写入审核动作。该限制用于最小化利益冲突，演示和 E2E 使用两个账号。
 
-TASK-005 已实现“城市故事审核最小闭环”：`ADMIN` 队列、通过 / 驳回 / 下架、自审拒绝与 `story_review_actions` 审计。TASK-009 已实现最小封锁与邮局/共途拦截；TASK-010 已把封锁叠加到信友授权与邮局信友来源。举报、通用安全处置和 `RESTRICT` 的实际执行仍未实现，不得在界面或文档中宣称已具备。
+TASK-005 已实现“城市故事审核最小闭环”：审核队列、通过 / 驳回 / 下架、自审拒绝与 `story_review_actions` 审计。TASK-009 已实现最小封锁与邮局/共途拦截；TASK-010 已把封锁叠加到信友授权与邮局信友来源；TASK-018 已实现公开故事举报、举报队列与驳回/下架裁决；TASK-020 新增 `MODERATOR` 并把上述 4 个后台端点从 `ADMIN` 调整为 `MODERATOR`（`ADMIN` 通过权限蕴含继续可用）。私人内容举报、通用安全处置和 `RESTRICT` 的实际执行仍未实现，不得在界面或文档中宣称已具备。
 
 请求拒绝需要稳定错误码，不在 API 错误中透露举报人或内部证据。
 
@@ -88,13 +94,75 @@ TASK-005 已实现“城市故事审核最小闭环”：`ADMIN` 队列、通过
 - 错误信息与日志无密码、会话 Cookie、密文密钥和他人私信正文。
 - 在途信件始终受送达前隔离保护，不因错误或通知泄露内容。
 
-## SAFETY-09 角色扩展规划（未实现）
+## SAFETY-10 公开故事举报最小切片（TASK-018 实现）
 
-> 2026-10-29 记录目标，当前代码仍只支持 `ADMIN` 审核。完整设计见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。
+> 2026-11-01 实现并验收。本切片只处理公开城市故事，不读取任何私人内容。
 
-- 计划新增 `MODERATOR`（内容审核员）；`CURATOR`（城市故事策展人）在精选专题功能立项后再加入。
-- 当前故事审核仍只允许 `ADMIN`；改造为 `MODERATOR + ADMIN` 需独立任务与回归测试。
-- `MODERATOR` 可以审核公开故事、处理举报（举报功能实现后），但不能管理用户、角色和平台配置，不能读取私人明信片、共同日记或个人记忆。
+### 10.1 目标与边界
+
+- 已登录用户可以举报一篇当前公开的城市故事；匿名 401。
+- 举报不自动隐藏故事，也不改变故事状态；只有管理员 `REMOVE_STORY` 才下架。
+- 管理员只能看到公开故事的标题、正文与标签；不读取私人明信片、共途、双城日记或个人记忆。
+- 本阶段不实现私人内容 target、`RESTRICT`、`MODERATOR`、通知、申诉、附件或自动审核。
+- 用户骚扰的即时工具仍是封锁；举报不替代封锁。
+
+### 10.2 数据模型
+
+- 枚举：`ReportTargetType`（`STORY`）、`ReportReason`（`PRIVACY/CONTACT_INFO/HARASSMENT/ILLEGAL/OTHER`）、`ReportStatus`（`OPEN/DISMISSED/ACTIONED`）、`ReportResolution`（`DISMISS/REMOVE_STORY`）。
+- `reports`：`id`、`reporter_id`、`target_type`、`target_id`、`reason`、`details?`、`status`、`open_key?`、`created_at`、`resolved_at?`、`resolved_by_id?`、`resolution_action?`。
+- `details` 最多 500 个 Unicode 字符；空白规范化为 `null`。
+- `open_key = reporterId:STORY:targetId`，可空唯一；处理时清空，保证同一举报人对同一故事最多一个 OPEN 举报。
+- 目标为多态引用，本阶段只允许 `STORY`；故事软下架，不建 `stories` 外键，由服务层校验。
+- 数据库检查 `OPEN` 必须有 `open_key` 且无处理字段；`DISMISSED` 必须 `resolution_action=DISMISS`；`ACTIONED` 必须 `resolution_action=REMOVE_STORY`。
+- 不新增 `moderation_actions`；故事下架继续写 `story_review_actions`，举报行记录处理结果。
+
+### 10.3 API
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| POST | `/api/v1/safety/reports` | 登录用户 | body `{ targetType:'STORY', targetId, reason, details? }`；201 `{ id, status, createdAt }` |
+| GET | `/api/v1/moderation/reports?status=OPEN\|ALL&limit=&offset=` | `ADMIN` | 举报队列；默认 `OPEN`，按创建时间升序 |
+| POST | `/api/v1/moderation/reports/:id/decision` | `ADMIN` | body `{ action:'DISMISS'\|'REMOVE_STORY' }`；200 `{ id, status, resolvedAt }` |
+
+错误：
+
+- 401 `AUTH_REQUIRED`；403 `FORBIDDEN`；404 `RESOURCE_NOT_ACCESSIBLE`；
+- 422 `VALIDATION_ERROR`（自举报、原因/说明非法）；
+- 409 `REPORT_ALREADY_OPEN`、409 `REPORT_STATE_CONFLICT`、409 `STORY_STATE_CONFLICT`；
+- 429 `RATE_LIMITED`（每账号滚动 24 小时最多 5 次举报）。
+
+响应字段白名单：
+
+- 举报创建只返回 `id/status/createdAt`；
+- 队列返回 `id/status/reason/details/createdAt/reporter{id,nickname}/target{type,story{id,title,body,topicTags}|null}`；
+- 不返回 email、authorId、坐标、密码、会话或内部备注。
+
+### 10.4 管理员裁决
+
+- `DISMISS`：举报 `DISMISSED`，故事不变。
+- `REMOVE_STORY`：复用 `StoryService` 的 `REMOVE` 事务，故事从故事站与地图同步消失，写 `story_review_actions`；举报 `ACTIONED`。
+- 管理员是故事作者：`DISMISS` 与 `REMOVE_STORY` 均 403，举报保持 OPEN；需要另一名 `ADMIN`。
+- 故事在举报后已不可见：队列 `story=null`；只允许驳回；`REMOVE_STORY` 返回 409。
+- 重复裁决 409；并发裁决只允许一个成功。
+- 不自动把其他举报一并处理；不自动隐藏故事；不向作者或举报人发送通知。
+
+### 10.5 验收
+
+- 举报公开故事 201；自举报 422；未公开/已撤回/已下架 404；非法输入 422；重复 409；超限 429；匿名 401。
+- 举报后故事仍公开；公开接口无举报标记。
+- 普通用户不能访问队列/裁决；`ADMIN` 可读取公开故事内容，响应无 email/authorId/坐标。
+- `DISMISS` 保持故事；`REMOVE_STORY` 使故事从故事站与地图消失并写审计。
+- 管理员不能处理自己故事的举报；重复裁决 409。
+- 数据库拒绝空白 details、重复 open key、非法状态/处理组合。
+- 既有封锁、故事审核、邮局、共途、信友、记忆与认证回归通过。
+
+## SAFETY-09 角色扩展（TASK-020 实现 MODERATOR 最小切片）
+
+> 2026-10-29 记录目标；2026-11-01 由 TASK-020 实现 `MODERATOR`：故事审核与公开故事举报处理要求 `MODERATOR`，`ADMIN` 通过蕴含自动满足。`CURATOR` 仍规划。完整设计见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。
+
+- 已新增 `MODERATOR`（内容审核员）；`CURATOR`（城市故事策展人）在精选专题功能立项后再加入。
+- 故事审核与举报处理的 4 个端点已从 `ADMIN` 调整为 `MODERATOR`（`ADMIN` 仍可用）；普通用户 403、匿名 401 的回归保持不变。
+- `MODERATOR` 可以审核公开故事、处理公开故事举报，但不能管理用户、角色和平台配置，不能读取私人明信片、共同日记或个人记忆。
 - `CURATOR` 只能管理已审核、已发布、已授权且未归档的公开内容；不能执行审核决定，不能访问私人内容。
 - `ADMIN` 不能查看其他用户的邮箱；后台用户列表只使用 `id/nickname/role/createdAt`。`ADMIN` 也不能读取私人信件或私人记忆。
 - 举报证据读取必须是独立、最小、受审计的流程；不得为任何后台角色增加私人内容的批量查询或导出。

@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsUUID } from 'class-validator';
+import { IsString, IsUUID } from 'class-validator';
 
 export class PenpalConsentDto {
   @ApiProperty({
@@ -8,4 +8,15 @@ export class PenpalConsentDto {
   })
   @IsUUID('4', { message: '用户 ID 不合法' })
   counterpartId!: string;
+}
+
+export class CreatePenpalPassageInvitationDto {
+  @ApiProperty({
+    description: '新共途主题，1–80 个 Unicode 字符；来源与上一程由服务端解析',
+    example: '再交换一个春天',
+    minLength: 1,
+    maxLength: 80,
+  })
+  @IsString({ message: '主题必须是字符串' })
+  topic!: string;
 }

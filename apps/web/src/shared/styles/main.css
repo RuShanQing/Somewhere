@@ -1055,6 +1055,20 @@ input {
   margin-top: 18px;
 }
 
+.report-section {
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.report-section .report-form {
+  margin-top: 14px;
+}
+
+.report-section .report-form textarea {
+  min-height: 120px;
+}
+
 .status-banner {
   margin-bottom: 20px;
   padding: 12px 14px;
@@ -1312,4 +1326,67 @@ input {
     grid-template-columns: 1fr;
     gap: 2px;
   }
+}
+
+/* ---------- 通知 ---------- */
+
+.notification-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notification-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--danger, #b4463c);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.notification-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.notification-main {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.notification-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.notification-note {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.notification-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
 }

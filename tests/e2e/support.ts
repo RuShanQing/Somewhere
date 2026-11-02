@@ -68,14 +68,14 @@ export async function chooseFirstCityAndSave(page: Page): Promise<string> {
   return cityId;
 }
 
-/** 测试专用：通过受控脚本把虚构账号提升为 ADMIN，不通过隐藏 HTTP 接口。 */
-export function grantAdmin(email: string): void {
+/** 测试专用：通过受控脚本设置平台角色，不通过隐藏 HTTP 接口。 */
+export function grantRole(email: string, role: 'MODERATOR' | 'ADMIN' = 'ADMIN'): void {
   const apiRoot = resolve(__dirname, '../../apps/api');
   const testDatabaseUrl = process.env.E2E_TEST_DATABASE_URL;
   if (!testDatabaseUrl) {
     throw new Error('E2E 缺少 E2E_TEST_DATABASE_URL');
   }
-  execFileSync('node', ['scripts/grant-admin.mjs', '--email', email], {
+  execFileSync('node', ['scripts/grant-role.mjs', '--email', email, '--role', role], {
     cwd: apiRoot,
     env: {
       ...process.env,
@@ -85,6 +85,11 @@ export function grantAdmin(email: string): void {
     },
     stdio: 'pipe',
   });
+}
+
+/** 兼容旧调用：授予 ADMIN。 */
+export function grantAdmin(email: string): void {
+  grantRole(email, 'ADMIN');
 }
 
 /**

@@ -1,0 +1,80 @@
+/**
+ * 站内通知的纯领域规则。
+ *
+ * 本阶段只处理 `POSTCARD_DELIVERED`；通知只指向明信片 ID，
+ * 不保存也不返回正文、昵称、城市或寄件人。
+ * 本文件不依赖 NestJS / Prisma / 数据库。
+ */
+
+export const NOTIFICATION_KINDS = ['POSTCARD_DELIVERED'] as const;
+export const NOTIFICATION_TARGET_TYPES = ['POSTCARD'] as const;
+
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+export type NotificationTargetType = (typeof NOTIFICATION_TARGET_TYPES)[number];
+
+/** 扫描窗口：每次 Worker 扫描都重看最近 7 天的已送达记录，重复项由唯一键去重。 */
+export const DELIVERY_NOTIFICATION_WINDOW_DAYS = 7;
+export const NOTIFICATION_EVENT_KEY_MAX_LENGTH = 120;
+export const POSTCARD_DELIVERED_EVENT_PREFIX = 'postcard_delivered';
+
+export const NOTIFICATION_PAGE_DEFAULT = 20;
+export const NOTIFICATION_PAGE_MAX = 50;
+export const NOTIFICATION_CURSOR_ERROR = 'cursor:invalid';
+
+export function isNotificationKind(value: string): value is NotificationKind {
+  return (NOTIFICATION_KINDS as readonly string[]).includes(value);
+}
+
+/** 同一封明信片只产生一条送达通知；唯一键是 (user_id, kind, event_key)。 */
+export function postcardDeliveredEventKey(postcardId: string): string {
+  return `${POSTCARD_DELIVERED_EVENT_PREFIX}:${postcardId}`;
+}
+
+export interface DeliveryNotificationWindow {
+  from: Date;
+  to: Date;
+}
+
+export function deliveryNotificationWindow(
+  now: Date,
+  days = DELIVERY_NOTIFICATION_WINDOW_DAYS,
+): DeliveryNotificationWindow {
+  const from = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+  return { from, to: now };
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export interface NotificationCursor {
+  at: Date;
+  id: string;
+}
+
+export function encodeNotificationCursor(cursor: NotificationCursor): string {
+  return Buffer.from(`${cursor.at.toISOString()}|${cursor.id}`, 'utf8').toString('base64url');
+}
+
+/** 非法游标返回 null，由服务层统一转成 422，不把解析异常暴露给调用方。 */
+export function decodeNotificationCursor(
+  raw: string | undefined,
+): NotificationCursor | null {
+  if (!raw) {
+    return null;
+  }
+  try {
+    const decoded = Buffer.from(raw, 'base64url').toString('utf8');
+    const separator = decoded.lastIndexOf('|');
+    if (separator <= 0) {
+      return null;
+    }
+    const at = new Date(decoded.slice(0, separator));
+    const id = decoded.slice(separator + 1);
+    if (Number.isNaN(at.getTime()) || !UUID_PATTERN.test(id)) {
+      return null;
+    }
+    return { at, id };
+  } catch {
+    return null;
+  }
+}

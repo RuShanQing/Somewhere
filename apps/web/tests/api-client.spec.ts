@@ -110,6 +110,54 @@ describe('API 客户端', () => {
     );
   });
 
+  it('信友发起新共途使用专用路径，只提交主题', async () => {
+    const { client, captured } = buildClient(201, {
+      id: 'invitation-1',
+      state: 'PENDING',
+      expiresAt: '2026-11-08T00:00:00.000Z',
+    });
+
+    const invitation = await client.createPenpalPassageInvitation('user/1', {
+      topic: '再交换一个春天',
+    });
+
+    expect(invitation.state).toBe('PENDING');
+    expect(captured[0]?.url).toBe('/api/v1/penpals/user%2F1/passage-invitations');
+    expect(captured[0]?.init.method).toBe('POST');
+    expect(captured[0]?.init.body).toBe(JSON.stringify({ topic: '再交换一个春天' }));
+  });
+
+  it('举报与裁决使用 safety/moderation 专用路径', async () => {
+    const { client, captured } = buildClient(201, {
+      id: 'report-1',
+      status: 'OPEN',
+      createdAt: '2026-11-01T00:00:00.000Z',
+    });
+
+    await client.createReport({
+      targetType: 'STORY',
+      targetId: 'story-1',
+      reason: 'HARASSMENT',
+    });
+
+    expect(captured[0]?.url).toBe('/api/v1/safety/reports');
+    expect(captured[0]?.init.method).toBe('POST');
+    expect(captured[0]?.init.body).toBe(
+      JSON.stringify({ targetType: 'STORY', targetId: 'story-1', reason: 'HARASSMENT' }),
+    );
+
+    const decisionClient = buildClient(200, {
+      id: 'report-1',
+      status: 'DISMISSED',
+      resolvedAt: '2026-11-01T00:10:00.000Z',
+    });
+    await decisionClient.client.decideReport('report/1', { action: 'DISMISS' });
+    expect(decisionClient.captured[0]?.url).toBe(
+      '/api/v1/moderation/reports/report%2F1/decision',
+    );
+    expect(decisionClient.captured[0]?.init.method).toBe('POST');
+  });
+
   it('寄出明信片携带 Idempotency-Key，且不把幂等键放进 URL', async () => {
     const { client, captured } = buildClient(201, {
       postcardId: 'pc-1',

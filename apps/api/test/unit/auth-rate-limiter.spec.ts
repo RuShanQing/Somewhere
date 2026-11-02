@@ -26,6 +26,7 @@ function buildConfig(max: number, windowMs: number): AppConfig {
     storySubmissionWindowDays: 7,
     passageInvitationMaxPerDay: 2,
     passageInvitationTtlDays: 7,
+    reportMaxPerDay: 5,
   };
 }
 

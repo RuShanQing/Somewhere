@@ -1,6 +1,6 @@
 # Somewhere · 测试与独立验收规则
 
-> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-016 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–16 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成与续程任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
+> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-019 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–19 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报与送达通知任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
 
 ## 1. 测试的目标
 
@@ -332,11 +332,11 @@ TASK-011 增补（个人记忆 CRUD 与私有边界）：
 - TASK-010 最终证据：`artifacts/verification/TASK-010/verify/2026-10-30T06-25-41-779Z/`、`artifacts/verification/TASK-010/final-verify.log`；失败证明 `artifacts/verification/TASK-010/red/verify-failure-proof.log`
 - TASK-011 最终证据：`artifacts/verification/TASK-011/verify/2026-10-30T06-44-14-925Z/`、`artifacts/verification/TASK-011/final-verify.log`；失败证明 `artifacts/verification/TASK-011/red/verify-failure-proof.log`
 
-SMOKE-05（关系与记忆权限）中的共途停泊 / 归档、共途发信许可、最小封锁、信友授权、个人记忆私有边界、双城日记、邀请接受、自动完成与续程已由 TASK-007～TASK-016 的 E2E 与 Smoke 覆盖。SMOKE-04 的故事站与地图两部分已由 TASK-005 / TASK-006 启用。举报、通用安全处置、`RESTRICT`、通知、共同手帐与 CI 流水线仍未实现。E2E 目前使用本机 Chrome（`channel: chrome`），CI 需改为 `pnpm exec playwright install chromium` 或提供等效浏览器。TASK-014 最终证据：`artifacts/verification/TASK-014/verify/2026-10-31T08-20-01-511Z/`、`artifacts/verification/TASK-014/final-verify.log`；失败证明 `artifacts/verification/TASK-014/red/verify-failure-proof.log`。TASK-015 最终证据：`artifacts/verification/TASK-015/verify/2026-10-31T08-50-15-526Z/`、`artifacts/verification/TASK-015/final-verify.log`；失败证明 `artifacts/verification/TASK-015/red/verify-failure-proof.log`。TASK-016 最终证据：`artifacts/verification/TASK-016/verify/2026-11-01T05-48-17-128Z/`、`artifacts/verification/TASK-016/final-verify.log`；失败证明 `artifacts/verification/TASK-016/red/verify-failure-proof.log`。
+SMOKE-05（关系与记忆权限）中的共途停泊 / 归档、共途发信许可、最小封锁、信友授权、个人记忆私有边界、双城日记、邀请接受、自动完成、续程与信友新共途已由 TASK-007～TASK-017 的 E2E 与 Smoke 覆盖；公开故事举报已由 TASK-018 覆盖；明信片送达通知已由 TASK-019 覆盖。SMOKE-04 的故事站与地图两部分已由 TASK-005 / TASK-006 启用。私人内容举报、`RESTRICT`、`MODERATOR`、通用安全处置、审核结论与账号安全通知、通知偏好、共同手帐与 CI 流水线仍未实现。E2E 目前使用本机 Chrome（`channel: chrome`），CI 需改为 `pnpm exec playwright install chromium` 或提供等效浏览器。TASK-014 最终证据：`artifacts/verification/TASK-014/verify/2026-10-31T08-20-01-511Z/`、`artifacts/verification/TASK-014/final-verify.log`；失败证明 `artifacts/verification/TASK-014/red/verify-failure-proof.log`。TASK-015 最终证据：`artifacts/verification/TASK-015/verify/2026-10-31T08-50-15-526Z/`、`artifacts/verification/TASK-015/final-verify.log`；失败证明 `artifacts/verification/TASK-015/red/verify-failure-proof.log`。TASK-016 最终证据：`artifacts/verification/TASK-016/verify/2026-11-01T05-48-17-128Z/`、`artifacts/verification/TASK-016/final-verify.log`；失败证明 `artifacts/verification/TASK-016/red/verify-failure-proof.log`。
 
-## 12. 角色与权限测试计划（规划，未执行）
+## 12. 角色与权限测试计划（TASK-020 已执行 MODERATOR 部分）
 
-> 对应规范：`specs/15-roles-and-permissions.md`。当前代码仍为 `USER | ADMIN`；以下命令与用例尚未运行，不得写成已通过。
+> 对应规范：`specs/15-roles-and-permissions.md`。TASK-020 已执行下表 12.1～12.5 中与 `MODERATOR` 有关的部分（实测见第 20 节）；`CURATOR`、`ADMIN` 用户管理与角色变更审计仍未运行。
 
 ### 12.1 单元
 
@@ -389,7 +389,7 @@ pnpm test:smoke
 pnpm verify
 ```
 
-当前状态：**NOT RUN**。本文件只记录规划，不代表角色功能已实现或测试已通过。
+当前状态：`MODERATOR` 部分 **PASS**（见第 20 节）；`CURATOR` 与角色管理仍 **NOT RUN**。
 
 ## 13. TASK-012 / TASK-013 实施记录
 
@@ -598,3 +598,188 @@ pnpm verify
 - 故障注入：临时在接受事务中丢弃 `previousPassageId` 后，集成续程用例、E2E 与 Smoke 均失败，`pnpm verify` 在 `test:integration`、`test:e2e`、`test:smoke` 判 FAIL、exit 1；日志 `artifacts/verification/TASK-016/red/verify-failure-proof.log`、`red/verify-gate-failure.log`。恢复后全量门禁 9/9 PASS。
 - 设计说明：新共途 `kind=ONE_OFF`，旧共途不自动归档；续程不是 `ONGOING` 的继续交换，而是新的 Passage ID。
 - 最终证据：`artifacts/verification/TASK-016/final-verify.log`、`artifacts/verification/TASK-016/verify/2026-11-01T05-48-17-128Z`。
+
+## 17. TASK-017 信友发起新共途测试计划
+
+> 2026-11-01 记录。PAS-06 复用续程链路，本任务不新增迁移；不重复展开 TASK-014 的邀请状态机、过期与并发接受专项矩阵。
+
+### 17.1 单元
+
+- `penpalPassageBlockReason`：自己 / 非 ACTIVE 信友 / 封锁 / 对方非 OPEN 的优先级矩阵。
+- `selectLatestEndedPassage`：按 `completedAt/archivedAt` 较晚者选择；空集合返回 null；同时间按 id 稳定排序。
+- 既有邀请、续程、信友策略回归保持通过。
+
+### 17.2 集成
+
+- 匿名 401；ACTIVE 信友 201；单方、已撤销、非信友与 `ADMIN` 非信友 404；自己 422。
+- 对方 RESTING 403；任一方向封锁 403；重复 PENDING 409；另有未归档共途 409；每日第 3 次 429。
+- 邀请 `storyId=NULL`、`previousPassageId` 为最近一段已结束共途、`pendingPairKey` 非空；不创建明信片。
+- 接受后新 Passage ID、ACTIVE、两名参与者、`canSend=true`、`previousPassage` 正确；旧共途主题/进度/时间/信件/日记不变。
+- 拒绝/取消不创建共途；并发重复创建只留一条 PENDING。
+- 撤销信友后接受仍可创建具体共途；封锁后接受 403。
+- 响应字段白名单无 email、正文、昵称、坐标、密码或会话。
+
+### 17.3 契约 / E2E / Smoke
+
+- 契约新增 `POST /api/v1/penpals/{counterpartId}/passage-invitations`，路径 44 → 45；`CreatePenpalPassageInvitationDto` 只含 `topic`，响应只含 `id/state/expiresAt`。
+- E2E：完成共途 → 双方同意 → `/penpals` 发起新共途 → 对方在 `/passages` 接受 → 新详情「续自」并可寄信 → 旧详情仍已完成/已归档 → 390px 无横向溢出。
+- Smoke：HTTP 串起创建、接受与新 ID；非信友 404；封锁 403；响应无 email。
+- 回归：信友、续程、邀请、邮局、回信、日记、封锁、故事与认证测试保持通过。
+
+### 17.4 门禁与证据
+
+```text
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm test:unit
+pnpm test:integration
+pnpm test:contract
+pnpm test:architecture
+pnpm test:e2e
+pnpm test:smoke
+pnpm verify
+```
+
+- 红灯证据：单元纯函数缺失、接口 404、契约缺路径、E2E 缺路由。
+- 故障注入：临时在接受事务中丢弃 `previousPassageId`，确认 `pnpm verify` 非 0；恢复后重新 PASS。
+- 最终证据：`artifacts/verification/TASK-017/final-verify.log` 与 `verify/<时间戳>/`。
+
+### 17.5 门禁实测（2026-11-01）
+
+实测：后端单元 24 文件 / 162 用例（新增 2 文件 / 9 用例）；Web 单元 11 文件 / 76 用例（新增 2 条）；集成 16 文件 / 164 用例（新增 1 文件 / 11 条）；契约 45 条路径（新增 1 条）；Playwright 27 用例（新增 1 条）；Smoke 25 项（新增 1 项）；`pnpm verify` 9/9 PASS、exit 0。
+
+- 红灯证据：`artifacts/verification/TASK-017/red/red-penpal-passage-unit.log`（模块不存在）、`red/red-penpal-passage-api.log`（接口未注册，11 条失败 / 153 条通过）、`red/red-penpal-passage-contract.log`（缺少新路径）、`red/red-penpal-passage-e2e.log`（缺少「发起新共途」入口）。
+- 故障注入：临时在接受事务中丢弃 `previousPassageId`，`test:integration`、`test:e2e` 与 `test:smoke` 判 FAIL、`pnpm verify` exit 1；日志 `artifacts/verification/TASK-017/red/verify-failure-proof.log`。恢复后全量门禁 9/9 PASS。
+- 首次 E2E 归档断言失败：`getByText('这段共途已归档')` 同时匹配标题与状态文案；改为 `.form-status` 后通过，未删除断言。
+- 最终证据：`artifacts/verification/TASK-017/final-verify.log`、`artifacts/verification/TASK-017/verify/2026-11-01T08-21-59-437Z`。
+## 18. TASK-018 公开故事举报测试计划（已完成）
+
+> 2026-11-01 记录。SEC-01 最小切片只处理公开城市故事；不读取私人明信片、共途、日记或个人记忆。
+
+### 18.1 单元
+
+- 补充说明：省略、空白 422、500/501 边界、emoji 码点。
+- `reportOpenKey` 结构稳定、长度不超过 100。
+- 创建拦截顺序：非公开 → 自举报 → 重复 → 限额。
+- 状态机：只有 OPEN 可裁决；`DISMISS → DISMISSED`，`REMOVE_STORY → ACTIONED`。
+
+### 18.2 集成
+
+- 匿名 401；公开故事举报 201；自举报 422；未公开/已撤回/已下架 404；非法 targetType/reason/details 422。
+- 重复 OPEN 409；第 6 次 429；不同举报人可分别举报同一故事；驳回后可再次举报。
+- 举报后故事仍公开；不创建明信片或共途。
+- 普通用户队列/裁决 403；ADMIN 200；响应无 email/authorId/坐标/密码/会话。
+- `DISMISS` 保持故事；`REMOVE_STORY` 使故事站与地图同时消失，写 `story_review_actions`，举报 `ACTIONED`；重复裁决 409。
+- 管理员是故事作者：`DISMISS`/`REMOVE_STORY` 均 403，举报保持 OPEN；另一名 ADMIN 可处理。
+- 故事撤回后队列 `story=null`，只允许驳回；`REMOVE_STORY` 409。
+- 数据库拒绝空白 details、重复 open key、非法状态/处理组合。
+
+### 18.3 契约 / E2E / Smoke
+
+- 契约新增 `POST /safety/reports`、`GET /moderation/reports`、`POST /moderation/reports/{id}/decision`；路径 45 → 48；响应无 email/authorId/坐标。
+- E2E：作者公开故事 → 读者举报 → 重复提示 → ADMIN 驳回（故事仍公开）→ 再次举报 → ADMIN 下架（故事消失）→ 普通用户进入举报页 403；390px 无横向溢出。
+- Smoke：匿名 401、举报 201、重复 409、普通用户 403、ADMIN 队列无隐私字段、驳回保持故事、下架后故事与地图消失、重复裁决 409。
+
+### 18.4 门禁实测（2026-11-01）
+
+实测：后端单元 25 文件 / 166 用例（新增 1 文件 / 4 用例）；Web 单元 12 文件 / 80 用例（新增 1 文件 / 3 用例、API 客户端 +1）；集成 17 文件 / 174 用例（新增 1 文件 / 10 条）；契约 48 条路径（新增 3 条）；Playwright 28 用例（新增 1 条）；Smoke 26 项（新增 1 项）；`pnpm verify` 9/9 PASS、exit 0。
+
+- 红灯证据：`artifacts/verification/TASK-018/red/red-report-unit.log`（模块不存在）、`red/red-report-api.log`（接口/表未实现，10 条失败）、`red/red-report-e2e.log`（缺少举报按钮）。
+- 故障注入：临时让 `removeStoryForModeration` 直接返回、不执行下架，`pnpm verify` 在 `test:integration` 与 `test:smoke` 判 FAIL、exit 1；补齐 E2E 等待后，同一注入下 E2E 单跑 FAIL。日志 `artifacts/verification/TASK-018/red/verify-failure-proof.log`、`red/red-report-e2e-failure-proof.log`。恢复后全量门禁 9/9 PASS。
+- 首次 E2E 失败：成功态隐藏举报按钮导致重复举报步骤超时，改为刷新后重试；下架断言增加页面标题等待，避免列表未加载时误判为空。
+- 最终证据：`artifacts/verification/TASK-018/final-verify.log`、`artifacts/verification/TASK-018/verify/2026-11-01T09-24-09-915Z`。
+
+## 19. TASK-019 明信片送达通知测试计划
+
+> 2026-11-01 记录。只做 `POSTCARD_DELIVERED`；不展开通知偏好、邮件、实时推送与审核结论通知。
+
+### 19.1 单元
+
+- `postcardDeliveredEventKey` 结构稳定、长度 ≤ 120、同一 ID 生成同一 key。
+- 7 天扫描窗口：`from = now - 7d`，`to = now`，边界值稳定。
+- 游标编解码往返；非法游标返回 `null`，不抛异常。
+- 既有举报、封锁、共途、信友、记忆、回信与日记纯函数回归保持通过。
+
+### 19.2 集成
+
+- 匿名三个通知接口 401；新账号空列表 `items: []`、`nextCursor: null`、`unreadCount: 0`。
+- 在途信件不产生通知；投递后收件人恰好一条，寄件人零条。
+- 连续两次与并发两次同步仍只有一条，第二次新增 0。
+- 他人通知读取与 dismiss 均 404；非法 UUID 404；`limit` 0/51 与非整数 422；非法 cursor 422。
+- 重复 dismiss 幂等并保持首次 `dismissedAt`；`unreadCount` 递减；已处理通知仍在列表。
+- 分页：超过 `limit` 时返回 `nextCursor`，第二页无重复、无遗漏。
+- 响应与数据库行不含正文、昵称、城市、坐标、寄件人 ID、email、密码或会话。
+- 数据库拒绝重复 `(user_id, kind, event_key)` 与 `dismissed_at < created_at`。
+- 既有邮局、共途自动完成、双城日记、信友、封锁、故事、举报与认证回归保持通过。
+
+### 19.3 契约 / E2E / Smoke
+
+- 契约新增 `/notifications`、`/notifications/unread-count`、`/notifications/{id}/dismiss`，路径 48 → 51；断言响应白名单无正文、昵称、寄件人 ID。
+- E2E：两人通过共途寄信 → 推进到期 + 真实 Worker → 收件人页头出现未读红点 → `/notifications` 出现「有一封信到了」→ 点击进入信件正文 → 标记已处理 → 红点消失、刷新保持 → 390px 无横向溢出。
+- Smoke：匿名 401；投递后通知 1 条；第二次 Worker 扫描不增加；dismiss 后未读 0；响应无正文/昵称/寄件人 ID。
+
+### 19.4 门禁
+
+```text
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm test:unit
+pnpm test:integration
+pnpm test:contract
+pnpm test:architecture
+pnpm test:e2e
+pnpm test:smoke
+pnpm verify
+```
+
+### 19.5 实测与证据（2026-11-01）
+
+实测：后端单元 26 文件 / 170 用例（新增 1 文件 / 4 用例）；Web 单元 13 文件 / 83 用例（新增 1 文件 / 3 用例）；集成 18 文件 / 185 用例（新增 1 文件 / 11 条）；契约 51 条路径（新增 3 条）；Playwright 30 用例（新增 2 条）；Smoke 27 项（新增 1 项）；`pnpm verify` 9/9 PASS、exit 0。
+
+- 红灯证据：`artifacts/verification/TASK-019/red/red-notification-unit.log`（模块不存在）、`red/red-notification-api.log`（服务不存在）、`red/red-notification-web.log`（Web 模块不存在）、`red/red-notification-contract.log`（缺少 `/api/v1/notifications`）、`red/red-notification-e2e.log`（`/notifications` 落入 404 页）。
+- 故障注入：临时让 `syncDeliveredPostcards` 只计算不写入并返回 0，`pnpm verify` 在 `test:integration`、`test:e2e`、`test:smoke` 三处判 FAIL、exit 1；日志 `artifacts/verification/TASK-019/red/verify-failure-proof.log`。恢复后全量门禁 9/9 PASS。
+- 首次 E2E 失败与修正：写信页存在两个 `role=status`（共途状态行与草稿提示），改为按文案断言；`getByText('已处理')` 与卡片说明「标记已处理…」形成 strict mode 冲突，改用 `.status-pill` 定位。未删除断言。
+- 覆盖边界：通知由 `NotificationService.syncDeliveredPostcards` 派生，集成测试显式调用该服务；真实 Worker 组合（`run-delivery-once` 与 `worker/main.ts`）由 Smoke 与 E2E 的「推进到期 + 真实投递」路径覆盖。
+- 最终证据：`artifacts/verification/TASK-019/final-verify.log`、`artifacts/verification/TASK-019/verify/2026-11-01T13-05-04-955Z`。
+
+## 20. TASK-020 MODERATOR 最小切片测试计划与实测
+
+> 2026-11-01 记录。范围仅限角色枚举、权限蕴含、4 个后台端点与授权脚本；不展开 `CURATOR`、用户管理与角色变更审计。
+
+### 20.1 单元
+
+- `PLATFORM_ROLES` 恰为 `USER/MODERATOR/ADMIN`，不含 `GUEST`。
+- `grantedRoles`：`USER → USER`、`MODERATOR → USER+MODERATOR`、`ADMIN → 三层全量`，均包含自身。
+- 低角色不越级：`USER` 不含 `MODERATOR`/`ADMIN`，`MODERATOR` 不含 `ADMIN`。
+- `hasRequiredRole`：命中任一项通过；无要求放行；`null`/`undefined` 拒绝。
+- Web `canModerateRole`：`ADMIN`/`MODERATOR` 为真，`USER`、未登录、未知值、大小写变体为假。
+
+### 20.2 集成
+
+- 数据库 `UserRole` 枚举标签集合与代码常量一致，且不含 `GUEST`。
+- 注册携带 `role: 'ADMIN' | 'MODERATOR'` 均 422。
+- 匿名 4 个后台接口 401；`USER` 4 个接口 403；`MODERATOR`/`ADMIN` 队列 200。
+- `MODERATOR` 通过故事 → 公开可见，审计记录 `APPROVE` 且 `moderatorId` 正确。
+- `MODERATOR` 自审 403、审计不新增、故事仍不可见。
+- `MODERATOR` 举报裁决：`DISMISS` 保留故事；`REMOVE_STORY` 下架 + 审计 `REMOVE` + 举报 `ACTIONED`。
+- `MODERATOR` 处理针对自己故事的举报 403，举报保持 `OPEN`。
+- `MODERATOR` 读取他人个人记忆列表为空，`PATCH`/`DELETE` 404。
+- 角色变更下一次请求生效，无需重新登录。
+
+### 20.3 契约 / E2E / Smoke
+
+- 契约：`AuthSessionUserDto` 与 `AuthUserDto` 的 `role` 枚举含三值、不含 `GUEST`；路径数仍 51。
+- E2E：普通用户无审核台入口且直达 `/forbidden`；脚本授予 `MODERATOR` 后刷新即出现入口，可进入故事审核台与举报台。
+- Smoke：非法 `--role=SUPERUSER` 退出非 0；`--role=MODERATOR` 后 `/auth/me` 立即生效，审核与举报队列 200。
+
+### 20.4 门禁实测
+
+实测（2026-11-01）：后端单元 27 文件 / 175 用例（新增 1 文件 / 5 用例）；Web 单元 14 文件 / 85 用例（新增 1 文件 / 2 用例）；集成 19 文件 / 196 用例（新增 1 文件 / 11 条）；契约 51 条路径（数量不变，枚举三值）；Playwright 32 用例（新增 2 条）；Smoke 28 项（新增 1 项）；`pnpm verify` 9/9 PASS、exit 0。
+
+- 红灯证据：`artifacts/verification/TASK-020/red/red-role-unit.log`（模块不存在）、`red/red-role-web.log`（模块不存在）、`red/red-role-api.log`（Prisma 拒绝 `MODERATOR`，8 条失败 / 3 条基线通过）、`red/red-role-contract.log`（缺 `MODERATOR`）、`red/red-role-e2e.log`（脚本不存在）。
+- 故障注入：临时把 `hasRequiredRole` 中的 `MODERATOR` 降级为 `USER`，`pnpm verify` 在 unit、integration、E2E、Smoke 四处判 FAIL、exit 1；日志 `artifacts/verification/TASK-020/red/verify-failure-proof.log`。恢复后全量门禁 9/9 PASS。
+- 首次 E2E 失败与修正：无权限页标题预期写成「没有权限」，实际为「这里不对外开放」，改为真实文案，未放宽断言。
+- 覆盖边界：集成测试直接调用 `promoteToRole` 夹具改库（不通过 HTTP 提权），因为产品没有角色变更接口；E2E 与 Smoke 通过受控脚本 `role:grant` 授予，不引入隐藏 HTTP 入口。
+- 最终证据：`artifacts/verification/TASK-020/final-verify.log`、`artifacts/verification/TASK-020/verify/2026-11-01T14-34-18-135Z`。

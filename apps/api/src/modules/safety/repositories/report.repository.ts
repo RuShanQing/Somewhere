@@ -1,0 +1,103 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma, type Report, type ReportStatus } from '@prisma/client';
+import { AppError } from '../../../common/errors/app-error';
+import { PrismaService } from '../../../prisma/prisma.service';
+import type {
+  ReportReason,
+  ReportResolution,
+  ReportTargetType,
+} from '../domain/report';
+
+export interface CreateReportInput {
+  reporterId: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: ReportReason;
+  details: string | null;
+  openKey: string;
+}
+
+export interface ResolveReportInput {
+  status: Extract<ReportStatus, 'DISMISSED' | 'ACTIONED'>;
+  resolution: ReportResolution;
+  resolvedById: string;
+  now: Date;
+}
+
+/**
+ * 举报持久化。只保存公开故事 ID、原因与处理结果；不复制故事正文或私人内容。
+ */
+@Injectable()
+export class ReportRepository {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async countCreatedSince(reporterId: string, since: Date): Promise<number> {
+    return this.prisma.report.count({
+      where: { reporterId, createdAt: { gte: since } },
+    });
+  }
+
+  async findOpenByKey(openKey: string): Promise<Report | null> {
+    return this.prisma.report.findFirst({
+      where: { openKey, status: 'OPEN' },
+    });
+  }
+
+  async create(input: CreateReportInput): Promise<Report> {
+    try {
+      return await this.prisma.report.create({
+        data: {
+          reporterId: input.reporterId,
+          targetType: input.targetType,
+          targetId: input.targetId,
+          reason: input.reason,
+          details: input.details,
+          status: 'OPEN',
+          openKey: input.openKey,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw AppError.reportAlreadyOpen();
+      }
+      throw error;
+    }
+  }
+
+  async list(input: {
+    status: 'OPEN' | 'ALL';
+    limit: number;
+    offset: number;
+  }): Promise<Report[]> {
+    return this.prisma.report.findMany({
+      where: input.status === 'OPEN' ? { status: 'OPEN' } : {},
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: input.limit,
+      skip: input.offset,
+    });
+  }
+
+  async findById(id: string): Promise<Report | null> {
+    return this.prisma.report.findUnique({ where: { id } });
+  }
+
+  async resolve(id: string, input: ResolveReportInput): Promise<Report | null> {
+    const updated = await this.prisma.report.updateMany({
+      where: { id, status: 'OPEN' },
+      data: {
+        status: input.status,
+        resolutionAction: input.resolution,
+        resolvedAt: input.now,
+        resolvedById: input.resolvedById,
+        openKey: null,
+      },
+    });
+    if (updated.count !== 1) {
+      return null;
+    }
+    return this.prisma.report.findUnique({ where: { id } });
+  }
+}

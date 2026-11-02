@@ -79,6 +79,24 @@ export class PostcardRepository {
     return this.prisma.postcard.findMany({ where: { id: { in: ids } } });
   }
 
+  /**
+   * TASK-019：窗口内已送达的明信片，只供通知派生使用。
+   * 只返回 ID、收件人与送达时间；正文与寄件人不得离开 PostcardModule。
+   */
+  async listDeliveredBetween(
+    from: Date,
+    to: Date,
+  ): Promise<Array<{ id: string; receiverId: string; deliveredAt: Date | null }>> {
+    return this.prisma.postcard.findMany({
+      where: {
+        status: 'DELIVERED',
+        deliveredAt: { gte: from, lte: to },
+      },
+      orderBy: [{ deliveredAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, receiverId: true, deliveredAt: true },
+    });
+  }
+
   async listIncoming(
     receiverId: string,
     limit: number,

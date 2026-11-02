@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { selectLatestEndedPassage } from './domain/passage-continuation';
 import { canSendPassage } from './domain/passage-policy';
 import { PassageRepository } from './repositories/passage.repository';
 
@@ -27,6 +28,19 @@ export class PassageReader {
     userId: string,
   ): Promise<Array<{ id: string; topic: string }>> {
     return this.passages.listContextsForUser(userId);
+  }
+
+  /**
+   * 信友入口只读：返回双方最近一段已结束共途的 ID 与主题。
+   * 不暴露参与者许可、信件正文或日记；是否可续程仍由邀请服务重新校验。
+   */
+  async findLatestEndedWith(
+    userId: string,
+    counterpartId: string,
+  ): Promise<{ id: string; topic: string } | null> {
+    const rows = await this.passages.listEndedBetween(userId, counterpartId);
+    const latest = selectLatestEndedPassage(rows);
+    return latest ? { id: latest.id, topic: latest.topic } : null;
   }
 
   async findSendContext(

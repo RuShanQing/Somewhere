@@ -489,6 +489,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/safety/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 举报公开城市故事
+         * @description 只接受 targetType=STORY；举报不自动隐藏故事。管理员处理前故事仍然公开。
+         */
+        post: operations["SafetyController_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/safety/blocks": {
         parameters: {
             query?: never;
@@ -528,6 +548,46 @@ export interface paths {
          * @description 只能解除本人发起的封锁；重复调用幂等。
          */
         delete: operations["SafetyController_unblock"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/moderation/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 公开故事举报队列
+         * @description 仅 ADMIN；只返回公开故事与举报最小字段，不读取私人明信片、共途、日记或个人记忆。默认只看待处理。
+         */
+        get: operations["ReportsModerationController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/moderation/reports/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 驳回举报或下架被举报故事
+         * @description 仅 ADMIN；DISMISS 只关闭举报，REMOVE_STORY 复用故事下架事务。管理员不能处理针对自己故事的举报。
+         */
+        post: operations["ReportsModerationController_decide"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -756,6 +816,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/penpals/{counterpartId}/passage-invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 信友发起新共途
+         * @description 仅 ACTIVE 信友；服务端以双方最近一段已结束共途作为上一程，创建 PENDING 续程邀请。对方接受后才创建新的 Passage ID。
+         */
+        post: operations["PenpalsController_startPassage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/penpals/{counterpartId}/consent": {
         parameters: {
             query?: never;
@@ -884,6 +964,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 我的站内通知
+         * @description 只返回本人通知，按创建时间倒序；不包含信件正文、寄件人、昵称、城市或坐标。
+         */
+        get: operations["NotificationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 未读通知数量
+         * @description 只统计本人未标记已处理的通知，用于页头未读红点。
+         */
+        get: operations["NotificationsController_unreadCount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 标记一条通知已处理
+         * @description 幂等；已处理的通知保留首次处理时间；他人或不存在统一 404。
+         */
+        post: operations["NotificationsController_dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -949,11 +1089,11 @@ export interface components {
              */
             cityId?: string | null;
             /**
-             * @description 当前账号的平台角色；只有 ADMIN 可访问故事审核接口
+             * @description 当前账号的平台角色；MODERATOR 与 ADMIN 可访问审核与举报处理接口
              * @example USER
              * @enum {string}
              */
-            role: "USER" | "ADMIN";
+            role: "USER" | "MODERATOR" | "ADMIN";
         };
         ErrorResponseDto: {
             /**
@@ -1018,11 +1158,11 @@ export interface components {
              */
             cityId?: string | null;
             /**
-             * @description 当前账号的平台角色；只有 ADMIN 可访问故事审核接口
+             * @description 当前账号的平台角色；MODERATOR 与 ADMIN 可访问审核与举报处理接口
              * @example USER
              * @enum {string}
              */
-            role: "USER" | "ADMIN";
+            role: "USER" | "MODERATOR" | "ADMIN";
         };
         CitySummaryDto: {
             /**
@@ -1386,6 +1526,33 @@ export interface components {
              */
             state: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
         };
+        CreateReportDto: {
+            /**
+             * @description 举报目标类型；本阶段只支持公开城市故事
+             * @enum {string}
+             */
+            targetType: "STORY";
+            /** @description 目标故事 ID；必须当前公开 */
+            targetId: string;
+            /**
+             * @description 举报原因；只写入内部审核记录
+             * @enum {string}
+             */
+            reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
+            /** @description 补充说明；可省略，提供时 1–500 个 Unicode 字符 */
+            details?: string;
+        };
+        ReportCreatedDto: {
+            /** @description 举报 ID */
+            id: string;
+            /**
+             * @description 新建举报状态
+             * @enum {string}
+             */
+            status: "OPEN";
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+        };
         BlockedUserDto: {
             /** @description 被封锁用户 ID */
             userId: string;
@@ -1404,6 +1571,77 @@ export interface components {
              * @example 9f1d5f6e-6a1d-4e8f-9f7f-5c9b8a7d6e5f
              */
             userId: string;
+        };
+        ReportReporterDto: {
+            /** @description 举报人 ID；仅 ADMIN 可见 */
+            id: string;
+            /** @description 举报人公开昵称；不返回邮箱 */
+            nickname: string;
+        };
+        ReportStoryDto: {
+            /** @description 公开故事 ID */
+            id: string;
+            /** @description 公开故事标题 */
+            title: string;
+            /** @description 公开故事正文；故事下架后不再返回 */
+            body: string;
+            /** @description 公开故事主题标签 */
+            topicTags: string[];
+        };
+        ReportTargetDto: {
+            /**
+             * @description 目标类型；本阶段只有 STORY
+             * @enum {string}
+             */
+            type: "STORY";
+            /** @description 当前公开故事；已撤回/下架后为 null */
+            story?: components["schemas"]["ReportStoryDto"] | null;
+        };
+        ReportDto: {
+            /** @description 举报 ID */
+            id: string;
+            /**
+             * @description 举报状态
+             * @enum {string}
+             */
+            status: "OPEN" | "DISMISSED" | "ACTIONED";
+            /**
+             * @description 举报原因
+             * @enum {string}
+             */
+            reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
+            /** @description 举报补充说明；可能为空 */
+            details?: Record<string, never> | null;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            reporter: components["schemas"]["ReportReporterDto"];
+            target: components["schemas"]["ReportTargetDto"];
+        };
+        ReportListDto: {
+            /** @description 按创建时间升序的举报 */
+            items: components["schemas"]["ReportDto"][];
+            /** @description 本次请求的每页数量 */
+            limit: number;
+            /** @description 本次请求的偏移量 */
+            offset: number;
+        };
+        ReportDecisionDto: {
+            /**
+             * @description DISMISS 只关闭举报；REMOVE_STORY 下架被举报故事
+             * @enum {string}
+             */
+            action: "DISMISS" | "REMOVE_STORY";
+        };
+        ReportDecisionResponseDto: {
+            /** @description 举报 ID */
+            id: string;
+            /**
+             * @description 处理后的举报状态
+             * @enum {string}
+             */
+            status: "DISMISSED" | "ACTIONED";
+            /** @description 处理时间（UTC ISO 8601） */
+            resolvedAt: string;
         };
         StoryCityDto: {
             /** @description 城市 ID */
@@ -1631,6 +1869,24 @@ export interface components {
              */
             state: "NONE" | "ONE_SIDED" | "ACTIVE" | "REVOKED";
         };
+        CreatePenpalPassageInvitationDto: {
+            /**
+             * @description 新共途主题，1–80 个 Unicode 字符；来源与上一程由服务端解析
+             * @example 再交换一个春天
+             */
+            topic: string;
+        };
+        PenpalPassageInvitationDto: {
+            /** @description 新建邀请 ID */
+            id: string;
+            /**
+             * @description 新建邀请状态；接受前保持 PENDING
+             * @enum {string}
+             */
+            state: "PENDING";
+            /** @description 过期时间（UTC ISO 8601） */
+            expiresAt: string;
+        };
         DiscoveryCityDto: {
             /** @description 城市 ID */
             id: string;
@@ -1770,6 +2026,46 @@ export interface components {
             left: components["schemas"]["DiaryPostcardDto"];
             /** @description 右页：回信 */
             right: components["schemas"]["DiaryPostcardDto"];
+        };
+        NotificationTargetDto: {
+            /**
+             * @description 目标类型；当前只有 POSTCARD
+             * @enum {string}
+             */
+            type: "POSTCARD";
+            /** @description 目标 ID；当前为明信片 ID */
+            id: string;
+        };
+        NotificationDto: {
+            /** @description 通知 ID */
+            id: string;
+            /**
+             * @description 通知类型
+             * @enum {string}
+             */
+            kind: "POSTCARD_DELIVERED";
+            target: components["schemas"]["NotificationTargetDto"];
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 标记已处理的时间；null 表示未读 */
+            dismissedAt?: string | null;
+        };
+        NotificationListDto: {
+            items: components["schemas"]["NotificationDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+            /** @description 本人未读通知数量 */
+            unreadCount: number;
+        };
+        NotificationUnreadCountDto: {
+            /** @description 本人未读通知数量 */
+            unreadCount: number;
+        };
+        NotificationDismissResponseDto: {
+            /** @description 通知 ID */
+            id: string;
+            /** @description 标记已处理的时间（UTC ISO 8601） */
+            dismissedAt: string;
         };
         HealthResponseDto: {
             /**
@@ -2988,6 +3284,77 @@ export interface operations {
             };
         };
     };
+    SafetyController_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReportDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportCreatedDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     SafetyController_list: {
         parameters: {
             query?: never;
@@ -3065,6 +3432,121 @@ export interface operations {
                 content?: never;
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    ReportsModerationController_list: {
+        parameters: {
+            query?: {
+                /** @description 筛选状态；默认只看待处理，ALL 包含已处理 */
+                status?: "OPEN" | "ALL";
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+                /** @description 偏移量，默认 0 */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    ReportsModerationController_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportDecisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDecisionResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3621,6 +4103,79 @@ export interface operations {
             };
         };
     };
+    PenpalsController_startPassage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                counterpartId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePenpalPassageInvitationDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PenpalPassageInvitationDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     PenpalsController_revoke: {
         parameters: {
             query?: never;
@@ -3910,6 +4465,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiaryDetailDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotificationsController_list: {
+        parameters: {
+            query?: {
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotificationsController_unreadCount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationUnreadCountDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotificationsController_dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationDismissResponseDto"];
                 };
             };
             401: {

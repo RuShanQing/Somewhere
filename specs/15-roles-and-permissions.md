@@ -1,6 +1,18 @@
 # ROLE · 账号角色与后台权限
 
-**状态：规划（未实现）。** 截至 2026-10-29，仓库实际角色仍为 `USER | ADMIN`，城市故事审核仍只允许 `ADMIN`。本文件记录已确认的角色设计、权限边界和分阶段实施顺序，**不代表代码已经具备这些能力**。
+**状态：R1 已实现（TASK-020），R2 及以后仍规划。** 2026-11-01 起仓库实际角色为 `USER | MODERATOR | ADMIN`：`RolesGuard` 支持权限蕴含，故事审核与举报处理要求 `MODERATOR`（`ADMIN` 通过蕴含自动满足）。**仍未实现**：`CURATOR`、`ADMIN` 用户与角色管理、`role_changes` 审计、一人多角色。本文件其余内容仍是目标设计，不代表代码已具备。
+
+**已确认实现状态（2026-11-01，TASK-020）：**
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| `users.role` 增加 `MODERATOR` | 已实现 | 第 18 次迁移只新增枚举值，无数据回填 |
+| 权限蕴含 | 已实现 | 纯函数 `hasRequiredRole` + `RolesGuard`，`@Roles` 只写最低所需角色 |
+| 故事审核开放 `MODERATOR` | 已实现 | 队列与裁决两个端点 |
+| 举报处理开放 `MODERATOR` | 已实现 | 队列与裁决两个端点（TASK-018 已存在，本任务放开权限） |
+| 非生产授予脚本 | 已实现 | `role:grant --email=… --role=MODERATOR\|ADMIN`，缺省 `ADMIN` |
+| Web 审核台可见性 | 已实现 | 按「可审核」判定，不再等于 `ADMIN` |
+| `CURATOR` / 用户管理 / 角色审计 | 未实现 | 属 R2 / R4 |
 
 **优先级建议：**
 - MODERATOR 最小切片与 ADMIN 用户/角色管理：P1；当前 ADMIN 已能完成 P0 审核，角色拆分属于后台完善。
@@ -213,8 +225,10 @@ role_changes
 
 | Method | Path | 允许角色 | 说明 |
 |---|---|---|---|
-| GET | `/api/v1/moderation/queue` | `MODERATOR`, `ADMIN` | 故事审核队列；当前实现仍只允许 `ADMIN` |
-| POST | `/api/v1/moderation/stories/:id/decision` | `MODERATOR`, `ADMIN` | 通过 / 驳回 / 下架；不能审核自己的故事 |
+| GET | `/api/v1/moderation/queue` | `MODERATOR`, `ADMIN` | 故事审核队列；TASK-020 已按此实现 |
+| POST | `/api/v1/moderation/stories/:id/decision` | `MODERATOR`, `ADMIN` | 通过 / 驳回 / 下架；不能审核自己的故事；TASK-020 已按此实现 |
+| GET | `/api/v1/moderation/reports` | `MODERATOR`, `ADMIN` | 举报队列；TASK-020 已按此实现（TASK-018 建立） |
+| POST | `/api/v1/moderation/reports/:id/decision` | `MODERATOR`, `ADMIN` | 驳回 / 下架；不能处理针对自己故事的举报；TASK-020 已按此实现 |
 | GET | `/api/v1/admin/users?query=&cursor=` | `ADMIN` | 用户列表；只返回 `id/nickname/role/createdAt`，不返回 email |
 | PATCH | `/api/v1/admin/users/:id/role` | `ADMIN` | 修改角色；body `{ role }`，不接受 `GUEST` |
 | GET | `/api/v1/admin/role-changes` | `ADMIN` | 角色变更审计；不返回 email |
@@ -252,23 +266,22 @@ role_changes
 - 补文档与测试：GUEST 不落库、匿名公开可读、私人接口 401；
 - 不改认证、邮箱、密码和会话。
 
-### R1 · MODERATOR 最小切片
+### R1 · MODERATOR 最小切片（TASK-020 已完成）
 
-前置：TASK-009/010 的最小封锁与双向信友完成，避免同时改多个领域。
+前置：TASK-009/010 的最小封锁与双向信友完成，避免同时改多个领域；举报功能由 TASK-018 完成。
 
-实现：
+实现（2026-11-01 实测）：
 
-- `UserRole` 增加 `MODERATOR`；
-- `RolesGuard` 支持权限蕴含；
-- 审核接口允许 `MODERATOR`；
-- 非生产脚本支持 `--role=MODERATOR`；
-- 测试 USER 403、MODERATOR 200、ADMIN 200、自审 403、私人内容 404。
+- `UserRole` 增加 `MODERATOR`（第 18 次迁移，只加枚举值）；
+- `RolesGuard` 支持权限蕴含，判定收敛到纯函数；
+- 故事审核两个端点、举报处理两个端点允许 `MODERATOR`；
+- 非生产脚本改为 `role:grant --role=MODERATOR|ADMIN`，缺省 `ADMIN`；
+- 测试 USER 403、MODERATOR 200、ADMIN 200、自审 403、自举报冲突 403、私人内容 404。
 
 不实现：
 
-- 举报处理（依赖 SafetyModule 举报）；
 - 用户管理；
-- 角色管理 UI；
+- 角色管理 UI 与 `role_changes` 审计；
 - CURATOR。
 
 ### R2 · ADMIN 用户与角色管理
@@ -282,16 +295,20 @@ role_changes
 - 后台用户列表页面与确认流程；
 - 管理员不能查看 email 的契约与 E2E 断言。
 
-### R3 · MODERATOR 举报处理
+### R3 · MODERATOR 举报处理（已并入 R1）
 
-前置：SafetyModule 的举报、封锁、必要证据读取完成。
+> 2026-11-01 范围调整：举报功能已由 TASK-018 实现，TASK-020 直接把两个举报端点开放给 `MODERATOR`，R3 不再单列。
+> **仍未实现**的是私人内容举报的「证据读取」流程：任何后台角色都不得批量读取私人明信片、共同日记或个人记忆；该能力需要独立、最小、受审计的设计，另行立项。
 
-实现：
+已实现：
 
-- 举报队列与处理权限；
-- 只返回与举报职责相关的最小字段；
-- 每次证据读取写审计；
-- MODERATOR 仍不能批量读取私人明信片或私人记忆。
+- 举报队列与处理权限（公开故事举报，字段最小化）；
+- MODERATOR 仍不能读取他人私人明信片或个人记忆。
+
+未实现：
+
+- 私人内容举报 target、证据读取审计；
+- 批量查询或导出。
 
 ### R4 · CURATOR（P1）
 

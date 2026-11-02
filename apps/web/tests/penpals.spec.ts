@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { PenpalOverview } from '../src/shared/api/client';
+import { ApiError, type PenpalOverview } from '../src/shared/api/client';
 import { usePenpals } from '../src/features/penpals/composables/usePenpals';
+import { toFriendlyPenpalPassageMessage } from '../src/features/penpals/messages';
 import {
   hasPenpalActivity,
   penpalCityLabel,
@@ -44,6 +45,29 @@ describe('信友展示辅助', () => {
     const text = penpalEmptyDescription();
     expect(text).toContain('双方分别同意');
     expect(text).toContain('完成一段共途');
+  });
+
+  it('信友发起新共途的错误提示不泄露账号是否存在', () => {
+    expect(
+      toFriendlyPenpalPassageMessage(
+        new ApiError('RESOURCE_NOT_ACCESSIBLE', 404, '当前内容不可访问'),
+      ),
+    ).toContain('信友关系现在不可用');
+    expect(
+      toFriendlyPenpalPassageMessage(
+        new ApiError('INVITATION_NOT_ALLOWED', 403, '当前不能发出邀请'),
+      ),
+    ).toContain('不接收新的共途邀请');
+    expect(
+      toFriendlyPenpalPassageMessage(
+        new ApiError('INVITATION_STATE_CONFLICT', 409, '状态冲突'),
+      ),
+    ).toContain('尚未归档');
+    expect(
+      toFriendlyPenpalPassageMessage(
+        new ApiError('RATE_LIMITED', 429, '请求过多'),
+      ),
+    ).toContain('邀请已经够多');
   });
 });
 

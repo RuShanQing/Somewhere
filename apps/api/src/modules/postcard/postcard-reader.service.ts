@@ -31,6 +31,13 @@ export interface DiaryPairRecord {
   right: DiaryPostcardRecord;
 }
 
+/** 送达通知只需要这三个字段；正文、寄件人与城市不离开 PostcardModule。 */
+export interface DeliveredPostcardNotice {
+  postcardId: string;
+  receiverId: string;
+  deliveredAt: Date;
+}
+
 export interface DiaryPairCandidate {
   left: {
     id: string;
@@ -62,6 +69,23 @@ export class PostcardReader {
     private readonly accounts: AccountService,
     private readonly cities: CityService,
   ) {}
+
+  /**
+   * TASK-019：通知派生只读取“窗口内已送达”的最小元数据。
+   * 查询条件写死 DELIVERED，避免在途信件被通知提前暴露。
+   */
+  async listDeliveredBetween(from: Date, to: Date): Promise<DeliveredPostcardNotice[]> {
+    const rows = await this.postcards.listDeliveredBetween(from, to);
+    return rows
+      .filter((row): row is { id: string; receiverId: string; deliveredAt: Date } =>
+        row.deliveredAt !== null,
+      )
+      .map((row) => ({
+        postcardId: row.id,
+        receiverId: row.receiverId,
+        deliveredAt: row.deliveredAt,
+      }));
+  }
 
   async listDiaryCandidates(limit: number): Promise<DiaryPairCandidate[]> {
     const replies = await this.postcards.listDeliveredReplies(limit);

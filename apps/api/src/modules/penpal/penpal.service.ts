@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
+import { PassageInvitationService } from '../passage/passage-invitation.service';
 import { PassageReader } from '../passage/passage-reader.service';
 import { ProfileReader } from '../profile/profile-reader.service';
 import { BlockPolicy } from '../safety/block-policy.service';
+import { penpalPassageBlockReason } from './domain/penpal-passage';
 import {
   derivePenpalStatus,
   indexPenpalPairs,
@@ -24,6 +26,7 @@ export class PenpalService {
     private readonly penpals: PenpalRepository,
     private readonly profiles: ProfileReader,
     private readonly passages: PassageReader,
+    private readonly invitations: PassageInvitationService,
     private readonly blocks: BlockPolicy,
   ) {}
 
@@ -111,8 +114,72 @@ export class PenpalService {
     return { state: derivePenpalStatus(pair) };
   }
 
+  /**
+   * 信友发起新共途：只负责信友资格、封锁与接信状态；
+   * 邀请规则、上一程状态、每日限额与接受事务全部复用 PassageModule。
+   */
+  async startPassage(
+    user: AuthenticatedUser,
+    counterpartId: string,
+    input: { topic: string },
+  ): Promise<{ id: string; state: 'PENDING'; expiresAt: string }> {
+    const [pair, blocked, counterpart] = await Promise.all([
+      this.penpals.findPair(user.id, counterpartId),
+      this.blocks.isBlockedEitherDirection(user.id, counterpartId),
+      this.profiles.findMailProfile(counterpartId),
+    ]);
+
+    const reason = penpalPassageBlockReason({
+      isSelf: counterpartId === user.id,
+      status: derivePenpalStatus(pair),
+      blocked,
+      receiverOpen: counterpart?.receptionMode === 'OPEN',
+    });
+    if (reason) {
+      throw this.toStartPassageError(reason);
+    }
+    if (!counterpart) {
+      throw AppError.resourceNotAccessible();
+    }
+
+    const latest = await this.passages.findLatestEndedWith(user.id, counterpartId);
+    if (!latest) {
+      throw AppError.resourceNotAccessible();
+    }
+
+    const invitation = await this.invitations.createContinuation(user, latest.id, {
+      topic: input.topic,
+    });
+    if (invitation.state !== 'PENDING') {
+      throw AppError.invitationStateConflict();
+    }
+
+    return {
+      id: invitation.id,
+      state: 'PENDING',
+      expiresAt: invitation.expiresAt,
+    };
+  }
+
   async revoke(user: AuthenticatedUser, counterpartId: string): Promise<void> {
     await this.penpals.revoke(user.id, counterpartId, new Date());
+  }
+
+  private toStartPassageError(
+    reason: ReturnType<typeof penpalPassageBlockReason>,
+  ): AppError {
+    switch (reason) {
+      case 'SELF':
+        return AppError.validation(['counterpartId:self']);
+      case 'NOT_PENPAL':
+        return AppError.resourceNotAccessible();
+      case 'BLOCKED':
+        return AppError.contactBlocked();
+      case 'RECEIVER_NOT_OPEN':
+        return AppError.invitationNotAllowed('对方当前不接收新的共途邀请');
+      default:
+        return AppError.resourceNotAccessible();
+    }
   }
 
   private sortByNickname<T extends { counterpart: PenpalCounterpartDto }>(items: T[]): T[] {

@@ -97,6 +97,38 @@ export class PassageRepository {
     return count > 0;
   }
 
+  /** 信友入口：读取双方所有已结束共途的窄信息，由纯函数选最近一段。 */
+  async listEndedBetween(
+    firstUserId: string,
+    secondUserId: string,
+  ): Promise<
+    Array<{
+      id: string;
+      topic: string;
+      completedAt: Date | null;
+      archivedAt: Date | null;
+    }>
+  > {
+    if (firstUserId === secondUserId) {
+      return [];
+    }
+    return this.prisma.passage.findMany({
+      where: {
+        progressStatus: { in: ['COMPLETED', 'ARCHIVED'] },
+        AND: [
+          { participants: { some: { userId: firstUserId } } },
+          { participants: { some: { userId: secondUserId } } },
+        ],
+      },
+      select: {
+        id: true,
+        topic: true,
+        completedAt: true,
+        archivedAt: true,
+      },
+    });
+  }
+
   /** 仅供测试夹具与后续邀请流程使用；当前没有 HTTP 创建入口。 */
   async createForPair(input: CreatePassageInput): Promise<PassageRecord> {
     return this.prisma.passage.create({

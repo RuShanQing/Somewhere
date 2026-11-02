@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { api, type PublicStoryDetail } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
+import { toFriendlyReportMessage } from '../../../shared/safety/report-messages';
+import { REPORT_REASON_OPTIONS } from '../../../shared/safety/report-state';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
@@ -15,6 +17,16 @@ const story = ref<PublicStoryDetail | null>(null);
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
 
+const reportOpen = ref(false);
+const reportReason = ref<'PRIVACY' | 'CONTACT_INFO' | 'HARASSMENT' | 'ILLEGAL' | 'OTHER'>(
+  'OTHER',
+);
+const reportDetails = ref('');
+const reportSubmitting = ref(false);
+const reportError = ref<string | null>(null);
+const reportSuccess = ref<string | null>(null);
+const reportDetailsLength = computed(() => Array.from(reportDetails.value.trim()).length);
+
 async function loadStory(): Promise<void> {
   isLoading.value = true;
   loadError.value = null;
@@ -25,6 +37,39 @@ async function loadStory(): Promise<void> {
     loadError.value = toFriendlyStoryMessage(error);
   } finally {
     isLoading.value = false;
+  }
+}
+
+function cancelReport(): void {
+  reportOpen.value = false;
+  reportError.value = null;
+}
+
+async function submitReport(): Promise<void> {
+  if (!story.value || reportSubmitting.value) {
+    return;
+  }
+  const details = reportDetails.value.trim();
+  if (Array.from(details).length > 500) {
+    reportError.value = '补充说明最多 500 个字符。';
+    return;
+  }
+
+  reportSubmitting.value = true;
+  reportError.value = null;
+  try {
+    await api.createReport({
+      targetType: 'STORY',
+      targetId: story.value.id,
+      reason: reportReason.value,
+      ...(details.length > 0 ? { details } : {}),
+    });
+    reportOpen.value = false;
+    reportSuccess.value = '已提交。管理员会看到这段举报；处理前故事仍然公开。';
+  } catch (error) {
+    reportError.value = toFriendlyReportMessage(error);
+  } finally {
+    reportSubmitting.value = false;
   }
 }
 
@@ -57,6 +102,67 @@ onMounted(loadStory);
       <ul v-if="story.topicTags.length > 0" class="tag-list" aria-label="主题标签">
         <li v-for="tag in story.topicTags" :key="tag" class="tag">{{ tag }}</li>
       </ul>
+
+      <div v-if="auth.isAuthenticated" class="report-section">
+        <p v-if="reportSuccess" class="form-success" role="status">{{ reportSuccess }}</p>
+        <button
+          v-else-if="!reportOpen"
+          class="button button-quiet"
+          type="button"
+          @click="reportOpen = true"
+        >
+          举报这篇故事
+        </button>
+
+        <form v-else class="compose-form report-form" @submit.prevent="submitReport">
+          <p class="field-hint">
+            举报不会自动隐藏故事；管理员处理前它仍然公开。不要在这里粘贴他人的私人内容。
+          </p>
+          <div class="form-field">
+            <label for="report-reason">举报原因</label>
+            <select id="report-reason" v-model="reportReason">
+              <option v-for="option in REPORT_REASON_OPTIONS" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label for="report-details">补充说明（可选）</label>
+            <textarea
+              id="report-details"
+              v-model="reportDetails"
+              maxlength="500"
+              placeholder="可以说明哪里让你感到不适；不需要复述全文。"
+            ></textarea>
+            <p class="compose-foot">
+              <span class="field-hint">最多 500 个字符；不会向作者公开。</span>
+              <span
+                class="character-count"
+                :class="{ 'character-count-over': reportDetailsLength > 500 }"
+              >
+                {{ reportDetailsLength }} / 500
+              </span>
+            </p>
+          </div>
+
+          <p v-if="reportError" class="form-alert" role="alert">{{ reportError }}</p>
+
+          <div class="form-actions">
+            <button class="button" type="submit" :disabled="reportSubmitting">
+              {{ reportSubmitting ? '正在提交…' : '提交举报' }}
+            </button>
+            <button
+              class="button button-quiet"
+              type="button"
+              :disabled="reportSubmitting"
+              @click="cancelReport"
+            >
+              先不举报
+            </button>
+          </div>
+        </form>
+      </div>
 
       <div v-if="story.acceptsPassageInvites" class="form-actions story-actions">
         <RouterLink

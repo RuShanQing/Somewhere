@@ -104,15 +104,22 @@ try {
     '/api/v1/stories/{id}/invite-opt-in',
     '/api/v1/moderation/queue',
     '/api/v1/moderation/stories/{id}/decision',
+    '/api/v1/moderation/reports',
+    '/api/v1/moderation/reports/{id}/decision',
+    '/api/v1/safety/reports',
     '/api/v1/safety/blocks',
     '/api/v1/safety/blocks/{userId}',
     '/api/v1/penpals',
     '/api/v1/penpals/consent',
     '/api/v1/penpals/{counterpartId}/consent',
+    '/api/v1/penpals/{counterpartId}/passage-invitations',
     '/api/v1/memories/personal',
     '/api/v1/memories/personal/{id}',
     '/api/v1/memories/diaries',
     '/api/v1/memories/diaries/{id}',
+    '/api/v1/notifications',
+    '/api/v1/notifications/unread-count',
+    '/api/v1/notifications/{id}/dismiss',
   ];
   for (const path of expectedPaths) {
     if (!document.paths[path]) {
@@ -138,8 +145,13 @@ try {
   if (/"email"\s*:/.test(sessionUserSchema)) {
     fail('AuthSessionUserDto 不能包含 email');
   }
-  if (!/"role"\s*:/.test(sessionUserSchema) || !sessionUserSchema.includes('ADMIN')) {
-    fail('AuthSessionUserDto 必须包含 USER/ADMIN 角色');
+  for (const role of ['USER', 'MODERATOR', 'ADMIN']) {
+    if (!/"role"\s*:/.test(sessionUserSchema) || !sessionUserSchema.includes(role)) {
+      fail(`AuthSessionUserDto 必须包含 ${role} 角色`);
+    }
+  }
+  if (sessionUserSchema.includes('GUEST')) {
+    fail('GUEST 只表示未登录，不能写入角色枚举');
   }
 
   const authUserSchema = JSON.stringify(document.components?.schemas?.AuthUserDto ?? {});
@@ -149,8 +161,10 @@ try {
   if (!/"email"\s*:/.test(authUserSchema)) {
     fail('AuthUserDto 必须包含本人 email');
   }
-  if (!/"role"\s*:/.test(authUserSchema) || !authUserSchema.includes('ADMIN')) {
-    fail('AuthUserDto 必须包含 USER/ADMIN 角色');
+  for (const role of ['USER', 'MODERATOR', 'ADMIN']) {
+    if (!/"role"\s*:/.test(authUserSchema) || !authUserSchema.includes(role)) {
+      fail(`AuthUserDto 必须包含 ${role} 角色`);
+    }
   }
   if (/password/i.test(`${sessionUserSchema}${authUserSchema}`)) {
     fail('认证响应契约不能包含任何密码字段');
@@ -290,6 +304,38 @@ try {
     fail('审核队列契约不能包含 email 或经纬度');
   }
 
+  const createReportSchema = JSON.stringify(
+    document.components?.schemas?.CreateReportDto ?? {},
+  );
+  if (
+    !createReportSchema.includes('"targetType"') ||
+    !createReportSchema.includes('"targetId"') ||
+    !createReportSchema.includes('"reason"') ||
+    !createReportSchema.includes('"details"')
+  ) {
+    fail('举报创建契约缺少目标、原因或补充说明');
+  }
+
+  const reportSchema = JSON.stringify({
+    item: document.components?.schemas?.ReportDto ?? {},
+    target: document.components?.schemas?.ReportTargetDto ?? {},
+    story: document.components?.schemas?.ReportStoryDto ?? {},
+    reporter: document.components?.schemas?.ReportReporterDto ?? {},
+  });
+  if (!reportSchema.includes('"status"') || !reportSchema.includes('"story"')) {
+    fail('举报队列契约缺少状态或故事摘要');
+  }
+  if (/authorId|centroidLat|centroidLon|"email"|password|session/i.test(reportSchema)) {
+    fail('举报队列表述不能包含作者 ID、邮箱、坐标或会话字段');
+  }
+
+  const reportDecisionSchema = JSON.stringify(
+    document.components?.schemas?.ReportDecisionDto ?? {},
+  );
+  if (!reportDecisionSchema.includes('DISMISS') || !reportDecisionSchema.includes('REMOVE_STORY')) {
+    fail('举报裁决契约缺少 DISMISS/REMOVE_STORY');
+  }
+
   const passageSchema = JSON.stringify({
     summary: document.components?.schemas?.PassageSummaryDto ?? {},
     self: document.components?.schemas?.PassageSelfDto ?? {},
@@ -402,6 +448,46 @@ try {
   );
   if (penpalConsentSchemaName !== 'PenpalConsentResultDto') {
     fail(`信友同意响应必须使用 PenpalConsentResultDto，实际为 ${penpalConsentSchemaName}`);
+  }
+
+  const penpalPassageStartInputSchema = JSON.stringify(
+    document.components?.schemas?.CreatePenpalPassageInvitationDto ?? {},
+  );
+  const penpalPassageStartResponseSchema = JSON.stringify(
+    document.components?.schemas?.PenpalPassageInvitationDto ?? {},
+  );
+  if (!penpalPassageStartInputSchema.includes('"topic"')) {
+    fail('CreatePenpalPassageInvitationDto 缺少 topic');
+  }
+  if (
+    /counterpartId|receiverId|previousPassageId|storyId/i.test(
+      penpalPassageStartInputSchema,
+    )
+  ) {
+    fail('CreatePenpalPassageInvitationDto 只能接受 topic，来源由服务端解析');
+  }
+  for (const field of ['"id"', '"state"', '"expiresAt"']) {
+    if (!penpalPassageStartResponseSchema.includes(field)) {
+      fail(`PenpalPassageInvitationDto 缺少 ${field}`);
+    }
+  }
+  if (
+    /"email"\s*:|"body"\s*:|nickname|centroidLat|centroidLon|password|session/i.test(
+      `${penpalPassageStartInputSchema}${penpalPassageStartResponseSchema}`,
+    )
+  ) {
+    fail('信友发起新共途契约不能包含 email、正文、昵称、坐标、密码或会话字段');
+  }
+  const penpalPassageStartSchemaName = responseSchemaName(
+    document,
+    '/api/v1/penpals/{counterpartId}/passage-invitations',
+    'post',
+    '201',
+  );
+  if (penpalPassageStartSchemaName !== 'PenpalPassageInvitationDto') {
+    fail(
+      `信友发起新共途响应必须使用 PenpalPassageInvitationDto，实际为 ${penpalPassageStartSchemaName}`,
+    );
   }
 
   const personalMemorySchema = JSON.stringify(
@@ -678,6 +764,74 @@ try {
   );
   if (!decisionSchema.includes('APPROVE') || !decisionSchema.includes('REJECT') || !decisionSchema.includes('REMOVE')) {
     fail('故事决策契约缺少 APPROVE/REJECT/REMOVE');
+  }
+
+  const notificationListSchemaName = responseSchemaName(
+    document,
+    '/api/v1/notifications',
+    'get',
+    '200',
+  );
+  if (notificationListSchemaName !== 'NotificationListDto') {
+    fail(`通知列表响应必须使用 NotificationListDto，实际为 ${notificationListSchemaName}`);
+  }
+  const notificationUnreadSchemaName = responseSchemaName(
+    document,
+    '/api/v1/notifications/unread-count',
+    'get',
+    '200',
+  );
+  if (notificationUnreadSchemaName !== 'NotificationUnreadCountDto') {
+    fail(`未读数响应必须使用 NotificationUnreadCountDto，实际为 ${notificationUnreadSchemaName}`);
+  }
+  const notificationDismissSchemaName = responseSchemaName(
+    document,
+    '/api/v1/notifications/{id}/dismiss',
+    'post',
+    '200',
+  );
+  if (notificationDismissSchemaName !== 'NotificationDismissResponseDto') {
+    fail(
+      `标记已处理响应必须使用 NotificationDismissResponseDto，实际为 ${notificationDismissSchemaName}`,
+    );
+  }
+
+  const notificationSchema = JSON.stringify(
+    document.components?.schemas?.NotificationDto ?? {},
+  );
+  const notificationTargetSchema = JSON.stringify(
+    document.components?.schemas?.NotificationTargetDto ?? {},
+  );
+  const notificationListSchema = JSON.stringify(
+    document.components?.schemas?.NotificationListDto ?? {},
+  );
+  const notificationAll = `${notificationSchema}${notificationTargetSchema}${notificationListSchema}`;
+  for (const field of ['"id"', '"kind"', '"target"', '"createdAt"', '"dismissedAt"']) {
+    if (!notificationSchema.includes(field)) {
+      fail(`NotificationDto 缺少 ${field}`);
+    }
+  }
+  if (!notificationTargetSchema.includes('"type"') || !notificationTargetSchema.includes('"id"')) {
+    fail('NotificationTargetDto 必须只包含 type 与 id');
+  }
+  if (!notificationListSchema.includes('"unreadCount"') || !notificationListSchema.includes('"nextCursor"')) {
+    fail('NotificationListDto 缺少 unreadCount 或 nextCursor');
+  }
+  const notificationListParams = (
+    document.paths['/api/v1/notifications']?.get as OpenApiOperation | undefined
+  )?.parameters;
+  const notificationParamNames = (notificationListParams ?? []).map((param) => param.name);
+  for (const name of ['cursor', 'limit']) {
+    if (!notificationParamNames.includes(name)) {
+      fail(`通知列表接口缺少 ${name} 查询参数`);
+    }
+  }
+  if (
+    /"body"\s*:|"nickname"\s*:|"senderId"\s*:|"sender"\s*:|"email"\s*:|"city"\s*:|centroidLat|centroidLon|password|session|token/i.test(
+      notificationAll,
+    )
+  ) {
+    fail('通知契约不能包含正文、昵称、寄件人、email、城市、坐标、密码或会话字段');
   }
 
   const committed = readFileSync(clientPath, 'utf8').replace(/\r\n/g, '\n');

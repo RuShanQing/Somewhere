@@ -37,7 +37,7 @@ const storyIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 }
 @ApiCookieAuth()
 @Controller('moderation')
 @UseGuards(SessionGuard, RolesGuard)
-@Roles('ADMIN')
+@Roles('MODERATOR')
 export class ModerationController {
   constructor(private readonly stories: StoryService) {}
 

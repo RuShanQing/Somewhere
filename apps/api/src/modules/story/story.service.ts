@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { City, Story } from '@prisma/client';
+import type { City, Story, StoryReviewReason } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
@@ -284,6 +284,21 @@ export class StoryService {
       reviewStatus: story.reviewStatus,
       publishedAt: story.publishedAt?.toISOString() ?? null,
     };
+  }
+
+  /**
+   * 举报裁决复用故事下架的既有规则与审计；不读取任何私人内容。
+   * 调用方已确认故事当前公开；这里仍由 decideStory 再次校验状态与自审限制。
+   */
+  async removeStoryForModeration(
+    user: AuthenticatedUser,
+    id: string,
+    reasonCode: StoryReviewReason,
+  ): Promise<void> {
+    await this.decideStory(user, id, {
+      action: 'REMOVE',
+      reasonCode,
+    });
   }
 
   private async requireOwned(user: AuthenticatedUser, id: string): Promise<Story> {

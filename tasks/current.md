@@ -1,196 +1,194 @@
-# 当前开发任务 · TASK-016
+# 当前开发任务 · TASK-020
 
-状态：**DONE（TASK-016 已完成并通过门禁，等待下一任务指令）**
+状态：**DONE（TASK-020 已完成并通过门禁，等待下一任务指令）**
 
-任务名称：**PAS-04 切片：续程邀请、新的 Passage ID 与旧共途保留**
+任务名称：**ROLE-R1 切片：`MODERATOR` 角色、权限蕴含、审核与举报处理权**
 
-任务类型：P0 共途 / 续程
+任务类型：P1 后台角色
 
-优先级：P0
+优先级：P1
 
-变更授权：本文件授权范围内；TASK-015 验收记录已归档到 `tasks/archive/TASK-015.md`。
+变更授权：本文件授权范围内；TASK-019 验收记录已归档到 `tasks/archive/TASK-019.md`。
 
 ## 1. 背景与目标
 
-PRD 的 PAS-04 要求“创建新 Passage ID，旧共途内容不被改写”。TASK-014 的邀请只能来自故事，TASK-015 补上了自动完成，但仓库仍没有“从上一程发起下一程”的产品入口。
+`specs/15-roles-and-permissions.md` 把 `MODERATOR` 最小切片（R1）列为角色扩展的第一步，但代码至今只有 `USER | ADMIN`：故事审核台与举报队列都写死 `@Roles('ADMIN')`，`RolesGuard` 只做精确匹配，注册响应里的 `role` 也只声明两个值。结果是「内容审核」与「平台管理」两种职责仍绑在同一角色上。
 
 本任务只做：
 
 ```text
-已完成/已归档的共途
-→ 参与者发起续程邀请
-→ 对方接受
-→ 新的 Passage ID（ACTIVE）
-→ 旧共途的主题、状态、时间、信件与日记不变
+新增 MODERATOR
+→ 权限蕴含：MODERATOR ⊇ USER，ADMIN ⊇ MODERATOR
+→ 故事审核队列/裁决、举报队列/裁决开放给 MODERATOR
+→ ADMIN 通过蕴含继续拥有全部能力
+→ 非生产脚本授予 MODERATOR，注册仍然不可自选角色
+→ Web 页头与路由守卫按「可审核」而不是「等于 ADMIN」判断
 ```
 
-不实现 PAS-06 信友发起新共途、通知、共同手帐、地图渲染、角色扩展或认证改动。
+不做用户管理、角色管理、角色变更审计、`CURATOR`、一人多角色，也不读取任何私人内容。
 
 ## 2. 已确认的范围决策
 
 | 决策 | 结论 |
 |---|---|
-| 来源 | 只能从 `COMPLETED` / `ARCHIVED` 共途发起；`ACTIVE` 返回 409 |
-| 发起人 | 必须是上一程的参与者；非参与者、`ADMIN` 非参与者统一 404 |
-| 接收者 | 上一程的另一名参与者；对方必须 `OPEN`，任一方向封锁拒绝 |
-| 同意 | 续程仍走邀请/接受；不提供直接创建新共途的 HTTP 入口 |
-| 新共途 | 新 UUID、`kind=ONE_OFF`、`ACTIVE`、两名参与者、`previous_passage_id` 指向上一程 |
-| 旧共途 | 不自动归档、不改主题、不改进度、不改时间、不复制/删除信件与日记 |
-| 来源字段 | 邀请必须恰好有一个来源：`story_id` 或 `previous_passage_id` |
-| 重复 | 同一对用户最多一个 PENDING；除上一程外还有未归档共途时拒绝 |
-| 限额 | 继承每日 2 次邀请限额 |
-| 主题 | 新主题 1–80 字符；可以沿用或改写上一程主题 |
-| 回链 | 新共途返回 `previousPassage`；旧共途不新增反向字段 |
-| 通知 | 不做；续程邀请在 `/passages` 邀请区域可见 |
+| 角色模型 | 单枚举 `users.role` 增加 `MODERATOR`；不新增 `user_roles` 表 |
+| 权限蕴含 | `USER → {USER}`、`MODERATOR → {USER, MODERATOR}`、`ADMIN → {USER, MODERATOR, ADMIN}` |
+| 判定位置 | 单点纯函数 + `RolesGuard`；`@Roles` 只写最低所需角色（`MODERATOR`），不做「枚举全部角色」的写法 |
+| 开放端点 | 故事审核 2 个 + 举报处理 2 个，共 4 个改为 `@Roles('MODERATOR')` |
+| 举报端点 | 一并开放；与 `specs/12` SAFETY-09、`specs/15` ROLE-04 对齐，不再保留中间态 |
+| 自审限制 | 保留：故事作者本人不能审核/下架自己的故事，也不能处理针对自己故事的举报；与角色名无关 |
+| 私人内容 | `MODERATOR` 不获得任何私人明信片、双城日记或个人记忆读取权 |
+| 授予方式 | 仅非生产脚本；脚本改名 `grant-role.mjs`，npm script 改为 `role:grant`，`--role` 缺省 `ADMIN` |
+| 角色选择 | 注册/登录/资料 DTO 继续不接受 `role`；无任何 HTTP 角色变更入口 |
+| 契约 | 路径数不变（51）；只有 `role` 枚举从 2 值变 3 值 |
+| 生效时机 | 角色是账号属性，下一次请求即生效，不要求重新登录 |
+| `GUEST` | 仍只表示未登录，不落库、不发会话 |
 
 ## 3. 功能范围
 
 ### 3.1 数据库
 
-新增一次迁移 `20261031120000_add_passage_continuation`：
+新增一次迁移 `20261101140000_add_moderator_role`（第 18 次）：
 
-- `passages.previous_passage_id UUID NULL`
-  - FK → `passages(id)` `ON DELETE RESTRICT`
-  - `CHECK (previous_passage_id IS NULL OR previous_passage_id <> id)`
-  - 索引 `(previous_passage_id)`
-- `passage_invitations.story_id` 改为可空
-- `passage_invitations.previous_passage_id UUID NULL`
-  - FK → `passages(id)` `ON DELETE RESTRICT`
-  - `CHECK ((story_id IS NOT NULL) <> (previous_passage_id IS NOT NULL))`
-  - 索引 `(previous_passage_id)`
-- 不新增表、不新增正文、不做数据回填。
+- 仅 `ALTER TYPE "UserRole" ADD VALUE 'MODERATOR';`
+- 不新增表、不新增列、不回填、不修改既有行。
+- 不在同一迁移中写入 `MODERATOR`（Postgres 事务内不能立即使用新增枚举值）。
 
-### 3.2 后端接口
+### 3.2 后端
 
-| Method | Path | 说明 |
-|---|---|---|
-| POST | `/api/v1/passages/:id/continue` | body 只含 `topic`；创建 PENDING 续程邀请，返回 `InvitationDto` |
+- 新增 `common/http/role-permissions.ts`：`PLATFORM_ROLES`、`PlatformRole`、`ROLE_IMPLICATIONS`、`grantedRoles`、`hasRequiredRole`。
+- `common/http/roles.decorator.ts` 与 `roles.guard.ts` 改用 `PlatformRole` + 蕴含判定。
+- `story/moderation.controller.ts`、`safety/reports-moderation.controller.ts` 类级 `@Roles('ADMIN')` → `@Roles('MODERATOR')`。
+- `auth/dto/auth-response.dto.ts`：`role` 枚举三值，描述改为「MODERATOR 与 ADMIN 可访问审核接口」。
+- 授权脚本：`scripts/grant-admin.mjs` → `scripts/grant-role.mjs`，支持 `--role=MODERATOR|ADMIN`，缺省 `ADMIN`，非法值退出非 0，仍拒绝生产环境。
+- `package.json`：`admin:grant` → `role:grant`；不保留旧别名。
 
-规则：
+### 3.3 前端
 
-- 未登录 401 `AUTH_REQUIRED`；
-- 非参与者、非法 UUID、`ADMIN` 非参与者：404 `RESOURCE_NOT_ACCESSIBLE`；
-- `ACTIVE` 上一程：409 `PASSAGE_STATE_CONFLICT`；
-- 对方非 `OPEN`：403 `INVITATION_NOT_ALLOWED`；
-- 封锁：403 `CONTACT_BLOCKED`；
-- 已有 PENDING：409 `INVITATION_ALREADY_PENDING`；
-- 除上一程外还有未归档共途：409 `INVITATION_STATE_CONFLICT`；
-- 主题非法：422 `VALIDATION_ERROR`；
-- 创建不生成明信片。
+- 新增 `shared/authz/roles.ts`：`canModerateRole(role)`（`USER` 以外为真）。
+- `shared/stores/auth.ts`：`isModerator` → `canModerate`，按角色蕴含判断。
+- `app/router.ts` 的 `requiresModerator` 与 `AppHeader.vue` 的审核台入口改用 `canModerate`。
+- 不新增页面；审核台与举报台的内容不变。
 
-接受仍使用 `POST /api/v1/invitations/:id/accept`；事务内创建新共途并写入 `previous_passage_id`。
+### 3.4 契约
 
-### 3.3 DTO / 契约
-
-- `PassageSummaryDto` 增加 `previousPassage: { id, topic } | null`。
-- `InvitationDto` 增加 `previousPassage: { id, topic } | null`。
-- `CreateContinuationInvitationDto` 只含 `topic`；来源由路径解析。
-- 不返回 email、正文、作者 ID、坐标、密码或会话字段。
-- OpenAPI 路径从 43 增至 44；重新生成客户端。
-
-### 3.4 Web
-
-- `/passages/:id`：`COMPLETED/ARCHIVED` 时显示「开启下一程」；展示「续自」链接。
-- 新增 `/passages/:id/continue`：旧主题上下文、下一程主题、提交、四态。
-- `/passages` 邀请区域：续程邀请显示「续自：旧主题」。
-- 修复同一路由组件切换 `:id` 时不重新加载的问题。
-- 390px 无横向溢出、键盘可用；不显示通知/已读/倒计时。
+- `AuthSessionUserDto` / `AuthUserDto` 的 `role` 枚举加入 `MODERATOR`。
+- OpenAPI 路径数 51 不变；`packages/api-client` 重新生成。
+- 契约检查显式断言三值都存在。
 
 ## 4. 明确不做
 
-- PAS-06 信友发起新共途；
-- 自动归档旧共途、旧共途反向 `continuedBy` 字段、续程树/多级时间线；
-- 复制旧主题、信件正文、日记或记忆；
-- 通知、邀请附言、用户搜索；
-- 修改 TASK-015 的自动完成规则；
-- 修改故事邀请开关、认证、会话、密码、角色；
-- 举报、`RESTRICTED` 写入口、地图渲染、善意接力、共同手帐。
+- `CURATOR`、精选故事/专题；
+- `GET /admin/users`、`PATCH /admin/users/:id/role`、`role_changes` 审计表；
+- 最后一个管理员保护、禁止自我降级（R2 用降级入口时才需要）；
+- 一人多角色、`user_roles` 表、权限点编辑器；
+- 角色管理后台页面、申请成为审核员的接口、审核员专用登录入口；
+- 私人内容举报、证据读取、`RESTRICT`、`moderation_actions`；
+- 修改认证、密码、会话、Origin、限流、投递、封锁、记忆权限；
+- 任何新的故事/邮局/共途/纪念册业务；
+- 地图渲染技术；不展开共途邀请专项测试。
 
 ## 5. 工作拆分
 
-- [x] `T16-01` 任务卡、`specs/09` PASSAGE-12、`specs/00-index`、`docs/architecture`、`docs/testing` 口径。
-- [x] `T16-02` RED：续程资格纯函数、创建/接受、旧共途不变、数据库来源约束、契约、E2E、Smoke。
-- [x] `T16-03` 迁移与 Prisma 自关联；更新清库顺序（如需要）。
-- [x] `T16-04` 邀请来源可空、续程创建服务、接受事务写入 `previous_passage_id`。
-- [x] `T16-05` DTO、OpenAPI、客户端与契约。
-- [x] `T16-06` Web：详情入口、续程页、邀请区域、路由参数刷新。
-- [x] `T16-07` E2E、Smoke、全量 `pnpm verify`。
-- [x] `T16-08` 故障注入、证据归档、文档同步。
+- [x] `T20-01` 归档 TASK-019；任务卡、`specs/02`、`specs/12`、`specs/15`、`specs/00-index`、`docs/architecture`、`docs/testing`、`README` 口径。
+- [x] `T20-02` RED：角色蕴含单元、MODERATOR 集成、role 契约枚举、审核台 E2E 入口。
+- [x] `T20-03` 迁移与 Prisma Client。
+- [x] `T20-04` 纯函数与 `RolesGuard`；4 个端点降级为 `MODERATOR`。
+- [x] `T20-05` DTO、OpenAPI、客户端与契约。
+- [x] `T20-06` 授权脚本改名与 `--role`，E2E/Smoke 夹具同步。
+- [x] `T20-07` Web 角色判定、页头与路由守卫、单元测试。
+- [x] `T20-08` 集成 / E2E / Smoke 补齐、全量 `pnpm verify`、故障注入、证据与文档同步。
 
 ## 6. 验收条件
 
-### AC-01 · 创建续程邀请
+### AC-01 · 角色枚举
 
-Given 一段 `COMPLETED` 或 `ARCHIVED` 共途的参与者；When `POST /passages/:id/continue`；Then 201 PENDING，`previousPassage` 正确，`story=null`；ACTIVE 409；非参与者/ADMIN 404；对方非 OPEN 403；封锁 403；重复 PENDING 409；除上一程外有未归档共途 409；主题 1–80。
+`users.role` 支持 `USER/MODERATOR/ADMIN`；空库可重放；无数据回填；既有账号角色不变；数据库枚举标签与代码常量一致。
 
-### AC-02 · 接受与旧共途不变
+### AC-02 · 权限矩阵
 
-Given 接收者接受续程邀请；When 事务完成；Then 新 Passage ID 与旧 ID 不同，`previousPassage` 指向旧 ID，新共途 ACTIVE、两名参与者、`canSend=true`；旧共途主题、进度、`completedAt/archivedAt`、信件与日记不变；不自动归档旧共途。
+匿名访问 4 个接口 401；`USER` 403；`MODERATOR` 200；`ADMIN` 200；`MODERATOR` 访问 `@Roles('ADMIN')` 语义的路径不成立（当前无此端点，由单元矩阵锁定）。
 
-### AC-03 · 数据库
+### AC-03 · 审核权
 
-只有一次新增迁移；空库可重放；`story_id` 可空、`previous_passage_id` 外键、来源恰好一个检查、自指检查、索引存在；无来源邀请与自指上一程被数据库拒绝。
+`MODERATOR` 可通过/驳回/下架故事，故事站与地图同步变化，`story_review_actions` 的 `moderatorId` 为该用户；城市容量与排队规则不变。
 
-### AC-04 · 列表与 DTO
+### AC-04 · 举报处理权
 
-续程邀请在 `incoming/outgoing` 中显示 `previousPassage`；故事邀请为 `null`；列表不返回 email、正文、作者 ID、坐标。
+`MODERATOR` 可查看举报队列并执行 `DISMISS`/`REMOVE_STORY`；`REMOVE_STORY` 仍写故事审核审计；被举报故事不可见时只允许驳回。
 
-### AC-05 · Web
+### AC-05 · 利益冲突与私人内容
 
-详情页 `COMPLETED/ARCHIVED` 可进入续程页；续程页提交后显示等待回应；邀请区域显示「续自」；接受后新详情显示「续自」并可寄信；旧详情仍显示原状态；390px 无横向溢出；键盘可用。
+`MODERATOR` 审核自己的故事 403 且不写审计；处理针对自己故事的举报 403 且举报保持 OPEN；读取他人明信片、双城日记、个人记忆仍 404；响应与日志不含 email、坐标、正文、会话。
 
-### AC-06 · 回归与门禁
+### AC-06 · 授权与防提权
 
-TASK-001～015 全部测试保持通过；`pnpm lint`、`typecheck`、`build`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`pnpm verify` 实际运行并 exit 0；故障注入后返回非 0 并恢复。
+注册/资料 DTO 携带 `role` 仍 422；无 HTTP 角色变更接口；脚本拒绝生产环境、拒绝非法角色；`--role` 缺省 `ADMIN`；角色变更下一次请求生效。
 
-### AC-07 · 安全
+### AC-07 · Web
 
-续程不绕过封锁、接信状态、参与者校验或每日限额；`ADMIN` 无私人内容直通权限；响应/日志无 email、正文、坐标、密码或会话。
+`MODERATOR` 登录后页头出现「审核台」，可进入 `/admin/moderation` 与 `/admin/moderation/reports`；`USER` 进入跳 `/forbidden`；`ADMIN` 行为不变；390px 与键盘不回归。
+
+### AC-08 · 契约
+
+`AuthSessionUserDto`/`AuthUserDto` 的 `role` 枚举含 `USER/MODERATOR/ADMIN`；客户端生成产物与 OpenAPI 一致；路径数仍 51。
+
+### AC-09 · 回归与门禁
+
+TASK-001～019 全部测试保持通过；`pnpm lint`、`typecheck`、`build`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`pnpm verify` 实际运行 exit 0；故障注入后返回非 0 并恢复。
+
+### AC-10 · 文档
+
+`specs/02` AUTH-09、`specs/12` SAFETY-09、`specs/15`、`specs/00-index`、`docs/architecture`、`docs/testing`、`README`、任务卡同步；明确 `CURATOR`、用户管理、角色变更审计、`RESTRICT` 仍未实现。
 
 ## 7. 开发步骤
 
 1. 文档口径与任务卡。
-2. RED：续程纯函数、创建/接受、旧共途不变、数据库约束、契约、E2E、Smoke。
+2. RED：单元矩阵、接口 403/200、契约枚举、E2E 入口。
 3. 迁移与 Prisma Client。
-4. 邀请来源与接受事务。
-5. DTO、OpenAPI 与契约。
-6. Web 页面与路由刷新。
-7. E2E、Smoke、全量回归。
-8. 故障注入、证据归档、文档同步。
+4. 纯函数、Guard 与 4 个端点。
+5. DTO、OpenAPI 与客户端。
+6. 授权脚本与夹具。
+7. Web 可见性。
+8. 集成 / E2E / Smoke、全量门禁、故障注入与证据归档。
 
-## 8. 执行记录（完成后填写）
+## 8. 执行记录（已完成）
 
 | 字段 | 当前值 |
 |---|---|
-| 开始时间 | 2026-10-31（UTC+8） |
+| 开始时间 | 2026-11-01（UTC+8） |
 | 环境 | macOS；Node v24.20.0；pnpm 12.15.0；PostgreSQL 17.11；Playwright 1.64.1 + 本机 Chrome |
-| 代码变更 | 第 15 次迁移 `20261031120000_add_passage_continuation`；`passages.previous_passage_id`；`passage_invitations.story_id` 可空 + `previous_passage_id` + 来源恰好一个检查；`continuationCreateBlockReason`；`PassageInvitationService.createContinuation`；接受事务写入 `previous_passage_id`；`POST /passages/:id/continue`；`PassageSummaryDto`/`InvitationDto` 增加 `previousPassage`；`CreateContinuationInvitationDto`；Web 详情「开启下一程」「续自」、`/passages/:id/continue`、邀请区域「续自」、详情路由参数刷新；OpenAPI/客户端/契约/E2E/Smoke |
-| 新增 / 更新测试 | 后端单元 22 文件 / 153 用例（新增 4 条续程资格）；Web 单元 11 文件 / 74 用例（新增 2 条续程提示）；集成 15 文件 / 153 用例（新增 1 文件 / 10 条）；契约 44 条路径（新增 1 条）；Playwright 26 用例（新增 1 条）；Smoke 24 项（新增 1 项） |
+| 代码变更 | 第 18 次迁移 `20261101140000_add_moderator_role`（仅 `ALTER TYPE "UserRole" ADD VALUE 'MODERATOR'`）；`common/http/role-permissions.ts`；`roles.guard.ts` 改为蕴含判定；`roles.decorator.ts` 改用 `PlatformRole`；`story/moderation.controller.ts` 与 `safety/reports-moderation.controller.ts` 改为 `@Roles('MODERATOR')`；`auth-response.dto.ts` 角色枚举三值；`scripts/grant-admin.mjs` → `grant-role.mjs`（`--role`，缺省 `ADMIN`），npm script `admin:grant` → `role:grant`；Web `shared/authz/roles.ts`、`canModerate` 更名、路由守卫与页头入口、审核台文案 |
+| 新增 / 更新测试 | 后端单元 27 文件 / 175 用例（新增 1 文件 / 5 用例）；Web 单元 14 文件 / 85 用例（新增 1 文件 / 2 用例）；集成 19 文件 / 196 用例（新增 1 文件 / 11 条）；契约 51 条路径（数量不变，role 枚举三值）；Playwright 32 用例（新增 2 条）；Smoke 28 项（新增 1 项） |
 | 实际运行命令 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm test:unit`、`pnpm test:integration`、`pnpm test:contract`、`pnpm test:architecture`、`pnpm test:e2e`、`pnpm test:smoke`、`pnpm verify`；故障注入后再次 `pnpm verify` |
-| 通过项 | 全部命令 exit 0；`pnpm verify` 9/9 PASS；证据 `artifacts/verification/TASK-016/final-verify.log`、`artifacts/verification/TASK-016/verify/2026-11-01T05-48-17-128Z` |
-| 未通过 / 阻塞 | 无遗留阻塞。首次 E2E 暴露 `/passages/:id` 参数切换时组件复用旧详情；已增加路由参数 watch 并复跑通过 |
+| 通过项 | 全部命令 exit 0；`pnpm verify` 9/9 PASS；证据 `artifacts/verification/TASK-020/final-verify.log`、`artifacts/verification/TASK-020/verify/2026-11-01T14-34-18-135Z` |
+| 未通过 / 阻塞 | 无遗留阻塞。首次 E2E 断言把无权限页标题写成「没有权限」，实际为「这里不对外开放」，已改为真实文案（未放宽断言） |
 | 验收结论 | **DONE · PASS** |
 
 ### 8.1 验收证据（实测）
 
 | 验收项 | 证据 | 结果 |
 |---|---|---|
-| AC-01 创建续程 | 集成：ACTIVE 409；COMPLETED/ARCHIVED 201；非参与者/ADMIN 404；RESTING 403；封锁 403；重复 PENDING 409；另有未归档共途 409；主题 1–80 | PASS |
-| AC-02 接受与旧共途不变 | 集成：新 UUID、`previousPassage` 正确、新 ACTIVE/两名参与者/`canSend=true`；旧主题、进度、完成时间不变；新共途可寄信 | PASS |
-| AC-03 数据库 | 第 15 次迁移；`story_id` 可空、`previous_passage_id` 外键、来源恰好一个检查、自指检查、索引；无来源邀请与自指上一程被拒绝 | PASS |
-| AC-04 列表与 DTO | 续程邀请显示 `previousPassage`；故事邀请为 `null`；字段白名单无 email/正文/作者 ID/坐标 | PASS |
-| AC-05 Web | E2E：已完成详情 → 开启下一程 → 对方接受 → 新详情「续自」/旧主题链接/可寄信；旧详情仍已完成；390px 无横向溢出 | PASS |
-| AC-06 回归与门禁 | 单元 153、Web 74、集成 153、契约 44、E2E 26、Smoke 24 全部通过；`pnpm verify` 9/9 PASS；故障注入 integration/E2E/Smoke FAIL、exit 1 | PASS |
-| AC-07 安全 | 续程不绕过参与者、接信状态、封锁与限额；`ADMIN` 非参与者 404；响应无 email/正文/坐标/密码/会话 | PASS |
+| AC-01 角色枚举 | 集成：`enum_range('UserRole')` 排序后恰为 `ADMIN/MODERATOR/USER`，无 `GUEST`；第 18 次迁移只加枚举值，无回填 | PASS |
+| AC-02 权限矩阵 | 集成：匿名 4 接口 401；`USER` 4 接口 403；`MODERATOR`/`ADMIN` 队列 200；单元矩阵锁定 `MODERATOR` 不满足 `ADMIN` | PASS |
+| AC-03 审核权 | 集成：MODERATOR 通过待审故事后公开详情 200，`story_review_actions` 记录 1 条 `APPROVE` 且 `moderatorId` 为该用户 | PASS |
+| AC-04 举报处理权 | 集成：MODERATOR `DISMISS` 保留故事；`REMOVE_STORY` 后公开详情 404，审计新增 `REMOVE`，举报 `ACTIONED` 且 `resolvedById` 正确 | PASS |
+| AC-05 利益冲突与私人内容 | 集成：MODERATOR 自审 403 且审计 0 条；处理自己故事举报 403 且举报保持 OPEN；他人个人记忆列表为空、PATCH/DELETE 404 | PASS |
+| AC-06 授权与防提权 | 集成：注册携带 `ADMIN`/`MODERATOR` 均 422；Smoke：非法 `--role=SUPERUSER` 退出非 0；`--role=MODERATOR` 后 `/auth/me` 立即为 `MODERATOR` | PASS |
+| AC-07 Web | E2E：普通用户无审核台入口且直达 `/forbidden`；授予 MODERATOR 后刷新即出现入口，可进入故事审核台与举报台；390px 与既有导航回归通过 | PASS |
+| AC-08 契约 | `AuthSessionUserDto`/`AuthUserDto` 的 `role` 含三值且无 `GUEST`；契约 51 条路径；生成客户端一致 | PASS |
+| AC-09 回归与门禁 | 单元 175、Web 85、集成 196、契约 51、E2E 32、Smoke 28 全部通过；`pnpm verify` 9/9 PASS | PASS |
+| AC-10 文档 | `specs/02`、`specs/12`、`specs/15`、`specs/00-index`、`docs/architecture`、`docs/testing`、`README`、任务卡同步 | PASS |
 
 补充说明：
 
-- RED：`continuationCreateBlockReason` 缺失时续程单元失败（`red-continuation-unit.log`）；`POST /passages/:id/continue` 未注册时集成 404（`red-continuation-api.log`）。
-- 失败证明：临时在接受事务中丢弃 `previousPassageId` 后，集成续程用例、E2E 与 Smoke 均失败，`pnpm verify` 在 `test:integration`、`test:e2e`、`test:smoke` 判 FAIL、exit 1；日志 `red/verify-failure-proof.log`、`red/verify-gate-failure.log`。恢复后全量门禁 9/9 PASS。
-- 设计：新共途 `kind=ONE_OFF`；旧共途不自动归档、不复制内容、不新增反向链接；续程仍走邀请/接受，没有直接创建新 Passage 的 HTTP 入口。
-- 迁移：第 15 次迁移在测试库应用；开发库如未升级需运行 `pnpm db:migrate`。
-- 仍未实现：PAS-06 信友发起新共途、通知、举报、角色扩展、续程树/多级时间线。
+- RED：`role-permissions` 与 Web `authz/roles` 模块不存在时单元/Web 用例加载失败（`red/red-role-unit.log`、`red/red-role-web.log`）；集成 8 条因 Prisma 拒绝 `MODERATOR` 而失败、3 条基线通过（`red/red-role-api.log`）；契约缺 `MODERATOR`（`red/red-role-contract.log`）；E2E 因 `scripts/grant-role.mjs` 不存在失败（`red/red-role-e2e.log`）。
+- 失败证明：临时把 `hasRequiredRole` 中 `MODERATOR` 降级为 `USER` 后，`pnpm verify` 在 unit、integration、E2E、Smoke 四处判 FAIL、exit 1（`red/verify-failure-proof.log`）；恢复后全量门禁 9/9 PASS。
+- 设计：`@Roles` 只写最低所需角色，`ADMIN` 由蕴含满足；守卫不再写死角色比较；自审与自举报冲突规则与角色无关，保持原实现。
+- 迁移：第 18 次迁移；开发库与测试库均已应用（`db:deploy` / `prepare-test-db`）。
+- 脚本：未保留 `admin:grant` 别名；README、E2E、Smoke 已全部切到 `role:grant` / `grant-role.mjs`。
+- 仍未实现：`CURATOR`、`GET/PATCH /admin/users`、`role_changes` 审计、最后管理员保护、一人多角色、私人内容举报证据读取、`RESTRICT`。
 
 ## 9. 下一步
 
-TASK-016 已完成并验收。下一任务建议从 PAS-06 信友发起新共途、通知或举报中选择一个 P0 缺口，待批准。不自动进入下一任务。
+完成 TASK-020 后，建议下一任务为 `ADMIN` 用户与角色管理（R2），或私人内容举报证据流程，待批准。不自动进入下一任务。

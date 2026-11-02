@@ -14,6 +14,8 @@ export type ErrorCode =
   | 'INVITATION_NOT_ALLOWED'
   | 'INVITATION_ALREADY_PENDING'
   | 'INVITATION_STATE_CONFLICT'
+  | 'REPORT_ALREADY_OPEN'
+  | 'REPORT_STATE_CONFLICT'
   | 'CONTACT_BLOCKED'
   | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
@@ -97,6 +99,26 @@ export class AppError extends Error {
       'RATE_LIMITED',
       429,
       '这段时间发出的邀请已经够多了，请让它们先被看见',
+    );
+  }
+
+  static reportAlreadyOpen(): AppError {
+    return new AppError(
+      'REPORT_ALREADY_OPEN',
+      409,
+      '你已经举报过这篇故事，我们还在处理中',
+    );
+  }
+
+  static reportStateConflict(message = '这条举报已经处理过了'): AppError {
+    return new AppError('REPORT_STATE_CONFLICT', 409, message);
+  }
+
+  static reportLimitReached(): AppError {
+    return new AppError(
+      'RATE_LIMITED',
+      429,
+      '这段时间提交的举报已经够多了，请过一会儿再试',
     );
   }
 
