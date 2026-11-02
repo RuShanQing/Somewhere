@@ -1,6 +1,6 @@
 # Somewhere · 测试与独立验收规则
 
-> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-019 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–19 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报与送达通知任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
+> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-021 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–21 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知与用户/角色管理任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
 
 ## 1. 测试的目标
 
@@ -783,3 +783,43 @@ pnpm verify
 - 首次 E2E 失败与修正：无权限页标题预期写成「没有权限」，实际为「这里不对外开放」，改为真实文案，未放宽断言。
 - 覆盖边界：集成测试直接调用 `promoteToRole` 夹具改库（不通过 HTTP 提权），因为产品没有角色变更接口；E2E 与 Smoke 通过受控脚本 `role:grant` 授予，不引入隐藏 HTTP 入口。
 - 最终证据：`artifacts/verification/TASK-020/final-verify.log`、`artifacts/verification/TASK-020/verify/2026-11-01T14-34-18-135Z`。
+
+## 21. TASK-021 ADMIN 用户与角色管理测试计划与实测
+
+> 2026-11-02 记录。范围仅限用户查找、角色变更、`role_changes` 审计、最后管理员保护与后台页面；不展开 `CURATOR`、按 email 查询与私人内容。
+
+### 21.1 单元
+
+- `decideRoleChange`：目标不存在、自改优先于幂等、同角色幂等、最后管理员被拒绝、允许降级、允许提升为 `ADMIN`。
+- `parseAdminUserQuery`：空或空白为浏览模式；UUID 精确；其余按昵称包含匹配并去首尾空白。
+- 游标编解码往返；非法游标返回 `null`，由服务层转 422。
+- Web `isAdminRole`：仅 `ADMIN` 为真，`MODERATOR`、`USER`、未登录、未知值均为假。
+- API 客户端：三个 admin 路径、方法、请求体与 URL 编码。
+
+### 21.2 集成
+
+- 匿名 401；`USER` 与 `MODERATOR` 调用三个接口均 403；`ADMIN` 200。
+- 用户列表只含 `id/nickname/role/createdAt`，不含 email；`limit=51` 422；非法游标 422。
+- 浏览最新用户、UUID 精确查找、昵称大小写不敏感包含匹配、无匹配返回空列表。
+- 提升为 `MODERATOR` 后目标用户下一次请求即可读审核队列；降为 `USER` 后立即 403；允许提升为 `ADMIN`。
+- 非法角色 422；目标不存在与非法 UUID 404；同角色幂等且不写审计。
+- 自改角色 403（含同角色请求），不写审计。
+- 两名管理员并发互相降级：一个 200、一个 409 `ROLE_CHANGE_CONFLICT`，数据库至少保留 1 个 `ADMIN`，仅写 1 条审计。
+- 审计字段正确（`actor/target` 当前昵称、`fromRole/toRole/source`），游标分页不重复，响应不含 email。
+- `ADMIN` 读取他人个人记忆列表仍为空。
+
+### 21.3 契约 / E2E / Smoke
+
+- 契约：51 → 54 条路径；三个新路径与 DTO 齐全；`UpdateUserRoleDto` 枚举为三值且不含 `GUEST`；`RoleChangeDto` 含 `API`/`SCRIPT`；用户列表与审计 DTO 均无 email。
+- E2E：`ADMIN` 页头出现「用户管理」，可按昵称查找、改角色并查看审计；390px 下可查找并显示保存按钮；`MODERATOR` 看不到入口，直达 `/admin/users` 跳 `/forbidden`。
+- Smoke：`MODERATOR` 调用用户管理 403；`ADMIN` 查找用户、后台改角色即时生效、自改 403；审计同时包含 `source=SCRIPT` 与 `source=API`，且不含 email。
+
+### 21.4 门禁实测
+
+实测（2026-11-02）：后端单元 28 文件 / 186 用例（新增 1 文件 / 11 用例）；Web 单元 14 文件 / 87 用例（新增 2 用例）；集成 20 文件 / 207 用例（新增 1 文件 / 11 条）；契约 54 条路径（新增 3 条）；Playwright 35 用例（新增 3 条）；Smoke 29 项（新增 1 项）；`pnpm verify` 9/9 PASS、exit 0。
+
+- 红灯证据：`artifacts/verification/TASK-021/red/red-role-change-unit.log`（领域模块不存在，测试加载失败）。
+- 故障注入：临时把 `decideRoleChange` 的最后管理员判定改为永不触发，并发集成用例 FAIL、exit 1；日志 `artifacts/verification/TASK-021/red/verify-failure-proof.log`；恢复后同一用例转绿。
+- 首次 E2E 失败与修正：同一浏览器上下文连续注册两个账号会被 `guestOnly` 重定向，改为目标账号在独立上下文注册；`getByText('审核员')` 与下拉选项文本冲突，改为断言 `.status-pill`，未放宽断言。
+- 覆盖边界：自改被禁止后，“降级最后一名管理员”的 409 无法通过普通 HTTP 顺序直接触发；测试用独立事务占住 `ADMIN` 行锁，让两个变更请求同时进入事务，验证并发保护与 409。
+- 最终证据：`artifacts/verification/TASK-021/verify/2026-11-02T09-00-52-447Z`。

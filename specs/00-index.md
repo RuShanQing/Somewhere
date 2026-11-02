@@ -22,11 +22,11 @@
 | [12-safety-and-moderation.md](12-safety-and-moderation.md) | TASK-018 公开故事举报 | 通用 Origin/限流/错误基线、`ADMIN` 故事审核与审计、`user_blocks`、封锁列表/创建/解除、邮局/共途/信友拦截、公开故事举报/队列/驳回/下架 | 私人内容举报、`RESTRICT`、通用安全处置、`MODERATOR`、封锁后隐藏历史 |
 | [13-notifications.md](13-notifications.md) | TASK-019 送达通知 | `notifications` 表、`POSTCARD_DELIVERED`、列表/未读数/标记已处理、Worker 派生同步、`/notifications` 与未读红点 | 审核结论通知、账号安全通知、通知偏好、邮件、批量已读、实时推送 |
 | [14-story-deferred-scope.md](14-story-deferred-scope.md) | 范围决策 | TASK-005 已按边界实现；TASK-014 补邀请开关 | 显示城市/上地图、匿名作者、30 天轮换等 |
-| [15-roles-and-permissions.md](15-roles-and-permissions.md) | TASK-020 R1 完成 | `USER/MODERATOR/ADMIN`、权限蕴含、故事审核与举报处理开放给 `MODERATOR`、`role:grant` 脚本、Web 审核台可见性 | `ADMIN` 用户/角色管理、`role_changes` 审计、`CURATOR` 与精选专题 |
+| [15-roles-and-permissions.md](15-roles-and-permissions.md) | TASK-020 R1 完成；TASK-021 R2 完成 | `USER/MODERATOR/ADMIN`、权限蕴含、故事审核与举报处理开放给 `MODERATOR`、`role:grant` 脚本、Web 审核台可见性、`ADMIN` 用户/角色管理、`role_changes` 审计与后台页面 | `CURATOR` 与精选专题 |
 
-**最近任务**：TASK-001 基础工程与认证；TASK-002 AUTH 收敛；TASK-003 城市与最小资料；TASK-004 邮局与距离延迟投递；TASK-005 城市故事站与最小审核闭环；TASK-006 世界记忆地图业务入口；TASK-007 共途状态与参与者许可；TASK-008 共途通信许可接入邮局；TASK-009 最小封锁；TASK-010 双向信友与邮局接入；TASK-011 个人记忆（DONE）；TASK-012 共途回信（DONE）；TASK-013 双城日记（DONE）；TASK-014 共途邀请与故事开关（DONE）；TASK-015 自动完成判定（DONE）；TASK-016 续程与新的 Passage ID（DONE）；TASK-017 信友发起新共途（DONE）；TASK-018 公开故事举报（DONE）；TASK-019 明信片送达通知（DONE）；TASK-020 `MODERATOR` 最小切片（DONE）。
-**下一任务**：建议从 `ADMIN` 用户与角色管理（R2）、私人内容举报证据流程或 `RESTRICT` 中选择一个剩余缺口，待批准。邀请专项测试已由 TASK-014 完成并限定范围；TASK-018 只做公开故事举报；TASK-019 只做 `POSTCARD_DELIVERED`；TASK-020 只做角色与授权；仍不进入二维/三维地图渲染。
-**角色规划**：`USER | MODERATOR | ADMIN` 已于 TASK-020 落地，权限蕴含与 4 个后台端点已按 [15-roles-and-permissions.md](15-roles-and-permissions.md) 实现；`ADMIN` 用户与角色管理、`role_changes` 审计、`CURATOR` 仍需另立任务，当前不得实现。`ADMIN` 与 `MODERATOR` 都不允许查看其他用户的邮箱，也不允许读取私人信件或私人记忆。
+**最近任务**：TASK-001 基础工程与认证；TASK-002 AUTH 收敛；TASK-003 城市与最小资料；TASK-004 邮局与距离延迟投递；TASK-005 城市故事站与最小审核闭环；TASK-006 世界记忆地图业务入口；TASK-007 共途状态与参与者许可；TASK-008 共途通信许可接入邮局；TASK-009 最小封锁；TASK-010 双向信友与邮局接入；TASK-011 个人记忆（DONE）；TASK-012 共途回信（DONE）；TASK-013 双城日记（DONE）；TASK-014 共途邀请与故事开关（DONE）；TASK-015 自动完成判定（DONE）；TASK-016 续程与新的 Passage ID（DONE）；TASK-017 信友发起新共途（DONE）；TASK-018 公开故事举报（DONE）；TASK-019 明信片送达通知（DONE）；TASK-020 `MODERATOR` 最小切片（DONE）；TASK-021 `ADMIN` 用户与角色管理（DONE）。
+**下一任务**：建议从私人内容举报证据流程、`RESTRICT`、审核结论通知或共同手帐中选择一个剩余缺口，等待批准；私人内容举报证据流程需要独立的最小化与审计设计。邀请专项测试已由 TASK-014 完成并限定范围；TASK-018 只做公开故事举报；TASK-019 只做 `POSTCARD_DELIVERED`；TASK-020 只做角色与授权；仍不进入二维/三维地图渲染。
+**角色规划**：`USER | MODERATOR | ADMIN` 已于 TASK-020 落地，权限蕴含与 4 个审核端点已按 [15-roles-and-permissions.md](15-roles-and-permissions.md) 实现；`ADMIN` 用户与角色管理、`role_changes` 审计已于 TASK-021 完成；`CURATOR` 仍需另立任务，当前不得实现。`ADMIN` 与 `MODERATOR` 都不允许查看其他用户的邮箱，也不允许读取私人信件或私人记忆。
 
 ## 1. 四个主导航与规格映射
 

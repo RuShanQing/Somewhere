@@ -2,7 +2,7 @@
 
 Somewhere 是一个 Web 优先的慢社交产品：用按距离延迟抵达的明信片、城市故事、善意接力与「共途」，和远方的人交换生活片段。
 
-当前仓库完成 **TASK-001～TASK-020**：可运行的基础工程、账号注册/登录/会话/退出（含单活动会话）、49 条城市目录、最小个人资料与 `/settings`、邮局三栏与距离延迟投递、城市故事草稿/提交/审核/公开故事站、世界记忆地图的业务入口（城市聚合与单城市故事页）、共途的列表/详情与停泊/续程/归档、共途通信许可接入邮局、共途内的回信与引用、最小封锁、双向信友授权、只归本人可见的个人记忆、由两次已送达交换自动形成的双城日记、故事来源的共途邀请/接受/拒绝/取消与故事级邀请开关、`ONE_OFF` 共途在双方各一封送达后由 Worker 自动完成、从已完成/已归档共途发起续程并创建新的 Passage ID，从有效信友发起新共途（复用最近一段已结束共途），公开城市故事举报与驳回/下架，明信片送达的站内通知、通知中心与页头未读红点，以及 `MODERATOR` 角色与权限蕴含（审核与举报处理由 `MODERATOR`/`ADMIN` 承担）。共同手帐、私人内容举报、`RESTRICT`、完整安全处置、`CURATOR` 与后台用户管理、审核结论通知与通知偏好等功能尚未实现；地图仍不包含任何渲染技术。
+当前仓库完成 **TASK-001～TASK-021**：可运行的基础工程、账号注册/登录/会话/退出（含单活动会话）、49 条城市目录、最小个人资料与 `/settings`、邮局三栏与距离延迟投递、城市故事草稿/提交/审核/公开故事站、世界记忆地图的业务入口（城市聚合与单城市故事页）、共途的列表/详情与停泊/续程/归档、共途通信许可接入邮局、共途内的回信与引用、最小封锁、双向信友授权、只归本人可见的个人记忆、由两次已送达交换自动形成的双城日记、故事来源的共途邀请/接受/拒绝/取消与故事级邀请开关、`ONE_OFF` 共途在双方各一封送达后由 Worker 自动完成、从已完成/已归档共途发起续程并创建新的 Passage ID，从有效信友发起新共途（复用最近一段已结束共途），公开城市故事举报与驳回/下架，明信片送达的站内通知、通知中心与页头未读红点，`MODERATOR` 角色与权限蕴含，以及 `ADMIN` 用户与角色管理、`role_changes` 审计与后台页面（脚本与 API 两条写入路径都留痕）。共同手帐、私人内容举报、`RESTRICT`、完整安全处置、`CURATOR` 与精选专题、审核结论通知与通知偏好等功能尚未实现；地图仍不包含任何渲染技术。
 
 ## 当前进度
 
@@ -28,9 +28,10 @@ Somewhere 是一个 Web 优先的慢社交产品：用按距离延迟抵达的�
 | TASK-018 | DONE | SEC-01 公开故事举报：`reports`、举报/队列/驳回/下架、ADMIN 权限、审计、契约、E2E 与 Smoke |
 | TASK-019 | DONE | NOTICE 送达通知：`notifications`、投递后派生同步、列表/未读数/标记已处理、通知中心与未读红点、契约、E2E 与 Smoke |
 | TASK-020 | DONE | ROLE-R1：`MODERATOR` 角色、权限蕴含、故事审核与举报处理开放、`role:grant` 脚本、Web 审核台可见性、契约、E2E 与 Smoke |
-| 下一任务 | 未开始 | 建议从 `ADMIN` 用户与角色管理（R2）、私人内容举报证据流程或 `RESTRICT` 中选择，等待批准 |
+| TASK-021 | DONE | ROLE-R2：`ADMIN` 用户查找、角色变更、`role_changes` 审计（`API`/`SCRIPT`）、最后管理员保护、自改 403、`/admin/users` 与 `/admin/role-changes` 页面、契约、E2E 与 Smoke |
+| 下一任务 | 未开始 | 建议从私人内容举报证据流程、`RESTRICT`、审核结论通知或共同手帐中选择，等待批准 |
 
-详细验收记录见 `tasks/current.md` 与 `tasks/archive/`；最近一次全量证据见 `artifacts/verification/TASK-020/`。
+详细验收记录见 `tasks/current.md` 与 `tasks/archive/`；最近一次全量证据见 `artifacts/verification/TASK-021/`。
 
 ## 技术栈
 
@@ -121,11 +122,11 @@ pnpm verify            # 串行执行以上全部；任一失败返回非 0
 测试环境要求：
 
 - `TEST_DATABASE_URL` 必须指向库名包含 `test` 的本机数据库；脚本会拒绝生产或非测试库。
-- 集成测试与 E2E 在开始前执行 `prisma migrate deploy`，E2E 还会清空测试库中的业务数据（包括 `notifications`、`reports`、`diary_pages`、`passage_invitations`、`personal_memories`、`penpal_consents`、`user_blocks`、`passage_events`、`passage_participants`、`passages`、`story_review_actions`、`stories`、`postcard_drafts`、`postcards`、`profiles`、`users`、`sessions`），保留城市目录。
+- 集成测试与 E2E 在开始前执行 `prisma migrate deploy`，E2E 还会清空测试库中的业务数据（包括 `role_changes`、`notifications`、`reports`、`diary_pages`、`passage_invitations`、`personal_memories`、`penpal_consents`、`user_blocks`、`passage_events`、`passage_participants`、`passages`、`story_review_actions`、`stories`、`postcard_drafts`、`postcards`、`profiles`、`users`、`sessions`），保留城市目录。
 - E2E 需要本机 Chrome；如需改用 Playwright 自带浏览器，运行
   `pnpm exec playwright install chromium` 并移除 `tests/e2e/playwright.config.ts` 中的 `channel: 'chrome'`。
 
-## API 一览（TASK-001～TASK-011）
+## API 一览（TASK-001～TASK-021）
 
 | Method | Path | 说明 |
 |---|---|---|
@@ -158,7 +159,6 @@ pnpm verify            # 串行执行以上全部；任一失败返回非 0
 | GET | `/api/v1/passages/:id` | 登录；仅参与者，非参与者统一 404 |
 | POST | `/api/v1/passages/:id/pause` | 登录；只停泊本人许可，幂等 |
 | POST | `/api/v1/passages/:id/resume` | 登录；只续程本人许可，不能替代对方 |
-| POST | `/api/v1/passages/:id/complete` | 登录；任一参与者完成经历，不改双方许可 |
 | POST | `/api/v1/passages/:id/archive` | 登录；经历级归档，历史与详情仍可读 |
 | GET | `/api/v1/safety/blocks` | 登录；本人主动封锁列表；不返回“谁封锁了我” |
 | POST | `/api/v1/safety/blocks` | 登录；封锁某用户；自我封锁 422 |
@@ -177,6 +177,9 @@ pnpm verify            # 串行执行以上全部；任一失败返回非 0
 | POST | `/api/v1/moderation/stories/:id/decision` | `MODERATOR`/`ADMIN`；通过/驳回/下架，不能自审 |
 | GET | `/api/v1/moderation/reports` | `MODERATOR`/`ADMIN`；公开故事举报队列 |
 | POST | `/api/v1/moderation/reports/:id/decision` | `MODERATOR`/`ADMIN`；驳回或下架，不能处理自己故事的举报 |
+| GET | `/api/v1/admin/users?query=&cursor=&limit=` | `ADMIN`；按 ID 或昵称查找用户，只返回 `id/nickname/role/createdAt`，不含 email |
+| PATCH | `/api/v1/admin/users/:id/role` | `ADMIN`；修改角色；自改 403、最后管理员 409、同角色幂等 |
+| GET | `/api/v1/admin/role-changes?cursor=&limit=` | `ADMIN`；角色变更审计，倒序游标分页；含 `source=API\|SCRIPT` 与当前昵称 |
 | GET | `/api/v1/health` | API + 数据库连通性 |
 
 注册/登录成功响应：
@@ -185,7 +188,7 @@ pnpm verify            # 串行执行以上全部；任一失败返回非 0
 { "id": "uuid", "nickname": "海边写信的人", "emailVerified": false, "cityId": null, "role": "USER" }
 ```
 
-`GET /auth/me` 在上述字段基础上额外返回本人 `email`。`MODERATOR` 与 `ADMIN` 可访问审核与举报处理接口（`ADMIN` 通过权限蕴含自动满足）；角色通过非生产脚本授予：`pnpm --filter @somewhere/api role:grant --email=<虚构账号> --role=MODERATOR`（缺省 `ADMIN`）。
+`GET /auth/me` 在上述字段基础上额外返回本人 `email`。`MODERATOR` 与 `ADMIN` 可访问审核与举报处理接口（`ADMIN` 通过权限蕴含自动满足）；`ADMIN` 还可以在 `/admin/users` 查找用户、修改角色并查看 `/admin/role-changes` 审计。角色也可以通过非生产脚本授予：`pnpm --filter @somewhere/api role:grant --email=<虚构账号> --role=MODERATOR`（缺省 `ADMIN`），脚本变更同样写入 `source=SCRIPT` 的审计。
 
 错误响应统一为：
 
@@ -195,7 +198,7 @@ pnpm verify            # 串行执行以上全部；任一失败返回非 0
 
 错误码：`VALIDATION_ERROR(422)`、`REGISTRATION_CONFLICT(409)`、`AUTH_INVALID_CREDENTIALS(401)`、
 `AUTH_REQUIRED(401)`、`FORBIDDEN(403)`、`ORIGIN_NOT_ALLOWED(403)`、`RATE_LIMITED(429)`、`NOT_FOUND(404)`、
-`RESOURCE_NOT_ACCESSIBLE(404)`、`STORY_STATE_CONFLICT(409)`、`PASSAGE_STATE_CONFLICT(409)`、`REPORT_ALREADY_OPEN(409)`、`REPORT_STATE_CONFLICT(409)`、`POSTCARD_ALREADY_REPLIED(409)`、`CONTACT_BLOCKED(403)`、`SERVICE_UNAVAILABLE(503)`、`INTERNAL_ERROR(500)`。
+`RESOURCE_NOT_ACCESSIBLE(404)`、`STORY_STATE_CONFLICT(409)`、`PASSAGE_STATE_CONFLICT(409)`、`REPORT_ALREADY_OPEN(409)`、`REPORT_STATE_CONFLICT(409)`、`ROLE_CHANGE_CONFLICT(409)`、`POSTCARD_ALREADY_REPLIED(409)`、`CONTACT_BLOCKED(403)`、`SERVICE_UNAVAILABLE(503)`、`INTERNAL_ERROR(500)`。
 
 ## 安全基线
 
@@ -232,6 +235,6 @@ infra/postgres/      本地数据库初始化脚本
 docs/ specs/ tasks/  架构、测试规范、功能规范与当前任务
 ```
 
-## 当前阶段（TASK-020 已完成）明确不做
+## 当前阶段（TASK-021 已完成）明确不做
 
-不实现审核结论通知、账号安全通知、通知偏好、邮件发送、批量已读与实时推送；不实现邀请附言、用户搜索、按邮箱/昵称邀请；不实现独立 `source=PENPAL` 数据模型；不实现共同手帐、日记公开 / 分享 / 导出与来源引用；不实现私人内容举报、举报证据读取、举报申诉/附件/自动审核、通用安全处置、`RESTRICTED`/`RESTRICT` 写入口、`CURATOR` 与精选专题、后台用户与角色管理、`role_changes` 审计；不实现善意接力（P1）；不实现任何地图渲染技术（地图引擎、瓦片、地理图层、二维/三维方案）与显示城市/上地图开关、匿名作者、30 天轮换；不实现完整 Profile（bio、语言、主题标签、可见性、公开资料页）、邮箱验证、找回密码与账号删除。**仍然没有 `POST /passages`**：共途只能通过“故事邀请 → 接收者接受”、“已完成/已归档共途 → 续程邀请 → 接收者接受”或“有效信友 → 最近一段已结束共途 → 续程邀请 → 接收者接受”创建；**也没有 `POST /passages/:id/complete`**：`ONE_OFF` 共途在双方各一封送达后由 Worker 自动完成，`ONGOING/SEASONAL` 保持 ACTIVE 直到归档。续程与信友新共途不自动归档旧共途、不复制旧内容、不新增旧共途反向链接。测试夹具可用非生产脚本 `apps/api/scripts/seed-passage.mjs` 准备历史数据（`--completed` 仅用于测试已完成状态）。TASK-012 的回信、TASK-013 的双城日记、TASK-014 的邀请、TASK-015 的自动完成、TASK-016 的续程、TASK-017 的信友新共途、TASK-018 的公开故事举报、TASK-019 的送达通知与 TASK-020 的 `MODERATOR` 最小切片已实现并验收。`RESTRICTED` 只有枚举与读取拒绝，`CLOSED` 只有只读判定，均没有通用处置路径。故事审核台只处理城市故事，举报台只处理公开故事，并禁止工作人员处理自己故事的举报。世界记忆地图只复用已审核公开故事，不新增“地图故事”实体。无 `passageId` 的邮局草稿使用「演示白名单 ∪ 有效信友」，不开放用户搜索。
+不实现审核结论通知、账号安全通知、通知偏好、邮件发送、批量已读与实时推送；不实现邀请附言、用户搜索、按邮箱/昵称邀请；不实现独立 `source=PENPAL` 数据模型；不实现共同手帐、日记公开 / 分享 / 导出与来源引用；不实现私人内容举报、举报证据读取、举报申诉/附件/自动审核、通用安全处置、`RESTRICTED`/`RESTRICT` 写入口、`CURATOR` 与精选专题；不实现按邮箱查找用户、用户导出、用户删除与平台配置管理；不实现善意接力（P1）；不实现任何地图渲染技术（地图引擎、瓦片、地理图层、二维/三维方案）与显示城市/上地图开关、匿名作者、30 天轮换；不实现完整 Profile（bio、语言、主题标签、可见性、公开资料页）、邮箱验证、找回密码与账号删除。**仍然没有 `POST /passages`**：共途只能通过“故事邀请 → 接收者接受”、“已完成/已归档共途 → 续程邀请 → 接收者接受”或“有效信友 → 最近一段已结束共途 → 续程邀请 → 接收者接受”创建；**也没有 `POST /passages/:id/complete`**：`ONE_OFF` 共途在双方各一封送达后由 Worker 自动完成，`ONGOING/SEASONAL` 保持 ACTIVE 直到归档。续程与信友新共途不自动归档旧共途、不复制旧内容、不新增旧共途反向链接。测试夹具可用非生产脚本 `apps/api/scripts/seed-passage.mjs` 准备历史数据（`--completed` 仅用于测试已完成状态）。TASK-012 的回信、TASK-013 的双城日记、TASK-014 的邀请、TASK-015 的自动完成、TASK-016 的续程、TASK-017 的信友新共途、TASK-018 的公开故事举报、TASK-019 的送达通知、TASK-020 的 `MODERATOR` 最小切片与 TASK-021 的 `ADMIN` 用户与角色管理已实现并验收。`RESTRICTED` 只有枚举与读取拒绝，`CLOSED` 只有只读判定，均没有通用处置路径。故事审核台只处理城市故事，举报台只处理公开故事，并禁止工作人员处理自己故事的举报。世界记忆地图只复用已审核公开故事，不新增“地图故事”实体。无 `passageId` 的邮局草稿使用「演示白名单 ∪ 有效信友」，不开放用户搜索。

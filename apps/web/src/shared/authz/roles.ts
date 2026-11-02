@@ -5,3 +5,8 @@
 export function canModerateRole(role: string | null | undefined): boolean {
   return role === 'MODERATOR' || role === 'ADMIN';
 }
+
+/** 只有 ADMIN 可以进入用户与角色管理；MODERATOR 不可见。 */
+export function isAdminRole(role: string | null | undefined): boolean {
+  return role === 'ADMIN';
+}

@@ -85,6 +85,14 @@ async function handleLogout(): Promise<void> {
         </p>
         <div class="account-actions">
           <RouterLink
+            v-if="auth.isAdmin"
+            class="button button-quiet"
+            :to="{ name: 'admin-users' }"
+            :aria-current="route.name === 'admin-users' ? 'page' : undefined"
+          >
+            用户管理
+          </RouterLink>
+          <RouterLink
             v-if="auth.canModerate"
             class="button button-quiet"
             :to="{ name: 'moderation' }"

@@ -120,6 +120,9 @@ try {
     '/api/v1/notifications',
     '/api/v1/notifications/unread-count',
     '/api/v1/notifications/{id}/dismiss',
+    '/api/v1/admin/users',
+    '/api/v1/admin/users/{id}/role',
+    '/api/v1/admin/role-changes',
   ];
   for (const path of expectedPaths) {
     if (!document.paths[path]) {
@@ -832,6 +835,79 @@ try {
     )
   ) {
     fail('通知契约不能包含正文、昵称、寄件人、email、城市、坐标、密码或会话字段');
+  }
+
+  const adminUserSchema = JSON.stringify(document.components?.schemas?.AdminUserDto ?? {});
+  const adminUserListSchema = JSON.stringify(
+    document.components?.schemas?.AdminUserListDto ?? {},
+  );
+  const updateRoleSchema = JSON.stringify(
+    document.components?.schemas?.UpdateUserRoleDto ?? {},
+  );
+  const roleChangeSchema = JSON.stringify(document.components?.schemas?.RoleChangeDto ?? {});
+  const roleChangeActorSchema = JSON.stringify(
+    document.components?.schemas?.RoleChangeActorDto ?? {},
+  );
+  const roleChangeListSchema = JSON.stringify(
+    document.components?.schemas?.RoleChangeListDto ?? {},
+  );
+
+  for (const field of ['"id"', '"nickname"', '"role"', '"createdAt"']) {
+    if (!adminUserSchema.includes(field)) {
+      fail(`AdminUserDto 缺少 ${field}`);
+    }
+  }
+  if (/"email"/i.test(adminUserSchema) || /"email"/i.test(adminUserListSchema)) {
+    fail('后台用户列表契约不能包含 email');
+  }
+  if (!adminUserListSchema.includes('"nextCursor"')) {
+    fail('AdminUserListDto 缺少 nextCursor');
+  }
+  for (const role of ['USER', 'MODERATOR', 'ADMIN']) {
+    if (!updateRoleSchema.includes(role)) {
+      fail(`UpdateUserRoleDto 必须包含 ${role} 角色`);
+    }
+  }
+  if (/"enum":\s*\[[^\]]*"GUEST"/.test(updateRoleSchema)) {
+    fail('UpdateUserRoleDto 不能接受 GUEST');
+  }
+  for (const field of ['"actor"', '"target"', '"fromRole"', '"toRole"', '"source"', '"createdAt"']) {
+    if (!roleChangeSchema.includes(field)) {
+      fail(`RoleChangeDto 缺少 ${field}`);
+    }
+  }
+  for (const source of ['API', 'SCRIPT']) {
+    if (!roleChangeSchema.includes(source)) {
+      fail(`RoleChangeDto 的 source 必须包含 ${source}`);
+    }
+  }
+  if (!roleChangeActorSchema.includes('"nickname"')) {
+    fail('RoleChangeActorDto 缺少 nickname');
+  }
+  if (!roleChangeListSchema.includes('"nextCursor"')) {
+    fail('RoleChangeListDto 缺少 nextCursor');
+  }
+  if (/"email"/i.test(roleChangeSchema) || /"email"/i.test(roleChangeActorSchema)) {
+    fail('角色审计契约不能包含 email');
+  }
+
+  const adminUserParams = (
+    document.paths['/api/v1/admin/users']?.get as OpenApiOperation | undefined
+  )?.parameters;
+  const adminUserParamNames = (adminUserParams ?? []).map((param) => param.name);
+  for (const name of ['query', 'cursor', 'limit']) {
+    if (!adminUserParamNames.includes(name)) {
+      fail(`后台用户列表缺少 ${name} 查询参数`);
+    }
+  }
+  const roleChangeParams = (
+    document.paths['/api/v1/admin/role-changes']?.get as OpenApiOperation | undefined
+  )?.parameters;
+  const roleChangeParamNames = (roleChangeParams ?? []).map((param) => param.name);
+  for (const name of ['cursor', 'limit']) {
+    if (!roleChangeParamNames.includes(name)) {
+      fail(`角色审计列表缺少 ${name} 查询参数`);
+    }
   }
 
   const committed = readFileSync(clientPath, 'utf8').replace(/\r\n/g, '\n');

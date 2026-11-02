@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'INVITATION_STATE_CONFLICT'
   | 'REPORT_ALREADY_OPEN'
   | 'REPORT_STATE_CONFLICT'
+  | 'ROLE_CHANGE_CONFLICT'
   | 'CONTACT_BLOCKED'
   | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
@@ -112,6 +113,10 @@ export class AppError extends Error {
 
   static reportStateConflict(message = '这条举报已经处理过了'): AppError {
     return new AppError('REPORT_STATE_CONFLICT', 409, message);
+  }
+
+  static roleChangeConflict(message = '不能降级最后一名管理员'): AppError {
+    return new AppError('ROLE_CHANGE_CONFLICT', 409, message);
   }
 
   static reportLimitReached(): AppError {

@@ -8,6 +8,7 @@ declare module 'vue-router' {
     title?: string;
     requiresAuth?: boolean;
     requiresModerator?: boolean;
+    requiresAdmin?: boolean;
     guestOnly?: boolean;
     mainNav?: boolean;
     shell?: boolean;
@@ -69,6 +70,18 @@ const routes: RouteRecordRaw[] = [
     name: 'my-stories',
     component: () => import('../features/discover/views/MyStoriesView.vue'),
     meta: { title: '我的故事', requiresAuth: true, mainNav: true },
+  },
+  {
+    path: '/admin/users',
+    name: 'admin-users',
+    component: () => import('../features/admin/views/AdminUsersView.vue'),
+    meta: { title: '用户与角色', requiresAuth: true, requiresAdmin: true, shell: true },
+  },
+  {
+    path: '/admin/role-changes',
+    name: 'admin-role-changes',
+    component: () => import('../features/admin/views/RoleChangesView.vue'),
+    meta: { title: '角色变更记录', requiresAuth: true, requiresAdmin: true, shell: true },
   },
   {
     path: '/admin/moderation/reports',
@@ -186,6 +199,10 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.requiresModerator && !auth.canModerate) {
+    return { name: 'forbidden' };
+  }
+
+  if (to.meta.requiresAdmin && !auth.isAdmin) {
     return { name: 'forbidden' };
   }
 

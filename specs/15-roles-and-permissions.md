@@ -1,6 +1,6 @@
 # ROLE · 账号角色与后台权限
 
-**状态：R1 已实现（TASK-020），R2 及以后仍规划。** 2026-11-01 起仓库实际角色为 `USER | MODERATOR | ADMIN`：`RolesGuard` 支持权限蕴含，故事审核与举报处理要求 `MODERATOR`（`ADMIN` 通过蕴含自动满足）。**仍未实现**：`CURATOR`、`ADMIN` 用户与角色管理、`role_changes` 审计、一人多角色。本文件其余内容仍是目标设计，不代表代码已具备。
+**状态：R1 已实现（TASK-020），R2 已实现（TASK-021）；R3/R4 仍规划。** 2026-11-01 起仓库实际角色为 `USER | MODERATOR | ADMIN`：`RolesGuard` 支持权限蕴含，故事审核与举报处理要求 `MODERATOR`（`ADMIN` 通过蕴含自动满足）。**仍未实现**：`CURATOR`、`ADMIN` 用户与角色管理、`role_changes` 审计、一人多角色。本文件其余内容仍是目标设计，不代表代码已具备。
 
 **已确认实现状态（2026-11-01，TASK-020）：**
 
@@ -12,10 +12,11 @@
 | 举报处理开放 `MODERATOR` | 已实现 | 队列与裁决两个端点（TASK-018 已存在，本任务放开权限） |
 | 非生产授予脚本 | 已实现 | `role:grant --email=… --role=MODERATOR\|ADMIN`，缺省 `ADMIN` |
 | Web 审核台可见性 | 已实现 | 按「可审核」判定，不再等于 `ADMIN` |
-| `CURATOR` / 用户管理 / 角色审计 | 未实现 | 属 R2 / R4 |
+| R2 用户与角色管理 | 已实现 | TASK-021：三个端点、`role_changes`、最后管理员保护、`/admin/users` 与 `/admin/role-changes` |
+| `CURATOR` | 未实现 | 属 R4；依赖精选专题 Spec |
 
 **优先级建议：**
-- MODERATOR 最小切片与 ADMIN 用户/角色管理：P1；当前 ADMIN 已能完成 P0 审核，角色拆分属于后台完善。
+- MODERATOR 最小切片与 ADMIN 用户/角色管理：P1，均已由 TASK-020/021 完成；角色管理只覆盖用户查找、角色变更与审计。
 - CURATOR：P1，且必须先有“精选故事 / 城市专题”产品规范；当前不实现。
 - USER 与 GUEST：维持现状，不需要新阶段。
 
@@ -199,17 +200,19 @@ UserRole = USER | MODERATOR | ADMIN
 ```text
 role_changes
 - id
-- actor_id          UUID NOT NULL  FK users(id)
+- actor_id          UUID NULL      FK users(id)   -- SCRIPT 行为空
 - target_user_id    UUID NOT NULL  FK users(id)
 - from_role         UserRole NOT NULL
 - to_role           UserRole NOT NULL
+- source            RoleChangeSource NOT NULL     -- API | SCRIPT
 - created_at        TIMESTAMPTZ NOT NULL
 ```
 
 约束：
 
-- 只允许 `ADMIN` 写入；
-- 不保存 email、密码、会话值或用户私人内容；
+- `API` 行必须有 `actor_id` 且 `actor_id <> target_user_id`；`SCRIPT` 行 `actor_id` 为空；
+- 只允许 `ADMIN` 通过 HTTP 写入；非生产脚本 `role:grant` 以 `source=SCRIPT` 写入；
+- 不保存 email、昵称、密码、会话值或用户私人内容（昵称在读取时联查，不落审计）；
 - 与角色更新在同一事务中完成；
 - 审计记录不可由普通接口修改或删除。
 
@@ -245,17 +248,26 @@ role_changes
 - 不返回 email 的明文、掩码、哈希或域名；
 - 角色变更以列表中的 `id` 为目标，不由客户端提交 email。
 
+查找语义（TASK-021 确认）：
+
+- `query` 可省略或为纯空白，此时按 `createdAt DESC, id DESC` 浏览最新用户；
+- `query` 为合法 UUID 时按 `id` 精确匹配；
+- 其余情况按 `nickname` 大小写不敏感包含匹配；昵称不唯一时返回多条；
+- 默认 20 条、最大 50 条，游标分页，不返回总数。
+
 管理员本人通过 `/auth/me` 查看自己的 email 不受影响；本限制针对查看其他用户的邮箱。这是有意的隐私取舍：管理员可以完成角色管理，但不能把后台变成邮箱查询工具。
 
 ### ROLE-06.2 角色变更规则
 
 - 只有 `ADMIN` 可以修改角色；
-- 不能授予 `GUEST`、未知角色或空角色；
-- 不能把最后一个 `ADMIN` 降级；
-- 建议禁止管理员修改自己的角色，必须由另一名 `ADMIN` 操作；
-- 重复设置同一角色应幂等，不写重复审计；
+- 不能授予 `GUEST`、未知角色或空角色（422）；
+- 不能把最后一个 `ADMIN` 降级（409 `ROLE_CHANGE_CONFLICT`）；判定在事务内锁定全部 `ADMIN` 行后计数，避免并发互降；
+- 禁止管理员修改自己的角色，先于幂等判定，返回 403 `FORBIDDEN`，不写审计；
+- 重复设置同一角色幂等，返回 200 且不写审计；
 - 目标用户不存在返回 404 `RESOURCE_NOT_ACCESSIBLE`；
-- 角色变更成功后，目标用户下一次请求即使用新角色。
+- 角色变更与 `role_changes` 同事务；非生产脚本 `role:grant` 也写 `source=SCRIPT`、`actor_id=NULL` 的审计；
+- 角色变更成功后，目标用户下一次请求即使用新角色，不撤销现有会话；
+- 不允许通过后台接口读取或导出 email。
 
 ## ROLE-07 分阶段实施
 
@@ -286,13 +298,16 @@ role_changes
 
 ### R2 · ADMIN 用户与角色管理
 
+状态：TASK-021 已完成（2026-11-02 实测）。
+
 实现：
 
-- `GET /admin/users`；
-- `PATCH /admin/users/:id/role`；
-- `GET /admin/role-changes`；
-- 最后一个管理员保护、禁止自我降级、角色变更审计；
-- 后台用户列表页面与确认流程；
+- `GET /admin/users`：可空 `query` 浏览或查找，只返回 `id/nickname/role/createdAt`；
+- `PATCH /admin/users/:id/role`：三个角色互转，自改 403、最后管理员 409、同角色幂等；
+- `GET /admin/role-changes`：游标分页，返回 `actor/target` 当前昵称与 `source`；
+- `role_changes` 审计表（`source=API|SCRIPT`，脚本 `actor_id` 为空），与角色更新同事务；
+- 最后管理员保护使用事务内管理员行锁；
+- 后台 `/admin/users` 与 `/admin/role-changes` 页面与确认流程；
 - 管理员不能查看 email 的契约与 E2E 断言。
 
 ### R3 · MODERATOR 举报处理（已并入 R1）
@@ -359,7 +374,7 @@ role_changes
 
 ## ROLE-09 验收（未来任务使用）
 
-> 以下为规划验收项；当前均未执行。
+> ROLE-AC-04/05 已由 TASK-021 执行；其余验收项仍为规划。
 
 ### ROLE-AC-01 · GUEST 与 USER 边界
 
@@ -375,11 +390,11 @@ MODERATOR 访问用户管理、角色管理、平台配置接口 403；访问他
 
 ### ROLE-AC-04 · ADMIN 用户与角色管理
 
-ADMIN 可以按 `id` 或 `nickname` 找到用户；响应不含 email；可以修改角色；目标用户下一次请求获得新权限；非 ADMIN 调用返回 403。
+ADMIN 可浏览用户或按 `id` / `nickname` 找到用户；响应不含 email；可以在 `USER/MODERATOR/ADMIN` 之间修改角色；目标用户下一次请求获得新权限；非 ADMIN 调用返回 403。
 
 ### ROLE-AC-05 · 角色变更安全
 
-不能授予 `GUEST`；不能把最后一个 ADMIN 降级；不能修改自己的角色；每次成功变更写一条审计；重复设置幂等。
+不能授予 `GUEST`；不能把最后一个 ADMIN 降级（409）；不能修改自己的角色（403，含同角色请求）；每次成功变更写一条审计，`source=SCRIPT` 的脚本变更同样留痕；重复设置幂等且不新增审计。
 
 ### ROLE-AC-06 · ADMIN 私人内容边界
 
@@ -391,7 +406,7 @@ CURATOR 只能操作 `APPROVED + published + consented + not archived` 的故事
 
 ### ROLE-AC-08 · 回归与门禁
 
-TASK-001～008 全部测试保持通过；`pnpm lint`、`typecheck`、`build`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`pnpm verify` 实际运行并通过。
+TASK-001～020 全部测试保持通过；`pnpm lint`、`typecheck`、`build`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`pnpm verify` 实际运行并通过。
 
 ## ROLE-10 非目标
 
@@ -414,9 +429,9 @@ TASK-009/010：最小封锁、双向信友
   ↓
 R1：MODERATOR 最小切片
   ↓
-R2：ADMIN 用户与角色管理
+R2：ADMIN 用户与角色管理（TASK-021 已完成）
   ↓
-R3：MODERATOR 举报处理（依赖举报功能）
+R3：MODERATOR 举报处理（已并入 R1）
   ↓
 R4：CURATOR + 精选专题（P1，依赖独立产品 Spec）
 ```

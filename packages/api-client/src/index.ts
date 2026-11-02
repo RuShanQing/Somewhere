@@ -87,6 +87,13 @@ export type NotificationList = components['schemas']['NotificationListDto'];
 export type NotificationUnreadCount = components['schemas']['NotificationUnreadCountDto'];
 export type NotificationDismissResult =
   components['schemas']['NotificationDismissResponseDto'];
+export type AdminUser = components['schemas']['AdminUserDto'];
+export type AdminUserList = components['schemas']['AdminUserListDto'];
+export type UpdateUserRoleInput = components['schemas']['UpdateUserRoleDto'];
+export type RoleChangeActor = components['schemas']['RoleChangeActorDto'];
+export type RoleChangeTarget = components['schemas']['RoleChangeTargetDto'];
+export type RoleChange = components['schemas']['RoleChangeDto'];
+export type RoleChangeList = components['schemas']['RoleChangeListDto'];
 
 export interface PostcardListParams {
   limit?: number;
@@ -120,6 +127,17 @@ export interface ReportListParams {
 }
 
 export interface NotificationListParams {
+  cursor?: string;
+  limit?: number;
+}
+
+export interface AdminUserListParams {
+  query?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface RoleChangeListParams {
   cursor?: string;
   limit?: number;
 }
@@ -226,6 +244,9 @@ export interface ApiClient {
   notifications(params?: NotificationListParams): Promise<NotificationList>;
   notificationUnreadCount(): Promise<NotificationUnreadCount>;
   dismissNotification(id: string): Promise<NotificationDismissResult>;
+  adminUsers(params?: AdminUserListParams): Promise<AdminUserList>;
+  updateUserRole(id: string, input: UpdateUserRoleInput): Promise<AdminUser>;
+  roleChanges(params?: RoleChangeListParams): Promise<RoleChangeList>;
 }
 
 interface RequestOptions {
@@ -468,6 +489,14 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         `/api/v1/notifications/${encodeURIComponent(id)}/dismiss`,
         { method: 'POST' },
       ),
+    adminUsers: (params) => request<AdminUserList>(withQuery('/api/v1/admin/users', params)),
+    updateUserRole: (id, input) =>
+      request<AdminUser>(`/api/v1/admin/users/${encodeURIComponent(id)}/role`, {
+        method: 'PATCH',
+        body: input,
+      }),
+    roleChanges: (params) =>
+      request<RoleChangeList>(withQuery('/api/v1/admin/role-changes', params)),
   };
 }
 

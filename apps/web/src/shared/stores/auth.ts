@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { api, ApiError, type AuthSessionUser, type LoginInput, type RegisterInput } from '../api/client';
-import { canModerateRole } from '../authz/roles';
+import { canModerateRole, isAdminRole } from '../authz/roles';
 
 export type SessionStatus = 'unknown' | 'loading' | 'authenticated' | 'anonymous';
 
@@ -17,6 +17,8 @@ export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = computed(() => user.value !== null);
   /** 可进入审核台：MODERATOR 与 ADMIN；权限本身仍由后端判定。 */
   const canModerate = computed(() => canModerateRole(user.value?.role));
+  /** 可进入用户与角色管理：仅 ADMIN。 */
+  const isAdmin = computed(() => isAdminRole(user.value?.role));
 
   async function loadSession(): Promise<void> {
     status.value = 'loading';
@@ -71,6 +73,7 @@ export const useAuthStore = defineStore('auth', () => {
     sessionError,
     isAuthenticated,
     canModerate,
+    isAdmin,
     loadSession,
     ensureLoaded,
     login,

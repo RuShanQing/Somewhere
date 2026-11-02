@@ -81,6 +81,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 按 ID 或昵称查找用户
+         * @description 仅 ADMIN；只返回 id / nickname / role / createdAt，不返回 email、掩码邮箱或邮箱域名。留空 query 时浏览最新用户。
+         */
+        get: operations["AdminUsersController_listUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 修改用户角色
+         * @description 仅 ADMIN；不能修改自己的角色，不能降级最后一名 ADMIN；重复设置同一角色幂等。变更与审计同事务写入。
+         */
+        patch: operations["AdminUsersController_updateRole"];
+        trace?: never;
+    };
+    "/api/v1/admin/role-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 角色变更审计
+         * @description 仅 ADMIN；按时间倒序游标分页。只追加，不提供修改或删除入口；不返回 email 或私人内容。
+         */
+        get: operations["AdminUsersController_listRoleChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cities": {
         parameters: {
             query?: never;
@@ -1164,6 +1224,74 @@ export interface components {
              */
             role: "USER" | "MODERATOR" | "ADMIN";
         };
+        AdminUserDto: {
+            /** @description 用户 ID（UUID） */
+            id: string;
+            /** @description 公开昵称 */
+            nickname: string;
+            /**
+             * @description 当前账号的平台角色
+             * @example USER
+             * @enum {string}
+             */
+            role: "USER" | "MODERATOR" | "ADMIN";
+            /** @description 账号创建时间（UTC ISO 8601） */
+            createdAt: string;
+        };
+        AdminUserListDto: {
+            items: components["schemas"]["AdminUserDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        UpdateUserRoleDto: {
+            /**
+             * @description 目标角色；不接受 GUEST 或未知值
+             * @example MODERATOR
+             * @enum {string}
+             */
+            role: "USER" | "MODERATOR" | "ADMIN";
+        };
+        RoleChangeActorDto: {
+            /** @description 操作者 ID；脚本来源时为 null */
+            id: string;
+            /** @description 操作者当前昵称 */
+            nickname: string;
+        };
+        RoleChangeTargetDto: {
+            /** @description 目标用户 ID */
+            id: string;
+            /** @description 目标用户当前昵称 */
+            nickname: string;
+        };
+        RoleChangeDto: {
+            /** @description 审计 ID */
+            id: string;
+            /** @description 操作者；source=SCRIPT 时为 null */
+            actor?: components["schemas"]["RoleChangeActorDto"] | null;
+            target: components["schemas"]["RoleChangeTargetDto"];
+            /**
+             * @description 变更前角色
+             * @enum {string}
+             */
+            fromRole: "USER" | "MODERATOR" | "ADMIN";
+            /**
+             * @description 变更后角色
+             * @enum {string}
+             */
+            toRole: "USER" | "MODERATOR" | "ADMIN";
+            /**
+             * @description 变更来源
+             * @enum {string}
+             */
+            source: "API" | "SCRIPT";
+            /** @description 变更时间（UTC ISO 8601） */
+            createdAt: string;
+        };
+        RoleChangeListDto: {
+            items: components["schemas"]["RoleChangeDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
         CitySummaryDto: {
             /**
              * @description 城市 ID（UUID）
@@ -2242,6 +2370,169 @@ export interface operations {
             };
             /** @description 未登录或会话已失效 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminUsersController_listUsers: {
+        parameters: {
+            query?: {
+                /** @description 用户 ID 精确查找，或昵称大小写不敏感包含匹配；留空时浏览最新用户 */
+                query?: string;
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminUsersController_updateRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserRoleDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminUsersController_listRoleChanges: {
+        parameters: {
+            query?: {
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleChangeListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

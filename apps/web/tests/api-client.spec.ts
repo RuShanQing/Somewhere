@@ -296,6 +296,26 @@ describe('API 客户端', () => {
     );
   });
 
+  it('后台用户与角色接口使用 admin 路径', async () => {
+    const list = buildClient(200, { items: [], nextCursor: null });
+    await list.client.adminUsers({ query: '海 边', limit: 10 });
+    expect(list.captured[0]?.url).toBe(
+      '/api/v1/admin/users?query=%E6%B5%B7+%E8%BE%B9&limit=10',
+    );
+    expect(list.captured[0]?.init.method).toBe('GET');
+
+    const update = buildClient(200, { id: 'u1' });
+    await update.client.updateUserRole('user/1', { role: 'MODERATOR' });
+    expect(update.captured[0]?.url).toBe('/api/v1/admin/users/user%2F1/role');
+    expect(update.captured[0]?.init.method).toBe('PATCH');
+    expect(update.captured[0]?.init.body).toBe(JSON.stringify({ role: 'MODERATOR' }));
+
+    const changes = buildClient(200, { items: [], nextCursor: null });
+    await changes.client.roleChanges({ cursor: 'next', limit: 20 });
+    expect(changes.captured[0]?.url).toBe('/api/v1/admin/role-changes?cursor=next&limit=20');
+    expect(changes.captured[0]?.init.method).toBe('GET');
+  });
+
   it('双城日记列表携带分页参数，详情路径编码 id', async () => {
     const { client, captured } = buildClient(200, { items: [] });
 

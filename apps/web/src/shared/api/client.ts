@@ -5,6 +5,9 @@ export const api = createApiClient();
 
 export { ApiError } from '@somewhere/api-client';
 export type {
+  AdminUser,
+  AdminUserList,
+  AdminUserListParams,
   AuthSessionUser,
   AuthUser,
   BlockedUser,
@@ -61,6 +64,12 @@ export type {
   ReportReporter,
   ReportStory,
   ReportTarget,
+  RoleChange,
+  RoleChangeActor,
+  RoleChangeList,
+  RoleChangeListParams,
+  RoleChangeTarget,
+  UpdateUserRoleInput,
   CreatePersonalMemoryInput,
   PersonalMemory,
   PersonalMemoryList,

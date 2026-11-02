@@ -29,6 +29,11 @@ enum UserRole {
   ADMIN
 }
 
+enum RoleChangeSource {
+  API
+  SCRIPT
+}
+
 enum StoryReviewStatus {
   DRAFT
   PENDING
@@ -157,6 +162,8 @@ model User {
   reportsMade                Report[]             @relation("ReportReporter")
   reportsResolved            Report[]             @relation("ReportResolver")
   notifications              Notification[]
+  roleChangesMade            RoleChange[]         @relation("RoleChangeActor")
+  roleChangesReceived        RoleChange[]         @relation("RoleChangeTarget")
 
   @@map("users")
 }
@@ -500,4 +507,21 @@ model Notification {
   @@unique([userId, kind, eventKey])
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
   @@map("notifications")
+}
+/// 角色变更审计：只追加；API 变更记录操作者，非生产脚本记录 source=SCRIPT。
+model RoleChange {
+  id           String           @id @default(uuid()) @db.Uuid
+  actorId      String?          @map("actor_id") @db.Uuid
+  targetUserId String           @map("target_user_id") @db.Uuid
+  fromRole     UserRole         @map("from_role")
+  toRole       UserRole         @map("to_role")
+  source       RoleChangeSource
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor  User? @relation("RoleChangeActor", fields: [actorId], references: [id], onDelete: SetNull)
+  target User  @relation("RoleChangeTarget", fields: [targetUserId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([targetUserId, createdAt(sort: Desc)])
+  @@map("role_changes")
 }

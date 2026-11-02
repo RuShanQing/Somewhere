@@ -1,194 +1,213 @@
-# 当前开发任务 · TASK-020
+# 当前开发任务 · TASK-021
 
-状态：**DONE（TASK-020 已完成并通过门禁，等待下一任务指令）**
+状态：**DONE（TASK-021 已完成并通过门禁，等待下一任务指令）**
 
-任务名称：**ROLE-R1 切片：`MODERATOR` 角色、权限蕴含、审核与举报处理权**
+任务名称：**ROLE-R2 切片：`ADMIN` 用户查找、角色变更、审计与后台页面**
 
 任务类型：P1 后台角色
 
 优先级：P1
 
-变更授权：本文件授权范围内；TASK-019 验收记录已归档到 `tasks/archive/TASK-019.md`。
+变更授权：本文件确认后才授权范围；TASK-020 验收记录已归档到 `tasks/archive/TASK-020.md`。
 
 ## 1. 背景与目标
 
-`specs/15-roles-and-permissions.md` 把 `MODERATOR` 最小切片（R1）列为角色扩展的第一步，但代码至今只有 `USER | ADMIN`：故事审核台与举报队列都写死 `@Roles('ADMIN')`，`RolesGuard` 只做精确匹配，注册响应里的 `role` 也只声明两个值。结果是「内容审核」与「平台管理」两种职责仍绑在同一角色上。
+`specs/15-roles-and-permissions.md` 把 R2 定义为 R1（TASK-020）之后的一步。仓库现状是：
+
+- 角色只能通过非生产脚本 `pnpm role:grant --email=… --role=…` 修改；
+- 没有任何 HTTP 用户查询或角色变更入口，后台无法自助完成授权；
+- 没有 `role_changes` 审计表，角色变更不可追溯；
+- 没有最后管理员保护、没有自改限制；
+- `/admin/users`、`/admin/role-changes` 页面不存在（`docs/architecture.md` §9 明确列为规划）。
 
 本任务只做：
 
 ```text
-新增 MODERATOR
-→ 权限蕴含：MODERATOR ⊇ USER，ADMIN ⊇ MODERATOR
-→ 故事审核队列/裁决、举报队列/裁决开放给 MODERATOR
-→ ADMIN 通过蕴含继续拥有全部能力
-→ 非生产脚本授予 MODERATOR，注册仍然不可自选角色
-→ Web 页头与路由守卫按「可审核」而不是「等于 ADMIN」判断
+ADMIN 按 id 或 nickname 找到用户（响应不含 email）
+→ 把用户角色改为 USER / MODERATOR / ADMIN
+→ 拒绝授予 GUEST、拒绝自改、拒绝降级最后一个 ADMIN
+→ 变更与 role_changes 审计同事务写入；重复设置幂等
+→ 非生产脚本 role:grant 也写 source=SCRIPT 审计
+→ 目标用户下一次请求即按新角色鉴权
+→ ADMIN 可分页查看角色变更审计
+→ Web 提供 /admin/users 与 /admin/role-changes
 ```
 
-不做用户管理、角色管理、角色变更审计、`CURATOR`、一人多角色，也不读取任何私人内容。
+不实现 `CURATOR`、一人多角色、邮箱查询/导出、用户删除、平台配置、私人内容访问。
 
-## 2. 已确认的范围决策
+## 2. 与既有规范的关系
 
-| 决策 | 结论 |
-|---|---|
-| 角色模型 | 单枚举 `users.role` 增加 `MODERATOR`；不新增 `user_roles` 表 |
-| 权限蕴含 | `USER → {USER}`、`MODERATOR → {USER, MODERATOR}`、`ADMIN → {USER, MODERATOR, ADMIN}` |
-| 判定位置 | 单点纯函数 + `RolesGuard`；`@Roles` 只写最低所需角色（`MODERATOR`），不做「枚举全部角色」的写法 |
-| 开放端点 | 故事审核 2 个 + 举报处理 2 个，共 4 个改为 `@Roles('MODERATOR')` |
-| 举报端点 | 一并开放；与 `specs/12` SAFETY-09、`specs/15` ROLE-04 对齐，不再保留中间态 |
-| 自审限制 | 保留：故事作者本人不能审核/下架自己的故事，也不能处理针对自己故事的举报；与角色名无关 |
-| 私人内容 | `MODERATOR` 不获得任何私人明信片、双城日记或个人记忆读取权 |
-| 授予方式 | 仅非生产脚本；脚本改名 `grant-role.mjs`，npm script 改为 `role:grant`，`--role` 缺省 `ADMIN` |
-| 角色选择 | 注册/登录/资料 DTO 继续不接受 `role`；无任何 HTTP 角色变更入口 |
-| 契约 | 路径数不变（51）；只有 `role` 枚举从 2 值变 3 值 |
-| 生效时机 | 角色是账号属性，下一次请求即生效，不要求重新登录 |
-| `GUEST` | 仍只表示未登录，不落库、不发会话 |
+| 来源 | 要求 | 本任务处理 |
+|---|---|---|
+| `specs/15` ROLE-06 | `GET /admin/users`、`PATCH /admin/users/:id/role`、`GET /admin/role-changes` | 三个端点全部实现 |
+| `specs/15` ROLE-05.2 | `role_changes` 审计表 | 第 19 次迁移新增表、`source` 枚举与索引 |
+| `specs/15` ROLE-06.1 | 列表只返回 `id/nickname/role/createdAt`，不返回 email 明文/掩码/哈希/域名 | DTO 与查询投影双重保证 |
+| `specs/15` ROLE-06.2 | 不能授予 GUEST、不能降级最后 ADMIN、禁止自改、幂等 | 已锁定，见第 3 节 |
+| `specs/15` ROLE-AC-04/05 | 用户查找、变更生效、权限拒绝、审计、最后管理员、自改、幂等 | 转为第 7 节验收条件 |
+| `docs/architecture.md` §4 | 角色管理归 `AuthModule.RoleService`，不新增 `AdminModule` 直连 `users` | 新增 `RoleService` + `AdminUsersController` 于 AuthModule |
+| `AGENTS.md` §4 不变量 11 | `ADMIN` 不能查看他人邮箱，不能读取私人内容；角色授予必须审计 | 不读取 `postcards`/`memories`；API 与脚本两条写入路径都审计 |
 
-## 3. 功能范围
+## 3. 已确认决策（2026-11-02 grilling）
 
-### 3.1 数据库
+| 编号 | 决策 | 结论 |
+|---|---|---|
+| R2-D1 | 自改角色 | 一律禁止，先于幂等判定；403 `FORBIDDEN`，不写审计 |
+| R2-D2 | 最后管理员并发 | 事务内 `SELECT id FROM users WHERE role='ADMIN' ORDER BY id FOR UPDATE` 锁全部管理员行后计数；降级且仅剩 1 人时 409 `ROLE_CHANGE_CONFLICT` |
+| R2-D3 | 会话 | 不撤销；角色是账号属性，下一次请求按新角色鉴权 |
+| R2-D4 | 审计身份 | 表只存 `actor_id/target_user_id/from_role/to_role/source/created_at`；读取时联查当前昵称返回 `{ id, nickname }`；脚本行 `actor` 为 `null` |
+| R2-D5 | 用户查找 | `query` 可空；空或纯空白为浏览模式；UUID 精确匹配 `id`；其余按 `nickname` 大小写不敏感包含匹配；默认 20、最大 50；`createdAt DESC, id DESC` 游标 |
+| R2-D6 | 页面 | `/admin/users` 与 `/admin/role-changes` 两个独立路由 |
+| R2-D7 | 脚本审计 | `role_changes.source` 枚举 `API/SCRIPT`；`actor_id` 可空；脚本写 `source=SCRIPT, actor_id=NULL`，API 写 `source=API, actor_id=操作者` |
+| R2-D8 | 状态码 | 匿名 401；非 `ADMIN` 403；自改 403；目标不存在 404；非法角色 / `GUEST` / 空值 422；最后管理员 409 |
+| R2-D9 | 原因字段 | 不新增 `reason`；审计只记录谁在何时把谁从什么改成什么 |
+| R2-D10 | PATCH 响应 | 返回更新后的完整 `AdminUserDto`（`id/nickname/role/createdAt`） |
+| R2-D11 | 审计查询 | 只按 `createdAt DESC, id DESC` 游标分页；不提供按目标过滤或导出 |
+| R2-D12 | 晋升边界 | 允许提升为 `ADMIN`；只禁止 `GUEST` 与未知值 |
 
-新增一次迁移 `20261101140000_add_moderator_role`（第 18 次）：
+## 4. 功能范围
 
-- 仅 `ALTER TYPE "UserRole" ADD VALUE 'MODERATOR';`
-- 不新增表、不新增列、不回填、不修改既有行。
-- 不在同一迁移中写入 `MODERATOR`（Postgres 事务内不能立即使用新增枚举值）。
+### 4.1 数据库
 
-### 3.2 后端
+新增一次迁移（第 19 次）`add_role_changes`：
 
-- 新增 `common/http/role-permissions.ts`：`PLATFORM_ROLES`、`PlatformRole`、`ROLE_IMPLICATIONS`、`grantedRoles`、`hasRequiredRole`。
-- `common/http/roles.decorator.ts` 与 `roles.guard.ts` 改用 `PlatformRole` + 蕴含判定。
-- `story/moderation.controller.ts`、`safety/reports-moderation.controller.ts` 类级 `@Roles('ADMIN')` → `@Roles('MODERATOR')`。
-- `auth/dto/auth-response.dto.ts`：`role` 枚举三值，描述改为「MODERATOR 与 ADMIN 可访问审核接口」。
-- 授权脚本：`scripts/grant-admin.mjs` → `scripts/grant-role.mjs`，支持 `--role=MODERATOR|ADMIN`，缺省 `ADMIN`，非法值退出非 0，仍拒绝生产环境。
-- `package.json`：`admin:grant` → `role:grant`；不保留旧别名。
+- 枚举 `RoleChangeSource`：`API`、`SCRIPT`。
+- 表 `role_changes`：
+  - `id UUID PK`
+  - `actor_id UUID NULL` FK → `users(id)`（`SCRIPT` 行为空）
+  - `target_user_id UUID NOT NULL` FK → `users(id)`
+  - `from_role UserRole NOT NULL`
+  - `to_role UserRole NOT NULL`
+  - `source RoleChangeSource NOT NULL`
+  - `created_at TIMESTAMPTZ NOT NULL`
+- 检查约束：`(source = 'API' AND actor_id IS NOT NULL AND actor_id <> target_user_id) OR (source = 'SCRIPT' AND actor_id IS NULL)`。
+- 索引：`(created_at DESC, id DESC)`、`(target_user_id, created_at DESC)`。
+- 不保存 email、昵称、会话值或私人内容；不提供更新/删除入口。
 
-### 3.3 前端
+### 4.2 后端
 
-- 新增 `shared/authz/roles.ts`：`canModerateRole(role)`（`USER` 以外为真）。
-- `shared/stores/auth.ts`：`isModerator` → `canModerate`，按角色蕴含判断。
-- `app/router.ts` 的 `requiresModerator` 与 `AppHeader.vue` 的审核台入口改用 `canModerate`。
-- 不新增页面；审核台与举报台的内容不变。
+- `AuthModule` 新增 `RoleService` 与 `AdminUsersController`；`RoleService` 是唯一写 `users.role` 与 `role_changes` 的位置，同事务完成。
+- `GET /admin/users`：`ADMIN`；查询参数 `query?`、`cursor?`、`limit?`；DTO 固定 `id/nickname/role/createdAt`；不支持 email 查询。
+- `PATCH /admin/users/:id/role`：`ADMIN`；body `{ role }`；顺序为：目标存在 → 自改 → 角色合法 → 幂等 → 最后管理员 → 事务内更新 + 审计。
+- `GET /admin/role-changes`：`ADMIN`；游标分页；返回 `actor/target` 当前昵称、`fromRole/toRole/source/createdAt`。
+- 新增错误码 `ROLE_CHANGE_CONFLICT`（409）；不新增 `AdminModule`，不读取 `postcards`/`memories`。
+- `apps/api/scripts/grant-role.mjs`：角色变更同样写 `source=SCRIPT`、`actor_id=NULL` 的审计；同角色不写；仍拒绝生产环境与非法角色，失败退出非 0。
 
-### 3.4 契约
+### 4.3 契约
 
-- `AuthSessionUserDto` / `AuthUserDto` 的 `role` 枚举加入 `MODERATOR`。
-- OpenAPI 路径数 51 不变；`packages/api-client` 重新生成。
-- 契约检查显式断言三值都存在。
+- OpenAPI 路径数 51 → 54；新增 `AdminUserDto`、`AdminUserListDto`、`UpdateUserRoleDto`、`RoleChangeDto`、`RoleChangeListDto`，`RoleChangeDto.actor` 可空。
+- `packages/api-client` 重新生成；契约检查断言 `UserRole` 仍为三值、用户列表 DTO 不含 `email` 字段、`source` 枚举为两值。
 
-## 4. 明确不做
+### 4.4 Web
 
-- `CURATOR`、精选故事/专题；
-- `GET /admin/users`、`PATCH /admin/users/:id/role`、`role_changes` 审计表；
-- 最后一个管理员保护、禁止自我降级（R2 用降级入口时才需要）；
-- 一人多角色、`user_roles` 表、权限点编辑器；
-- 角色管理后台页面、申请成为审核员的接口、审核员专用登录入口；
-- 私人内容举报、证据读取、`RESTRICT`、`moderation_actions`；
-- 修改认证、密码、会话、Origin、限流、投递、封锁、记忆权限；
-- 任何新的故事/邮局/共途/纪念册业务；
-- 地图渲染技术；不展开共途邀请专项测试。
+- `shared/authz/roles.ts` 增加 `isAdminRole`；会话 store 暴露 `isAdmin`。
+- 新增 `/admin/users`：搜索框（id 或 nickname）、结果列表、角色选择与二次确认、成功/失败提示、空态与错误态。
+- 新增 `/admin/role-changes`：审计列表、游标加载更多、`source=SCRIPT` 行显示「系统脚本」、空态。
+- 页头 `ADMIN` 增加「用户管理」入口；`MODERATOR` 与 `USER` 不显示，直达跳 `/forbidden`。
+- 390px、键盘操作、表单标签、`aria-live` 提示；不显示 email、不提供导出。
 
-## 5. 工作拆分
+## 5. 明确不做
 
-- [x] `T20-01` 归档 TASK-019；任务卡、`specs/02`、`specs/12`、`specs/15`、`specs/00-index`、`docs/architecture`、`docs/testing`、`README` 口径。
-- [x] `T20-02` RED：角色蕴含单元、MODERATOR 集成、role 契约枚举、审核台 E2E 入口。
-- [x] `T20-03` 迁移与 Prisma Client。
-- [x] `T20-04` 纯函数与 `RolesGuard`；4 个端点降级为 `MODERATOR`。
-- [x] `T20-05` DTO、OpenAPI、客户端与契约。
-- [x] `T20-06` 授权脚本改名与 `--role`，E2E/Smoke 夹具同步。
-- [x] `T20-07` Web 角色判定、页头与路由守卫、单元测试。
-- [x] `T20-08` 集成 / E2E / Smoke 补齐、全量 `pnpm verify`、故障注入、证据与文档同步。
+- `CURATOR`、精选故事/城市专题；
+- 一人多角色、`user_roles` 表、通用 RBAC、权限点编辑器；
+- 按 email 查询、邮箱掩码展示、用户导出/批量操作；
+- 用户创建、删除、封禁、改密码、改昵称；
+- 平台配置管理；
+- 私人明信片、双城日记、个人记忆的任何读取或举报证据流程；
+- `RESTRICT`、通用安全处置、申诉；
+- 通知、邮件、实时推送；
+- 修改投递、审核、封锁、记忆可见性规则。
 
-## 6. 验收条件
+## 6. 工作拆分
 
-### AC-01 · 角色枚举
+- [x] `T21-01` 归档 TASK-020；grilling 确认第 3 节决策；任务卡与 `specs/15` 状态同步。
+- [x] `T21-02` RED：集成（403/404/422/409/幂等/审计/最后管理员/自改/无 email）、契约、Web 单元、E2E 入口。
+- [x] `T21-03` 迁移 `role_changes` 与 Prisma Client。
+- [x] `T21-04` `RoleService`、三个端点、错误码与事务。
+- [x] `T21-05` DTO、OpenAPI、客户端与契约断言。
+- [x] `T21-06` `grant-role.mjs` 写 `SCRIPT` 审计。
+- [x] `T21-07` Web `/admin/users`、`/admin/role-changes`、守卫与页头入口。
+- [x] `T21-08` 集成 / E2E / Smoke 补齐。
+- [x] `T21-09` 全量 `pnpm verify`、故障注入、证据归档与文档同步。
 
-`users.role` 支持 `USER/MODERATOR/ADMIN`；空库可重放；无数据回填；既有账号角色不变；数据库枚举标签与代码常量一致。
+## 7. 验收条件
 
-### AC-02 · 权限矩阵
+### AC-01 · 用户查找与最小字段
 
-匿名访问 4 个接口 401；`USER` 403；`MODERATOR` 200；`ADMIN` 200；`MODERATOR` 访问 `@Roles('ADMIN')` 语义的路径不成立（当前无此端点，由单元矩阵锁定）。
+`ADMIN` 可浏览最新用户（默认 20、最大 50、`createdAt DESC, id DESC` 游标）；`query` 为 UUID 时精确命中 `id`，其余按 `nickname` 大小写不敏感包含匹配；响应只含 `id/nickname/role/createdAt`，任何条目都不出现 `email`、`emailNormalized`、`emailVerified`；`MODERATOR`/`USER` 403，匿名 401，非法游标 422。
 
-### AC-03 · 审核权
+### AC-02 · 角色变更
 
-`MODERATOR` 可通过/驳回/下架故事，故事站与地图同步变化，`story_review_actions` 的 `moderatorId` 为该用户；城市容量与排队规则不变。
+`ADMIN` 可在 `USER/MODERATOR/ADMIN` 之间变更（含提升为 `ADMIN`）；目标用户下一次请求即获得/失去对应能力（例如降为 `USER` 后审核队列 403）；不允许 `GUEST`、未知角色、空值（422）；响应返回完整 `AdminUserDto`。
 
-### AC-04 · 举报处理权
+### AC-03 · 安全约束与并发
 
-`MODERATOR` 可查看举报队列并执行 `DISMISS`/`REMOVE_STORY`；`REMOVE_STORY` 仍写故事审核审计；被举报故事不可见时只允许驳回。
+自改角色一律 403（含同角色请求），不写审计；降级最后一名 `ADMIN` 返回 409 `ROLE_CHANGE_CONFLICT`；两名 `ADMIN` 并发互相降级时只有一个成功，另一个 409，数据库始终至少保留 1 个 `ADMIN`；目标不存在 404；重复设置同一角色 200 且不新增审计。
 
-### AC-05 · 利益冲突与私人内容
+### AC-04 · 审计
 
-`MODERATOR` 审核自己的故事 403 且不写审计；处理针对自己故事的举报 403 且举报保持 OPEN；读取他人明信片、双城日记、个人记忆仍 404；响应与日志不含 email、坐标、正文、会话。
+每次成功变更恰好写一条 `role_changes`，`source=API` 时 `actorId` 为操作者，`source=SCRIPT` 时 `actorId` 为空；同角色不写；审计与角色更新同事务（审计写入失败时角色不变）；读取返回 `actor/target` 当前昵称（脚本行为 `null`）、`fromRole/toRole/source/createdAt`；只追加，无修改/删除接口；响应不含 email。
 
-### AC-06 · 授权与防提权
+### AC-05 · 权限与隐私
 
-注册/资料 DTO 携带 `role` 仍 422；无 HTTP 角色变更接口；脚本拒绝生产环境、拒绝非法角色；`--role` 缺省 `ADMIN`；角色变更下一次请求生效。
+`MODERATOR`、`USER` 调用三个端点均 403；`ADMIN` 访问他人明信片、双城日记、个人记忆仍 404；后台接口不得返回任何私人内容或邮箱；脚本仍拒绝生产环境与非法角色。
+
+### AC-06 · 契约
+
+OpenAPI 路径数 51 → 54；三个新路径与 DTO 与生成客户端一致；`UserRole` 仍为 `USER/MODERATOR/ADMIN`；`RoleChangeSource` 为 `API/SCRIPT`；用户列表 DTO 无 `email` 字段。
 
 ### AC-07 · Web
 
-`MODERATOR` 登录后页头出现「审核台」，可进入 `/admin/moderation` 与 `/admin/moderation/reports`；`USER` 进入跳 `/forbidden`；`ADMIN` 行为不变；390px 与键盘不回归。
+`ADMIN` 登录后页头出现「用户管理」，可进入两个页面完成查找、变更与审计查看；`MODERATOR`/`USER` 看不到入口且直达 `/forbidden`；390px 与键盘可用；错误文案覆盖 403/404/409/422；脚本来源行显示「系统脚本」。
 
-### AC-08 · 契约
+### AC-08 · 回归与门禁
 
-`AuthSessionUserDto`/`AuthUserDto` 的 `role` 枚举含 `USER/MODERATOR/ADMIN`；客户端生成产物与 OpenAPI 一致；路径数仍 51。
+TASK-001～020 既有测试保持通过；`pnpm lint`、`typecheck`、`build`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`pnpm verify` 实际运行 exit 0；故障注入后返回非 0 并恢复。
 
-### AC-09 · 回归与门禁
+## 8. 开发步骤
 
-TASK-001～019 全部测试保持通过；`pnpm lint`、`typecheck`、`build`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`pnpm verify` 实际运行 exit 0；故障注入后返回非 0 并恢复。
+1. 确认进入实现，RED：接口权限、查找、变更、审计、最后管理员、自改、幂等、契约、Web 入口。
+2. 迁移与 Prisma Client。
+3. `RoleService` 与三个端点。
+4. DTO、OpenAPI、客户端、契约断言。
+5. `grant-role.mjs` 写 `SCRIPT` 审计。
+6. Web 两个页面与守卫。
+7. 集成 / E2E / Smoke、全量门禁、故障注入与证据归档。
 
-### AC-10 · 文档
-
-`specs/02` AUTH-09、`specs/12` SAFETY-09、`specs/15`、`specs/00-index`、`docs/architecture`、`docs/testing`、`README`、任务卡同步；明确 `CURATOR`、用户管理、角色变更审计、`RESTRICT` 仍未实现。
-
-## 7. 开发步骤
-
-1. 文档口径与任务卡。
-2. RED：单元矩阵、接口 403/200、契约枚举、E2E 入口。
-3. 迁移与 Prisma Client。
-4. 纯函数、Guard 与 4 个端点。
-5. DTO、OpenAPI 与客户端。
-6. 授权脚本与夹具。
-7. Web 可见性。
-8. 集成 / E2E / Smoke、全量门禁、故障注入与证据归档。
-
-## 8. 执行记录（已完成）
+## 9. 执行记录（已完成）
 
 | 字段 | 当前值 |
 |---|---|
-| 开始时间 | 2026-11-01（UTC+8） |
+| 开始时间 | 2026-11-02（UTC+8） |
 | 环境 | macOS；Node v24.20.0；pnpm 12.15.0；PostgreSQL 17.11；Playwright 1.64.1 + 本机 Chrome |
-| 代码变更 | 第 18 次迁移 `20261101140000_add_moderator_role`（仅 `ALTER TYPE "UserRole" ADD VALUE 'MODERATOR'`）；`common/http/role-permissions.ts`；`roles.guard.ts` 改为蕴含判定；`roles.decorator.ts` 改用 `PlatformRole`；`story/moderation.controller.ts` 与 `safety/reports-moderation.controller.ts` 改为 `@Roles('MODERATOR')`；`auth-response.dto.ts` 角色枚举三值；`scripts/grant-admin.mjs` → `grant-role.mjs`（`--role`，缺省 `ADMIN`），npm script `admin:grant` → `role:grant`；Web `shared/authz/roles.ts`、`canModerate` 更名、路由守卫与页头入口、审核台文案 |
-| 新增 / 更新测试 | 后端单元 27 文件 / 175 用例（新增 1 文件 / 5 用例）；Web 单元 14 文件 / 85 用例（新增 1 文件 / 2 用例）；集成 19 文件 / 196 用例（新增 1 文件 / 11 条）；契约 51 条路径（数量不变，role 枚举三值）；Playwright 32 用例（新增 2 条）；Smoke 28 项（新增 1 项） |
-| 实际运行命令 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm test:unit`、`pnpm test:integration`、`pnpm test:contract`、`pnpm test:architecture`、`pnpm test:e2e`、`pnpm test:smoke`、`pnpm verify`；故障注入后再次 `pnpm verify` |
-| 通过项 | 全部命令 exit 0；`pnpm verify` 9/9 PASS；证据 `artifacts/verification/TASK-020/final-verify.log`、`artifacts/verification/TASK-020/verify/2026-11-01T14-34-18-135Z` |
-| 未通过 / 阻塞 | 无遗留阻塞。首次 E2E 断言把无权限页标题写成「没有权限」，实际为「这里不对外开放」，已改为真实文案（未放宽断言） |
+| 决策 | 两轮 grilling，D1–D12 全部确认（第 3 节） |
+| 代码变更 | 第 19 次迁移 `20261102090000_add_role_changes`（`role_changes` + `RoleChangeSource`）；`auth/domain/role-change.ts`；`auth/repositories/role.repository.ts`；`auth/role.service.ts`；`auth/admin-users.controller.ts`；`auth/dto/admin-user.dto.ts`；`AppError.roleChangeConflict`；`AuthModule` 注册；`grant-role.mjs` 写 `SCRIPT` 审计；OpenAPI 51 → 54 与客户端再生成；Web `isAdminRole`/`isAdmin`、路由与页头入口、`/admin/users`、`/admin/role-changes`、样式 |
+| 新增 / 更新测试 | 后端单元 28 文件 / 186 用例（新增 1 文件 / 11 用例）；Web 单元 14 文件 / 87 用例（新增 2 用例）；集成 20 文件 / 207 用例（新增 1 文件 / 11 条）；契约 54 条路径（新增 3 条）；Playwright 35 用例（新增 3 条）；Smoke 29 项（新增 1 项） |
+| 实际运行命令 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm test:unit`、`pnpm test:integration`、`pnpm test:contract`、`pnpm test:architecture`、`pnpm test:e2e`、`pnpm test:smoke`、`pnpm verify`；故障注入后重跑目标用例 |
+| 通过项 | 全部命令 exit 0；`pnpm verify` 9/9 PASS；证据 `artifacts/verification/TASK-021/verify/2026-11-02T09-00-52-447Z` |
+| 未通过 / 阻塞 | 无遗留阻塞。首次 E2E 两次失败均为测试写法问题：同上下文二次注册被 `guestOnly` 重定向；角色文案与下拉选项冲突。分别改为独立上下文与 `.status-pill` 断言，未放宽断言 |
 | 验收结论 | **DONE · PASS** |
 
-### 8.1 验收证据（实测）
+### 9.1 验收证据（实测）
 
 | 验收项 | 证据 | 结果 |
 |---|---|---|
-| AC-01 角色枚举 | 集成：`enum_range('UserRole')` 排序后恰为 `ADMIN/MODERATOR/USER`，无 `GUEST`；第 18 次迁移只加枚举值，无回填 | PASS |
-| AC-02 权限矩阵 | 集成：匿名 4 接口 401；`USER` 4 接口 403；`MODERATOR`/`ADMIN` 队列 200；单元矩阵锁定 `MODERATOR` 不满足 `ADMIN` | PASS |
-| AC-03 审核权 | 集成：MODERATOR 通过待审故事后公开详情 200，`story_review_actions` 记录 1 条 `APPROVE` 且 `moderatorId` 为该用户 | PASS |
-| AC-04 举报处理权 | 集成：MODERATOR `DISMISS` 保留故事；`REMOVE_STORY` 后公开详情 404，审计新增 `REMOVE`，举报 `ACTIONED` 且 `resolvedById` 正确 | PASS |
-| AC-05 利益冲突与私人内容 | 集成：MODERATOR 自审 403 且审计 0 条；处理自己故事举报 403 且举报保持 OPEN；他人个人记忆列表为空、PATCH/DELETE 404 | PASS |
-| AC-06 授权与防提权 | 集成：注册携带 `ADMIN`/`MODERATOR` 均 422；Smoke：非法 `--role=SUPERUSER` 退出非 0；`--role=MODERATOR` 后 `/auth/me` 立即为 `MODERATOR` | PASS |
-| AC-07 Web | E2E：普通用户无审核台入口且直达 `/forbidden`；授予 MODERATOR 后刷新即出现入口，可进入故事审核台与举报台；390px 与既有导航回归通过 | PASS |
-| AC-08 契约 | `AuthSessionUserDto`/`AuthUserDto` 的 `role` 含三值且无 `GUEST`；契约 51 条路径；生成客户端一致 | PASS |
-| AC-09 回归与门禁 | 单元 175、Web 85、集成 196、契约 51、E2E 32、Smoke 28 全部通过；`pnpm verify` 9/9 PASS | PASS |
-| AC-10 文档 | `specs/02`、`specs/12`、`specs/15`、`specs/00-index`、`docs/architecture`、`docs/testing`、`README`、任务卡同步 | PASS |
+| AC-01 用户查找与最小字段 | 集成：响应字段恰为 `createdAt/id/nickname/role` 且无 email；浏览、UUID、昵称包含、空结果；`limit=51` 与非法游标 422 | PASS |
+| AC-02 角色变更 | 集成：USER→MODERATOR 后审核队列 200；降回 USER 后 403；USER→ADMIN 允许；`GUEST`/未知/空 422；响应为完整 `AdminUserDto` | PASS |
+| AC-03 安全约束与并发 | 集成：自改（含同角色）403 且审计 0；目标不存在/非法 UUID 404；同角色 200 审计不增；并发互降 200 + 409、仅 1 条审计、始终 ≥1 个 `ADMIN`；单元锁定 LAST_ADMIN 判定 | PASS |
+| AC-04 审计 | 集成：API 变更写 `actorId/from/to/source`，读取返回双方当前昵称且分页不重复；Smoke：脚本写 `source=SCRIPT` 且同角色不写 | PASS |
+| AC-05 权限与隐私 | 集成：`MODERATOR`/`USER` 三个接口 403；`ADMIN` 读取他人个人记忆列表为空；列表与审计无 email；脚本仍拒绝生产环境与非法角色 | PASS |
+| AC-06 契约 | `pnpm test:contract`：54 条路径；`UpdateUserRoleDto` 三值且无 `GUEST`；`RoleChangeDto` 含 `API/SCRIPT`；生成产物与 OpenAPI 完全一致 | PASS |
+| AC-07 Web | E2E：`ADMIN` 有「用户管理」入口，可按昵称查找、改角色、查看审计；390px 下可查找并显示保存按钮；`MODERATOR` 无入口且直达 `/admin/users` 跳 `/forbidden` | PASS |
+| AC-08 回归与门禁 | 后端单元 186、Web 单元 87、集成 207、契约 54、E2E 35、Smoke 29 全部通过；`pnpm verify` 9/9 PASS | PASS |
 
 补充说明：
 
-- RED：`role-permissions` 与 Web `authz/roles` 模块不存在时单元/Web 用例加载失败（`red/red-role-unit.log`、`red/red-role-web.log`）；集成 8 条因 Prisma 拒绝 `MODERATOR` 而失败、3 条基线通过（`red/red-role-api.log`）；契约缺 `MODERATOR`（`red/red-role-contract.log`）；E2E 因 `scripts/grant-role.mjs` 不存在失败（`red/red-role-e2e.log`）。
-- 失败证明：临时把 `hasRequiredRole` 中 `MODERATOR` 降级为 `USER` 后，`pnpm verify` 在 unit、integration、E2E、Smoke 四处判 FAIL、exit 1（`red/verify-failure-proof.log`）；恢复后全量门禁 9/9 PASS。
-- 设计：`@Roles` 只写最低所需角色，`ADMIN` 由蕴含满足；守卫不再写死角色比较；自审与自举报冲突规则与角色无关，保持原实现。
-- 迁移：第 18 次迁移；开发库与测试库均已应用（`db:deploy` / `prepare-test-db`）。
-- 脚本：未保留 `admin:grant` 别名；README、E2E、Smoke 已全部切到 `role:grant` / `grant-role.mjs`。
-- 仍未实现：`CURATOR`、`GET/PATCH /admin/users`、`role_changes` 审计、最后管理员保护、一人多角色、私人内容举报证据读取、`RESTRICT`。
+- RED：领域模块不存在时 `role-change` 单元测试加载失败（`red/red-role-change-unit.log`），exit 1。
+- 故障注入：临时让 `decideRoleChange` 永不触发最后管理员保护，并发集成用例 FAIL、exit 1（`red/verify-failure-proof.log`）；恢复后转绿。
+- 并发证据：自改禁止后，“降级最后管理员”无法通过普通 HTTP 顺序触发；测试用独立事务占住 `ADMIN` 行锁，让两个请求同时进入事务后验证 409 与剩余管理员数量。
+- 契约：路径 51 → 54；`UserRole` 仍三值；未新增 `CURATOR`、未开放 email。
+- 仍未实现：`CURATOR`、精选专题、一人多角色、按 email 查询、用户删除/导出、私人内容举报证据读取与 `RESTRICT`。
 
-## 9. 下一步
+## 10. 下一步
 
-完成 TASK-020 后，建议下一任务为 `ADMIN` 用户与角色管理（R2），或私人内容举报证据流程，待批准。不自动进入下一任务。
+等待新的任务指令。建议候选：私人内容举报证据流程（需先做最小化与审计设计）、`RESTRICT` 写入口与通用安全处置、`STORY_REVIEW_DECIDED` 通知，或共同手帐。未经批准不自动进入下一任务。

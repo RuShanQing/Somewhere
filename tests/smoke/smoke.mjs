@@ -537,6 +537,7 @@ async function runHttpChecks() {
   });
   assert(adminRegistration.status === 201, `管理员注册返回 ${adminRegistration.status}`);
   const adminSession = sessionCookieFrom(adminRegistration);
+  const adminRegistrationBody = await adminRegistration.json();
 
   const grant = spawnSync(
     'node',
@@ -597,6 +598,79 @@ async function runHttpChecks() {
   assert(moderatorReports.status === 200, `MODERATOR 举报队列返回 ${moderatorReports.status}`);
 
   pass('角色：MODERATOR 可读审核与举报队列，非法角色被脚本拒绝，角色即时生效');
+
+  // ---- 角色 R2：ADMIN 用户与角色管理 ----
+  const roleTargetEmail = `smoke.role.target.${Date.now()}@example.test`;
+  const roleTargetRegistration = await fetch(`${apiBase}/api/v1/auth/register`, {
+    method: 'POST',
+    headers: origin,
+    body: JSON.stringify({
+      email: roleTargetEmail,
+      password,
+      nickname: '冒烟角色目标',
+      adultConfirmed: true,
+    }),
+  });
+  assert(
+    roleTargetRegistration.status === 201,
+    `角色目标注册返回 ${roleTargetRegistration.status}`,
+  );
+  const roleTargetBody = await roleTargetRegistration.json();
+
+  const moderatorAdminUsers = await fetch(`${apiBase}/api/v1/admin/users`, {
+    headers: { cookie: moderatorSession.pair },
+  });
+  assert(
+    moderatorAdminUsers.status === 403,
+    `MODERATOR 用户管理返回 ${moderatorAdminUsers.status}`,
+  );
+
+  const adminUsers = await fetch(
+    `${apiBase}/api/v1/admin/users?query=${encodeURIComponent(roleTargetBody.id)}`,
+    { headers: { cookie: adminSession.pair } },
+  );
+  assert(adminUsers.status === 200, `ADMIN 用户列表返回 ${adminUsers.status}`);
+  const adminUsersText = await adminUsers.text();
+  assert(adminUsersText.includes(roleTargetBody.id), '用户列表没有找到目标用户');
+  assert(!/"email"\s*:/.test(adminUsersText), '后台用户列表泄露 email');
+
+  const promoteByApi = await fetch(`${apiBase}/api/v1/admin/users/${roleTargetBody.id}/role`, {
+    method: 'PATCH',
+    headers: { ...origin, cookie: adminSession.pair },
+    body: JSON.stringify({ role: 'MODERATOR' }),
+  });
+  assert(promoteByApi.status === 200, `后台角色变更返回 ${promoteByApi.status}`);
+  assert((await promoteByApi.json()).role === 'MODERATOR', '后台角色变更结果不正确');
+
+  const roleTargetMe = await fetch(`${apiBase}/api/v1/auth/me`, {
+    headers: { cookie: sessionCookieFrom(roleTargetRegistration).pair },
+  });
+  assert(
+    (await roleTargetMe.json()).role === 'MODERATOR',
+    '后台角色变更未在目标用户下一次请求生效',
+  );
+
+  const selfChange = await fetch(
+    `${apiBase}/api/v1/admin/users/${adminRegistrationBody.id}/role`,
+    {
+      method: 'PATCH',
+      headers: { ...origin, cookie: adminSession.pair },
+      body: JSON.stringify({ role: 'MODERATOR' }),
+    },
+  );
+  assert(selfChange.status === 403, `自改角色返回 ${selfChange.status}`);
+  assert((await selfChange.json()).code === 'FORBIDDEN', '自改角色错误码不正确');
+
+  const roleChanges = await fetch(`${apiBase}/api/v1/admin/role-changes?limit=20`, {
+    headers: { cookie: adminSession.pair },
+  });
+  assert(roleChanges.status === 200, `角色审计返回 ${roleChanges.status}`);
+  const roleChangesText = await roleChanges.text();
+  assert(roleChangesText.includes('"source":"SCRIPT"'), '授权脚本没有写入 SCRIPT 审计');
+  assert(roleChangesText.includes('"source":"API"'), '后台变更没有写入 API 审计');
+  assert(!/"email"\s*:/.test(roleChangesText), '角色审计泄露 email');
+
+  pass('角色 R2：ADMIN 可查找用户、后台变更即时生效、自改 403、脚本与 API 审计均留痕');
 
   const decision = await fetch(
     `${apiBase}/api/v1/moderation/stories/${storyDraft.id}/decision`,

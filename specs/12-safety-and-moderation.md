@@ -9,7 +9,9 @@
 >
 > TASK-018 实现状态（2026-11-01）：新增公开城市故事举报最小切片：`reports`、`POST /safety/reports`、ADMIN 举报队列与 `DISMISS/REMOVE_STORY` 裁决；下架复用故事审核事务。**未实现**：私人明信片/共途/日记举报、`RESTRICT`、通知与举报申诉。
 >
-> TASK-020 实现状态（2026-11-01）：新增 `MODERATOR` 角色与权限蕴含；故事审核队列/裁决、举报队列/裁决 4 个端点改为要求 `MODERATOR`（`ADMIN` 自动满足）。**未实现**：`CURATOR`、用户与角色管理、`role_changes` 审计、私人内容举报与证据读取、`RESTRICT`。
+> TASK-020 实现状态（2026-11-01）：新增 `MODERATOR` 角色与权限蕴含；故事审核队列/裁决、举报队列/裁决 4 个端点改为要求 `MODERATOR`（`ADMIN` 自动满足）。
+>
+> TASK-021 实现状态（2026-11-02）：`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面已完成；`MODERATOR` 仍不能访问用户管理。**未实现**：`CURATOR`、私人内容举报与证据读取、`RESTRICT`。
 
 ## SAFETY-01 风险边界
 
