@@ -45,15 +45,15 @@ describe('举报纯函数', () => {
   it('创建拦截顺序：非公开 → 自举报 → 重复 → 限额', () => {
     expect(
       reportCreateBlockReason({
-        storyPublic: false,
+        targetVisible: false,
         isSelf: true,
         hasOpen: true,
         overLimit: true,
       }),
-    ).toBe('STORY_NOT_PUBLIC');
+    ).toBe('TARGET_NOT_VISIBLE');
     expect(
       reportCreateBlockReason({
-        storyPublic: true,
+        targetVisible: true,
         isSelf: true,
         hasOpen: true,
         overLimit: true,
@@ -61,7 +61,7 @@ describe('举报纯函数', () => {
     ).toBe('SELF');
     expect(
       reportCreateBlockReason({
-        storyPublic: true,
+        targetVisible: true,
         isSelf: false,
         hasOpen: true,
         overLimit: true,
@@ -69,7 +69,7 @@ describe('举报纯函数', () => {
     ).toBe('ALREADY_OPEN');
     expect(
       reportCreateBlockReason({
-        storyPublic: true,
+        targetVisible: true,
         isSelf: false,
         hasOpen: false,
         overLimit: true,
@@ -77,7 +77,7 @@ describe('举报纯函数', () => {
     ).toBe('LIMIT_REACHED');
     expect(
       reportCreateBlockReason({
-        storyPublic: true,
+        targetVisible: true,
         isSelf: false,
         hasOpen: false,
         overLimit: false,

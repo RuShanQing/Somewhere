@@ -633,6 +633,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/moderation/reports/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取私人明信片举报的冻结证据
+         * @description 仅 MODERATOR/ADMIN；只返回正文前 300 字与白名单元数据，每次读取写审计。证据超过 30 天返回 410。
+         */
+        get: operations["ReportsModerationController_evidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/moderation/reports/{id}/decision": {
         parameters: {
             query?: never;
@@ -1656,11 +1676,11 @@ export interface components {
         };
         CreateReportDto: {
             /**
-             * @description 举报目标类型；本阶段只支持公开城市故事
+             * @description 举报目标类型；STORY 为公开城市故事，POSTCARD 为本人收到的已送达明信片
              * @enum {string}
              */
-            targetType: "STORY";
-            /** @description 目标故事 ID；必须当前公开 */
+            targetType: "STORY" | "POSTCARD";
+            /** @description 目标 ID；故事必须当前公开，明信片必须是本人已收到的 */
             targetId: string;
             /**
              * @description 举报原因；只写入内部审核记录
@@ -1716,14 +1736,31 @@ export interface components {
             /** @description 公开故事主题标签 */
             topicTags: string[];
         };
-        ReportTargetDto: {
+        ReportPostcardDto: {
+            /** @description 被举报明信片 ID */
+            id: string;
             /**
-             * @description 目标类型；本阶段只有 STORY
+             * @description 明信片当前状态；RESTRICTED 表示已被安全处置
              * @enum {string}
              */
-            type: "STORY";
+            status: "IN_TRANSIT" | "DELIVERED" | "RESTRICTED";
+            /** @description 证据是否仍在 30 天保留期内 */
+            evidenceAvailable: boolean;
+            /** @description 证据过期时间；没有证据时为 null */
+            evidenceExpiresAt?: string | null;
+            /** @description 是否已被工作人员查看过证据 */
+            evidenceViewed: boolean;
+        };
+        ReportTargetDto: {
+            /**
+             * @description 目标类型
+             * @enum {string}
+             */
+            type: "STORY" | "POSTCARD";
             /** @description 当前公开故事；已撤回/下架后为 null */
             story?: components["schemas"]["ReportStoryDto"] | null;
+            /** @description 被举报明信片的最小摘要；不返回正文、标题、双方身份或城市 */
+            postcard?: components["schemas"]["ReportPostcardDto"] | null;
         };
         ReportDto: {
             /** @description 举报 ID */
@@ -1753,12 +1790,44 @@ export interface components {
             /** @description 本次请求的偏移量 */
             offset: number;
         };
+        ReportEvidenceMetadataDto: {
+            /** @description 原信发送时间（UTC ISO 8601） */
+            sentAt: string;
+            /** @description 原信送达时间；未送达为 null */
+            deliveredAt?: string | null;
+            /** @description 是否来自共途 */
+            fromPassage: boolean;
+            /** @description 举报人在举报前是否已封锁发件人 */
+            reporterBlockedSender: boolean;
+        };
+        ReportEvidenceDto: {
+            /** @description 举报 ID */
+            reportId: string;
+            /** @description 被举报明信片 ID */
+            targetId: string;
+            /**
+             * @description 明信片当前状态
+             * @enum {string|null}
+             */
+            targetStatus: "IN_TRANSIT" | "DELIVERED" | "RESTRICTED" | null;
+            /** @description 举报时冻结的正文前 300 个字符 */
+            excerpt: string;
+            metadata: components["schemas"]["ReportEvidenceMetadataDto"];
+            /** @description 证据创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 证据过期时间（UTC ISO 8601） */
+            expiresAt: string;
+            /** @description 首次查看时间；从未查看为 null */
+            firstViewedAt?: string | null;
+            /** @description 累计查看次数 */
+            viewCount: number;
+        };
         ReportDecisionDto: {
             /**
-             * @description DISMISS 只关闭举报；REMOVE_STORY 下架被举报故事
+             * @description DISMISS 只关闭举报；REMOVE_STORY 下架被举报故事；RESTRICT_POSTCARD 把被举报明信片置为受限
              * @enum {string}
              */
-            action: "DISMISS" | "REMOVE_STORY";
+            action: "DISMISS" | "REMOVE_STORY" | "RESTRICT_POSTCARD";
         };
         ReportDecisionResponseDto: {
             /** @description 举报 ID */
@@ -1768,6 +1837,11 @@ export interface components {
              * @enum {string}
              */
             status: "DISMISSED" | "ACTIONED";
+            /**
+             * @description 对应裁决动作
+             * @enum {string}
+             */
+            resolution: "DISMISS" | "REMOVE_STORY" | "RESTRICT_POSTCARD";
             /** @description 处理时间（UTC ISO 8601） */
             resolvedAt: string;
         };
@@ -2171,7 +2245,7 @@ export interface components {
              * @description 通知类型
              * @enum {string}
              */
-            kind: "POSTCARD_DELIVERED" | "STORY_REVIEW_DECIDED" | "ACCOUNT_SECURITY";
+            kind: "POSTCARD_DELIVERED" | "STORY_REVIEW_DECIDED" | "ACCOUNT_SECURITY" | "POSTCARD_RESTRICTED";
             target: components["schemas"]["NotificationTargetDto"];
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;
@@ -3765,6 +3839,68 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    ReportsModerationController_evidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportEvidenceDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 证据已超过 30 天保留期 */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

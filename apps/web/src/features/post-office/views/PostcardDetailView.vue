@@ -9,6 +9,8 @@ import {
 } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import { formatDateTime, postcardStatusLabel } from '../../../shared/format/postcard';
+import { toFriendlyReportMessage } from '../../../shared/safety/report-messages';
+import { REPORT_REASON_OPTIONS } from '../../../shared/safety/report-state';
 import { useAuthStore } from '../../../shared/stores/auth';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 
@@ -25,6 +27,14 @@ const isBlockConfirming = ref(false);
 const blockPending = ref(false);
 const blockNotice = ref<string | null>(null);
 const blockError = ref<string | null>(null);
+const reportOpen = ref(false);
+const reportReason = ref<'PRIVACY' | 'CONTACT_INFO' | 'HARASSMENT' | 'ILLEGAL' | 'OTHER'>(
+  'HARASSMENT',
+);
+const reportDetails = ref('');
+const reportSubmitting = ref(false);
+const reportError = ref<string | null>(null);
+const reportSuccess = ref<string | null>(null);
 
 const postcardId = computed(() =>
   typeof route.params.id === 'string' ? route.params.id : '',
@@ -57,6 +67,13 @@ const isBlocked = computed(() =>
     otherUser.value &&
       blockedUsers.value.some((item) => item.userId === otherUser.value?.id),
   ),
+);
+const isReceiver = computed(
+  () => Boolean(detail.value && viewerId.value && detail.value.receiver.id === viewerId.value),
+);
+/** 只有收件人、已送达、且正文对本人可见时才能举报；受限后不再提供入口。 */
+const canReport = computed(
+  () => isReceiver.value && detail.value?.status === 'DELIVERED' && detail.value?.body !== null,
 );
 
 async function loadBlockState(): Promise<void> {
@@ -118,6 +135,35 @@ async function loadPostcard(): Promise<void> {
     loadError.value = toFriendlyAuthMessage(error);
   } finally {
     isLoading.value = false;
+  }
+}
+
+async function submitReport(): Promise<void> {
+  if (!detail.value || reportSubmitting.value) {
+    return;
+  }
+  const details = reportDetails.value.trim();
+  if (Array.from(details).length > 500) {
+    reportError.value = '补充说明最多 500 个字符。';
+    return;
+  }
+
+  reportSubmitting.value = true;
+  reportError.value = null;
+  try {
+    await api.createReport({
+      targetType: 'POSTCARD',
+      targetId: detail.value.id,
+      reason: reportReason.value,
+      ...(details.length > 0 ? { details } : {}),
+    });
+    reportOpen.value = false;
+    reportSuccess.value =
+      '已提交。工作人员只能看到举报时冻结的前 300 字证据，处理前这封信仍然可以阅读。';
+  } catch (error) {
+    reportError.value = toFriendlyReportMessage(error);
+  } finally {
+    reportSubmitting.value = false;
   }
 }
 
@@ -250,6 +296,61 @@ onMounted(() => {
           <p v-if="blockError" class="form-alert" role="alert">{{ blockError }}</p>
           <RouterLink class="delivery-link" :to="{ name: 'settings' }">前往设置</RouterLink>
         </template>
+
+        <div v-if="canReport" class="report-section">
+          <p v-if="reportSuccess" class="form-success" role="status">{{ reportSuccess }}</p>
+          <button
+            v-else-if="!reportOpen"
+            class="button button-quiet"
+            type="button"
+            @click="reportOpen = true"
+          >
+            举报这张明信片
+          </button>
+
+          <form v-else class="compose-form report-form" @submit.prevent="submitReport">
+            <p class="field-hint">
+              举报不会自动隐藏这封信；只有工作人员裁决后才会置为受限。证据只冻结前 300 字，30 天后不可读。
+            </p>
+            <div class="form-field">
+              <label for="postcard-report-reason">举报原因</label>
+              <select id="postcard-report-reason" v-model="reportReason">
+                <option
+                  v-for="option in REPORT_REASON_OPTIONS"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="postcard-report-details">补充说明（可省略）</label>
+              <textarea
+                id="postcard-report-details"
+                v-model="reportDetails"
+                maxlength="500"
+                rows="4"
+                placeholder="最多 500 个字符；不要粘贴他人的私人内容。"
+              ></textarea>
+              <p class="field-hint">{{ Array.from(reportDetails.trim()).length }} / 500</p>
+            </div>
+            <p v-if="reportError" class="form-alert" role="alert">{{ reportError }}</p>
+            <div class="form-actions">
+              <button class="button" type="submit" :disabled="reportSubmitting">
+                {{ reportSubmitting ? '正在提交…' : '提交举报' }}
+              </button>
+              <button
+                class="button button-quiet"
+                type="button"
+                :disabled="reportSubmitting"
+                @click="reportOpen = false"
+              >
+                先不举报
+              </button>
+            </div>
+          </form>
+        </div>
       </section>
     </article>
   </div>

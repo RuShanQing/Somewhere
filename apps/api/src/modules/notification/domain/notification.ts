@@ -1,10 +1,11 @@
 /**
  * 站内通知的纯领域规则。
  *
- * 三种 P0 通知都不保存、不返回正文、昵称、城市、寄件人、邮箱或会话值：
+ * 四种通知都不保存、不返回正文、昵称、城市、寄件人、邮箱或会话值：
  * - `POSTCARD_DELIVERED` 指向明信片 ID；
  * - `STORY_REVIEW_DECIDED` 指向故事 ID；
- * - `ACCOUNT_SECURITY` 只指向本人用户 ID，说明账号在别处登录。
+ * - `ACCOUNT_SECURITY` 只指向本人用户 ID，说明账号在别处登录；
+ * - `POSTCARD_RESTRICTED` 指向被安全处置的明信片 ID，只通知收件双方，不说明举报人。
  * 本文件不依赖 NestJS / Prisma / 数据库。
  */
 
@@ -12,6 +13,7 @@ export const NOTIFICATION_KINDS = [
   'POSTCARD_DELIVERED',
   'STORY_REVIEW_DECIDED',
   'ACCOUNT_SECURITY',
+  'POSTCARD_RESTRICTED',
 ] as const;
 export const NOTIFICATION_TARGET_TYPES = ['POSTCARD', 'STORY', 'ACCOUNT'] as const;
 
@@ -27,6 +29,8 @@ export const POSTCARD_DELIVERED_EVENT_PREFIX = 'postcard_delivered';
 export const STORY_REVIEW_DECIDED_EVENT_PREFIX = 'story_review_decided';
 /** 账号安全通知不补发：只由真实的会话轮换事件触发。 */
 export const ACCOUNT_SECURITY_EVENT_PREFIX = 'account_security:session_replaced';
+/** 安全处置通知同样不补发：一次处置只通知一次。 */
+export const POSTCARD_RESTRICTED_EVENT_PREFIX = 'postcard_restricted';
 
 export const NOTIFICATION_PAGE_DEFAULT = 20;
 export const NOTIFICATION_PAGE_MAX = 50;
@@ -49,6 +53,11 @@ export function storyReviewDecidedEventKey(reviewActionId: string): string {
 /** 一次「登录顶替旧会话」只产生一条通知；键里只有新会话 ID，不含会话值。 */
 export function accountSecuritySessionReplacedEventKey(sessionId: string): string {
   return `${ACCOUNT_SECURITY_EVENT_PREFIX}:${sessionId}`;
+}
+
+/** 一张明信片被安全处置只产生一条通知；键里只有明信片 ID。 */
+export function postcardRestrictedEventKey(postcardId: string): string {
+  return `${POSTCARD_RESTRICTED_EVENT_PREFIX}:${postcardId}`;
 }
 
 export function storyReviewNotificationWindow(

@@ -102,6 +102,7 @@ enum PassageInvitationState {
 
 enum ReportTargetType {
   STORY
+  POSTCARD
 }
 
 enum ReportReason {
@@ -121,12 +122,19 @@ enum ReportStatus {
 enum ReportResolution {
   DISMISS
   REMOVE_STORY
+  RESTRICT_POSTCARD
+}
+
+/// 私人内容举报证据的每一次读取都留痕；只追加，不修改。
+enum EvidenceAccessAction {
+  VIEW
 }
 
 enum NotificationKind {
   POSTCARD_DELIVERED
   STORY_REVIEW_DECIDED
   ACCOUNT_SECURITY
+  POSTCARD_RESTRICTED
 }
 
 enum NotificationTargetType {
@@ -168,6 +176,7 @@ model User {
   notifications              Notification[]
   roleChangesMade            RoleChange[]         @relation("RoleChangeActor")
   roleChangesReceived        RoleChange[]         @relation("RoleChangeTarget")
+  evidenceAccesses           ReportEvidenceAccess[] @relation("EvidenceAccessActor")
 
   @@map("users")
 }
@@ -487,13 +496,48 @@ model Report {
   resolvedById     String?           @map("resolved_by_id") @db.Uuid
   resolutionAction ReportResolution? @map("resolution_action")
 
-  reporter   User  @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  resolvedBy User? @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  reporter   User            @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  resolvedBy User?           @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  evidence   ReportEvidence?
 
   @@index([status, createdAt])
   @@index([targetType, targetId])
   @@index([reporterId, createdAt])
   @@map("reports")
+}
+
+/// 举报时冻结的最小证据：正文前 300 字 + 白名单元数据，30 天后不可读。
+model ReportEvidence {
+  id            String    @id @default(uuid()) @db.Uuid
+  reportId      String    @unique @map("report_id") @db.Uuid
+  excerpt       String    @db.VarChar(300)
+  metadata      Json      @db.JsonB
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  firstViewedAt DateTime? @map("first_viewed_at") @db.Timestamptz(3)
+  viewCount     Int       @default(0) @map("view_count")
+
+  report   Report                 @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  accesses ReportEvidenceAccess[]
+
+  @@index([expiresAt])
+  @@map("report_evidence")
+}
+
+/// 只追加的读取审计：谁在何时看了哪条证据。
+model ReportEvidenceAccess {
+  id         String               @id @default(uuid()) @db.Uuid
+  evidenceId String               @map("evidence_id") @db.Uuid
+  actorId    String               @map("actor_id") @db.Uuid
+  action     EvidenceAccessAction @default(VIEW)
+  createdAt  DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  evidence ReportEvidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  actor    User           @relation("EvidenceAccessActor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([evidenceId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("evidence_access_log")
 }
 
 /// 站内送达通知：只指向明信片 ID，不复制正文、昵称、城市或寄件人。

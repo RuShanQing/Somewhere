@@ -1,6 +1,6 @@
 # Somewhere · 测试与独立验收规则
 
-> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-024 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–24 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知、用户/角色管理、审核结论通知、账号安全通知与 Web 失败恢复任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
+> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-025 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–25 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知、用户/角色管理、审核结论通知、账号安全通知、Web 失败恢复与私人明信片举报任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
 
 ## 1. 测试的目标
 
@@ -919,3 +919,38 @@ pnpm verify
 - 故障注入证据：`artifacts/verification/TASK-024/red/bundle-budget-failure.log`。
 - 未覆盖：chunk 失效的浏览器级模拟（需要替换构建产物），由纯函数单测覆盖决策逻辑；错误态 UI 由类型检查与手工路径保证，没有新增 E2E。
 - 最终证据：`artifacts/verification/TASK-024/verify/2026-11-05T03-31-12-482Z`。
+
+## 25. TASK-025 私人明信片举报与受限处置测试计划与实测
+
+> 2026-11-05 记录。范围仅限收件人举报、300 字证据（30 天、读取审计）与 `RESTRICT_POSTCARD`；不展开日记/共途举报、申诉与用户级 `RESTRICT`。
+
+### 25.1 单元
+
+- `evidenceExcerpt` 只保留前 300 个 Unicode 字符，不切断代理对；短正文原样保留。
+- `evidenceExpiresAt` 为 +30 天；`isEvidenceExpired` 在 `expiresAt` 当刻即过期；`evidenceReadable` 对 `null` 返回 false。
+- `postcardEvidenceMetadata` 只输出白名单字段；`parsePostcardEvidenceMetadata` 丢弃注入的 `email`/`senderId`。
+- `POSTCARD` 的 `openKey` ≤100 字符；`reportActionAllowed` 双向拒绝跨目标动作；`reportResolutionFor('RESTRICT_POSTCARD')` 为 `ACTIONED`；事件键 ≤120。
+
+### 25.2 集成
+
+- 收件人举报 201；队列 `target.type=POSTCARD` 且只含 `id/status/evidenceAvailable/evidenceExpiresAt/evidenceViewed`，无正文与 email。
+- 非收件人、发件人、在途、已受限 404；重复 409 `REPORT_ALREADY_OPEN`；非法 `targetType` 与非法 UUID 422。
+- 证据恰为 300 字符、与原文前缀一致；`viewCount` 累加；`evidence_access_log` 两个账号各一行。
+- 普通用户读证据 403；未知举报 404；把 `expires_at` 改到过去后 410 `EVIDENCE_EXPIRED` 且无片段。
+- `RESTRICT_POSTCARD`：明信片 `RESTRICTED`、收发双方 `body=null`、发件人一条 `POSTCARD_RESTRICTED`、举报人零条；重复裁决 409。
+- `DISMISS` 不改状态、不产生通知；工作人员是当事人 403；故事举报用 `RESTRICT_POSTCARD`、明信片举报用 `REMOVE_STORY` 均 422 `action:invalid`。
+
+### 25.3 契约 / E2E / Smoke
+
+- 契约：路径 54 → 55；`ReportTargetType` 含 `POSTCARD`、`ReportResolution` 含 `RESTRICT_POSTCARD`、`NotificationKind` 含 `POSTCARD_RESTRICTED`；`ReportPostcardDto` 不含正文/标题/发件人/email；`ReportEvidenceDto` 含 `excerpt/expiresAt/viewCount/sentAt/fromPassage`。
+- E2E：收件人举报 → 审核员在举报台打开证据（300 字）→ 限制该信 → 发件人收到通知并看到「暂时受限」且无正文。
+- Smoke：发件人自举报 404；收件人举报入队且队列不泄露正文/email；证据 300 字、查看次数 1；处置后双方 `body=null`；只有发件人收到通知。
+
+### 25.4 门禁实测
+
+实测（2026-11-05）：后端单元 31 文件 / 199 用例（新增 1 文件 / 7 用例，更新 1 条旧断言）；Web 单元 16 文件 / 93 用例（新增 1 条断言）；集成 23 文件 / 229 用例（新增 1 文件 / 8 条）；契约 55 条路径（新增 1 条与三个枚举值）；Playwright 38 用例（新增 1 条）；Smoke 32 项（新增 1 项）；`pnpm verify` 10/10 PASS、exit 0。
+
+- 故障注入：临时跳过 `PostcardSafetyReader.restrictForModeration` 调用，受限集成用例 1 条 FAIL、exit 1（`artifacts/verification/TASK-025/red/verify-failure-proof.log`）；恢复后 8/8 PASS。
+- 旧行为更新：`report.spec.ts` 的 `storyPublic` 改名 `targetVisible`、`STORY_NOT_PUBLIC` 改名 `TARGET_NOT_VISIBLE`，语义未放宽。
+- 已知偶发：`notifications.spec.ts` 的一条 TASK-019 用例在两次「异常中断后立即重跑」的全量会话中各失败一次（同步窗口内查不到刚送达的行），隔离运行 3/3 与随后两次全量 229/229 均通过，未定位到产品缺陷；记为观察项。
+- 最终证据：`artifacts/verification/TASK-025/verify/2026-11-05T05-20-47-922Z`。

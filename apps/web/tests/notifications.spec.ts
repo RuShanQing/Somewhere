@@ -11,6 +11,7 @@ describe('通知展示与提示', () => {
     expect(notificationLabel('POSTCARD_DELIVERED')).toBe('有一封信到了');
     expect(notificationLabel('STORY_REVIEW_DECIDED')).toBe('你的城市故事有了结果');
     expect(notificationLabel('ACCOUNT_SECURITY')).toBe('你的账号在别处登录');
+    expect(notificationLabel('POSTCARD_RESTRICTED')).toBe('一张明信片因安全处理已受限');
     expect(notificationLabel('UNKNOWN')).toBe('有新的消息');
   });
 

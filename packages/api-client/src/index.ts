@@ -72,6 +72,8 @@ export type Report = components['schemas']['ReportDto'];
 export type ReportList = components['schemas']['ReportListDto'];
 export type ReportDecisionInput = components['schemas']['ReportDecisionDto'];
 export type ReportDecisionResult = components['schemas']['ReportDecisionResponseDto'];
+export type ReportEvidence = components['schemas']['ReportEvidenceDto'];
+export type ReportEvidenceMetadata = components['schemas']['ReportEvidenceMetadataDto'];
 export type PersonalMemory = components['schemas']['PersonalMemoryDto'];
 export type PersonalMemoryList = components['schemas']['PersonalMemoryListDto'];
 export type CreatePersonalMemoryInput = components['schemas']['CreatePersonalMemoryDto'];
@@ -213,6 +215,7 @@ export interface ApiClient {
   createReport(input: CreateReportInput): Promise<ReportCreated>;
   moderationReports(params?: ReportListParams): Promise<ReportList>;
   decideReport(id: string, input: ReportDecisionInput): Promise<ReportDecisionResult>;
+  reportEvidence(id: string): Promise<ReportEvidence>;
   passages(params?: PassageListParams): Promise<PassageList>;
   passageDetail(id: string): Promise<PassageSummary>;
   continuePassage(
@@ -408,6 +411,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         `/api/v1/moderation/reports/${encodeURIComponent(id)}/decision`,
         { method: 'POST', body: input },
       ),
+    reportEvidence: (id) =>
+      request<ReportEvidence>(`/api/v1/moderation/reports/${encodeURIComponent(id)}/evidence`),
     passages: (params) =>
       request<PassageList>(withQuery('/api/v1/passages', params)),
     passageDetail: (id) =>

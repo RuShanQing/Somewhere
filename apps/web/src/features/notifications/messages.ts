@@ -11,6 +11,9 @@ export function notificationLabel(kind: string): string {
   if (kind === 'ACCOUNT_SECURITY') {
     return '你的账号在别处登录';
   }
+  if (kind === 'POSTCARD_RESTRICTED') {
+    return '一张明信片因安全处理已受限';
+  }
   return '有新的消息';
 }
 

@@ -3,20 +3,23 @@ import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 import {
   REPORT_REASONS,
+  REPORT_RESOLUTIONS,
   REPORT_TARGET_TYPES,
   type ReportReason,
+  type ReportResolution,
   type ReportTargetType,
 } from '../domain/report';
 
 export class CreateReportDto {
   @ApiProperty({
-    description: '举报目标类型；本阶段只支持公开城市故事',
+    description:
+      '举报目标类型；STORY 为公开城市故事，POSTCARD 为本人收到的已送达明信片',
     enum: REPORT_TARGET_TYPES,
   })
   @IsIn(REPORT_TARGET_TYPES, { message: '举报目标类型不合法' })
   targetType!: ReportTargetType;
 
-  @ApiProperty({ description: '目标故事 ID；必须当前公开' })
+  @ApiProperty({ description: '目标 ID；故事必须当前公开，明信片必须是本人已收到的' })
   @IsUUID('4', { message: '目标 ID 不合法' })
   targetId!: string;
 
@@ -63,9 +66,10 @@ export class ReportListQueryDto {
 
 export class ReportDecisionDto {
   @ApiProperty({
-    description: 'DISMISS 只关闭举报；REMOVE_STORY 下架被举报故事',
-    enum: ['DISMISS', 'REMOVE_STORY'],
+    description:
+      'DISMISS 只关闭举报；REMOVE_STORY 下架被举报故事；RESTRICT_POSTCARD 把被举报明信片置为受限',
+    enum: REPORT_RESOLUTIONS,
   })
-  @IsIn(['DISMISS', 'REMOVE_STORY'], { message: '举报处理动作不合法' })
-  action!: 'DISMISS' | 'REMOVE_STORY';
+  @IsIn(REPORT_RESOLUTIONS, { message: '举报处理动作不合法' })
+  action!: ReportResolution;
 }

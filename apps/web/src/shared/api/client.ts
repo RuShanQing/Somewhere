@@ -59,6 +59,8 @@ export type {
   ReportCreated,
   ReportDecisionInput,
   ReportDecisionResult,
+  ReportEvidence,
+  ReportEvidenceMetadata,
   ReportList,
   ReportListParams,
   ReportReporter,

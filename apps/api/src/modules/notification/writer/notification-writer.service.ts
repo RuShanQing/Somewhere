@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   NotificationWriterRepository,
   type AccountSecurityNotificationInput,
+  type PostcardRestrictedNotificationInput,
   type StoryReviewNotificationRow,
 } from './notification-writer.repository';
 
@@ -22,5 +23,12 @@ export class NotificationWriter {
   /** 登录顶替旧会话后调用；失败由调用方隔离，不影响登录结果。 */
   async createAccountSecurity(input: AccountSecurityNotificationInput): Promise<number> {
     return this.repository.createAccountSecurity(input);
+  }
+
+  /** 安全处置后通知被处置内容的一方；失败不影响裁决结果。 */
+  async createPostcardRestricted(
+    input: PostcardRestrictedNotificationInput,
+  ): Promise<number> {
+    return this.repository.createPostcardRestricted(input);
   }
 }

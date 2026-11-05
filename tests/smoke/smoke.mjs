@@ -977,6 +977,107 @@ async function runHttpChecks() {
   assert(repeatReportDecision.status === 409, `重复裁决返回 ${repeatReportDecision.status}`);
   pass('公开故事举报：401/409/403、队列无隐私字段、驳回与下架同步生效');
 
+  // ---- 私人明信片举报：收件人 → 证据 300 字 → RESTRICT → 通知被举报人 ----
+  const senderSelfReport = await fetch(`${apiBase}/api/v1/safety/reports`, {
+    method: 'POST',
+    headers: { ...origin, cookie: loginSession.pair },
+    body: JSON.stringify({ targetType: 'POSTCARD', targetId: postcardId, reason: 'OTHER' }),
+  });
+  assert(senderSelfReport.status === 404, `发件人举报自己的信返回 ${senderSelfReport.status}`);
+
+  const privateReport = await fetch(`${apiBase}/api/v1/safety/reports`, {
+    method: 'POST',
+    headers: { ...origin, cookie: recipientSession.pair },
+    body: JSON.stringify({
+      targetType: 'POSTCARD',
+      targetId: postcardId,
+      reason: 'HARASSMENT',
+    }),
+  });
+  assert(privateReport.status === 201, `私人明信片举报返回 ${privateReport.status}`);
+  const privateReportBody = await privateReport.json();
+
+  const privateQueue = await fetch(`${apiBase}/api/v1/moderation/reports?status=OPEN`, {
+    headers: { cookie: moderatorSession.pair },
+  });
+  const privateQueueText = await privateQueue.text();
+  assert(privateQueue.status === 200, `MODERATOR 举报队列返回 ${privateQueue.status}`);
+  assert(
+    !privateQueueText.includes('这是一封冒烟测试明信片'),
+    '私人举报队列泄露正文',
+  );
+  assert(!/"email"\s*:|@example\.test/.test(privateQueueText), '私人举报队列泄露 email');
+  const privateItem = JSON.parse(privateQueueText).items.find(
+    (item) => item.id === privateReportBody.id,
+  );
+  assert(privateItem, '私人举报没有进入队列');
+  assert(privateItem.target.type === 'POSTCARD', '私人举报目标类型不正确');
+  assert(privateItem.target.postcard?.status === 'DELIVERED', '私人举报目标状态不正确');
+
+  const evidenceResponse = await fetch(
+    `${apiBase}/api/v1/moderation/reports/${privateReportBody.id}/evidence`,
+    { headers: { cookie: moderatorSession.pair } },
+  );
+  const evidenceText = await evidenceResponse.text();
+  assert(evidenceResponse.status === 200, `读取证据返回 ${evidenceResponse.status}`);
+  const evidenceBody = JSON.parse(evidenceText);
+  assert(
+    evidenceBody.excerpt.includes('冒烟测试明信片'),
+    '证据缺少正文片段',
+  );
+  assert(
+    Array.from(evidenceBody.excerpt).length <= 300,
+    '证据片段超过 300 字',
+  );
+  assert(evidenceBody.viewCount === 1, `证据查看次数不正确：${evidenceBody.viewCount}`);
+  assert(!/@example\.test|"senderId"\s*:/.test(evidenceText), '证据响应泄露 email 或发件人 ID');
+
+  const restrictPostcard = await fetch(
+    `${apiBase}/api/v1/moderation/reports/${privateReportBody.id}/decision`,
+    {
+      method: 'POST',
+      headers: { ...origin, cookie: adminSession.pair },
+      body: JSON.stringify({ action: 'RESTRICT_POSTCARD' }),
+    },
+  );
+  assert(restrictPostcard.status === 200, `限制明信片返回 ${restrictPostcard.status}`);
+  const restrictBody = await restrictPostcard.json();
+  assert(restrictBody.status === 'ACTIONED', '限制后举报状态不正确');
+  assert(restrictBody.resolution === 'RESTRICT_POSTCARD', '限制后裁决动作不正确');
+
+  const senderReadRestricted = await fetch(`${apiBase}/api/v1/postcards/${postcardId}`, {
+    headers: { cookie: loginSession.pair },
+  });
+  const senderReadBody = await senderReadRestricted.json();
+  assert(senderReadBody.status === 'RESTRICTED', '处置后发件人仍看到原状态');
+  assert(senderReadBody.body === null, '处置后发件人仍能读到正文');
+
+  const receiverReadRestricted = await fetch(`${apiBase}/api/v1/postcards/${postcardId}`, {
+    headers: { cookie: recipientSession.pair },
+  });
+  assert((await receiverReadRestricted.json()).body === null, '处置后收件人仍能读到正文');
+
+  const restrictedNotice = await fetch(`${apiBase}/api/v1/notifications?limit=20`, {
+    headers: { cookie: loginSession.pair },
+  });
+  const restrictedNoticeText = await restrictedNotice.text();
+  assert(
+    restrictedNoticeText.includes('POSTCARD_RESTRICTED'),
+    '被举报人没有收到安全处置通知',
+  );
+  assert(
+    !/"email"\s*:|"senderId"\s*:|@example\.test/.test(restrictedNoticeText),
+    '安全处置通知泄露隐私字段',
+  );
+  const reporterNotice = await fetch(`${apiBase}/api/v1/notifications?limit=20`, {
+    headers: { cookie: recipientSession.pair },
+  });
+  assert(
+    !(await reporterNotice.text()).includes('POSTCARD_RESTRICTED'),
+    '举报人不应收到处置通知',
+  );
+  pass('私人举报：仅收件人可举报、证据 300 字、处置后正文不可读并通知被举报人');
+
   // ---- 共途：停泊、归档与进行中列表 ----
   const passageTopic = `冒烟共途 ${Date.now()}`;
   const passageSeed = spawnSync(

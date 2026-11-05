@@ -16,6 +16,8 @@ export type ErrorCode =
   | 'INVITATION_STATE_CONFLICT'
   | 'REPORT_ALREADY_OPEN'
   | 'REPORT_STATE_CONFLICT'
+  | 'EVIDENCE_EXPIRED'
+  | 'POSTCARD_STATE_CONFLICT'
   | 'ROLE_CHANGE_CONFLICT'
   | 'CONTACT_BLOCKED'
   | 'SERVICE_UNAVAILABLE'
@@ -117,6 +119,15 @@ export class AppError extends Error {
 
   static roleChangeConflict(message = '不能降级最后一名管理员'): AppError {
     return new AppError('ROLE_CHANGE_CONFLICT', 409, message);
+  }
+
+  /** 证据过期后语义是“不再存在”，用 410 明确告知，不返回任何片段。 */
+  static evidenceExpired(): AppError {
+    return new AppError('EVIDENCE_EXPIRED', 410, '这条举报的证据已经超过保留期限');
+  }
+
+  static postcardStateConflict(message = '这封信当前状态不允许该操作'): AppError {
+    return new AppError('POSTCARD_STATE_CONFLICT', 409, message);
   }
 
   static reportLimitReached(): AppError {

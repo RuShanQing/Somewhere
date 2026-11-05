@@ -105,6 +105,7 @@ try {
     '/api/v1/moderation/queue',
     '/api/v1/moderation/stories/{id}/decision',
     '/api/v1/moderation/reports',
+    '/api/v1/moderation/reports/{id}/evidence',
     '/api/v1/moderation/reports/{id}/decision',
     '/api/v1/safety/reports',
     '/api/v1/safety/blocks',
@@ -335,8 +336,41 @@ try {
   const reportDecisionSchema = JSON.stringify(
     document.components?.schemas?.ReportDecisionDto ?? {},
   );
-  if (!reportDecisionSchema.includes('DISMISS') || !reportDecisionSchema.includes('REMOVE_STORY')) {
-    fail('举报裁决契约缺少 DISMISS/REMOVE_STORY');
+  if (
+    !reportDecisionSchema.includes('DISMISS') ||
+    !reportDecisionSchema.includes('REMOVE_STORY') ||
+    !reportDecisionSchema.includes('RESTRICT_POSTCARD')
+  ) {
+    fail('举报裁决契约缺少 DISMISS/REMOVE_STORY/RESTRICT_POSTCARD');
+  }
+
+  const reportTargetSchema = JSON.stringify(
+    document.components?.schemas?.ReportTargetDto ?? {},
+  );
+  const reportPostcardSchema = JSON.stringify(
+    document.components?.schemas?.ReportPostcardDto ?? {},
+  );
+  if (!reportTargetSchema.includes('POSTCARD')) {
+    fail('举报目标契约缺少 POSTCARD');
+  }
+  if (!reportPostcardSchema.includes('"evidenceAvailable"')) {
+    fail('明信片举报摘要缺少证据可用标记');
+  }
+  if (/"body"\s*:|"title"\s*:|"senderId"\s*:|"email"\s*:/i.test(reportPostcardSchema)) {
+    fail('明信片举报摘要不能包含正文、标题、发件人 ID 或 email');
+  }
+
+  const reportEvidenceSchema = JSON.stringify({
+    evidence: document.components?.schemas?.ReportEvidenceDto ?? {},
+    metadata: document.components?.schemas?.ReportEvidenceMetadataDto ?? {},
+  });
+  for (const field of ['"excerpt"', '"expiresAt"', '"viewCount"', '"sentAt"', '"fromPassage"']) {
+    if (!reportEvidenceSchema.includes(field)) {
+      fail(`举报证据契约缺少 ${field}`);
+    }
+  }
+  if (/"body"\s*:|"senderId"\s*:|"email"\s*:|password|session/i.test(reportEvidenceSchema)) {
+    fail('举报证据契约不能包含完整正文、发件人、email 或会话字段');
   }
 
   const passageSchema = JSON.stringify({
@@ -840,6 +874,9 @@ try {
   }
   if (!notificationTargetSchema.includes('ACCOUNT')) {
     fail('NotificationTargetDto 的 type 必须包含 ACCOUNT');
+  }
+  if (!notificationSchema.includes('POSTCARD_RESTRICTED')) {
+    fail('NotificationDto 的 kind 必须包含 POSTCARD_RESTRICTED');
   }
   if (
     /"body"\s*:|"nickname"\s*:|"senderId"\s*:|"sender"\s*:|"email"\s*:|"city"\s*:|centroidLat|centroidLon|password|session|token/i.test(

@@ -7,6 +7,8 @@
 > TASK-022 实现（2026-11-02）：`STORY_REVIEW_DECIDED` 由独立 Writer 模块在审核事务提交后即时写入，Worker 按最近 7 天对账补发；第 20 次迁移只增加两个枚举值与一个索引。详见第 7 节。
 >
 > TASK-023 实现（2026-11-05）：`ACCOUNT_SECURITY` 在「登录顶替旧会话」后即时写入，不补发；第 21 次迁移只增加两个枚举值。详见第 8 节。
+>
+> TASK-025 实现（2026-11-05）：`POSTCARD_RESTRICTED` 在私人明信片被裁决受限后通知发件人，不补发；与举报证据流程配套。详见第 9 节。
 
 ## NOTICE-01 目标
 
@@ -192,3 +194,27 @@
 - 写入：复用 TASK-022 的独立 `NotificationWriterModule`；`AuthModule → NotificationWriterModule`，不产生 `Auth ⇄ Notification` 循环。
 - 不补发：Worker 与 `run-delivery-once` 未接入本类型，README 与架构文档同步说明。
 - 仍未实现：密码修改、找回密码、邮箱验证、登录失败提醒、设备/异地识别、通知偏好、邮件与实时推送。
+
+## 9. TASK-025 安全处置通知（已实现）
+
+> 2026-11-05 完成实现与验收。范围仅限 `POSTCARD_RESTRICTED`；不覆盖用户级处置、申诉结果或日记页处置。
+
+### 9.1 触发与边界
+
+- 唯一触发源：私人明信片举报被裁决为 `RESTRICT_POSTCARD`（见 `specs/12` SAFETY-11）；
+- 只通知**被处置内容的发件人**；举报人、其他参与者与公众都不收到；
+- 只说明「一张明信片因安全处理已受限」，不包含举报人、举报原因、证据片段、正文或工作人员身份；
+- 不补发：一次处置只通知一次，失败只记日志。
+
+### 9.2 字段与跳转
+
+- `kind = POSTCARD_RESTRICTED`，`target_type = POSTCARD`，`target_id = 明信片 ID`；
+- 事件键 `postcard_restricted:<postcardId>`，`(user_id, kind, event_key)` 唯一；
+- Web 文案「一张明信片因安全处理已受限」，点击进入 `/postcards/:id`，详情显示「暂时受限」且不返回正文。
+
+### 9.3 验收
+
+- 处置后发件人恰好一条，举报人零条；
+- 重复裁决 409 时不新增通知；
+- 通知与响应不含 email、举报人、原因、正文或会话；
+- 契约：`NotificationKind` 含 `POSTCARD_RESTRICTED`，路径数 55。

@@ -1,6 +1,6 @@
 # Somewhere · 工程架构（目标架构）
 
-状态：**目标架构 + TASK-001～TASK-024 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`/`role_changes`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面、审核结论通知与 7 天补发、登录顶替旧会话后的账号安全通知已完成；共同手帐、私人内容举报、`RESTRICT` 与完整安全处置仍是设计，仓库中不存在对应业务实现；原规划的 `CURATOR` 已于 2026-11-05 从角色模型移除。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）、TASK-020（`MODERATOR` 最小切片）、TASK-021（`ADMIN` 用户与角色管理）、TASK-022（审核结论通知）、TASK-023（账号安全通知）与 TASK-024（Web 失败恢复与体积门禁）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
+状态：**目标架构 + TASK-001～TASK-025 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`/`role_changes`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面、审核结论通知与 7 天补发、登录顶替旧会话后的账号安全通知、收件人举报私人明信片与 300 字证据快照（30 天、读取审计）及 `RESTRICT_POSTCARD` 处置已完成；共同手帐、日记/共途举报、用户级 `RESTRICT` 与完整安全处置仍是设计，仓库中不存在对应业务实现；原规划的 `CURATOR` 已于 2026-11-05 从角色模型移除。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）、TASK-020（`MODERATOR` 最小切片）、TASK-021（`ADMIN` 用户与角色管理）、TASK-022（审核结论通知）、TASK-023（账号安全通知）、TASK-024（Web 失败恢复与体积门禁）与 TASK-025（私人明信片举报与受限处置）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
 
 ## 1. 架构目标与优先级
 
@@ -76,7 +76,7 @@ somewhere/
 | PenpalModule | 双向信友授权；信友发起新共途入口 | `PenpalPolicy`, `PenpalReader`；PAS-06 HTTP 入口由同模块 `PenpalsController` 提供 |
 | MemoryModule | 个人记忆 CRUD；双城日记生成 / 读取（已实现）；共同手帐 P1 | 导出 `MemoryService`（Worker 生成用）；单向依赖 `PostcardModule.PostcardReader` 与 `PassageModule.PassageReader`；`MemoryReader` / `MemoryPolicy` 仍规划 |
 | RelayModule | 善意接力（P1） | 接力匿名聚合查询 |
-| SafetyModule | 封锁、公开故事举报与安全基线（私人内容举报、`RESTRICT`、通用处置仍规划） | `BlockPolicy`；举报仓储/服务内部使用；单向依赖 `StoryModule.ApprovedStoryReader` 与 `StoryModule.StoryService` |
+| SafetyModule | 封锁、公开故事举报、私人明信片举报与证据审计（日记/共途举报、用户级 `RESTRICT`、通用处置仍规划） | `BlockPolicy`；举报仓储/服务内部使用；单向依赖 `StoryModule.ApprovedStoryReader`、`StoryModule.StoryService`、`PostcardModule.PostcardSafetyReader` 与 `NotificationWriter` |
 | NotificationModule | 送达与审核结论站内通知、未读数与标记已处理（通知偏好仍规划） | `NotificationService`；单向依赖 `PostcardModule.PostcardReader`、`StoryModule.StoryReviewReader` 与独立 Writer，不反向依赖 |
 | NotificationWriterModule | 跨模块幂等写入站内通知 | `NotificationWriter`；只依赖 Prisma，不依赖 Story/Postcard/Passage，避免 `Story ⇄ Notification` 循环 |
 
@@ -117,10 +117,12 @@ TASK-004 的实际安排：`DeliveryModule` 只导出纯 `DeliveryPolicy`；`Pos
 | `personal_memories` | id, owner_id, title, body, created_at, updated_at | 私人默认；TASK-011 不落 `source_type/source_id`，不提供 visibility/is_public |
 | `shared_notebooks` | id, passage_id, title, status | P1，独立共享授权 |
 | `user_blocks` | blocker_id, blocked_id, created_at | 最高优先级拒绝新的关系行为 |
-| `reports` | id, reporter_id, target_type, target_id, reason, details?, status, open_key?, resolved_at?, resolved_by_id?, resolution_action? | TASK-018 只允许 `STORY`；仅 ADMIN 可查；不复制正文/私人内容 |
+| `reports` | id, reporter_id, target_type, target_id, reason, details?, status, open_key?, resolved_at?, resolved_by_id?, resolution_action? | TASK-018 `STORY`；TASK-025 增加 `POSTCARD`、`RESTRICT_POSTCARD`；`MODERATOR/ADMIN` 可查；不复制正文/私人内容 |
 | `moderation_actions` | id, moderator_id, target_type, target_id, action, created_at | 规划；TASK-018 复用 `story_review_actions` 与举报行，不建此表 |
-| `notifications` | id, user_id, kind, target_type, target_id, event_key, created_at, dismissed_at | 不携带信件正文；`(user_id, kind, event_key)` 唯一；事件键分别为 `postcard_delivered:<postcardId>`、`story_review_decided:<reviewActionId>`、`account_security:session_replaced:<newSessionId>` |
+| `notifications` | id, user_id, kind, target_type, target_id, event_key, created_at, dismissed_at | 不携带信件正文；`(user_id, kind, event_key)` 唯一；事件键分别为 `postcard_delivered:<postcardId>`、`story_review_decided:<reviewActionId>`、`account_security:session_replaced:<newSessionId>`、`postcard_restricted:<postcardId>` |
 | `role_changes` | id, actor_id?, target_user_id, from_role, to_role, source, created_at | TASK-021；只追加；`source=API` 记操作者，`source=SCRIPT` 的 `actor_id` 为空；不含 email |
+| `report_evidence` | id, report_id（唯一）, excerpt(≤300), metadata, created_at, expires_at, first_viewed_at?, view_count | TASK-025；举报时冻结，30 天后不可读；只含 300 字与白名单元数据 |
+| `evidence_access_log` | id, evidence_id, actor_id, action, created_at | TASK-025；只追加的读取审计，不可改删 |
 | `relay_notes` | id, chain_id, sender_id, recipient_id?, body, review_status | P1；不推导“欠谁回信” |
 
 当前实际落库与上表略有差异：昵称仍在 `users.nickname`，`profiles` 只存 `city_id` 与 `reception_mode`；`bio`、`languages`、`topicTags`、`profileVisibility` 尚未实现。完整 Profile 任务再评估是否迁移，避免双写。
@@ -525,6 +527,17 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - 失败隔离：写入异常只记 `account_security_notification_failed userId=…`，登录与旧会话撤销不受影响。
 - Web：文案「你的账号在别处登录」，`ACCOUNT` 目标跳 `/settings`；不采集 IP、UA、设备或城市。
 - 仍未实现：密码修改、找回密码、邮箱验证、登录失败提醒、设备/异地识别。
+
+### 13.26 TASK-025 私人明信片举报与受限处置（2026-11-05）
+
+- 数据表：第 22、23 次迁移新增 `ReportTargetType.POSTCARD`、`ReportResolution.RESTRICT_POSTCARD`、`NotificationKind.POSTCARD_RESTRICTED`、`EvidenceAccessAction`，以及 `report_evidence` / `evidence_access_log`；重建 `reports_status_resolution_check` 允许 `ACTIONED + RESTRICT_POSTCARD`。
+- 模块：新增只依赖 Prisma 的 `postcard/safety/PostcardSafetyModule`（`PostcardSafetyReader`），`SafetyModule` 依赖它，避免 `Safety ⇄ Postcard` 循环（`PostcardModule` 已依赖 `SafetyModule.BlockPolicy`）。
+- 举报：`ReportService.create` 的 `POSTCARD` 分支只接受收件人对 `DELIVERED` 且已到点的信件；举报行与证据同事务写入。
+- 证据：正文前 300 个 Unicode 字符 + 白名单 JSON；`expires_at = created_at + 30 天`；`GET /moderation/reports/:id/evidence` 单条读取、`view_count` 累加、写 `evidence_access_log`，过期 410。
+- 裁决：`RESTRICT_POSTCARD` 只做 `DELIVERED → RESTRICTED` 条件更新；收发双方详情返回 `body: null`；工作人员是当事人 403。
+- 通知：处置成功后给发件人写 `POSTCARD_RESTRICTED`（事件键 `postcard_restricted:<postcardId>`），不补发、不通知举报人。
+- Web：明信片详情新增收件人举报入口与受限提示；举报台新增证据面板与「限制这封信」；通知文案「一张明信片因安全处理已受限」。
+- 仍未实现：双城日记/共途/个人记忆举报、申诉、附件、用户级 `RESTRICT`。
 
 ## 14. 角色与权限（TASK-020 实现 R1，TASK-021 实现 R2；`CURATOR` 已移除）
 

@@ -1,5 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { REPORT_REASONS, REPORT_STATUSES } from '../domain/report';
+import {
+  REPORT_REASONS,
+  REPORT_RESOLUTIONS,
+  REPORT_STATUSES,
+  REPORT_TARGET_TYPES,
+} from '../domain/report';
 
 export class ReportStoryDto {
   @ApiProperty({ description: '公开故事 ID' })
@@ -23,9 +28,33 @@ export class ReportReporterDto {
   nickname!: string;
 }
 
+export class ReportPostcardDto {
+  @ApiProperty({ description: '被举报明信片 ID' })
+  id!: string;
+
+  @ApiProperty({
+    description: '明信片当前状态；RESTRICTED 表示已被安全处置',
+    enum: ['IN_TRANSIT', 'DELIVERED', 'RESTRICTED'],
+  })
+  status!: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+
+  @ApiProperty({ description: '证据是否仍在 30 天保留期内' })
+  evidenceAvailable!: boolean;
+
+  @ApiPropertyOptional({
+    type: String,
+    description: '证据过期时间；没有证据时为 null',
+    nullable: true,
+  })
+  evidenceExpiresAt!: string | null;
+
+  @ApiProperty({ description: '是否已被工作人员查看过证据' })
+  evidenceViewed!: boolean;
+}
+
 export class ReportTargetDto {
-  @ApiProperty({ description: '目标类型；本阶段只有 STORY', enum: ['STORY'] })
-  type!: 'STORY';
+  @ApiProperty({ description: '目标类型', enum: REPORT_TARGET_TYPES })
+  type!: (typeof REPORT_TARGET_TYPES)[number];
 
   @ApiPropertyOptional({
     type: () => ReportStoryDto,
@@ -33,6 +62,68 @@ export class ReportTargetDto {
     description: '当前公开故事；已撤回/下架后为 null',
   })
   story!: ReportStoryDto | null;
+
+  @ApiPropertyOptional({
+    type: () => ReportPostcardDto,
+    nullable: true,
+    description: '被举报明信片的最小摘要；不返回正文、标题、双方身份或城市',
+  })
+  postcard!: ReportPostcardDto | null;
+}
+
+export class ReportEvidenceMetadataDto {
+  @ApiProperty({ description: '原信发送时间（UTC ISO 8601）' })
+  sentAt!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    description: '原信送达时间；未送达为 null',
+    nullable: true,
+  })
+  deliveredAt!: string | null;
+
+  @ApiProperty({ description: '是否来自共途' })
+  fromPassage!: boolean;
+
+  @ApiProperty({ description: '举报人在举报前是否已封锁发件人' })
+  reporterBlockedSender!: boolean;
+}
+
+export class ReportEvidenceDto {
+  @ApiProperty({ description: '举报 ID' })
+  reportId!: string;
+
+  @ApiProperty({ description: '被举报明信片 ID' })
+  targetId!: string;
+
+  @ApiProperty({
+    description: '明信片当前状态',
+    enum: ['IN_TRANSIT', 'DELIVERED', 'RESTRICTED'],
+    nullable: true,
+  })
+  targetStatus!: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED' | null;
+
+  @ApiProperty({ description: '举报时冻结的正文前 300 个字符' })
+  excerpt!: string;
+
+  @ApiProperty({ type: () => ReportEvidenceMetadataDto })
+  metadata!: ReportEvidenceMetadataDto;
+
+  @ApiProperty({ description: '证据创建时间（UTC ISO 8601）' })
+  createdAt!: string;
+
+  @ApiProperty({ description: '证据过期时间（UTC ISO 8601）' })
+  expiresAt!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    description: '首次查看时间；从未查看为 null',
+    nullable: true,
+  })
+  firstViewedAt!: string | null;
+
+  @ApiProperty({ description: '累计查看次数' })
+  viewCount!: number;
 }
 
 export class ReportDto {
@@ -84,8 +175,17 @@ export class ReportDecisionResponseDto {
   @ApiProperty({ description: '举报 ID' })
   id!: string;
 
-  @ApiProperty({ description: '处理后的举报状态', enum: ['DISMISSED', 'ACTIONED'] })
+  @ApiProperty({
+    description: '处理后的举报状态',
+    enum: ['DISMISSED', 'ACTIONED'],
+  })
   status!: 'DISMISSED' | 'ACTIONED';
+
+  @ApiProperty({
+    description: '对应裁决动作',
+    enum: REPORT_RESOLUTIONS,
+  })
+  resolution!: (typeof REPORT_RESOLUTIONS)[number];
 
   @ApiProperty({ description: '处理时间（UTC ISO 8601）' })
   resolvedAt!: string;

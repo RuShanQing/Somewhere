@@ -1,13 +1,18 @@
 /**
- * 公开故事举报的纯领域规则。
+ * 举报的纯领域规则。
  *
- * 本阶段只允许 STORY；不读取或保存任何私人内容。
+ * 公开故事举报只读取已审核公开的内容；
+ * 私人明信片举报只允许收件人对已送达的信件发起，并把证据冻结成最小快照。
  * 本文件不依赖 NestJS / Prisma / 数据库。
  */
 
 export const MAX_REPORT_DETAILS_LENGTH = 500;
+/** 证据只保留正文前 300 个 Unicode 字符。 */
+export const EVIDENCE_EXCERPT_MAX_LENGTH = 300;
+/** 证据 30 天后自动不可读，元数据保留。 */
+export const EVIDENCE_TTL_DAYS = 30;
 
-export const REPORT_TARGET_TYPES = ['STORY'] as const;
+export const REPORT_TARGET_TYPES = ['STORY', 'POSTCARD'] as const;
 export const REPORT_REASONS = [
   'PRIVACY',
   'CONTACT_INFO',
@@ -16,7 +21,7 @@ export const REPORT_REASONS = [
   'OTHER',
 ] as const;
 export const REPORT_STATUSES = ['OPEN', 'DISMISSED', 'ACTIONED'] as const;
-export const REPORT_RESOLUTIONS = ['DISMISS', 'REMOVE_STORY'] as const;
+export const REPORT_RESOLUTIONS = ['DISMISS', 'REMOVE_STORY', 'RESTRICT_POSTCARD'] as const;
 
 export type ReportTargetType = (typeof REPORT_TARGET_TYPES)[number];
 export type ReportReason = (typeof REPORT_REASONS)[number];
@@ -54,13 +59,13 @@ export function reportOpenKey(
 }
 
 export type ReportCreateBlockReason =
-  | 'STORY_NOT_PUBLIC'
+  | 'TARGET_NOT_VISIBLE'
   | 'SELF'
   | 'ALREADY_OPEN'
   | 'LIMIT_REACHED';
 
 export interface ReportCreateContext {
-  storyPublic: boolean;
+  targetVisible: boolean;
   isSelf: boolean;
   hasOpen: boolean;
   overLimit: boolean;
@@ -70,8 +75,8 @@ export interface ReportCreateContext {
 export function reportCreateBlockReason(
   context: ReportCreateContext,
 ): ReportCreateBlockReason | null {
-  if (!context.storyPublic) {
-    return 'STORY_NOT_PUBLIC';
+  if (!context.targetVisible) {
+    return 'TARGET_NOT_VISIBLE';
   }
   if (context.isSelf) {
     return 'SELF';
@@ -92,21 +97,96 @@ export function reportDecisionOutcome(status: ReportStatus): ReportDecisionOutco
   return status === 'OPEN' ? 'APPLY' : 'CONFLICT';
 }
 
+/** 每种目标只接受自己的裁决动作，避免把故事动作用到明信片上。 */
+export function reportActionAllowed(
+  targetType: ReportTargetType,
+  action: ReportResolution,
+): boolean {
+  if (targetType === 'STORY') {
+    return action === 'DISMISS' || action === 'REMOVE_STORY';
+  }
+  return action === 'DISMISS' || action === 'RESTRICT_POSTCARD';
+}
+
 export interface ReportResolutionDecision {
   status: Extract<ReportStatus, 'DISMISSED' | 'ACTIONED'>;
   resolution: ReportResolution;
 }
 
-/** 举报裁决只允许两种结果，且状态与处理动作必须成对。 */
-export function reportResolutionFor(
-  action: Extract<ReportResolution, 'DISMISS' | 'REMOVE_STORY'>,
-): ReportResolutionDecision {
-  return action === 'DISMISS'
-    ? { status: 'DISMISSED', resolution: 'DISMISS' }
-    : { status: 'ACTIONED', resolution: 'REMOVE_STORY' };
+/** 举报裁决的动作与最终状态必须成对。 */
+export function reportResolutionFor(action: ReportResolution): ReportResolutionDecision {
+  if (action === 'DISMISS') {
+    return { status: 'DISMISSED', resolution: 'DISMISS' };
+  }
+  if (action === 'REMOVE_STORY') {
+    return { status: 'ACTIONED', resolution: 'REMOVE_STORY' };
+  }
+  return { status: 'ACTIONED', resolution: 'RESTRICT_POSTCARD' };
 }
 
 /** 举报原因与故事审核原因共享固定值；显式映射避免跨模块直接依赖 DTO。 */
 export function toStoryReviewReason(reason: ReportReason): ReportReason {
   return reason;
+}
+
+/** 证据只保留前 300 个 Unicode 字符，避免把整封信复制进审核库。 */
+export function evidenceExcerpt(body: string): string {
+  return Array.from(body).slice(0, EVIDENCE_EXCERPT_MAX_LENGTH).join('');
+}
+
+export function evidenceExpiresAt(
+  createdAt: Date,
+  days = EVIDENCE_TTL_DAYS,
+): Date {
+  return new Date(createdAt.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+export function isEvidenceExpired(expiresAt: Date, now: Date): boolean {
+  return expiresAt.getTime() <= now.getTime();
+}
+
+export interface PostcardEvidenceSource {
+  sentAt: Date;
+  deliveredAt: Date | null;
+  passageId: string | null;
+  reporterBlockedSender: boolean;
+}
+
+/** 白名单元数据：只有判定所需的时间与关系标记，不含身份、邮箱或城市。 */
+export interface PostcardEvidenceMetadata {
+  readonly [key: string]: string | boolean | null;
+  sentAt: string;
+  deliveredAt: string | null;
+  fromPassage: boolean;
+  reporterBlockedSender: boolean;
+}
+
+export function postcardEvidenceMetadata(
+  source: PostcardEvidenceSource,
+): PostcardEvidenceMetadata {
+  return {
+    sentAt: source.sentAt.toISOString(),
+    deliveredAt: source.deliveredAt?.toISOString() ?? null,
+    fromPassage: source.passageId !== null,
+    reporterBlockedSender: source.reporterBlockedSender,
+  };
+}
+
+/** 读出时再次白名单化，避免未来写入多余字段时被原样透出。 */
+export function parsePostcardEvidenceMetadata(raw: unknown): PostcardEvidenceMetadata {
+  const value = (raw ?? {}) as Record<string, unknown>;
+  return {
+    sentAt: typeof value.sentAt === 'string' ? value.sentAt : '',
+    deliveredAt: typeof value.deliveredAt === 'string' ? value.deliveredAt : null,
+    fromPassage: value.fromPassage === true,
+    reporterBlockedSender: value.reporterBlockedSender === true,
+  };
+}
+
+/** 证据只有在未过期时才可读；过期后保留行与审计，但不再返回正文片段。 */
+export function evidenceReadable(
+  evidence: { expiresAt: Date } | null,
+  now: Date,
+): evidence is { expiresAt: Date } {
+  return evidence !== null && !isEvidenceExpired(evidence.expiresAt, now);
 }

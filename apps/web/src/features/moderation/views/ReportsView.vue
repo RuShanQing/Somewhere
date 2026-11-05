@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { api, type Report, type ReportDecisionInput } from '../../../shared/api/client';
-import { formatDateTime } from '../../../shared/format/postcard';
+import {
+  api,
+  type Report,
+  type ReportDecisionInput,
+  type ReportEvidence,
+} from '../../../shared/api/client';
+import { formatDateTime, postcardStatusLabel } from '../../../shared/format/postcard';
 import { toFriendlyReportDecisionMessage } from '../../../shared/safety/report-messages';
 import { reportReasonLabel, reportStatusLabel } from '../../../shared/safety/report-state';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
@@ -21,6 +26,9 @@ const isDeciding = ref(false);
 const offset = ref(0);
 const hasMore = ref(false);
 const LIMIT = 20;
+const evidenceByReportId = ref<Record<string, ReportEvidence>>({});
+const evidenceLoadingId = ref<string | null>(null);
+const evidenceError = ref<string | null>(null);
 
 const selected = computed(
   () => items.value.find((item) => item.id === selectedId.value) ?? items.value[0] ?? null,
@@ -65,14 +73,48 @@ function selectItem(id: string): void {
   selectedId.value = id;
   actionError.value = null;
   actionSuccess.value = null;
+  evidenceError.value = null;
 }
+
+async function loadEvidence(reportId: string): Promise<void> {
+  if (evidenceLoadingId.value) {
+    return;
+  }
+  evidenceLoadingId.value = reportId;
+  evidenceError.value = null;
+  try {
+    evidenceByReportId.value = {
+      ...evidenceByReportId.value,
+      [reportId]: await api.reportEvidence(reportId),
+    };
+  } catch (error) {
+    evidenceError.value = toFriendlyReportDecisionMessage(error);
+  } finally {
+    evidenceLoadingId.value = null;
+  }
+}
+
+const DECISION_COPY: Record<
+  ReportDecisionInput['action'],
+  { verb: string; success: string }
+> = {
+  DISMISS: { verb: '驳回这条举报', success: '已驳回举报。' },
+  REMOVE_STORY: {
+    verb: '下架这篇故事并处理举报',
+    success: '已下架故事并处理举报。',
+  },
+  RESTRICT_POSTCARD: {
+    verb: '把这封信置为受限并处理举报',
+    success: '已把这封信置为受限；正文对双方都不再返回。',
+  },
+};
 
 async function decide(action: ReportDecisionInput['action']): Promise<void> {
   if (!selected.value || isDeciding.value) {
     return;
   }
-  const verb = action === 'DISMISS' ? '驳回这条举报' : '下架这篇故事并处理举报';
-  if (!window.confirm(`确定${verb}吗？`)) {
+  const copy = DECISION_COPY[action];
+  if (!window.confirm(`确定${copy.verb}吗？`)) {
     return;
   }
 
@@ -81,8 +123,7 @@ async function decide(action: ReportDecisionInput['action']): Promise<void> {
   actionSuccess.value = null;
   try {
     await api.decideReport(selected.value.id, { action });
-    actionSuccess.value =
-      action === 'DISMISS' ? '已驳回举报。' : '已下架故事并处理举报。';
+    actionSuccess.value = copy.success;
     await load(true);
   } catch (error) {
     actionError.value = toFriendlyReportDecisionMessage(error);
@@ -99,7 +140,7 @@ onMounted(() => load(true));
     <PageHeader
       eyebrow="审核"
       title="举报处理"
-      description="只处理公开城市故事举报；不读取私人明信片、共途、日记或个人记忆。举报不会自动隐藏故事，只有下架裁决才改变公开状态。"
+      description="处理公开城市故事与私人明信片举报。私人内容只在举报时冻结前 300 字证据，每次查看都写审计，30 天后不再可读；举报本身不会自动隐藏内容。"
     />
 
     <div class="form-actions">
@@ -204,6 +245,71 @@ onMounted(() => load(true));
               这是当前公开内容；下架后会从故事站与世界记忆地图同时消失。
             </p>
           </template>
+          <template v-else-if="selected.target.postcard">
+            <h3 class="story-card-title">私人明信片</h3>
+            <p class="story-meta">
+              状态：{{ postcardStatusLabel(selected.target.postcard.status) }}
+              <template v-if="selected.target.postcard.evidenceExpiresAt">
+                · 证据保留至 {{ formatDateTime(selected.target.postcard.evidenceExpiresAt) }}
+              </template>
+            </p>
+            <p class="field-hint">
+              这里不显示正文、发件人或城市。判定所需的内容只在「查看证据」后显示前 300 字，且每次查看都会记录。
+            </p>
+
+            <div class="report-section">
+              <p v-if="evidenceError" class="form-alert" role="alert">{{ evidenceError }}</p>
+
+              <template v-if="evidenceByReportId[selected.id]">
+                <blockquote class="evidence-excerpt">
+                  {{ evidenceByReportId[selected.id]?.excerpt }}
+                </blockquote>
+                <dl class="letter-times">
+                  <div>
+                    <dt>寄出</dt>
+                    <dd>{{ formatDateTime(evidenceByReportId[selected.id]?.metadata.sentAt ?? '') }}</dd>
+                  </div>
+                  <div>
+                    <dt>送达</dt>
+                    <dd>
+                      {{
+                        evidenceByReportId[selected.id]?.metadata.deliveredAt
+                          ? formatDateTime(evidenceByReportId[selected.id]?.metadata.deliveredAt ?? '')
+                          : '未送达'
+                      }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>来源</dt>
+                    <dd>{{ evidenceByReportId[selected.id]?.metadata.fromPassage ? '共途' : '普通邮局' }}</dd>
+                  </div>
+                  <div>
+                    <dt>举报前已封锁</dt>
+                    <dd>{{ evidenceByReportId[selected.id]?.metadata.reporterBlockedSender ? '是' : '否' }}</dd>
+                  </div>
+                  <div>
+                    <dt>累计查看</dt>
+                    <dd>{{ evidenceByReportId[selected.id]?.viewCount }} 次</dd>
+                  </div>
+                </dl>
+              </template>
+              <button
+                v-else
+                class="button button-quiet"
+                type="button"
+                :disabled="evidenceLoadingId === selected.id || !selected.target.postcard.evidenceAvailable"
+                @click="loadEvidence(selected.id)"
+              >
+                {{
+                  selected.target.postcard.evidenceAvailable
+                    ? evidenceLoadingId === selected.id
+                      ? '正在打开证据…'
+                      : '查看证据（会记录）'
+                    : '证据已超过保留期限'
+                }}
+              </button>
+            </div>
+          </template>
           <EmptyState
             v-else
             title="这篇故事已经不可见"
@@ -221,6 +327,16 @@ onMounted(() => load(true));
               驳回举报
             </button>
             <button
+              v-if="selected.target.postcard"
+              class="button"
+              type="button"
+              :disabled="isDeciding || selected.target.postcard.status !== 'DELIVERED'"
+              @click="decide('RESTRICT_POSTCARD')"
+            >
+              限制这封信
+            </button>
+            <button
+              v-else
               class="button"
               type="button"
               :disabled="isDeciding || !selected.target.story"

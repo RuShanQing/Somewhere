@@ -1,12 +1,21 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Report } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { AccountService } from '../auth/account.service';
+import { NotificationWriter } from '../notification/writer/notification-writer.service';
+import { PostcardSafetyReader } from '../postcard/safety/postcard-safety-reader.service';
 import { ApprovedStoryReader } from '../story/approved-story-reader.service';
 import { StoryService } from '../story/story.service';
+import { BlockPolicy } from './block-policy.service';
 import {
+  evidenceExcerpt,
+  evidenceExpiresAt,
+  isEvidenceExpired,
+  parsePostcardEvidenceMetadata,
+  postcardEvidenceMetadata,
+  reportActionAllowed,
   reportCreateBlockReason,
   reportDecisionOutcome,
   reportOpenKey,
@@ -14,36 +23,42 @@ import {
   toStoryReviewReason,
   validateReportDetails,
 } from './domain/report';
-import type {
-  CreateReportDto,
-  ReportDecisionDto,
-  ReportListQueryDto,
-} from './dto/report.dto';
+import type { CreateReportDto, ReportDecisionDto, ReportListQueryDto } from './dto/report.dto';
 import type {
   ReportCreatedDto,
   ReportDecisionResponseDto,
   ReportDto,
+  ReportEvidenceDto,
   ReportListDto,
+  ReportPostcardDto,
   ReportStoryDto,
 } from './dto/report-response.dto';
+import { ReportEvidenceRepository } from './repositories/report-evidence.repository';
 import { ReportRepository } from './repositories/report.repository';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_LIMIT = 20;
 
 /**
- * 公开故事举报。
+ * 举报处理。
  *
- * 只读取 ApprovedStoryReader 的公开故事；不访问明信片、共途、日记或个人记忆。
- * 管理员不能处理针对自己故事的举报；下架复用 StoryService 的既有事务。
+ * - 公开故事：只读取 ApprovedStoryReader 的公开内容；
+ * - 私人明信片：只允许收件人对已送达信件发起，举报时冻结 300 字证据；
+ * - 不提供私人内容的列表、搜索或导出，证据每次读取都写审计。
  */
 @Injectable()
 export class ReportService {
+  private readonly logger = new Logger(ReportService.name);
+
   constructor(
     private readonly reports: ReportRepository,
+    private readonly evidence: ReportEvidenceRepository,
     private readonly stories: ApprovedStoryReader,
     private readonly storyService: StoryService,
+    private readonly postcards: PostcardSafetyReader,
+    private readonly blocks: BlockPolicy,
     private readonly accounts: AccountService,
+    private readonly writer: NotificationWriter,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -55,23 +70,115 @@ export class ReportService {
       ]);
     }
 
+    if (input.targetType === 'POSTCARD') {
+      return this.createPostcardReport(user, input, details.value);
+    }
+    return this.createStoryReport(user, input, details.value);
+  }
+
+  private async createStoryReport(
+    user: AuthenticatedUser,
+    input: CreateReportDto,
+    details: string | null,
+  ): Promise<ReportCreatedDto> {
     const story = await this.stories.findPublicById(input.targetId);
     if (!story) {
       throw AppError.resourceNotAccessible();
     }
 
-    const openKey = reportOpenKey(user.id, input.targetType, input.targetId);
+    const openKey = reportOpenKey(user.id, 'STORY', input.targetId);
     const [existing, recentCount] = await Promise.all([
       this.reports.findOpenByKey(openKey),
       this.reports.countCreatedSince(user.id, new Date(Date.now() - DAY_MS)),
     ]);
 
-    const blocked = reportCreateBlockReason({
-      storyPublic: true,
+    this.assertCanCreate({
+      targetVisible: true,
       isSelf: story.authorId === user.id,
       hasOpen: existing !== null,
       overLimit: recentCount >= this.config.reportMaxPerDay,
     });
+
+    const report = await this.reports.create({
+      reporterId: user.id,
+      targetType: 'STORY',
+      targetId: input.targetId,
+      reason: input.reason,
+      details,
+      openKey,
+    });
+
+    return {
+      id: report.id,
+      status: 'OPEN',
+      createdAt: report.createdAt.toISOString(),
+    };
+  }
+
+  /**
+   * 私人明信片举报：收件人 → 已送达 → 冻结证据。
+   * 证据与举报行同事务写入，随后不再读取原信正文。
+   */
+  private async createPostcardReport(
+    user: AuthenticatedUser,
+    input: CreateReportDto,
+    details: string | null,
+  ): Promise<ReportCreatedDto> {
+    const now = new Date();
+    const postcard = await this.postcards.findReportableForReceiver(
+      user.id,
+      input.targetId,
+      now,
+    );
+    if (!postcard) {
+      throw AppError.resourceNotAccessible();
+    }
+
+    const openKey = reportOpenKey(user.id, 'POSTCARD', postcard.id);
+    const [existing, recentCount, reporterBlockedSender] = await Promise.all([
+      this.reports.findOpenByKey(openKey),
+      this.reports.countCreatedSince(user.id, new Date(now.getTime() - DAY_MS)),
+      this.blocks.isBlockedEitherDirection(user.id, postcard.senderId),
+    ]);
+
+    this.assertCanCreate({
+      targetVisible: true,
+      isSelf: postcard.senderId === user.id,
+      hasOpen: existing !== null,
+      overLimit: recentCount >= this.config.reportMaxPerDay,
+    });
+
+    const report = await this.reports.createPostcardReport(
+      {
+        reporterId: user.id,
+        targetType: 'POSTCARD',
+        targetId: postcard.id,
+        reason: input.reason,
+        details,
+        openKey,
+      },
+      {
+        excerpt: evidenceExcerpt(postcard.body),
+        metadata: postcardEvidenceMetadata({
+          sentAt: postcard.sentAt,
+          deliveredAt: postcard.deliveredAt,
+          passageId: postcard.passageId,
+          reporterBlockedSender,
+        }),
+        createdAt: now,
+        expiresAt: evidenceExpiresAt(now),
+      },
+    );
+
+    return {
+      id: report.id,
+      status: 'OPEN',
+      createdAt: report.createdAt.toISOString(),
+    };
+  }
+
+  private assertCanCreate(context: Parameters<typeof reportCreateBlockReason>[0]): void {
+    const blocked = reportCreateBlockReason(context);
     if (blocked === 'SELF') {
       throw AppError.validation(['targetId:self']);
     }
@@ -84,21 +191,6 @@ export class ReportService {
     if (blocked) {
       throw AppError.resourceNotAccessible();
     }
-
-    const report = await this.reports.create({
-      reporterId: user.id,
-      targetType: input.targetType,
-      targetId: input.targetId,
-      reason: input.reason,
-      details: details.value,
-      openKey,
-    });
-
-    return {
-      id: report.id,
-      status: 'OPEN',
-      createdAt: report.createdAt.toISOString(),
-    };
   }
 
   async list(query: ReportListQueryDto): Promise<ReportListDto> {
@@ -113,12 +205,60 @@ export class ReportService {
     const reporterIds = Array.from(new Set(rows.map((row) => row.reporterId)));
     const accounts = await this.accounts.findPublicByIds(reporterIds);
     const nicknameById = new Map(accounts.map((account) => [account.id, account.nickname]));
+    const evidenceByReportId = new Map(
+      (
+        await this.evidence.findByReportIds(
+          rows.filter((row) => row.targetType === 'POSTCARD').map((row) => row.id),
+        )
+      ).map((item) => [item.reportId, item]),
+    );
 
     const items = await Promise.all(
-      rows.map(async (row) => this.toDto(row, nicknameById)),
+      rows.map(async (row) => this.toDto(row, nicknameById, evidenceByReportId)),
     );
 
     return { items, limit, offset };
+  }
+
+  /**
+   * 读取证据：只按举报 ID 单条打开，过期返回 410，每次读取写审计。
+   * 返回内容只有 300 字片段与白名单元数据。
+   */
+  async readEvidence(
+    user: AuthenticatedUser,
+    reportId: string,
+    now = new Date(),
+  ): Promise<ReportEvidenceDto> {
+    const report = await this.reports.findById(reportId);
+    if (!report || report.targetType !== 'POSTCARD') {
+      throw AppError.resourceNotAccessible();
+    }
+    const existing = await this.evidence.findByReportId(reportId);
+    if (!existing) {
+      throw AppError.resourceNotAccessible();
+    }
+    if (isEvidenceExpired(existing.expiresAt, now)) {
+      throw AppError.evidenceExpired();
+    }
+
+    const viewed = await this.evidence.recordView(reportId, user.id, now);
+    if (!viewed) {
+      throw AppError.resourceNotAccessible();
+    }
+
+    const target = await this.postcards.findModerationTarget(report.targetId);
+
+    return {
+      reportId,
+      targetId: report.targetId,
+      targetStatus: target?.status ?? null,
+      excerpt: viewed.excerpt,
+      metadata: parsePostcardEvidenceMetadata(viewed.metadata),
+      createdAt: viewed.createdAt.toISOString(),
+      expiresAt: viewed.expiresAt.toISOString(),
+      firstViewedAt: viewed.firstViewedAt?.toISOString() ?? null,
+      viewCount: viewed.viewCount,
+    };
   }
 
   async decide(
@@ -130,10 +270,24 @@ export class ReportService {
     if (!report) {
       throw AppError.resourceNotAccessible();
     }
+    if (!reportActionAllowed(report.targetType, input.action)) {
+      throw AppError.validation(['action:invalid']);
+    }
     if (reportDecisionOutcome(report.status) === 'CONFLICT') {
       throw AppError.reportStateConflict();
     }
 
+    if (report.targetType === 'STORY') {
+      return this.decideStoryReport(user, report, input);
+    }
+    return this.decidePostcardReport(user, report, input);
+  }
+
+  private async decideStoryReport(
+    user: AuthenticatedUser,
+    report: Report,
+    input: ReportDecisionDto,
+  ): Promise<ReportDecisionResponseDto> {
     const story = await this.stories.findPublicById(report.targetId);
     if (story && story.authorId === user.id) {
       throw AppError.forbidden('不能处理针对自己故事的举报');
@@ -150,8 +304,55 @@ export class ReportService {
       );
     }
 
-    const decision = reportResolutionFor(input.action);
-    const resolved = await this.reports.resolve(id, {
+    return this.resolveReport(user, report.id, input.action);
+  }
+
+  private async decidePostcardReport(
+    user: AuthenticatedUser,
+    report: Report,
+    input: ReportDecisionDto,
+  ): Promise<ReportDecisionResponseDto> {
+    const target = await this.postcards.findModerationTarget(report.targetId);
+    if (!target) {
+      throw AppError.resourceNotAccessible();
+    }
+    if (target.senderId === user.id || target.receiverId === user.id) {
+      throw AppError.forbidden('不能处理自己参与的举报');
+    }
+
+    if (input.action === 'RESTRICT_POSTCARD') {
+      if (target.status !== 'DELIVERED') {
+        throw AppError.postcardStateConflict('这封信已不在可处置状态');
+      }
+      const restricted = await this.postcards.restrictForModeration(target.id);
+      if (!restricted) {
+        throw AppError.postcardStateConflict('这封信已不在可处置状态');
+      }
+      // 被举报人是发件人；只告诉他「内容已受限」，不含举报人、原因与正文。
+      try {
+        await this.writer.createPostcardRestricted({
+          userId: target.senderId,
+          postcardId: target.id,
+          createdAt: new Date(),
+        });
+      } catch (error) {
+        this.logger.error(
+          `postcard_restricted_notification_failed postcardId=${target.id}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+    }
+
+    return this.resolveReport(user, report.id, input.action);
+  }
+
+  private async resolveReport(
+    user: AuthenticatedUser,
+    reportId: string,
+    action: ReportDecisionDto['action'],
+  ): Promise<ReportDecisionResponseDto> {
+    const decision = reportResolutionFor(action);
+    const resolved = await this.reports.resolve(reportId, {
       status: decision.status,
       resolution: decision.resolution,
       resolvedById: user.id,
@@ -164,6 +365,7 @@ export class ReportService {
     return {
       id: resolved.id,
       status: decision.status,
+      resolution: decision.resolution,
       resolvedAt: resolved.resolvedAt.toISOString(),
     };
   }
@@ -171,8 +373,10 @@ export class ReportService {
   private async toDto(
     row: Report,
     nicknameById: Map<string, string>,
+    evidenceByReportId: Map<string, { expiresAt: Date; firstViewedAt: Date | null }>,
   ): Promise<ReportDto> {
     let story: ReportStoryDto | null = null;
+    let postcard: ReportPostcardDto | null = null;
     if (row.targetType === 'STORY') {
       const publicStory = await this.stories.findPublicById(row.targetId);
       if (publicStory) {
@@ -183,6 +387,16 @@ export class ReportService {
           topicTags: publicStory.topicTags,
         };
       }
+    } else {
+      const target = await this.postcards.findModerationTarget(row.targetId);
+      const evidence = evidenceByReportId.get(row.id);
+      postcard = {
+        id: row.targetId,
+        status: target?.status ?? 'RESTRICTED',
+        evidenceAvailable: evidence ? !isEvidenceExpired(evidence.expiresAt, new Date()) : false,
+        evidenceExpiresAt: evidence?.expiresAt.toISOString() ?? null,
+        evidenceViewed: evidence !== undefined && evidence.firstViewedAt !== null,
+      };
     }
 
     return {
@@ -198,6 +412,7 @@ export class ReportService {
       target: {
         type: row.targetType,
         story,
+        postcard,
       },
     };
   }

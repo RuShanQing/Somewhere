@@ -1,159 +1,158 @@
-# 当前开发任务 · TASK-024
+# 当前开发任务 · TASK-025
 
-状态：**DONE（TASK-024 已完成并通过门禁，等待下一任务指令）**
+状态：**DONE（TASK-025 已完成并通过门禁，等待下一任务指令）**
 
-任务名称：**WEB-01 切片：前端失败可恢复与构建体积门禁**
+任务名称：**SAFETY-11 切片：私人明信片举报、证据快照与受限处置**
 
-任务类型：P1 工程质量
+任务类型：P0 安全
 
-优先级：P1
+优先级：P0
 
-变更授权：用户于 2026-11-05 明确同意按推荐顺序执行本任务；TASK-023 已归档到 `tasks/archive/TASK-023.md`。
+变更授权：用户于 2026-11-05 明确确认 6 项设计决策后授权本任务；TASK-024 已归档到 `tasks/archive/TASK-024.md`。
 
 ## 1. 背景与目标
 
-Web 端没有任何全局失败处理：`main.ts` 只创建应用与路由，`router.onError` 与 `app.config.errorHandler` 都未注册。真实后果：
+公开故事举报（TASK-018）已经闭环，但私人明信片没有任何举报入口；同时 `PostcardStatus.RESTRICTED` 只有枚举与读取拒绝，**没有写入口**，平台无法处置真正的骚扰内容。
 
-- 发版后用户停留在旧页面，点击懒加载路由会因旧 chunk 404 变成永久白屏；
-- 组件渲染异常只进浏览器控制台，用户看不到任何可恢复提示；
-- 构建产物没有任何体积阈值，`pnpm verify` 不会因为前端膨胀而失败。
-
-本任务只做「失败可见、可恢复」与体积门禁：
+本任务只做这一条链路：
 
 ```text
-渲染/生命周期未捕获异常 → 结构化日志 + 全页可读错误态 + 一键重新载入
-动态 import 失败（旧 chunk 404）→ 整页重载一次，用 URL 参数做一次性标记
-未处理的 Promise rejection → 只记日志，不进入错误态
-构建产物超过预算 → pnpm verify 失败
+收件人打开已送达的明信片 → 举报（原因 + 可选说明）
+→ 同事务冻结「正文前 300 字 + 白名单元数据」为证据（30 天）
+→ MODERATOR/ADMIN 在举报台单条打开证据（写审计）
+→ 裁决 DISMISS 或 RESTRICT_POSTCARD
+→ 明信片置为 RESTRICTED：双方都读不到正文
+→ 发件人收到一条匿名通知（不含举报人、原因、正文）
 ```
 
-## 2. 与既有规范的关系
-
-| 来源 | 要求 | 本任务处理 |
-|---|---|---|
-| `AGENTS.md` §6 | 前端黑盒测试不得调用内部 helper 兜底 | 恢复策略抽成纯函数单测；E2E 仍从页面行为观察 |
-| `AGENTS.md` §4 不变量 | 不在浏览器存储保存会话 | 一次性标记走 URL 查询参数，**不使用 localStorage/sessionStorage** |
-| `docs/testing.md` §5 门禁 | `pnpm verify` 覆盖 lint/typecheck/build/test | 新增第 10 步 bundle 预算 |
-| `docs/architecture.md` §5 Web | 加载/空/错误态与键盘可用 | 错误态补齐，键盘可达 |
-| `specs/13` NOTICE-03 | 不泄露私人内容 | 错误态只显示通用文案，不渲染错误对象、堆栈或请求细节 |
-
-## 3. 已确认决策（2026-11-05）
+## 2. 已确认决策（2026-11-05，用户逐项确认）
 
 | 编号 | 决策 | 结论 |
 |---|---|---|
-| R24-D1 | 全局异常 | `app.config.errorHandler` 记录 `info` 与错误到控制台，并把界面切到可读错误态；不上报第三方服务 |
-| R24-D2 | 错误态内容 | 只显示「页面出了一点问题」+ 重新载入按钮；不显示堆栈、URL 参数、用户数据 |
-| R24-D3 | chunk 恢复 | 命中动态 import 失败特征时整页重载一次；URL 带 `sw-chunk-retry=1` 表示已重试过，再次失败直接进入错误态 |
-| R24-D4 | 标记方式 | 只用 URL 查询参数；挂载成功后清除，避免脏 URL 与后续误判；禁止浏览器存储 |
-| R24-D5 | Promise rejection | 只 `console.error` 记录，不进入错误态：取消请求等可忽略场景不应该把整页打红 |
-| R24-D6 | 体积预算 | entry JS ≤ 160 KB、全部 JS ≤ 400 KB、全部 CSS ≤ 30 KB（当前实测 119.7 / 269.5 / 17.9 KB，忽略 sourcemap，留约 35%–70% 余量） |
-| R24-D7 | 不做移动端页头重构 | 实测 390px 下主导航横向滚动、无横向溢出；重构收益低、回归面大 |
+| R25-D1 | 举报人范围 | **只允许收件人**；发件人、第三人、在途、已受限一律 404 |
+| R25-D2 | 证据范围 | **正文前 300 个 Unicode 字符** + 白名单元数据（寄出/送达时间、是否共途、举报前是否已封锁） |
+| R25-D3 | 证据有效期 | **30 天**；过期返回 410 `EVIDENCE_EXPIRED`，不再返回片段，审计与行保留 |
+| R25-D4 | 证据权限 | **MODERATOR 与 ADMIN 都可**读取与裁决；每次读取写 `evidence_access_log` |
+| R25-D5 | 裁决动作 | **只做 `RESTRICT_POSTCARD`**（另有 `DISMISS`）；不做日记页、申诉、附件 |
+| R25-D6 | 通知 | **通知被举报人（发件人）**：`POSTCARD_RESTRICTED`，只指向明信片 ID，不含举报人与原因；举报人不通知 |
+
+## 3. 与既有规范的关系
+
+| 来源 | 要求 | 本任务处理 |
+|---|---|---|
+| `AGENTS.md` §4 不变量 11 | 后台角色不得直通私人内容 | 证据只来自举报时冻结的 300 字，不提供列表/搜索/导出；每次读取审计 |
+| `specs/12` SAFETY-02 | 私人明信片「举报后可进入安全处理流程」 | 实现该流程 |
+| `specs/12` SAFETY-04 | `POST /moderation/targets/:id/restrict` 未实现 | 以举报裁决形式提供受限写入口，不新开裸端点 |
+| `docs/architecture.md` §4 | 模块单向依赖，禁止 `Safety ⇄ Postcard` 循环 | 新增只依赖 Prisma 的 `PostcardSafetyModule` |
+| `specs/13` NOTICE-03 | 通知最小化、事件去重 | `postcard_restricted:<postcardId>` 唯一键 |
+| `specs/15` ROLE-04 | MODERATOR 不能读私人内容 | 例外只限「举报证据」，且受审计与时效约束 |
 
 ## 4. 功能范围
 
-### 4.1 恢复逻辑（`app/chunk-recovery.ts`）
+### 4.1 数据库（第 22、23 次迁移）
 
-- `CHUNK_RETRY_PARAM = 'sw-chunk-retry'`；
-- `isChunkLoadError(error)`：识别 `Failed to fetch dynamically imported module`、`Importing a module script failed`、`ChunkLoadError`、`Loading chunk`、`Unable to preload CSS`，其余错误不匹配；
-- `planChunkRetry(href)`：无标记时返回带标记的目标并 `shouldReload=true`；已有标记时返回 `shouldReload=false`；
-- `clearChunkRetryFlag()`：应用挂载后删除标记，保留其余查询参数与 hash。
+- `ReportTargetType` 增加 `POSTCARD`；`ReportResolution` 增加 `RESTRICT_POSTCARD`；`NotificationKind` 增加 `POSTCARD_RESTRICTED`。
+- 新增 `report_evidence`（`report_id` 唯一、`excerpt` ≤300、`metadata` JSONB、`expires_at`、`first_viewed_at`、`view_count`）与 `evidence_access_log`（只追加）。
+- 重建 `reports_status_resolution_check`，允许 `ACTIONED + RESTRICT_POSTCARD`。
+- 无回填、无新表外其他结构变更。
 
-### 4.2 全局装配
+### 4.2 后端
 
-- `shared/state/app-health.ts`：只保存布尔状态与报告/重置函数；
-- `main.ts`：注册 `app.config.errorHandler` 与 `unhandledrejection` 日志；挂载后清理 chunk 标记；
-- `app/router.ts`：`router.onError` 只处理 chunk 失败，其余交给默认行为；
-- `App.vue`：`hasFatalError` 为真时渲染全页错误态（`role="alert"`、键盘可达、可重新载入），否则维持现有壳层。
+- `PostcardSafetyModule`：`findReportableForReceiver` / `findModerationTarget` / `restrictForModeration`，只依赖 Prisma。
+- `ReportService.create`：`POSTCARD` 分支校验收件人、`DELIVERED`、已到点；举报与证据同事务；沿用 5 次/24h 限流、自举报与重复举报规则。
+- `GET /moderation/reports/:id/evidence`：`MODERATOR` 可读，写审计并累加查看次数，过期 410。
+- `POST /moderation/reports/:id/decision`：新增 `RESTRICT_POSTCARD`；工作人员是收发双方时 403；动作与目标类型不匹配 422。
+- 通知：`NotificationWriter.createPostcardRestricted`，失败只记日志不影响裁决。
 
-### 4.3 体积门禁
+### 4.3 契约与 Web
 
-- 新增 `scripts/check-web-bundle.mjs`：读取 `apps/web/dist/assets`，忽略 sourcemap，按 R24-D6 断言；
-- `package.json` 增加 `check:web-bundle`；`scripts/verify.mjs` 在 `build` 之后插入该步骤（总步数 9 → 10）；
-- 预算失败时输出实际值与阈值，exit 非 0。
-
-### 4.4 测试
-
-- Web 单元：`chunk-recovery.spec.ts`（错误识别、一次性重试、参数保留）、`app-health.spec.ts`（状态切换）；
-- E2E：维持既有导航与 390px 用例；不新增无法稳定模拟的 chunk 故障用例；
-- 门禁：`pnpm verify` 10 步全部通过；体积超预算的故障注入必须让 `check:web-bundle` 失败。
+- 路径数 54 → 55；`ReportPostcardDto` / `ReportEvidenceDto` 与客户端生成一致。
+- 明信片详情：收件人可见「举报这张明信片」；受限后不再显示举报入口。
+- 举报台：私人举报卡片显示状态与证据有效期；「查看证据（会记录）」展开 300 字与元数据；裁决按钮「限制这封信」。
+- 通知文案「一张明信片因安全处理已受限」，点击进入该明信片详情。
 
 ## 5. 明确不做
 
-- 移动端页头折叠/底部 tab（R24-D7）；
-- `main.css` 分层重构（1463 行改造收益低于回归风险，另立任务）；
-- 引入 axe / Lighthouse / 视觉回归基线；
-- 第三方错误上报、Sentry、日志上传；
-- 离线缓存、Service Worker、PWA；
-- 任何后端、契约或数据库变更。
+- 双城日记、共途、个人记忆的举报 target；
+- 举报申诉、附件、图片、自动审核、批量导出或全文检索；
+- 向被举报人披露举报人、原因或证据内容；
+- 恢复已受限内容、删除历史；
+- 封锁后隐藏历史、`RESTRICT` 之外的用户级处置。
 
 ## 6. 工作拆分
 
-- [x] `T24-01` 归档 TASK-023，确认决策 R24-D1～D7。
-- [x] `T24-02` RED：chunk 恢复与 app-health 单测。
-- [x] `T24-03` 恢复模块、全局装配与错误态 UI / 样式。
-- [x] `T24-04` 体积门禁脚本与 `pnpm verify` 接入。
-- [x] `T24-05` 全量门禁、故障注入、文档同步。
+- [x] `T25-01` 归档 TASK-024，确认 R25-D1～D6。
+- [x] `T25-02` 数据模型、两次迁移与 Prisma Client。
+- [x] `T25-03` 领域规则、证据仓储与 `PostcardSafetyModule`。
+- [x] `T25-04` 举报创建、队列 DTO、证据读取与审计。
+- [x] `T25-05` `RESTRICT_POSTCARD` 裁决与被举报人通知。
+- [x] `T25-06` 契约、客户端与 Web 三处界面。
+- [x] `T25-07` 单元 / 集成 / 契约 / E2E / Smoke 覆盖。
+- [x] `T25-08` 全量 `pnpm verify`、故障注入、文档同步。
 
 ## 7. 验收条件
 
-### AC-01 · 全局错误处理
+### AC-01 · 举报入口与权限
 
-渲染或生命周期抛错时，控制台出现带前缀的结构化日志，界面显示可读错误态；错误态不含堆栈、请求细节或用户数据；重新载入按钮可用且键盘可达。
+只有收件人可对已送达且已到点的明信片发起举报；发件人、第三人、在途、已受限、非法 UUID 统一 404；重复举报 409；自举报与说明非法返回 422；匿名 401。
 
-### AC-02 · 旧 chunk 恢复
+### AC-02 · 证据最小化与时效
 
-`isChunkLoadError` 只命中动态 import 失败；首次失败整页重载并带一次性标记；带标记再次失败不再重载，进入错误态；挂载成功后标记被清除，其余查询参数与 hash 保持不变。
+证据只含前 300 个 Unicode 字符与白名单字段，不含 email、发件人 ID、城市、会话；`expires_at = created_at + 30 天`；过期读取返回 410 且不含片段；每次读取写审计并累加次数。
 
-### AC-03 · 体积门禁
+### AC-03 · 受限处置
 
-`pnpm check:web-bundle` 在当前产物上 PASS；把预算改小后 FAIL 且 exit 非 0；`pnpm verify` 包含该步骤。
+`RESTRICT_POSTCARD` 使 `postcards.status = RESTRICTED`，收发双方详情都返回 `body: null`；发件人收到一条 `POSTCARD_RESTRICTED`，举报人零条；重复裁决 409；工作人员是当事人时 403；动作与目标类型不匹配 422。
 
-### AC-04 · 回归与门禁
+### AC-04 · 契约
 
-TASK-001～023 既有测试保持通过；`pnpm lint`、`typecheck`、`build`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`check:web-bundle`、`pnpm verify` 实际运行 exit 0。
+路径数 55；`ReportTargetType` 含 `POSTCARD`、`ReportResolution` 含 `RESTRICT_POSTCARD`、`NotificationKind` 含 `POSTCARD_RESTRICTED`；证据 DTO 不含完整正文、发件人、email；生成客户端与 OpenAPI 一致。
 
-### AC-05 · 文档
+### AC-05 · Web
 
-`docs/testing.md`（新门禁步骤与实测）、`docs/architecture.md`（Web 失败恢复约定）、`README`、任务卡同步；明确仍不做移动端页头重构与 CSS 分层。
+收件人在明信片详情可提交举报并看到确认；受限后正文与举报入口都消失；举报台可打开证据并看到 300 字与元数据，可限制该信；发件人在通知中心看到文案并跳到受限详情。
 
-## 8. 开发步骤
+### AC-06 · 回归与门禁
 
-1. RED：chunk 恢复与 app-health 单测。
-2. 恢复模块、全局装配、错误态 UI 与样式。
-3. 体积脚本与 verify 接入。
-4. 全量门禁、故障注入与文档同步。
+TASK-001～024 既有测试通过；`pnpm lint`、`typecheck`、`build`、`check:web-bundle`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`pnpm verify` 实际运行 exit 0。
 
-## 9. 执行记录
+### AC-07 · 文档
+
+`specs/12` SAFETY-11、`specs/13` 通知类型、`specs/00-index`、`docs/architecture`、`docs/testing`、`README`、任务卡同步。
+
+## 8. 执行记录
 
 | 字段 | 当前值 |
 |---|---|
 | 开始时间 | 2026-11-05（UTC+8） |
 | 环境 | macOS；Node v24.20.0；pnpm 12.15.0；PostgreSQL 17.11；Playwright 1.64.1 + 本机 Chrome |
-| 决策 | R24-D1～D7 按第 3 节执行；R24-D7 依据实测：390px 下主导航横向滚动、无横向溢出，不做页头重构 |
-| 代码变更 | 新增 `app/chunk-recovery.ts`（错误识别、一次性重试、标记清理）与 `shared/state/app-health.ts`；`main.ts` 注册 `errorHandler` 与 `unhandledrejection` 日志；`router.ts` 增加 `onError` 恢复；`App.vue` 增加全页错误态与重新载入；`main.css` 增加错误态样式；新增 `scripts/check-web-bundle.mjs`、`check:web-bundle` 脚本与 `verify.mjs` 第 4 步 |
-| 新增 / 更新测试 | 后端单元 30 文件 / 192 用例（不变）；Web 单元 16 文件 / 93 用例（新增 2 文件 / 6 条）；集成 22 文件 / 221 用例（不变）；契约 54 条路径（不变）；Playwright 37 用例（不变）；Smoke 31 项（不变） |
-| 实际运行命令 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm check:web-bundle`、`pnpm test:unit`、`pnpm test:integration`、`pnpm test:contract`、`pnpm test:architecture`、`pnpm test:e2e`、`pnpm test:smoke`、`pnpm verify`；预算故障注入 |
-| 通过项 | 全部命令 exit 0；`pnpm verify` 10/10 PASS；证据 `artifacts/verification/TASK-024/verify/2026-11-05T03-31-12-482Z` |
-| 未通过 / 阻塞 | 首次 `pnpm verify` 因新文件注释里出现存储关键词，触发 `WEB_NO_SESSION_IN_BROWSER_STORAGE` 架构检查 FAIL；改写注释后通过，规则未放宽 |
+| 决策 | R25-D1～D6 全部按第 2 节执行；收件人-only、300 字、30 天、MODERATOR/ADMIN 可读并审计、只做 `RESTRICT_POSTCARD`、通知发件人 |
+| 代码变更 | 第 22 次迁移（三个枚举值 + `report_evidence` + `evidence_access_log` + `EvidenceAccessAction`）与第 23 次迁移（重建 `reports_status_resolution_check`）；`safety/domain/report.ts` 证据规则；`ReportEvidenceRepository`；`postcard/safety/PostcardSafetyModule`（只依赖 Prisma，避免 `Safety ⇄ Postcard` 循环）；`ReportService` 举报/队列/证据/裁决；`GET /moderation/reports/{id}/evidence`；`NotificationWriter.createPostcardRestricted`；Web 明信片举报入口、举报台证据面板、通知文案与受限提示 |
+| 新增 / 更新测试 | 后端单元 31 文件 / 199 用例（新增 1 文件 / 7 用例，更新 1 条旧断言）；Web 单元 16 文件 / 93 用例（新增 1 条断言）；集成 23 文件 / 229 用例（新增 1 文件 / 8 条）；契约 55 条路径（新增 1 条 + 三个枚举值）；Playwright 38 用例（新增 1 条）；Smoke 32 项（新增 1 项） |
+| 实际运行命令 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm check:web-bundle`、`pnpm test:unit`、`pnpm test:integration`、`pnpm test:contract`、`pnpm test:architecture`、`pnpm test:e2e`、`pnpm test:smoke`、`pnpm verify`；故障注入后重跑目标用例 |
+| 通过项 | 全部命令 exit 0；`pnpm verify` 10/10 PASS；证据 `artifacts/verification/TASK-025/verify/2026-11-05T05-20-47-922Z` |
+| 未通过 / 阻塞 | 无最终阻塞。过程中修复：`reports` 检查约束不允许 `ACTIONED + RESTRICT_POSTCARD`（第 23 次迁移修正）；E2E 复用演示收件人会与既有用例抢注，改为共途方案 |
 | 验收结论 | **DONE · PASS** |
 
-### 9.1 验收证据（实测）
+### 8.1 验收证据（实测）
 
 | 验收项 | 证据 | 结果 |
 |---|---|---|
-| AC-01 全局错误处理 | `main.ts` 注册 `errorHandler` 与 `unhandledrejection`；`App.vue` 错误态 `role="alert"`、可键盘操作、只显示通用文案 | PASS |
-| AC-02 旧 chunk 恢复 | 单测：错误识别 4 条命中 / 4 条不命中；首次失败带 `sw-chunk-retry=1` 并保留原查询与 hash；带标记不再重载；挂载后标记清除 | PASS |
-| AC-03 体积门禁 | `pnpm check:web-bundle`：入口 119.7/160 KB、JS 269.5/400 KB、CSS 17.9/30 KB；预算改小后 exit 1；`pnpm verify` 含该步骤 | PASS |
-| AC-04 回归与门禁 | 后端单元 192、Web 单元 93、集成 221、契约 54、E2E 37、Smoke 31 全部通过；`pnpm verify` 10/10 PASS | PASS |
-| AC-05 文档 | `docs/testing`（第 2/4 节命令表与第 24 节）、`docs/architecture`（Web 失败恢复约定与状态行）、`README`（门禁与进度表）、`specs/00-index`、任务卡同步 | PASS |
+| AC-01 举报入口与权限 | 集成：收件人 201；发件人/第三人/在途/已受限 404；重复 409；非法 targetType 与 UUID 422 | PASS |
+| AC-02 证据最小化与时效 | 集成：excerpt 恰 300 code points 且为原文前缀；审计 2 行、viewCount 累加；过期 410 且无片段；单测覆盖代理对与白名单 | PASS |
+| AC-03 受限处置 | 集成：`RESTRICTED` + 双方 `body:null`；发件人 1 条 `POSTCARD_RESTRICTED`、举报人 0 条；重复 409；当事人 403；动作不匹配 422 | PASS |
+| AC-04 契约 | `pnpm test:contract`：55 条路径；三个枚举值；`ReportPostcardDto`/`ReportEvidenceDto` 字段白名单 | PASS |
+| AC-05 Web | E2E：收件人举报 → 审核员看证据（300 字）→ 限制 → 发件人通知并看到「暂时受限」且无正文 | PASS |
+| AC-06 回归与门禁 | 后端单元 199、Web 单元 93、集成 229、契约 55、E2E 38、Smoke 32；`pnpm verify` 10/10 PASS | PASS |
+| AC-07 文档 | `specs/12` SAFETY-11、`specs/13` §9、`specs/00-index`、`docs/architecture` §13.26 与数据表、`docs/testing` §25、`README`、任务卡同步 | PASS |
 
 补充说明：
 
-- RED：新增 Web 单测先以 `Failed to resolve import` 失败（2 文件 / 6 条），实现后 93/93 通过。
-- 故障注入：入口预算临时改为 100 KB 时 `check:web-bundle` exit 1（`artifacts/verification/TASK-024/red/bundle-budget-failure.log`），恢复后 PASS。
-- 实现偏差：注释里出现 `localStorage / sessionStorage` 字样也会被架构检查判违规（检查按源码文本匹配），已改写措辞而非放宽规则。
-- 未覆盖：chunk 失效的浏览器级模拟需要替换构建产物，测试只覆盖纯函数决策逻辑；错误态 UI 由类型检查与手工路径保证，未新增 E2E。
+- 故障注入：临时跳过 `restrictForModeration`，受限集成用例 1 条 FAIL、exit 1（`artifacts/verification/TASK-025/red/verify-failure-proof.log`）；恢复后 8/8 PASS。
+- 已知偶发：`notifications.spec.ts` 的一条 TASK-019 用例在两次「异常中断后重跑」的全量会话中各失败一次（送达后同步窗口查不到刚写入的行）；隔离 3/3、随后两次全量 229/229 与最终 `pnpm verify` 均通过，未定位到产品缺陷，记为观察项。
+- 一次 `test:e2e` 因环境卡顿耗时 1021s 失败（`postcards.spec.ts` 390px 用例超时），单独复跑 38/38 通过；最终门禁为 49.1s。
+- 仍未实现：日记/共途/记忆举报、申诉、附件、证据导出、用户级 `RESTRICT`。
 
-## 10. 下一步
+## 9. 下一步
 
-等待新的任务指令。候选：私人内容举报证据流程（需先做最小化与审计设计）、`RESTRICT` 写入口与通用安全处置、共同手帐。未经批准不自动进入下一任务。
+等待新的任务指令。候选：共同手帐（P1）、日记/共途举报 target、用户级 `RESTRICT` 与通用安全处置。未经批准不自动进入下一任务。

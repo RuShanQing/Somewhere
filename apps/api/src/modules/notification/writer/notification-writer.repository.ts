@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   accountSecuritySessionReplacedEventKey,
+  postcardRestrictedEventKey,
   storyReviewDecidedEventKey,
 } from '../domain/notification';
 
@@ -15,6 +16,12 @@ export interface StoryReviewNotificationRow {
 export interface AccountSecurityNotificationInput {
   userId: string;
   sessionId: string;
+  createdAt: Date;
+}
+
+export interface PostcardRestrictedNotificationInput {
+  userId: string;
+  postcardId: string;
   createdAt: Date;
 }
 
@@ -39,6 +46,26 @@ export class NotificationWriterRepository {
         eventKey: storyReviewDecidedEventKey(row.actionId),
         createdAt: row.createdAt,
       })),
+      skipDuplicates: true,
+    });
+    return result.count;
+  }
+
+  /** 安全处置通知只指向被限制的明信片，不保存举报人、原因或正文。 */
+  async createPostcardRestricted(
+    input: PostcardRestrictedNotificationInput,
+  ): Promise<number> {
+    const result = await this.prisma.notification.createMany({
+      data: [
+        {
+          userId: input.userId,
+          kind: 'POSTCARD_RESTRICTED',
+          targetType: 'POSTCARD',
+          targetId: input.postcardId,
+          eventKey: postcardRestrictedEventKey(input.postcardId),
+          createdAt: input.createdAt,
+        },
+      ],
       skipDuplicates: true,
     });
     return result.count;

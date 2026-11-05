@@ -17,6 +17,13 @@ export interface CreateReportInput {
   openKey: string;
 }
 
+export interface CreateEvidenceInput {
+  excerpt: string;
+  metadata: Prisma.InputJsonValue;
+  createdAt: Date;
+  expiresAt: Date;
+}
+
 export interface ResolveReportInput {
   status: Extract<ReportStatus, 'DISMISSED' | 'ACTIONED'>;
   resolution: ReportResolution;
@@ -55,6 +62,49 @@ export class ReportRepository {
           status: 'OPEN',
           openKey: input.openKey,
         },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw AppError.reportAlreadyOpen();
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * 私人明信片举报：举报行与证据快照必须同时写入，
+   * 避免出现“举报成功但证据丢失”或反之。
+   */
+  async createPostcardReport(
+    input: CreateReportInput,
+    evidence: CreateEvidenceInput,
+  ): Promise<Report> {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const report = await tx.report.create({
+          data: {
+            reporterId: input.reporterId,
+            targetType: input.targetType,
+            targetId: input.targetId,
+            reason: input.reason,
+            details: input.details,
+            status: 'OPEN',
+            openKey: input.openKey,
+          },
+        });
+        await tx.reportEvidence.create({
+          data: {
+            reportId: report.id,
+            excerpt: evidence.excerpt,
+            metadata: evidence.metadata,
+            createdAt: evidence.createdAt,
+            expiresAt: evidence.expiresAt,
+          },
+        });
+        return report;
       });
     } catch (error) {
       if (

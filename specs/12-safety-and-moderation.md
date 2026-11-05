@@ -14,6 +14,8 @@
 > TASK-021 实现状态（2026-11-02）：`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面已完成；`MODERATOR` 仍不能访问用户管理。**未实现**：私人内容举报与证据读取、`RESTRICT`。
 >
 > 角色模型变更（2026-11-05）：移除规划中的 `CURATOR`，后台角色固定为 `USER | MODERATOR | ADMIN`。
+>
+> TASK-025 实现状态（2026-11-05）：私人明信片举报最小切片：收件人举报、300 字证据快照（30 天）、`GET /moderation/reports/{id}/evidence`（读审计）、`RESTRICT_POSTCARD` 裁决与发件人通知。**未实现**：双城日记/共途/个人记忆举报、申诉、附件与用户级 `RESTRICT`。
 
 ## SAFETY-01 风险边界
 
@@ -41,7 +43,7 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - 封锁既不要求说明理由，也不向被封锁者发送特殊羞辱性提示。TASK-009 不改变已送达信件的读取权；历史数据保留，解除封锁后恢复新的通信。
 - 举报支持 `targetType`, `targetId`, `reason`, `details?`，用户只能提交自己有权限触达的对象；速率限制与滥用防控。
 - 被举报对象在调查期间的可见性由审核策略决定，不能自动作为公开定罪。
-- 后台工作人员（`MODERATOR` 或 `ADMIN`，由后端授权）可在公开内容范围内查看必要证据并执行 `APPROVE/REJECT/REMOVE`；`RESTRICT` 仍无写入口。
+- 后台工作人员（`MODERATOR` 或 `ADMIN`，由后端授权）可在公开内容范围内查看必要证据并执行 `APPROVE/REJECT/REMOVE`；TASK-025 起私人明信片可通过举报裁决执行 `RESTRICT_POSTCARD`，用户级 `RESTRICT` 仍无写入口。
 - 封锁或举报不能通过重新建立共途、信友身份、善意接力或更换公开入口绕过。
 
 ## SAFETY-04 接口
@@ -168,6 +170,59 @@ TASK-005 已实现“城市故事审核最小闭环”：审核队列、通过 /
 - 故事审核与举报处理的 4 个端点已从 `ADMIN` 调整为 `MODERATOR`（`ADMIN` 仍可用）；普通用户 403、匿名 401 的回归保持不变。
 - `MODERATOR` 可以审核公开故事、处理公开故事举报，但不能管理用户、角色和平台配置，不能读取私人明信片、共同日记或个人记忆。
 - `ADMIN` 不能查看其他用户的邮箱；后台用户列表只使用 `id/nickname/role/createdAt`。`ADMIN` 也不能读取私人信件或私人记忆。
-- 举报证据读取必须是独立、最小、受审计的流程；不得为任何后台角色增加私人内容的批量查询或导出。
+- 举报证据读取必须是独立、最小、受审计的流程；不得为任何后台角色增加私人内容的批量查询或导出。TASK-025 以「举报时冻结 300 字 + 单条读取 + 30 天时效 + 每次审计」实现该要求。
 - 角色授予/撤销只能由 `ADMIN` 执行，必须写审计；不能授予 `GUEST`，不能降级最后一个 `ADMIN`。
 - 前端隐藏后台入口不构成权限控制；所有后台接口继续由 `SessionGuard + RolesGuard` 强制鉴权。
+## SAFETY-11 私人明信片举报、证据与受限处置（TASK-025 实现）
+
+> 2026-11-05 实现并验收。只处理收件人对已送达明信片的举报；不覆盖双城日记、共途与个人记忆。
+
+### 11.1 目标与边界
+
+- 只有**收件人**可以对「已送达且已到点」的明信片发起举报；发件人、第三人、在途、已受限一律 404。
+- 举报不自动隐藏内容；只有工作人员裁决 `RESTRICT_POSTCARD` 才把信件置为受限。
+- 证据是**举报时冻结**的最小快照：正文前 300 个 Unicode 字符 + 白名单元数据（寄出时间、送达时间、是否共途、举报前是否已封锁发件人）。
+- 证据 **30 天**后不可读（410），行与审计保留；不提供列表、搜索、批量读取或导出。
+- 每次读取证据都写 `evidence_access_log`，并累加 `view_count`、记录 `first_viewed_at`。
+- 不向被举报人披露举报人、原因或证据内容；举报人也不收到处置结果通知。
+
+### 11.2 数据模型
+
+- 枚举：`ReportTargetType` 增加 `POSTCARD`；`ReportResolution` 增加 `RESTRICT_POSTCARD`；`NotificationKind` 增加 `POSTCARD_RESTRICTED`；新增 `EvidenceAccessAction`（`VIEW`）。
+- `report_evidence`：`id`、`report_id`（唯一）、`excerpt`（≤300）、`metadata`（JSONB 白名单）、`created_at`、`expires_at`、`first_viewed_at`、`view_count`。
+- `evidence_access_log`：`id`、`evidence_id`、`actor_id`、`action`、`created_at`；只追加，不可修改或删除。
+- `reports` 的检查约束放宽为 `ACTIONED AND resolution_action IN ('REMOVE_STORY','RESTRICT_POSTCARD')`。
+- 不建明信片外键，继续多态引用 + 服务层校验；不新增 `moderation_actions`。
+
+### 11.3 API
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| POST | `/api/v1/safety/reports` | 登录用户（收件人） | body `{ targetType:'POSTCARD', targetId, reason, details? }`；201 `{ id, status, createdAt }` |
+| GET | `/api/v1/moderation/reports/{id}/evidence` | `MODERATOR`, `ADMIN` | 200 证据片段与元数据；404 非私人举报；410 已过期 |
+| POST | `/api/v1/moderation/reports/{id}/decision` | `MODERATOR`, `ADMIN` | `DISMISS` 或 `RESTRICT_POSTCARD`；200 `{ id, status, resolution, resolvedAt }` |
+
+错误：401 `AUTH_REQUIRED`；403 `FORBIDDEN`（工作人员是当事人）；404 `RESOURCE_NOT_ACCESSIBLE`；409 `REPORT_ALREADY_OPEN` / `REPORT_STATE_CONFLICT` / `POSTCARD_STATE_CONFLICT`；410 `EVIDENCE_EXPIRED`；422 `VALIDATION_ERROR`（`details:blank`、`details:length`、`action:invalid`）；429 `RATE_LIMITED`（每账号 24 小时 5 次）。
+
+响应字段白名单：
+
+- 举报队列的私人目标只返回 `{ type:'POSTCARD', story:null, postcard:{ id, status, evidenceAvailable, evidenceExpiresAt, evidenceViewed } }`；
+- 证据只返回 `reportId/targetId/targetStatus/excerpt/metadata/createdAt/expiresAt/firstViewedAt/viewCount`；
+- 不返回完整正文、发件人 ID、邮箱、城市、会话或举报人以外的身份。
+
+### 11.4 裁决与通知
+
+- `DISMISS`：举报关闭，明信片状态不变。
+- `RESTRICT_POSTCARD`：只允许 `DELIVERED → RESTRICTED` 的条件更新；成功后 `body` 对收发双方都为 `null`，列表保留该信。
+- 工作人员是收件人或发件人时 403，需另一名工作人员。
+- 处置成功后给**发件人**写一条 `POSTCARD_RESTRICTED` 通知（事件键 `postcard_restricted:<postcardId>`），失败只记日志不影响裁决。
+- 不通知举报人，不在通知里携带原因、举报人或证据。
+
+### 11.5 验收
+
+- 收件人举报 201；发件人/第三人/在途/已受限 404；重复 409；非法输入 422；匿名 401。
+- 队列不泄露正文、发件人、email；证据恰为前 300 字符且写审计。
+- 证据过期 410 且不含片段；普通用户访问证据 403。
+- 处置后双方 `body` 均为 `null`；发件人一条通知、举报人零条；重复裁决 409。
+- 工作人员是当事人 403；动作与目标类型不匹配 422。
+- 既有公开故事举报、封锁、邮局、共途、信友、记忆与角色测试保持通过。
