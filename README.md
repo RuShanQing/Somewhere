@@ -2,7 +2,7 @@
 
 Somewhere 是一个 Web 优先的慢社交产品：用按距离延迟抵达的明信片、城市故事、善意接力与「共途」，和远方的人交换生活片段。
 
-当前仓库完成 **TASK-001～TASK-023**：可运行的基础工程、账号注册/登录/会话/退出（含单活动会话）、49 条城市目录、最小个人资料与 `/settings`、邮局三栏与距离延迟投递、城市故事草稿/提交/审核/公开故事站、世界记忆地图的业务入口（城市聚合与单城市故事页）、共途的列表/详情与停泊/续程/归档、共途通信许可接入邮局、共途内的回信与引用、最小封锁、双向信友授权、只归本人可见的个人记忆、由两次已送达交换自动形成的双城日记、故事来源的共途邀请/接受/拒绝/取消与故事级邀请开关、`ONE_OFF` 共途在双方各一封送达后由 Worker 自动完成、从已完成/已归档共途发起续程并创建新的 Passage ID，从有效信友发起新共途（复用最近一段已结束共途），公开城市故事举报与驳回/下架，明信片送达的站内通知、通知中心与页头未读红点，`MODERATOR` 角色与权限蕴含，`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面（脚本与 API 两条写入路径都留痕），审核结论通知（审核后即时写入，Worker 按 7 天补发），以及账号安全通知（登录顶替旧会话后即时提醒本人）。共同手帐、私人内容举报、`RESTRICT`、完整安全处置、密码修改与找回密码、通知偏好等功能尚未实现；后台角色固定为 `USER | MODERATOR | ADMIN`，原规划的 `CURATOR` 与精选专题已于 2026-11-05 取消；地图仍不包含任何渲染技术。
+当前仓库完成 **TASK-001～TASK-024**：可运行的基础工程、账号注册/登录/会话/退出（含单活动会话）、49 条城市目录、最小个人资料与 `/settings`、邮局三栏与距离延迟投递、城市故事草稿/提交/审核/公开故事站、世界记忆地图的业务入口（城市聚合与单城市故事页）、共途的列表/详情与停泊/续程/归档、共途通信许可接入邮局、共途内的回信与引用、最小封锁、双向信友授权、只归本人可见的个人记忆、由两次已送达交换自动形成的双城日记、故事来源的共途邀请/接受/拒绝/取消与故事级邀请开关、`ONE_OFF` 共途在双方各一封送达后由 Worker 自动完成、从已完成/已归档共途发起续程并创建新的 Passage ID，从有效信友发起新共途（复用最近一段已结束共途），公开城市故事举报与驳回/下架，明信片送达的站内通知、通知中心与页头未读红点，`MODERATOR` 角色与权限蕴含，`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面（脚本与 API 两条写入路径都留痕），审核结论通知（审核后即时写入，Worker 按 7 天补发），以及账号安全通知（登录顶替旧会话后即时提醒本人）。共同手帐、私人内容举报、`RESTRICT`、完整安全处置、密码修改与找回密码、通知偏好等功能尚未实现；后台角色固定为 `USER | MODERATOR | ADMIN`，原规划的 `CURATOR` 与精选专题已于 2026-11-05 取消；地图仍不包含任何渲染技术。
 
 ## 当前进度
 
@@ -31,9 +31,10 @@ Somewhere 是一个 Web 优先的慢社交产品：用按距离延迟抵达的�
 | TASK-021 | DONE | ROLE-R2：`ADMIN` 用户查找、角色变更、`role_changes` 审计（`API`/`SCRIPT`）、最后管理员保护、自改 403、`/admin/users` 与 `/admin/role-changes` 页面、契约、E2E 与 Smoke |
 | TASK-022 | DONE | NOTICE-02：`STORY_REVIEW_DECIDED` 即时写入、独立 Writer 模块、7 天补发、`/notifications` 文案与 `/discover/mine` 跳转、契约、E2E 与 Smoke |
 | TASK-023 | DONE | NOTICE-07：`ACCOUNT_SECURITY` 账号安全通知、登录顶替旧会话触发、事件键幂等、`/settings` 跳转、契约、E2E 与 Smoke |
-| 下一任务 | 未开始 | 建议从私人内容举报证据流程、`RESTRICT`、Web 健壮性或共同手帐中选择，等待批准 |
+| TASK-024 | DONE | WEB-01：全局错误态、旧 chunk 一次性重载恢复（URL 参数、不用浏览器存储）、`check:web-bundle` 体积门禁接入 `pnpm verify` |
+| 下一任务 | 未开始 | 建议从私人内容举报证据流程、`RESTRICT` 或共同手帐中选择，等待批准 |
 
-详细验收记录见 `tasks/current.md` 与 `tasks/archive/`；最近一次全量证据见 `artifacts/verification/TASK-023/`。
+详细验收记录见 `tasks/current.md` 与 `tasks/archive/`；最近一次全量证据见 `artifacts/verification/TASK-024/`。
 
 ## 技术栈
 
@@ -109,7 +110,8 @@ pnpm --filter @somewhere/api worker
 pnpm lint              # ESLint（TS + Vue）
 pnpm typecheck         # 前端、后端、api-client 严格类型检查
 pnpm build             # Nest 编译 + Vite 构建
-pnpm test:unit         # 认证策略、距离/延迟、明信片与回信资格、故事状态、共途、封锁、信友、个人记忆、双城日记配对、送达通知、Web 路由/客户端
+pnpm check:web-bundle  # Web 产物体积预算（入口 JS/JS 总量/CSS，忽略 sourcemap）
+pnpm test:unit         # 认证策略、距离/延迟、明信片与回信资格、故事状态、共途、封锁、信友、个人记忆、双城日记配对、送达通知、Web 路由/客户端/失败恢复
 pnpm test:integration  # NestJS HTTP + 真实 PostgreSQL（含故事审核、邮局/Worker、共途与回信、封锁、信友、记忆/双城日记、送达通知）
 pnpm test:contract     # OpenAPI 与 packages/api-client 生成产物一致性
 pnpm test:architecture # 层次依赖、跨模块导入、浏览器存储禁令

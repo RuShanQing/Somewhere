@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 import { useAuthStore } from '../shared/stores/auth';
+import { isChunkLoadError, planChunkRetry } from './chunk-recovery';
 import { NAV_ITEMS } from './navigation';
 import { safeRedirectTarget } from './redirect';
 
@@ -211,6 +212,17 @@ router.beforeEach(async (to) => {
   }
 
   return true;
+});
+
+// 发版后旧页面点击懒加载路由会拿到 404 的旧 chunk：整页重载一次即可拿到新构建。
+router.onError((error) => {
+  if (!isChunkLoadError(error)) {
+    return;
+  }
+  const plan = planChunkRetry(window.location.href);
+  if (plan.shouldReload) {
+    window.location.replace(plan.target);
+  }
 });
 
 router.afterEach((to) => {

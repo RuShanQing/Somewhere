@@ -1,6 +1,6 @@
 # Somewhere · 测试与独立验收规则
 
-> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-023 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–23 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知、用户/角色管理、审核结论通知与账号安全通知任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
+> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-024 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–24 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知、用户/角色管理、审核结论通知、账号安全通知与 Web 失败恢复任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
 
 ## 1. 测试的目标
 
@@ -24,6 +24,7 @@ TDD 的 `RED → GREEN → REFACTOR` 用于写新功能；旁路回归是额外�
 | `pnpm lint` | 全仓库 ESLint / 规范检查 |
 | `pnpm typecheck` | 前后端 TypeScript strict |
 | `pnpm build` | Web 与 API 构建 |
+| `pnpm check:web-bundle` | Web 构建产物体积预算（忽略 sourcemap） |
 | `pnpm test:unit` | Vitest 纯函数 / 组件单元测试 |
 | `pnpm test:integration` | API + 测试 PostgreSQL，隔离数据 |
 | `pnpm test:contract` | OpenAPI 输出、客户端生成产物与响应契约一致 |
@@ -197,13 +198,14 @@ Notes: ...
 | `pnpm lint` | 根 `eslint.config.mjs`（TS + Vue + 测试） | PASS |
 | `pnpm typecheck` | `apps/api` tsc、`apps/web` vue-tsc、`packages/api-client` tsc | PASS |
 | `pnpm build` | Nest（tsc，保留装饰器元数据）+ Vite 构建 | PASS |
+| `pnpm check:web-bundle` | `scripts/check-web-bundle.mjs`：entry JS ≤ 160 KB、JS 总量 ≤ 400 KB、CSS 总量 ≤ 30 KB；忽略 sourcemap | PASS |
 | `pnpm test:unit` | 后端 18 文件 / 115 用例；Web 10 文件 / 64 用例（Vitest + SWC） | PASS |
 | `pnpm test:integration` | 11 文件 / 111 用例，NestJS HTTP + 真实 `somewhere_test` 数据库，跑前 `prisma migrate deploy` 与城市种子 | PASS |
 | `pnpm test:contract` | 导出 OpenAPI → `openapi-typescript` → 与提交的 `packages/api-client/src/generated.ts` 比对；覆盖 37 条路径，断言故事公开、地图聚合、共途、封锁、信友与个人记忆契约无邮箱/作者 ID/坐标/接信状态/所有者 ID | PASS |
 | `pnpm test:architecture` | `tests/architecture/check-boundaries.mjs`：跨层/跨模块导入、Prisma 访问边界、浏览器存储禁令；只允许公开 Module/Guard/Service | PASS |
 | `pnpm test:e2e` | Playwright 23 用例，真实 API + PostgreSQL + Vite + Chrome；含故事、地图、邮局、共途、封锁、信友、个人记忆与移动端路径 | PASS |
 | `pnpm test:smoke` | 构建产物 + 真实 HTTP 20 项检查（含故事闭环、地图同源、邮局闭环、共途状态、最小封锁、信友与个人记忆） | PASS |
-| `pnpm verify` | 串行聚合 9 个子门禁，日志写入 `artifacts/verification/<TASK-ID>/verify/<时间戳>/` | PASS（exit 0） |
+| `pnpm verify` | 串行聚合 10 个子门禁，日志写入 `artifacts/verification/<TASK-ID>/verify/<时间戳>/` | PASS（exit 0） |
 
 测试隔离与安全：
 
@@ -892,3 +894,28 @@ pnpm verify
 - 旧行为更新：`test/unit/notification.spec.ts` 原先断言 `ACCOUNT_SECURITY` 不是已知类型；本任务把它改为已知类型，并新增未知类型 `ACCOUNT_SECURITY_UNKNOWN` 仍被拒绝的断言，没有删除类型校验。
 - 故障注入：临时跳过 `AuthService` 的即时通知调用，账号安全集成用例 3 条 FAIL、exit 1（`artifacts/verification/TASK-023/red/verify-failure-proof.log`）；恢复后 6/6 PASS。
 - 最终证据：`artifacts/verification/TASK-023/verify/2026-11-05T03-24-30-500Z`。
+
+## 24. TASK-024 Web 失败恢复与体积门禁测试计划与实测
+
+> 2026-11-05 记录。范围仅限全局错误态、旧 chunk 恢复与构建体积预算；不做移动端页头重构、`main.css` 分层与视觉回归基线。
+
+### 24.1 单元
+
+- `isChunkLoadError` 只命中动态 import / chunk / CSS 预加载失败；普通网络错误、业务错误与 `null` 不命中。
+- `planChunkRetry`：无标记时重载目标带 `sw-chunk-retry=1`，保留原查询参数与 hash；已带标记时不再重载，避免无限刷新。
+- `clearChunkRetryFlag`：清除标记并保留其余查询参数。
+- `app-health`：默认无致命错误；报告置位、重复报告幂等、可重置。
+
+### 24.2 门禁
+
+- `pnpm check:web-bundle`：入口 119.7 KB / 160 KB，JS 总量 269.5 KB / 400 KB，CSS 总量 17.9 KB / 30 KB，PASS。
+- 故障注入：把入口预算临时改为 100 KB 后 `check:web-bundle` exit 1、`pnpm verify` 总结果 FAIL；恢复后 PASS。
+- 架构检查：一次性标记只用 URL 参数，`WEB_NO_SESSION_IN_BROWSER_STORAGE` 保持通过；实现时连注释里出现存储关键词都会被判违规，已改写措辞。
+
+### 24.3 实测
+
+实测（2026-11-05）：后端单元 30 文件 / 192 用例（不变）；Web 单元 16 文件 / 93 用例（新增 2 文件 / 6 条）；集成 22 文件 / 221 用例（不变）；契约 54 条路径（不变）；Playwright 37 用例（不变）；Smoke 31 项（不变）；`pnpm verify` 10/10 PASS、exit 0。
+
+- 故障注入证据：`artifacts/verification/TASK-024/red/bundle-budget-failure.log`。
+- 未覆盖：chunk 失效的浏览器级模拟（需要替换构建产物），由纯函数单测覆盖决策逻辑；错误态 UI 由类型检查与手工路径保证，没有新增 E2E。
+- 最终证据：`artifacts/verification/TASK-024/verify/2026-11-05T03-31-12-482Z`。
