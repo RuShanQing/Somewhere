@@ -12,10 +12,18 @@ async function main(): Promise<void> {
   try {
     const size = Number.isFinite(batchSize) && batchSize > 0 ? batchSize : 50;
     const delivered = await app.get(PostcardDeliveryService).deliverDue(size);
-    const notifications = await app.get(NotificationService).syncDeliveredPostcards();
+    const notificationService = app.get(NotificationService);
+    const notifications = await notificationService.syncDeliveredPostcards();
+    const storyNotifications = await notificationService.syncStoryReviewDecisions();
     const diaries = await app.get(MemoryService).generateDueDiaries(size);
     process.stdout.write(
-      `${JSON.stringify({ delivered, notifications, diaries, at: new Date().toISOString() })}\n`,
+      `${JSON.stringify({
+        delivered,
+        notifications,
+        storyNotifications,
+        diaries,
+        at: new Date().toISOString(),
+      })}\n`,
     );
   } finally {
     await app.close();

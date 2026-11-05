@@ -1,9 +1,12 @@
 import { ApiError } from '../../shared/api/client';
 
-/** 通知类型只有一种是已实现的；未知类型保持中性文案，不臆造业务含义。 */
+/** 只对已实现的通知类型给出固定文案；未知类型保持中性，不臆造业务含义。 */
 export function notificationLabel(kind: string): string {
   if (kind === 'POSTCARD_DELIVERED') {
     return '有一封信到了';
+  }
+  if (kind === 'STORY_REVIEW_DECIDED') {
+    return '你的城市故事有了结果';
   }
   return '有新的消息';
 }

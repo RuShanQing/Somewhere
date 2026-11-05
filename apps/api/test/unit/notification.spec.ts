@@ -44,7 +44,8 @@ describe('通知纯函数', () => {
 
   it('只接受已知通知类型；分页边界固定在 1–50，默认 20', () => {
     expect(isNotificationKind('POSTCARD_DELIVERED')).toBe(true);
-    expect(isNotificationKind('STORY_REVIEW_DECIDED')).toBe(false);
+    expect(isNotificationKind('STORY_REVIEW_DECIDED')).toBe(true);
+    expect(isNotificationKind('ACCOUNT_SECURITY')).toBe(false);
     expect(NOTIFICATION_PAGE_DEFAULT).toBe(20);
     expect(NOTIFICATION_PAGE_MAX).toBe(50);
   });

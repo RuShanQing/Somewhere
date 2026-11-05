@@ -7,8 +7,9 @@ import {
 } from '../src/features/notifications/messages';
 
 describe('通知展示与提示', () => {
-  it('只对送达通知给出固定文案，未知类型保持中性', () => {
+  it('只对已实现的通知类型给出固定文案，未知类型保持中性', () => {
     expect(notificationLabel('POSTCARD_DELIVERED')).toBe('有一封信到了');
+    expect(notificationLabel('STORY_REVIEW_DECIDED')).toBe('你的城市故事有了结果');
     expect(notificationLabel('UNKNOWN')).toBe('有新的消息');
   });
 

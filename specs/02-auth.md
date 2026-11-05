@@ -88,25 +88,24 @@
 - 角色撤销后，原会话下一次请求即失去审核权限。
 - TASK-001 / TASK-002 的认证、会话轮换、Cookie、限流与日志脱敏测试保持通过。
 
-## AUTH-09 角色与权限扩展（TASK-020 实现 MODERATOR，CURATOR 仍规划）
+## AUTH-09 角色与权限扩展（TASK-020 实现 MODERATOR；CURATOR 已移除）
 
-> 2026-10-29 确认目标；2026-11-01 由 TASK-020 实现 R1 最小切片：`users.role` 增加 `MODERATOR`，`RolesGuard` 支持权限蕴含，故事审核与举报处理开放给 `MODERATOR`，授权脚本改为 `role:grant --role=MODERATOR|ADMIN`；2026-11-02 由 TASK-021 实现 R2：`GET/PATCH /admin/users`、`GET /admin/role-changes`、`role_changes` 审计与后台页面。**仍未实现**：`CURATOR`。完整设计、权限矩阵和分阶段顺序见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。
+> 2026-10-29 确认目标；2026-11-01 由 TASK-020 实现 R1 最小切片：`users.role` 增加 `MODERATOR`，`RolesGuard` 支持权限蕴含，故事审核与举报处理开放给 `MODERATOR`，授权脚本改为 `role:grant --role=MODERATOR|ADMIN`；2026-11-02 由 TASK-021 实现 R2：`GET/PATCH /admin/users`、`GET /admin/role-changes`、`role_changes` 审计与后台页面；2026-11-05 产品决定移除规划中的 `CURATOR`，角色集固定为 `USER | MODERATOR | ADMIN`。完整设计、权限矩阵和分阶段顺序见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。
 
-- 正式账号角色目标为 `USER | MODERATOR | CURATOR | ADMIN`；TASK-020 已落地 `USER | MODERATOR | ADMIN`，`CURATOR` 仍需独立产品规范。`GUEST` 只表示未登录，不写入数据库、不创建账号、不发放会话。
-- 本轮采用**单枚举 + 权限蕴含**：`ADMIN` 拥有 `MODERATOR` 与 `CURATOR` 能力；`MODERATOR` / `CURATOR` 同时拥有 `USER` 能力。暂不支持同一账号同时持有 `MODERATOR` 和 `CURATOR`；如后续需要，另做 `user_roles` 架构变更。
+- 正式账号角色为 `USER | MODERATOR | ADMIN`，不再规划 `CURATOR`。`GUEST` 只表示未登录，不写入数据库、不创建账号、不发放会话。
+- 采用**单枚举 + 权限蕴含**：`ADMIN` 拥有 `MODERATOR` 能力；`MODERATOR` 同时拥有 `USER` 能力。暂不支持同一账号同时持有多个后台角色；如后续需要，另做 `user_roles` 架构变更。
 - 角色变更后下一次请求立即生效；`role` 仍是账号属性，不是新的会话状态。
 - `MODERATOR` 审核公开故事与举报，不能管理用户、角色和平台配置，不能读取私人明信片、共同日记或个人记忆，不能审核自己的故事。
-- `CURATOR` 只管理已审核、已发布、已授权且未归档的公开故事精选与专题；不能执行审核决定，不能访问私人内容。`CURATOR` 依赖独立“精选专题”Spec，当前不实现。
 - `ADMIN` 管理用户与角色，但**不能查看其他用户的邮箱**：后台用户列表只返回 `id/nickname/role/createdAt`，支持按 `id` 或 `nickname` 查找，不提供 email 查询、掩码邮箱或邮箱域名。管理员本人通过 `/auth/me` 查看自己的 email 不受影响。
 - `ADMIN` 也不能无条件读取私人明信片、共同日记和个人记忆；角色不构成私人内容的直通权限。
 - 角色授予/撤销只能由 `ADMIN` 执行；不能授予 `GUEST`；不能降级最后一个 `ADMIN`；禁止修改自己的角色；同角色幂等；每次成功变更写入 `role_changes` 审计。
 - 注册、登录、资料修改 DTO 继续不得接受 `role`；前端隐藏入口不构成权限控制。
 - 现有密码哈希、Cookie、单活动会话、Origin 校验、认证限流和日志脱敏规则不因角色扩展改变。
 
-验收（TASK-020 已执行 `MODERATOR` 部分；TASK-021 已执行用户与角色管理部分；`CURATOR` 仍未运行）：
+验收（TASK-020 已执行 `MODERATOR` 部分；TASK-021 已执行用户与角色管理部分）：
 
 - 匿名访问审核/管理接口 401；`USER` 403；`MODERATOR` 可审核；`ADMIN` 可审核和管理。
-- `MODERATOR` / `CURATOR` 不能访问用户与角色管理接口。
+- `MODERATOR` 不能访问用户与角色管理接口。
 - 后台用户列表、角色变更响应、审计、日志和错误中都不出现 email。
 - `ADMIN` 访问他人私人明信片/记忆仍返回 404。
 - 角色变更后下一次请求生效；最后一个管理员不能降级；角色变更审计只追加。

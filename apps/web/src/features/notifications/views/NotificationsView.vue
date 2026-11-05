@@ -144,6 +144,13 @@ onMounted(() => {
                   >
                     {{ notificationLabel(item.kind) }}
                   </RouterLink>
+                  <RouterLink
+                    v-else-if="item.target.type === 'STORY'"
+                    class="delivery-link"
+                    :to="{ name: 'my-stories' }"
+                  >
+                    {{ notificationLabel(item.kind) }}
+                  </RouterLink>
                   <span v-else>{{ notificationLabel(item.kind) }}</span>
                 </p>
                 <p class="notification-note">{{ formatDateTime(item.createdAt) }}</p>

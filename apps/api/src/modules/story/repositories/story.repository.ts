@@ -321,7 +321,7 @@ export class StoryRepository {
     reasonCode: 'PRIVACY' | 'CONTACT_INFO' | 'HARASSMENT' | 'ILLEGAL' | 'OTHER' | null;
     now: Date;
     maxActivePerCity: number;
-  }): Promise<Story> {
+  }): Promise<{ story: Story; reviewActionId: string }> {
     return this.prisma.$transaction(async (tx) => {
       const story = await tx.story.findUnique({ where: { id: input.storyId } });
       if (!story) {
@@ -377,7 +377,7 @@ export class StoryRepository {
         throw AppError.storyStateConflict();
       }
 
-      await tx.storyReviewAction.create({
+      const reviewAction = await tx.storyReviewAction.create({
         data: {
           storyId: story.id,
           moderatorId: input.moderatorId,
@@ -395,8 +395,45 @@ export class StoryRepository {
       if (!result) {
         throw AppError.resourceNotAccessible();
       }
-      return result;
+      return { story: result, reviewActionId: reviewAction.id };
     });
+  }
+
+  /**
+   * 审核结论通知的补发来源：只返回通知所需的最小字段。
+   * 不返回标题、正文、原因码或审核员，避免通知模块接触故事内容。
+   */
+  async listReviewActionsBetween(
+    from: Date,
+    to: Date,
+  ): Promise<
+    Array<{
+      actionId: string;
+      storyId: string;
+      authorId: string;
+      action: StoryReviewDecision;
+      createdAt: Date;
+    }>
+  > {
+    const rows = await this.prisma.storyReviewAction.findMany({
+      where: { createdAt: { gte: from, lte: to } },
+      select: {
+        id: true,
+        storyId: true,
+        action: true,
+        createdAt: true,
+        story: { select: { authorId: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return rows.map((row) => ({
+      actionId: row.id,
+      storyId: row.storyId,
+      authorId: row.story.authorId,
+      action: row.action,
+      createdAt: row.createdAt,
+    }));
   }
 
   private async lockCity(tx: Prisma.TransactionClient, cityId: string): Promise<void> {

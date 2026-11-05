@@ -3,6 +3,7 @@ import type { Notification } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { PostcardReader } from '../postcard/postcard-reader.service';
+import { StoryReviewReader } from '../story/story-review-reader.service';
 import {
   NOTIFICATION_CURSOR_ERROR,
   NOTIFICATION_PAGE_DEFAULT,
@@ -10,6 +11,7 @@ import {
   deliveryNotificationWindow,
   encodeNotificationCursor,
   postcardDeliveredEventKey,
+  storyReviewNotificationWindow,
   type NotificationCursor,
 } from './domain/notification';
 import type {
@@ -20,12 +22,15 @@ import type {
   NotificationUnreadCountDto,
 } from './dto/notification.dto';
 import { NotificationRepository } from './repositories/notification.repository';
+import { NotificationWriter } from './writer/notification-writer.service';
 
 @Injectable()
 export class NotificationService {
   constructor(
     private readonly notifications: NotificationRepository,
     private readonly postcards: PostcardReader,
+    private readonly storyReviews: StoryReviewReader,
+    private readonly writer: NotificationWriter,
   ) {}
 
   async list(
@@ -85,6 +90,23 @@ export class NotificationService {
         userId: item.receiverId,
         postcardId: item.postcardId,
         eventKey: postcardDeliveredEventKey(item.postcardId),
+      })),
+    );
+  }
+
+  /**
+   * 审核结论的补发：审核成功时已经即时写入，这里只补最近 7 天内遗漏的动作。
+   * 重复扫描由 (user_id, kind, event_key) 唯一键兜底。
+   */
+  async syncStoryReviewDecisions(now = new Date()): Promise<number> {
+    const { from, to } = storyReviewNotificationWindow(now);
+    const actions = await this.storyReviews.listReviewActionsBetween(from, to);
+    return this.writer.createStoryReviewDecisions(
+      actions.map((action) => ({
+        userId: action.authorId,
+        storyId: action.storyId,
+        actionId: action.actionId,
+        createdAt: action.createdAt,
       })),
     );
   }

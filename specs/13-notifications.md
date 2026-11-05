@@ -3,6 +3,8 @@
 **优先级：来信通知 P0；细化设置 P1** · 归属：NotificationModule
 
 > TASK-019 实现状态（2026-11-01）：已实现 `POSTCARD_DELIVERED` 最小切片——`notifications` 表、`GET /notifications`、`GET /notifications/unread-count`、`POST /notifications/:id/dismiss`、Worker 投递后派生同步、`/notifications` 页面与页头未读红点。**未实现**：`STORY_REVIEW_DECIDED`、`ACCOUNT_SECURITY`、通知偏好、邮件发送、批量已读、实时推送。详见 NOTICE-06。
+>
+> TASK-022 实现（2026-11-02）：`STORY_REVIEW_DECIDED` 由独立 Writer 模块在审核事务提交后即时写入，Worker 按最近 7 天对账补发；第 20 次迁移只增加两个枚举值与一个索引。详见第 7 节。
 
 ## NOTICE-01 目标
 
@@ -104,3 +106,46 @@
 - 响应无正文、昵称、城市、寄件人 ID、email、密码或会话字段。
 - 通知不改变明信片状态与读取权；既有邮局、共途、日记、信友、封锁、故事、举报与认证回归通过。
 - 数据库拒绝重复 `(user_id, kind, event_key)` 与倒置的 `dismissed_at`。
+
+## 7. TASK-022 审核结论通知（已实现）
+
+> 2026-11-02 完成实现与验收。范围仅限 `STORY_REVIEW_DECIDED`；`ACCOUNT_SECURITY` 与通知偏好仍未实现。
+
+### 7.1 触发与覆盖
+
+- 审核员对城市故事执行 `APPROVE`、`REJECT`、`REMOVE` 后，为故事作者生成一条 `STORY_REVIEW_DECIDED`；
+- 举报裁决触发的 `REMOVE` 复用同一路径；
+- 城市容量满时的 `APPROVE` 也通知，排队细节不写入通知；
+- 作者本人撤回或删除故事不通知；审核员本人不收到通知。
+
+### 7.2 生成与补发
+
+- 审核事务提交后，由独立 `NotificationWriter` 模块 best-effort 写入；失败只记结构化日志，不回滚审核；
+- Worker 与 `run-delivery-once` 按最近 7 天的 `story_review_actions` 对账补发；
+- 事件键 `story_review_decided:<reviewActionId>`；`(user_id, kind, event_key)` 唯一键保证幂等；
+- 通知 `createdAt` 使用审核动作时间；超过 7 天的停机窗口不再补发。
+
+### 7.3 字段与跳转
+
+- 通知只保存 `user_id / kind / target_type=STORY / target_id=storyId / event_key / created_at`；
+- 不保存、不返回审核原因、审核员 ID、举报人、故事标题或正文；
+- Web 统一跳转 `/discover/mine`，未读数与「标记已处理」复用现有逻辑。
+
+### 7.4 验收
+
+- 三种审核结论各生成一条，审核成功后无需等待 Worker；
+- 重复写入、重复扫描、并发同步均不产生第二条；删除通知后 7 天内可补齐；
+- 只有作者可读；他人、非法 UUID、不存在统一 404；
+- 响应与数据库行不含标题、正文、原因、审核员、举报人、email 或会话；
+- 既有送达通知、故事审核、举报、投递与角色测试全部保持通过。
+
+### 7.5 实现记录（TASK-022）
+
+- 数据：第 20 次迁移 `20261102110000_add_story_review_notifications` 只执行 `ALTER TYPE ... ADD VALUE` 两次，并新增 `story_review_actions(created_at)` 索引；无回填。
+- Writer：`notification/writer/` 下的独立 `NotificationWriterModule` 只依赖 Prisma，导出 `NotificationWriter`；Story 与 Notification 均可使用，避免模块循环。
+- 即时写入：`StoryService` 在审核事务提交后调用 Writer，失败只写结构化日志，不回滚审核；事件键为 `story_review_decided:<reviewActionId>`。
+- 补发：`StoryReviewReader.listReviewActionsBetween` 只返回动作 ID、故事 ID、作者 ID、动作与时间；Worker 与 `run-delivery-once` 按 7 天窗口对账。
+- 读取：`NotificationService.syncStoryReviewDecisions()` 使用与即时写入相同的唯一键，重复扫描不产生第二条。
+- Web：`STORY_REVIEW_DECIDED` 文案为「你的城市故事有了结果」，`STORY` 目标统一链接 `/discover/mine`。
+- 契约：路径数仍 54；`NotificationKind` 与 `NotificationTargetType` 各增加一个值，客户端重新生成。
+- 仍未实现：`ACCOUNT_SECURITY`、通知偏好、邮件、实时推送、批量已读、审核详情展示。

@@ -829,6 +829,12 @@ try {
       fail(`通知列表接口缺少 ${name} 查询参数`);
     }
   }
+  if (!notificationSchema.includes('STORY_REVIEW_DECIDED')) {
+    fail('NotificationDto 的 kind 必须包含 STORY_REVIEW_DECIDED');
+  }
+  if (!notificationTargetSchema.includes('STORY')) {
+    fail('NotificationTargetDto 的 type 必须包含 STORY');
+  }
   if (
     /"body"\s*:|"nickname"\s*:|"senderId"\s*:|"sender"\s*:|"email"\s*:|"city"\s*:|centroidLat|centroidLon|password|session|token/i.test(
       notificationAll,

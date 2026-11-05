@@ -2160,7 +2160,7 @@ export interface components {
              * @description 目标类型；当前只有 POSTCARD
              * @enum {string}
              */
-            type: "POSTCARD";
+            type: "POSTCARD" | "STORY";
             /** @description 目标 ID；当前为明信片 ID */
             id: string;
         };
@@ -2171,7 +2171,7 @@ export interface components {
              * @description 通知类型
              * @enum {string}
              */
-            kind: "POSTCARD_DELIVERED";
+            kind: "POSTCARD_DELIVERED" | "STORY_REVIEW_DECIDED";
             target: components["schemas"]["NotificationTargetDto"];
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;

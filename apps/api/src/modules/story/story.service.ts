@@ -1,9 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { City, Story, StoryReviewReason } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { AccountService } from '../auth/account.service';
+import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { CityService } from '../profile/city.service';
 import { ApprovedStoryReader } from './approved-story-reader.service';
 import {
@@ -40,11 +41,14 @@ const DEFAULT_QUEUE_LIMIT = 20;
 
 @Injectable()
 export class StoryService {
+  private readonly logger = new Logger(StoryService.name);
+
   constructor(
     private readonly stories: StoryRepository,
     private readonly publicStories: ApprovedStoryReader,
     private readonly cities: CityService,
     private readonly accounts: AccountService,
+    private readonly notificationWriter: NotificationWriter,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -271,7 +275,7 @@ export class StoryService {
     if (input.action === 'APPROVE' && input.reasonCode !== undefined) {
       throw AppError.validation(['reasonCode:notAllowedForApprove']);
     }
-    const story = await this.stories.decideStory({
+    const { story, reviewActionId } = await this.stories.decideStory({
       storyId: id,
       moderatorId: user.id,
       decision: input.action,
@@ -279,11 +283,33 @@ export class StoryService {
       now: new Date(),
       maxActivePerCity: this.config.storyMaxActivePerCity,
     });
+    await this.notifyReviewDecision(story, reviewActionId);
     return {
       id: story.id,
       reviewStatus: story.reviewStatus,
       publishedAt: story.publishedAt?.toISOString() ?? null,
     };
+  }
+
+  /**
+   * 审核已提交后尽力通知作者；通知失败不回滚审核，Worker 会在 7 天内补齐。
+   * 不记录标题、正文、原因或审核员，日志只保留两个 ID。
+   */
+  private async notifyReviewDecision(story: Story, reviewActionId: string): Promise<void> {
+    try {
+      await this.notificationWriter.createStoryReviewDecisions([
+        {
+          userId: story.authorId,
+          storyId: story.id,
+          actionId: reviewActionId,
+          createdAt: story.reviewedAt ?? new Date(),
+        },
+      ]);
+    } catch {
+      this.logger.error(
+        `story_review_notification_failed storyId=${story.id} reviewActionId=${reviewActionId}`,
+      );
+    }
   }
 
   /**

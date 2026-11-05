@@ -683,6 +683,35 @@ async function runHttpChecks() {
   assert(decision.status === 200, `审核通过返回 ${decision.status}`);
   assert((await decision.json()).reviewStatus === 'APPROVED', '审核通过状态不正确');
 
+  // ---- 审核结论通知：即时写入 + 补发不重复 ----
+  const reviewNoticeResponse = await fetch(`${apiBase}/api/v1/notifications?limit=20`, {
+    headers: { cookie: loginSession.pair },
+  });
+  assert(reviewNoticeResponse.status === 200, `审核结论通知返回 ${reviewNoticeResponse.status}`);
+  const reviewNoticeText = await reviewNoticeResponse.text();
+  const reviewNoticeBody = JSON.parse(reviewNoticeText);
+  const reviewNotice = reviewNoticeBody.items.find(
+    (item) => item.kind === 'STORY_REVIEW_DECIDED' && item.target.id === storyDraft.id,
+  );
+  assert(reviewNotice, '作者没有收到审核结论通知');
+  assert(!/"body"\s*:|"title"\s*:|reasonCode|moderatorId|"email"\s*:/.test(reviewNoticeText), '审核结论通知泄露额外字段');
+
+  const reviewSync = spawnSync('node', ['dist/tools/run-delivery-once.js'], {
+    cwd: apiRoot,
+    env,
+    stdio: 'pipe',
+  });
+  assert(reviewSync.status === 0, '审核结论通知补发扫描失败');
+  const afterReviewSync = await fetch(`${apiBase}/api/v1/notifications?limit=20`, {
+    headers: { cookie: loginSession.pair },
+  });
+  const afterReviewSyncBody = await afterReviewSync.json();
+  assert(
+    afterReviewSyncBody.items.filter((item) => item.kind === 'STORY_REVIEW_DECIDED').length === 1,
+    '审核结论通知在补发后重复',
+  );
+  pass('审核结论：审核通过后即时通知作者，补发扫描不重复，且不含标题/正文/原因');
+
   const publicAfter = await fetch(`${apiBase}/api/v1/stories`);
   const publicAfterText = await publicAfter.text();
   assert(publicAfter.status === 200, `公开故事列表返回 ${publicAfter.status}`);

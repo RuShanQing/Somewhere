@@ -6,16 +6,19 @@
  * 本文件不依赖 NestJS / Prisma / 数据库。
  */
 
-export const NOTIFICATION_KINDS = ['POSTCARD_DELIVERED'] as const;
-export const NOTIFICATION_TARGET_TYPES = ['POSTCARD'] as const;
+export const NOTIFICATION_KINDS = ['POSTCARD_DELIVERED', 'STORY_REVIEW_DECIDED'] as const;
+export const NOTIFICATION_TARGET_TYPES = ['POSTCARD', 'STORY'] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export type NotificationTargetType = (typeof NOTIFICATION_TARGET_TYPES)[number];
 
 /** 扫描窗口：每次 Worker 扫描都重看最近 7 天的已送达记录，重复项由唯一键去重。 */
 export const DELIVERY_NOTIFICATION_WINDOW_DAYS = 7;
+/** 审核结论同样按 7 天窗口对账，超过窗口的停机不再补发。 */
+export const STORY_REVIEW_NOTIFICATION_WINDOW_DAYS = 7;
 export const NOTIFICATION_EVENT_KEY_MAX_LENGTH = 120;
 export const POSTCARD_DELIVERED_EVENT_PREFIX = 'postcard_delivered';
+export const STORY_REVIEW_DECIDED_EVENT_PREFIX = 'story_review_decided';
 
 export const NOTIFICATION_PAGE_DEFAULT = 20;
 export const NOTIFICATION_PAGE_MAX = 50;
@@ -28,6 +31,19 @@ export function isNotificationKind(value: string): value is NotificationKind {
 /** 同一封明信片只产生一条送达通知；唯一键是 (user_id, kind, event_key)。 */
 export function postcardDeliveredEventKey(postcardId: string): string {
   return `${POSTCARD_DELIVERED_EVENT_PREFIX}:${postcardId}`;
+}
+
+/** 一次审核动作只产生一条结论通知；动作 ID 同时保证补发幂等。 */
+export function storyReviewDecidedEventKey(reviewActionId: string): string {
+  return `${STORY_REVIEW_DECIDED_EVENT_PREFIX}:${reviewActionId}`;
+}
+
+export function storyReviewNotificationWindow(
+  now: Date,
+  days = STORY_REVIEW_NOTIFICATION_WINDOW_DAYS,
+): DeliveryNotificationWindow {
+  const from = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+  return { from, to: now };
 }
 
 export interface DeliveryNotificationWindow {

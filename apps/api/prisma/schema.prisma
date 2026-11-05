@@ -125,10 +125,12 @@ enum ReportResolution {
 
 enum NotificationKind {
   POSTCARD_DELIVERED
+  STORY_REVIEW_DECIDED
 }
 
 enum NotificationTargetType {
   POSTCARD
+  STORY
 }
 
 model User {
@@ -320,6 +322,7 @@ model StoryReviewAction {
 
   @@index([storyId, createdAt])
   @@index([moderatorId, createdAt])
+  @@index([createdAt])
   @@map("story_review_actions")
 }
 

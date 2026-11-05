@@ -1,176 +1,168 @@
-# 当前开发任务 · TASK-021
+# 当前开发任务 · TASK-022
 
-状态：**DONE（TASK-021 已完成并通过门禁，等待下一任务指令）**
+状态：**DONE（TASK-022 已完成并通过门禁，等待下一任务指令）**
 
-任务名称：**ROLE-R2 切片：`ADMIN` 用户查找、角色变更、审计与后台页面**
+任务名称：**NOTICE-02 切片：审核结论站内通知 `STORY_REVIEW_DECIDED`**
 
-任务类型：P1 后台角色
+任务类型：P0 通知
 
-优先级：P1
+优先级：P0
 
-变更授权：本文件确认后才授权范围；TASK-020 验收记录已归档到 `tasks/archive/TASK-020.md`。
+变更授权：本文件确认后才授权范围；TASK-021 验收记录已归档到 `tasks/archive/TASK-021.md`。
 
 ## 1. 背景与目标
 
-`specs/15-roles-and-permissions.md` 把 R2 定义为 R1（TASK-020）之后的一步。仓库现状是：
+`specs/13-notifications.md` 的 NOTICE-02 把三种通知列为 P0，但 TASK-019 只实现了 `POSTCARD_DELIVERED`：
 
-- 角色只能通过非生产脚本 `pnpm role:grant --email=… --role=…` 修改；
-- 没有任何 HTTP 用户查询或角色变更入口，后台无法自助完成授权；
-- 没有 `role_changes` 审计表，角色变更不可追溯；
-- 没有最后管理员保护、没有自改限制；
-- `/admin/users`、`/admin/role-changes` 页面不存在（`docs/architecture.md` §9 明确列为规划）。
+- `STORY_REVIEW_DECIDED`：作者提交的公开故事获得审核结论；
+- `ACCOUNT_SECURITY`：需要用户处理的账号安全事件；
+- 当前作者只能回 `/discover/mine` 自己看状态，故事被驳回或因举报下架都没有任何提示。
 
 本任务只做：
 
 ```text
-ADMIN 按 id 或 nickname 找到用户（响应不含 email）
-→ 把用户角色改为 USER / MODERATOR / ADMIN
-→ 拒绝授予 GUEST、拒绝自改、拒绝降级最后一个 ADMIN
-→ 变更与 role_changes 审计同事务写入；重复设置幂等
-→ 非生产脚本 role:grant 也写 source=SCRIPT 审计
-→ 目标用户下一次请求即按新角色鉴权
-→ ADMIN 可分页查看角色变更审计
-→ Web 提供 /admin/users 与 /admin/role-changes
+MODERATOR 通过 / 驳回 / 下架某篇城市故事
+→ 事务提交后立即写入一条 STORY_REVIEW_DECIDED 通知
+→ 通知只指向故事 ID，不含审核原因、正文、审核员身份
+→ 同一审核动作重复写入 / Worker 对账仍只有一条
+→ 作者在 /notifications 看到，页头未读红点随之增加
 ```
 
-不实现 `CURATOR`、一人多角色、邮箱查询/导出、用户删除、平台配置、私人内容访问。
+不实现账号安全通知、通知偏好、邮件、实时推送与批量已读，也不改变任何审核规则。
 
 ## 2. 与既有规范的关系
 
 | 来源 | 要求 | 本任务处理 |
 |---|---|---|
-| `specs/15` ROLE-06 | `GET /admin/users`、`PATCH /admin/users/:id/role`、`GET /admin/role-changes` | 三个端点全部实现 |
-| `specs/15` ROLE-05.2 | `role_changes` 审计表 | 第 19 次迁移新增表、`source` 枚举与索引 |
-| `specs/15` ROLE-06.1 | 列表只返回 `id/nickname/role/createdAt`，不返回 email 明文/掩码/哈希/域名 | DTO 与查询投影双重保证 |
-| `specs/15` ROLE-06.2 | 不能授予 GUEST、不能降级最后 ADMIN、禁止自改、幂等 | 已锁定，见第 3 节 |
-| `specs/15` ROLE-AC-04/05 | 用户查找、变更生效、权限拒绝、审计、最后管理员、自改、幂等 | 转为第 7 节验收条件 |
-| `docs/architecture.md` §4 | 角色管理归 `AuthModule.RoleService`，不新增 `AdminModule` 直连 `users` | 新增 `RoleService` + `AdminUsersController` 于 AuthModule |
-| `AGENTS.md` §4 不变量 11 | `ADMIN` 不能查看他人邮箱，不能读取私人内容；角色授予必须审计 | 不读取 `postcards`/`memories`；API 与脚本两条写入路径都审计 |
+| `specs/13` NOTICE-02 | `STORY_REVIEW_DECIDED` 属 P0，仅通知状态，不公开审核详情 | 新增通知类型与目标类型 |
+| `specs/13` NOTICE-03 | 同一事件只生成一条；通知不携带正文、昵称、城市 | `(user_id, kind, event_key)` 唯一键 + 最小字段 |
+| `specs/13` NOTICE-04/05 | 复用 `GET /notifications`、未读数与 dismiss；不改变读取权 | 不新增端点 |
+| `specs/12` SAFETY-02/04 | 审核结论来自故事审核动作，包括举报下架 | 复用 `story_review_actions`，不读取举报人或私人内容 |
+| `docs/architecture.md` §4 | `NotificationModule` 单向依赖其他模块的 Reader | 新增独立 Writer 模块，避免 `Story ⇄ Notification` 循环 |
+| `AGENTS.md` §4 不变量 3 | 不显示公开已读回执、在线状态、催促回复 | 审核结论不是社交已读，不显示审核员与已读状态 |
 
 ## 3. 已确认决策（2026-11-02 grilling）
 
 | 编号 | 决策 | 结论 |
 |---|---|---|
-| R2-D1 | 自改角色 | 一律禁止，先于幂等判定；403 `FORBIDDEN`，不写审计 |
-| R2-D2 | 最后管理员并发 | 事务内 `SELECT id FROM users WHERE role='ADMIN' ORDER BY id FOR UPDATE` 锁全部管理员行后计数；降级且仅剩 1 人时 409 `ROLE_CHANGE_CONFLICT` |
-| R2-D3 | 会话 | 不撤销；角色是账号属性，下一次请求按新角色鉴权 |
-| R2-D4 | 审计身份 | 表只存 `actor_id/target_user_id/from_role/to_role/source/created_at`；读取时联查当前昵称返回 `{ id, nickname }`；脚本行 `actor` 为 `null` |
-| R2-D5 | 用户查找 | `query` 可空；空或纯空白为浏览模式；UUID 精确匹配 `id`；其余按 `nickname` 大小写不敏感包含匹配；默认 20、最大 50；`createdAt DESC, id DESC` 游标 |
-| R2-D6 | 页面 | `/admin/users` 与 `/admin/role-changes` 两个独立路由 |
-| R2-D7 | 脚本审计 | `role_changes.source` 枚举 `API/SCRIPT`；`actor_id` 可空；脚本写 `source=SCRIPT, actor_id=NULL`，API 写 `source=API, actor_id=操作者` |
-| R2-D8 | 状态码 | 匿名 401；非 `ADMIN` 403；自改 403；目标不存在 404；非法角色 / `GUEST` / 空值 422；最后管理员 409 |
-| R2-D9 | 原因字段 | 不新增 `reason`；审计只记录谁在何时把谁从什么改成什么 |
-| R2-D10 | PATCH 响应 | 返回更新后的完整 `AdminUserDto`（`id/nickname/role/createdAt`） |
-| R2-D11 | 审计查询 | 只按 `createdAt DESC, id DESC` 游标分页；不提供按目标过滤或导出 |
-| R2-D12 | 晋升边界 | 允许提升为 `ADMIN`；只禁止 `GUEST` 与未知值 |
+| R22-D1 | 生成方式 | 拆出 `NotificationWriterModule`：决策事务提交后立即 best-effort 写入；Worker 按窗口对账补发。依赖方向为 `Story → Writer`、`Notification → Story + Writer`，Writer 只依赖 Prisma，无模块循环 |
+| R22-D2 | 覆盖结论 | `APPROVE`、`REJECT`、`REMOVE` 全部通知，包含举报触发的下架与城市满容量排队中的通过 |
+| R22-D3 | 跳转目标 | 统一 `/discover/mine`；通知不携带审核状态 |
+| R22-D4 | 补发窗口 | 最近 7 天的审核动作，唯一键去重；超过 7 天的停机不再补发，写入 `specs/13` |
+| R22-D5 | 事件键 | `story_review_decided:<reviewActionId>`，长度在 `VARCHAR(120)` 内 |
+| R22-D6 | 通知时间 | `createdAt` 使用审核动作时间，保证列表顺序与补发一致 |
+| R22-D7 | 失败处理 | 通知写入失败不回滚审核；只记结构化日志，由 Worker 在 7 天窗口内补齐 |
+| R22-D8 | 作者自身动作 | 作者撤回或删除故事不通知；只处理审核员的审核结论 |
+| R22-D9 | 内容最小化 | 不保存、不返回审核原因、审核员、举报人、标题或正文 |
 
 ## 4. 功能范围
 
 ### 4.1 数据库
 
-新增一次迁移（第 19 次）`add_role_changes`：
+新增第 20 次迁移：
 
-- 枚举 `RoleChangeSource`：`API`、`SCRIPT`。
-- 表 `role_changes`：
-  - `id UUID PK`
-  - `actor_id UUID NULL` FK → `users(id)`（`SCRIPT` 行为空）
-  - `target_user_id UUID NOT NULL` FK → `users(id)`
-  - `from_role UserRole NOT NULL`
-  - `to_role UserRole NOT NULL`
-  - `source RoleChangeSource NOT NULL`
-  - `created_at TIMESTAMPTZ NOT NULL`
-- 检查约束：`(source = 'API' AND actor_id IS NOT NULL AND actor_id <> target_user_id) OR (source = 'SCRIPT' AND actor_id IS NULL)`。
-- 索引：`(created_at DESC, id DESC)`、`(target_user_id, created_at DESC)`。
-- 不保存 email、昵称、会话值或私人内容；不提供更新/删除入口。
+- `NotificationKind` 增加 `STORY_REVIEW_DECIDED`；
+- `NotificationTargetType` 增加 `STORY`；
+- `story_review_actions` 增加 `created_at` 索引，供窗口扫描；
+- 不新增表、不回填既有通知、不在同一迁移中使用新枚举值写数据。
 
 ### 4.2 后端
 
-- `AuthModule` 新增 `RoleService` 与 `AdminUsersController`；`RoleService` 是唯一写 `users.role` 与 `role_changes` 的位置，同事务完成。
-- `GET /admin/users`：`ADMIN`；查询参数 `query?`、`cursor?`、`limit?`；DTO 固定 `id/nickname/role/createdAt`；不支持 email 查询。
-- `PATCH /admin/users/:id/role`：`ADMIN`；body `{ role }`；顺序为：目标存在 → 自改 → 角色合法 → 幂等 → 最后管理员 → 事务内更新 + 审计。
-- `GET /admin/role-changes`：`ADMIN`；游标分页；返回 `actor/target` 当前昵称、`fromRole/toRole/source/createdAt`。
-- 新增错误码 `ROLE_CHANGE_CONFLICT`（409）；不新增 `AdminModule`，不读取 `postcards`/`memories`。
-- `apps/api/scripts/grant-role.mjs`：角色变更同样写 `source=SCRIPT`、`actor_id=NULL` 的审计；同角色不写；仍拒绝生产环境与非法角色，失败退出非 0。
+**Writer 模块**（`modules/notification/writer/`）：
+
+- `NotificationWriterModule` 只导入 `PrismaModule`，导出 `NotificationWriter`；
+- `NotificationWriter.createStoryReviewDecisions(rows)` 接收 `{ userId, storyId, actionId, createdAt }`，生成 `event_key` 并 `createMany({ skipDuplicates: true })`；
+- 不读取、不依赖 Story / Postcard / Passage。
+
+**Story 侧**：
+
+- `StoryRepository.decideStory` 返回值增加本次写入的 `reviewActionId`（内部返回结构，不改 HTTP 响应）；
+- `StoryService` 在事务提交后调用 Writer，`try/catch` 记录结构化日志；失败不影响审核结果；
+- `removeStoryForModeration` 复用 `decideStory`，因此举报下架自动通知；
+- `StoryModule` 导入 `NotificationWriterModule`，不导入 `NotificationModule`。
+
+**Notification 侧**：
+
+- 新增 `StoryReviewReader.listReviewActionsBetween(from, to)`，只返回 `{ actionId, storyId, authorId, action, createdAt }`，不返回标题、正文、原因码或审核员；
+- `NotificationService.syncStoryReviewDecisions(now)` 按 7 天窗口读取动作并调用 Writer；
+- `NotificationModule` 导入 `StoryModule` 与 `NotificationWriterModule`；
+- Worker 与 `run-delivery-once` 增加该同步；失败只记日志，不影响投递、日记或审核。
 
 ### 4.3 契约
 
-- OpenAPI 路径数 51 → 54；新增 `AdminUserDto`、`AdminUserListDto`、`UpdateUserRoleDto`、`RoleChangeDto`、`RoleChangeListDto`，`RoleChangeDto.actor` 可空。
-- `packages/api-client` 重新生成；契约检查断言 `UserRole` 仍为三值、用户列表 DTO 不含 `email` 字段、`source` 枚举为两值。
+- 路径数仍为 54；`NotificationKind`、`NotificationTargetType` 枚举各增加一个值。
+- `packages/api-client` 重新生成；契约检查断言两个新枚举值，且通知 DTO 不含标题/正文/原因/审核员/举报人/email。
 
 ### 4.4 Web
 
-- `shared/authz/roles.ts` 增加 `isAdminRole`；会话 store 暴露 `isAdmin`。
-- 新增 `/admin/users`：搜索框（id 或 nickname）、结果列表、角色选择与二次确认、成功/失败提示、空态与错误态。
-- 新增 `/admin/role-changes`：审计列表、游标加载更多、`source=SCRIPT` 行显示「系统脚本」、空态。
-- 页头 `ADMIN` 增加「用户管理」入口；`MODERATOR` 与 `USER` 不显示，直达跳 `/forbidden`。
-- 390px、键盘操作、表单标签、`aria-live` 提示；不显示 email、不提供导出。
+- `notificationLabel` 增加「你的城市故事有了结果」；
+- `STORY` 目标统一链接 `/discover/mine`；
+- 列表、未读红点、标记已处理与分页复用现状，不新增页面。
+
+### 4.5 架构检查
+
+- `tests/architecture/check-boundaries.mjs` 的 `PUBLIC_MODULE_API` 增加 `notification-writer.service`；
+- `docs/architecture.md` 记录 Writer 模块职责与两条依赖边，明确 Writer 不反向依赖 Story。
 
 ## 5. 明确不做
 
-- `CURATOR`、精选故事/城市专题；
-- 一人多角色、`user_roles` 表、通用 RBAC、权限点编辑器；
-- 按 email 查询、邮箱掩码展示、用户导出/批量操作；
-- 用户创建、删除、封禁、改密码、改昵称；
-- 平台配置管理；
-- 私人明信片、双城日记、个人记忆的任何读取或举报证据流程；
-- `RESTRICT`、通用安全处置、申诉；
-- 通知、邮件、实时推送；
-- 修改投递、审核、封锁、记忆可见性规则。
+- `ACCOUNT_SECURITY` 通知、通知偏好、邮件、实时推送、批量已读；
+- 审核原因、审核员身份、故事标题/正文、举报人信息；
+- 作者本人撤回或删除故事的通知；
+- 修改审核状态机、城市容量、排队提升或举报裁决规则；
+- 后台通知管理、通知导出；
+- 内容策展人角色（`CURATOR` 已于 2026-11-05 从角色模型移除）、私人内容举报、`RESTRICT`。
 
 ## 6. 工作拆分
 
-- [x] `T21-01` 归档 TASK-020；grilling 确认第 3 节决策；任务卡与 `specs/15` 状态同步。
-- [x] `T21-02` RED：集成（403/404/422/409/幂等/审计/最后管理员/自改/无 email）、契约、Web 单元、E2E 入口。
-- [x] `T21-03` 迁移 `role_changes` 与 Prisma Client。
-- [x] `T21-04` `RoleService`、三个端点、错误码与事务。
-- [x] `T21-05` DTO、OpenAPI、客户端与契约断言。
-- [x] `T21-06` `grant-role.mjs` 写 `SCRIPT` 审计。
-- [x] `T21-07` Web `/admin/users`、`/admin/role-changes`、守卫与页头入口。
-- [x] `T21-08` 集成 / E2E / Smoke 补齐。
-- [x] `T21-09` 全量 `pnpm verify`、故障注入、证据归档与文档同步。
+- [x] `T22-01` 归档 TASK-021；grilling 确认第 3 节决策。
+- [x] `T22-02` RED：单元事件键、集成三种结论与去重、契约枚举、E2E/Smoke 入口。
+- [x] `T22-03` 第 20 次迁移与 Prisma Client。
+- [x] `T22-04` `StoryRepository.decideStory` 返回动作 ID；新增 `StoryReviewReader`。
+- [x] `T22-05` `NotificationWriterModule` 与 Story 决策后的即时写入、失败隔离。
+- [x] `T22-06` `syncStoryReviewDecisions` 与 Worker / `run-delivery-once` 接入。
+- [x] `T22-07` 契约、客户端、Web 文案与跳转。
+- [x] `T22-08` 集成 / E2E / Smoke 补齐。
+- [x] `T22-09` 全量 `pnpm verify`、故障注入、证据归档与文档同步。
 
 ## 7. 验收条件
 
-### AC-01 · 用户查找与最小字段
+### AC-01 · 结论覆盖与即时性
 
-`ADMIN` 可浏览最新用户（默认 20、最大 50、`createdAt DESC, id DESC` 游标）；`query` 为 UUID 时精确命中 `id`，其余按 `nickname` 大小写不敏感包含匹配；响应只含 `id/nickname/role/createdAt`，任何条目都不出现 `email`、`emailNormalized`、`emailVerified`；`MODERATOR`/`USER` 403，匿名 401，非法游标 422。
+`APPROVE`、`REJECT`、`REMOVE` 各生成一条通知；举报触发的 `REMOVE` 同样生成；作者撤回或删除不生成；审核员本人不收到通知；审核成功后无需等待 Worker 即可看到通知。
 
-### AC-02 · 角色变更
+### AC-02 · 去重、补发与失败隔离
 
-`ADMIN` 可在 `USER/MODERATOR/ADMIN` 之间变更（含提升为 `ADMIN`）；目标用户下一次请求即获得/失去对应能力（例如降为 `USER` 后审核队列 403）；不允许 `GUEST`、未知角色、空值（422）；响应返回完整 `AdminUserDto`。
+同一审核动作重复写入、重复 Worker 扫描或并发同步都只有一条；删除通知后重新同步可在 7 天窗口内补齐；通知写入失败不影响审核状态与故事可见性。
 
-### AC-03 · 安全约束与并发
+### AC-03 · 权限与隐私
 
-自改角色一律 403（含同角色请求），不写审计；降级最后一名 `ADMIN` 返回 409 `ROLE_CHANGE_CONFLICT`；两名 `ADMIN` 并发互相降级时只有一个成功，另一个 409，数据库始终至少保留 1 个 `ADMIN`；目标不存在 404；重复设置同一角色 200 且不新增审计。
+只有故事作者能读到这条通知；他人通知、非法 UUID、不存在统一 404；通知与响应不含标题、正文、审核原因、审核员 ID、举报人、email 或会话。
 
-### AC-04 · 审计
+### AC-04 · 契约
 
-每次成功变更恰好写一条 `role_changes`，`source=API` 时 `actorId` 为操作者，`source=SCRIPT` 时 `actorId` 为空；同角色不写；审计与角色更新同事务（审计写入失败时角色不变）；读取返回 `actor/target` 当前昵称（脚本行为 `null`）、`fromRole/toRole/source/createdAt`；只追加，无修改/删除接口；响应不含 email。
+路径数仍 54；`NotificationKind` 含 `STORY_REVIEW_DECIDED`、`NotificationTargetType` 含 `STORY`；生成客户端与 OpenAPI 完全一致。
 
-### AC-05 · 权限与隐私
+### AC-05 · Web
 
-`MODERATOR`、`USER` 调用三个端点均 403；`ADMIN` 访问他人明信片、双城日记、个人记忆仍 404；后台接口不得返回任何私人内容或邮箱；脚本仍拒绝生产环境与非法角色。
+作者在 `/notifications` 看到对应文案与未读红点，点击进入 `/discover/mine`；标记已处理与分页不回归；390px 与键盘可用。
 
-### AC-06 · 契约
+### AC-06 · 回归与门禁
 
-OpenAPI 路径数 51 → 54；三个新路径与 DTO 与生成客户端一致；`UserRole` 仍为 `USER/MODERATOR/ADMIN`；`RoleChangeSource` 为 `API/SCRIPT`；用户列表 DTO 无 `email` 字段。
+TASK-001～021 既有测试保持通过；`pnpm lint`、`typecheck`、`build`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`pnpm verify` 实际运行 exit 0；故障注入后返回非 0 并恢复。
 
-### AC-07 · Web
+### AC-07 · 文档
 
-`ADMIN` 登录后页头出现「用户管理」，可进入两个页面完成查找、变更与审计查看；`MODERATOR`/`USER` 看不到入口且直达 `/forbidden`；390px 与键盘可用；错误文案覆盖 403/404/409/422；脚本来源行显示「系统脚本」。
-
-### AC-08 · 回归与门禁
-
-TASK-001～020 既有测试保持通过；`pnpm lint`、`typecheck`、`build`、`test:unit`、`test:integration`、`test:contract`、`test:architecture`、`test:e2e`、`test:smoke`、`pnpm verify` 实际运行 exit 0；故障注入后返回非 0 并恢复。
+`specs/13` 状态与 7 天补发窗口、`specs/00-index`、`docs/architecture`、`docs/testing`、`README`、任务卡同步；明确 `ACCOUNT_SECURITY` 与通知偏好仍未实现。
 
 ## 8. 开发步骤
 
-1. 确认进入实现，RED：接口权限、查找、变更、审计、最后管理员、自改、幂等、契约、Web 入口。
+1. 确认进入实现，RED：事件键、三种结论、即时写入、去重、补发、权限、契约、Web。
 2. 迁移与 Prisma Client。
-3. `RoleService` 与三个端点。
-4. DTO、OpenAPI、客户端、契约断言。
-5. `grant-role.mjs` 写 `SCRIPT` 审计。
-6. Web 两个页面与守卫。
+3. `decideStory` 返回动作 ID、`StoryReviewReader`。
+4. `NotificationWriterModule` 与 Story 即时写入。
+5. 同步服务与 Worker 接入。
+6. 契约、客户端与 Web。
 7. 集成 / E2E / Smoke、全量门禁、故障注入与证据归档。
 
 ## 9. 执行记录（已完成）
@@ -179,35 +171,46 @@ TASK-001～020 既有测试保持通过；`pnpm lint`、`typecheck`、`build`、
 |---|---|
 | 开始时间 | 2026-11-02（UTC+8） |
 | 环境 | macOS；Node v24.20.0；pnpm 12.15.0；PostgreSQL 17.11；Playwright 1.64.1 + 本机 Chrome |
-| 决策 | 两轮 grilling，D1–D12 全部确认（第 3 节） |
-| 代码变更 | 第 19 次迁移 `20261102090000_add_role_changes`（`role_changes` + `RoleChangeSource`）；`auth/domain/role-change.ts`；`auth/repositories/role.repository.ts`；`auth/role.service.ts`；`auth/admin-users.controller.ts`；`auth/dto/admin-user.dto.ts`；`AppError.roleChangeConflict`；`AuthModule` 注册；`grant-role.mjs` 写 `SCRIPT` 审计；OpenAPI 51 → 54 与客户端再生成；Web `isAdminRole`/`isAdmin`、路由与页头入口、`/admin/users`、`/admin/role-changes`、样式 |
-| 新增 / 更新测试 | 后端单元 28 文件 / 186 用例（新增 1 文件 / 11 用例）；Web 单元 14 文件 / 87 用例（新增 2 用例）；集成 20 文件 / 207 用例（新增 1 文件 / 11 条）；契约 54 条路径（新增 3 条）；Playwright 35 用例（新增 3 条）；Smoke 29 项（新增 1 项） |
+| 决策 | D1–D9 全部确认（第 3 节）；D1 选择独立 Writer 模块 |
+| 代码变更 | 第 20 次迁移 `20261102110000_add_story_review_notifications`（两个枚举值 + `story_review_actions(created_at)` 索引）；`notification/domain/notification.ts`；`notification/writer/`（Module / Service / Repository）；`StoryRepository.decideStory` 返回 `reviewActionId` 并新增窗口读取；`StoryReviewReader`；`StoryService` 即时写入与失败隔离；`NotificationService.syncStoryReviewDecisions`；Worker / `run-delivery-once` 接入；架构白名单；Web 文案与 `/discover/mine` 跳转；契约枚举断言 |
+| 新增 / 更新测试 | 后端单元 29 文件 / 189 用例（新增 1 文件 / 3 用例，更新 1 条旧断言）；Web 单元 14 文件 / 87 用例（文案断言更新）；集成 21 文件 / 215 用例（新增 1 文件 / 8 条）；契约 54 条路径（新增两个枚举值）；Playwright 36 用例（新增 1 条，含 390px 断言）；Smoke 30 项（新增 1 项） |
 | 实际运行命令 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm test:unit`、`pnpm test:integration`、`pnpm test:contract`、`pnpm test:architecture`、`pnpm test:e2e`、`pnpm test:smoke`、`pnpm verify`；故障注入后重跑目标用例 |
-| 通过项 | 全部命令 exit 0；`pnpm verify` 9/9 PASS；证据 `artifacts/verification/TASK-021/verify/2026-11-02T09-00-52-447Z` |
-| 未通过 / 阻塞 | 无遗留阻塞。首次 E2E 两次失败均为测试写法问题：同上下文二次注册被 `guestOnly` 重定向；角色文案与下拉选项冲突。分别改为独立上下文与 `.status-pill` 断言，未放宽断言 |
+| 通过项 | 全部命令 exit 0；`pnpm verify` 9/9 PASS；证据 `artifacts/verification/TASK-022/verify/2026-11-02T11-04-29-360Z` |
+| 未通过 / 阻塞 | 无遗留阻塞。旧单元测试曾断言 `STORY_REVIEW_DECIDED` 不是已知类型，本任务按新行为更新该断言并保留 `ACCOUNT_SECURITY` 仍被拒绝的校验；未放宽类型检查 |
 | 验收结论 | **DONE · PASS** |
 
 ### 9.1 验收证据（实测）
 
 | 验收项 | 证据 | 结果 |
 |---|---|---|
-| AC-01 用户查找与最小字段 | 集成：响应字段恰为 `createdAt/id/nickname/role` 且无 email；浏览、UUID、昵称包含、空结果；`limit=51` 与非法游标 422 | PASS |
-| AC-02 角色变更 | 集成：USER→MODERATOR 后审核队列 200；降回 USER 后 403；USER→ADMIN 允许；`GUEST`/未知/空 422；响应为完整 `AdminUserDto` | PASS |
-| AC-03 安全约束与并发 | 集成：自改（含同角色）403 且审计 0；目标不存在/非法 UUID 404；同角色 200 审计不增；并发互降 200 + 409、仅 1 条审计、始终 ≥1 个 `ADMIN`；单元锁定 LAST_ADMIN 判定 | PASS |
-| AC-04 审计 | 集成：API 变更写 `actorId/from/to/source`，读取返回双方当前昵称且分页不重复；Smoke：脚本写 `source=SCRIPT` 且同角色不写 | PASS |
-| AC-05 权限与隐私 | 集成：`MODERATOR`/`USER` 三个接口 403；`ADMIN` 读取他人个人记忆列表为空；列表与审计无 email；脚本仍拒绝生产环境与非法角色 | PASS |
-| AC-06 契约 | `pnpm test:contract`：54 条路径；`UpdateUserRoleDto` 三值且无 `GUEST`；`RoleChangeDto` 含 `API/SCRIPT`；生成产物与 OpenAPI 完全一致 | PASS |
-| AC-07 Web | E2E：`ADMIN` 有「用户管理」入口，可按昵称查找、改角色、查看审计；390px 下可查找并显示保存按钮；`MODERATOR` 无入口且直达 `/admin/users` 跳 `/forbidden` | PASS |
-| AC-08 回归与门禁 | 后端单元 186、Web 单元 87、集成 207、契约 54、E2E 35、Smoke 29 全部通过；`pnpm verify` 9/9 PASS | PASS |
+| AC-01 结论覆盖与即时性 | 集成：`APPROVE`、`REJECT`、举报 `REMOVE` 各一条，作者撤回 0 条；审核返回后立即读到，`createdAt` 等于审核动作时间；E2E 通过审核台操作后作者红点出现 | PASS |
+| AC-02 去重、补发与失败隔离 | 集成：删除后同步补齐、二次同步 0 条、8 天前动作不补发；临时约束阻断通知插入时审核仍成功；Smoke：补发后仍只有 1 条 | PASS |
+| AC-03 权限与隐私 | 集成：审核员与第三人通知为空；他人标记已处理 404；响应不含标题、正文、原因、审核员 ID、email | PASS |
+| AC-04 契约 | `pnpm test:contract`：54 条路径；两个枚举值存在；生成产物与 OpenAPI 完全一致 | PASS |
+| AC-05 Web | E2E：文案「你的城市故事有了结果」、页头红点、390px 无横向溢出、点击进入 `/discover/mine` 并看到故事 | PASS |
+| AC-06 回归与门禁 | 后端单元 189、Web 单元 87、集成 215、契约 54、E2E 36、Smoke 30 全部通过；`pnpm verify` 9/9 PASS | PASS |
+| AC-07 文档 | `specs/13`、`specs/00-index`、`docs/architecture`、`docs/testing`、`README`、任务卡同步；明确 `ACCOUNT_SECURITY` 与通知偏好未实现 | PASS |
 
 补充说明：
 
-- RED：领域模块不存在时 `role-change` 单元测试加载失败（`red/red-role-change-unit.log`），exit 1。
-- 故障注入：临时让 `decideRoleChange` 永不触发最后管理员保护，并发集成用例 FAIL、exit 1（`red/verify-failure-proof.log`）；恢复后转绿。
-- 并发证据：自改禁止后，“降级最后管理员”无法通过普通 HTTP 顺序触发；测试用独立事务占住 `ADMIN` 行锁，让两个请求同时进入事务后验证 409 与剩余管理员数量。
-- 契约：路径 51 → 54；`UserRole` 仍三值；未新增 `CURATOR`、未开放 email。
-- 仍未实现：`CURATOR`、精选专题、一人多角色、按 email 查询、用户删除/导出、私人内容举报证据读取与 `RESTRICT`。
+- RED：新常量与函数不存在时单元测试 3 条失败、exit 1（`red/red-story-notification-unit.log`）。
+- 故障注入：临时注释 `StoryService` 的即时写入调用，集成 4 条 FAIL、exit 1（`red/verify-failure-proof.log`）；恢复后 8/8 PASS。
+- 架构：新增 `NotificationWriterModule`（只依赖 Prisma）；`StoryModule → Writer`、`NotificationModule → Story + Writer`，架构检查通过，无循环依赖。
+- 契约：路径数仍 54，未新增端点；`NotificationKind` 与 `NotificationTargetType` 各增加一个值。
+- 仍未实现：`ACCOUNT_SECURITY`、通知偏好、邮件、实时推送、批量已读、审核详情展示。
 
 ## 10. 下一步
 
-等待新的任务指令。建议候选：私人内容举报证据流程（需先做最小化与审计设计）、`RESTRICT` 写入口与通用安全处置、`STORY_REVIEW_DECIDED` 通知，或共同手帐。未经批准不自动进入下一任务。
+等待新的任务指令。建议候选：私人内容举报证据流程（需先做最小化与审计设计）、`RESTRICT` 写入口与通用安全处置、`ACCOUNT_SECURITY` 通知，或共同手帐。未经批准不自动进入下一任务。
+
+## 11. 后续变更记录
+
+### 2026-11-05 · 移除规划角色 `CURATOR`（文档变更，无代码影响）
+
+用户决定：后台账号角色不再保留「城市故事策展人 `CURATOR`（管理精选城市故事和专题）」，角色集固定为 `USER | MODERATOR | ADMIN`。
+
+- 变更性质：**仅文档 / 产品设计变更**。`apps/`、`packages/`、`apps/api/prisma/`、`tests/`、`scripts/` 中从未出现 `CURATOR`，`UserRole` 枚举、迁移、`RolesGuard`、OpenAPI 契约与现有测试均不受影响，因此本轮不新增 RED/GREEN 代码测试。
+- 同步文件：`specs/15-roles-and-permissions.md`（角色定义、权限矩阵、数据模型、R4 阶段、验收项）、`specs/02-auth.md` AUTH-09、`specs/12-safety-and-moderation.md` SAFETY-09、`specs/00-index.md`、`docs/PRD.md` §1.2、`docs/architecture.md` §14 与版本范围、`docs/testing.md` §12、`README.md`、`AGENTS.md` §4 不变量 11。
+- 保留不改：`tasks/archive/*` 与 `docs/testing.md` 第 20/21 节的历史实测记录按当时状态保留（属于已归档证据）。
+- 未执行：未运行 `pnpm verify` 等代码门禁（无代码变更）；仅做文档术语与交叉引用一致性检查。
+- 遗留风险：`docs/architecture.md` §13.22/§13.23 的历史「仍未实现：`CURATOR`」条目按当时记录保留，阅读时以 §14 为准；若未来重新评估策展能力，需另立任务卡重做角色、数据模型与公开谓词设计。

@@ -1,6 +1,6 @@
 # Somewhere · 测试与独立验收规则
 
-> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-021 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–21 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知与用户/角色管理任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
+> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-022 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–22 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知、用户/角色管理与审核结论通知任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
 
 ## 1. 测试的目标
 
@@ -336,12 +336,12 @@ SMOKE-05（关系与记忆权限）中的共途停泊 / 归档、共途发信许
 
 ## 12. 角色与权限测试计划（TASK-020 已执行 MODERATOR 部分）
 
-> 对应规范：`specs/15-roles-and-permissions.md`。TASK-020 已执行下表 12.1～12.5 中与 `MODERATOR` 有关的部分（实测见第 20 节）；`CURATOR`、`ADMIN` 用户管理与角色变更审计仍未运行。
+> 对应规范：`specs/15-roles-and-permissions.md`。TASK-020 已执行下表 12.1～12.5 中与 `MODERATOR` 有关的部分（实测见第 20 节），TASK-021 已执行 `ADMIN` 用户管理与角色变更审计部分（实测见第 21 节）。2026-11-05 起角色集固定为 `USER | MODERATOR | ADMIN`，`CURATOR` 不再进入测试计划。
 
 ### 12.1 单元
 
-- 角色蕴含矩阵：`USER`、`MODERATOR`、`CURATOR`、`ADMIN` 分别满足/不满足哪些 `@Roles`。
-- `RolesGuard`：无用户 401；角色不足 403；`ADMIN` 满足 `MODERATOR`/`CURATOR`；`MODERATOR` 不满足 `CURATOR`/`ADMIN`。
+- 角色蕴含矩阵：`USER`、`MODERATOR`、`ADMIN` 分别满足/不满足哪些 `@Roles`。
+- `RolesGuard`：无用户 401；角色不足 403；`ADMIN` 满足 `MODERATOR`；`MODERATOR` 不满足 `ADMIN`；不存在 `CURATOR` 枚举值。
 - 角色变更规则：不能授予 `GUEST`、未知角色或空角色；不能降级最后一个 `ADMIN`；不能修改自己的角色；重复设置幂等。
 - `GUEST` 不进入数据库角色枚举，不创建用户行。
 
@@ -389,7 +389,7 @@ pnpm test:smoke
 pnpm verify
 ```
 
-当前状态：`MODERATOR` 部分 **PASS**（见第 20 节）；`CURATOR` 与角色管理仍 **NOT RUN**。
+当前状态：`MODERATOR` 部分 **PASS**（见第 20 节），`ADMIN` 用户与角色管理 **PASS**（见第 21 节）；`CURATOR` 已于 2026-11-05 从角色模型移除，不再有对应测试项。
 
 ## 13. TASK-012 / TASK-013 实施记录
 
@@ -823,3 +823,38 @@ pnpm verify
 - 首次 E2E 失败与修正：同一浏览器上下文连续注册两个账号会被 `guestOnly` 重定向，改为目标账号在独立上下文注册；`getByText('审核员')` 与下拉选项文本冲突，改为断言 `.status-pill`，未放宽断言。
 - 覆盖边界：自改被禁止后，“降级最后一名管理员”的 409 无法通过普通 HTTP 顺序直接触发；测试用独立事务占住 `ADMIN` 行锁，让两个变更请求同时进入事务，验证并发保护与 409。
 - 最终证据：`artifacts/verification/TASK-021/verify/2026-11-02T09-00-52-447Z`。
+
+## 22. TASK-022 审核结论通知测试计划与实测
+
+> 2026-11-02 记录。范围仅限 `STORY_REVIEW_DECIDED`：即时写入、7 天补发、权限与 Web 跳转；不展开账号安全通知与通知偏好。
+
+### 22.1 单元
+
+- `NOTIFICATION_KINDS` 含 `STORY_REVIEW_DECIDED`，`NOTIFICATION_TARGET_TYPES` 含 `STORY`；未知类型仍被拒绝。
+- 事件键 `story_review_decided:<reviewActionId>` 唯一且不超过 120 字符。
+- 补发窗口默认 7 天，结束时点等于传入时间。
+- Web `notificationLabel`：`STORY_REVIEW_DECIDED` 为「你的城市故事有了结果」，未知类型保持中性。
+
+### 22.2 集成
+
+- `APPROVE`、`REJECT`、`REMOVE` 各生成一条通知；举报触发的 `REMOVE` 同样生成；作者撤回不生成。
+- 审核成功后无需 Worker 即可读取；通知 `createdAt` 等于审核动作时间。
+- 审核员与第三人读不到作者的通知；他人标记已处理 404。
+- 删除通知后调用补发同步可在 7 天内补齐；重复同步不产生第二条；超过 7 天不再补发。
+- 通知写入失败（临时约束阻断插入）时审核仍成功、审计仍写入。
+- 响应与数据库行不含标题、正文、原因码、审核员、举报人、email 或会话。
+
+### 22.3 契约 / E2E / Smoke
+
+- 契约：路径数仍 54；`NotificationKind` 含 `STORY_REVIEW_DECIDED`、`NotificationTargetType` 含 `STORY`；客户端生成产物与 OpenAPI 一致。
+- E2E：作者提交故事、审核员通过后，作者页头红点出现，通知文案可见，正文不出现；390px 无横向溢出；点击进入 `/discover/mine` 并看到故事。
+- Smoke：审核通过后作者即时收到通知；补发扫描不重复；通知响应不含标题、正文、原因。
+
+### 22.4 门禁实测
+
+实测（2026-11-02）：后端单元 29 文件 / 189 用例（新增 1 文件 / 3 用例，另更新 1 条旧断言）；Web 单元 14 文件 / 87 用例（文案断言更新，数量不变）；集成 21 文件 / 215 用例（新增 1 文件 / 8 条）；契约 54 条路径（数量不变，新增两个枚举值）；Playwright 36 用例（新增 1 条，含 390px 断言）；Smoke 30 项（新增 1 项）；`pnpm verify` 9/9 PASS、exit 0。
+
+- 红灯证据：`artifacts/verification/TASK-022/red/red-story-notification-unit.log`（新常量与函数不存在，3 条失败）。
+- 旧行为更新：`test/unit/notification.spec.ts` 原先断言 `STORY_REVIEW_DECIDED` 不是已知类型；本任务把它改为已知类型，并保留 `ACCOUNT_SECURITY` 仍被拒绝的断言，没有删除类型校验。
+- 故障注入：临时注释 `StoryService` 的即时写入调用，审核结论集成用例 4 条 FAIL、exit 1（`red/verify-failure-proof.log`）；恢复后 8/8 PASS。
+- 最终证据：`artifacts/verification/TASK-022/verify/2026-11-02T11-04-29-360Z`。

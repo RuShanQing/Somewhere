@@ -11,7 +11,9 @@
 >
 > TASK-020 实现状态（2026-11-01）：新增 `MODERATOR` 角色与权限蕴含；故事审核队列/裁决、举报队列/裁决 4 个端点改为要求 `MODERATOR`（`ADMIN` 自动满足）。
 >
-> TASK-021 实现状态（2026-11-02）：`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面已完成；`MODERATOR` 仍不能访问用户管理。**未实现**：`CURATOR`、私人内容举报与证据读取、`RESTRICT`。
+> TASK-021 实现状态（2026-11-02）：`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面已完成；`MODERATOR` 仍不能访问用户管理。**未实现**：私人内容举报与证据读取、`RESTRICT`。
+>
+> 角色模型变更（2026-11-05）：移除规划中的 `CURATOR`，后台角色固定为 `USER | MODERATOR | ADMIN`。
 
 ## SAFETY-01 风险边界
 
@@ -160,12 +162,11 @@ TASK-005 已实现“城市故事审核最小闭环”：审核队列、通过 /
 
 ## SAFETY-09 角色扩展（TASK-020 实现 MODERATOR 最小切片）
 
-> 2026-10-29 记录目标；2026-11-01 由 TASK-020 实现 `MODERATOR`：故事审核与公开故事举报处理要求 `MODERATOR`，`ADMIN` 通过蕴含自动满足。`CURATOR` 仍规划。完整设计见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。
+> 2026-10-29 记录目标；2026-11-01 由 TASK-020 实现 `MODERATOR`：故事审核与公开故事举报处理要求 `MODERATOR`，`ADMIN` 通过蕴含自动满足。2026-11-05 移除规划中的 `CURATOR`。完整设计见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。
 
-- 已新增 `MODERATOR`（内容审核员）；`CURATOR`（城市故事策展人）在精选专题功能立项后再加入。
+- 后台角色固定为 `USER | MODERATOR | ADMIN`；`MODERATOR` 为内容审核员，不再规划 `CURATOR`（城市故事策展人）。
 - 故事审核与举报处理的 4 个端点已从 `ADMIN` 调整为 `MODERATOR`（`ADMIN` 仍可用）；普通用户 403、匿名 401 的回归保持不变。
 - `MODERATOR` 可以审核公开故事、处理公开故事举报，但不能管理用户、角色和平台配置，不能读取私人明信片、共同日记或个人记忆。
-- `CURATOR` 只能管理已审核、已发布、已授权且未归档的公开内容；不能执行审核决定，不能访问私人内容。
 - `ADMIN` 不能查看其他用户的邮箱；后台用户列表只使用 `id/nickname/role/createdAt`。`ADMIN` 也不能读取私人信件或私人记忆。
 - 举报证据读取必须是独立、最小、受审计的流程；不得为任何后台角色增加私人内容的批量查询或导出。
 - 角色授予/撤销只能由 `ADMIN` 执行，必须写审计；不能授予 `GUEST`，不能降级最后一个 `ADMIN`。

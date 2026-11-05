@@ -41,6 +41,21 @@ async function bootstrap(): Promise<void> {
         logger.record({ level: 'error', msg: 'notification_sync_failed', detail: message });
       }
       try {
+        // 审核结论以审核后的即时写入为主；这里只补最近 7 天内遗漏的动作。
+        const reviewNotifications = await notifications.syncStoryReviewDecisions();
+        if (reviewNotifications > 0) {
+          logger.record({
+            level: 'info',
+            msg: 'story_review_notifications_created',
+            count: reviewNotifications,
+          });
+        }
+      } catch (error) {
+        const message =
+          error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
+        logger.record({ level: 'error', msg: 'story_review_notification_sync_failed', detail: message });
+      }
+      try {
         // 日记生成失败不回滚已完成的投递；下一轮扫描会按唯一键补生成。
         const diaries = await memories.generateDueDiaries();
         if (diaries > 0) {

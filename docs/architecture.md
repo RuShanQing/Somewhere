@@ -1,6 +1,6 @@
 # Somewhere · 工程架构（目标架构）
 
-状态：**目标架构 + TASK-001～TASK-021 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`/`role_changes`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面已完成；共同手帐、私人内容举报、`RESTRICT`、完整安全处置与 `CURATOR` 仍是设计，仓库中不存在对应业务实现。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）与 TASK-020（`MODERATOR` 最小切片）与 TASK-021（`ADMIN` 用户与角色管理）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
+状态：**目标架构 + TASK-001～TASK-022 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`/`role_changes`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面、审核结论通知与 7 天补发已完成；共同手帐、私人内容举报、`RESTRICT` 与完整安全处置仍是设计，仓库中不存在对应业务实现；原规划的 `CURATOR` 已于 2026-11-05 从角色模型移除。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）、TASK-020（`MODERATOR` 最小切片）、TASK-021（`ADMIN` 用户与角色管理）与 TASK-022（审核结论通知）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
 
 ## 1. 架构目标与优先级
 
@@ -70,14 +70,15 @@ somewhere/
 | ProfileModule | 昵称、城市、接信状态 | `CityService`, `ProfileReader` |
 | PostcardModule | 草稿、发送、在途、收信、投递状态；回信引用；投递后触发共途完成对账 | `PostcardService`, `PostcardDeliveryService`, `PostcardReader`（只读窄接口，供 MemoryModule 读取已送达内容，不暴露正文给非参与者） |
 | DeliveryModule | 距离与延迟纯策略 | `DeliveryPolicy` |
-| StoryModule | 城市故事、审核状态与故事级邀请开关 | `ApprovedStoryReader`（公开故事与邀请目标窄读取） |
+| StoryModule | 城市故事、审核状态与故事级邀请开关 | `ApprovedStoryReader`（公开故事与邀请目标窄读取）、`StoryReviewReader`（审核结论所需的最小字段） |
 | DiscoveryModule | 发现入口、主题筛选、世界记忆地图城市聚合 | 组合 `ApprovedStoryReader` + `CityService`；只读；不复制故事表、不新增可见性条件 |
 | PassageModule | 共途经历状态、参与者、停泊 / 恢复、故事来源邀请、续程与新 Passage ID、投递后自动完成 | `PassagePolicy`, `PassageReader`, `PassageCompletionService`, `PassageInvitationService`（供信友入口创建邀请）；邀请与续程 HTTP 由同模块 `InvitationsController` / `PassagesController` 提供 |
 | PenpalModule | 双向信友授权；信友发起新共途入口 | `PenpalPolicy`, `PenpalReader`；PAS-06 HTTP 入口由同模块 `PenpalsController` 提供 |
 | MemoryModule | 个人记忆 CRUD；双城日记生成 / 读取（已实现）；共同手帐 P1 | 导出 `MemoryService`（Worker 生成用）；单向依赖 `PostcardModule.PostcardReader` 与 `PassageModule.PassageReader`；`MemoryReader` / `MemoryPolicy` 仍规划 |
 | RelayModule | 善意接力（P1） | 接力匿名聚合查询 |
 | SafetyModule | 封锁、公开故事举报与安全基线（私人内容举报、`RESTRICT`、通用处置仍规划） | `BlockPolicy`；举报仓储/服务内部使用；单向依赖 `StoryModule.ApprovedStoryReader` 与 `StoryModule.StoryService` |
-| NotificationModule | 送达站内通知、未读数与标记已处理（通知偏好仍规划） | `NotificationService`；单向依赖 `PostcardModule.PostcardReader`，不反向依赖 |
+| NotificationModule | 送达与审核结论站内通知、未读数与标记已处理（通知偏好仍规划） | `NotificationService`；单向依赖 `PostcardModule.PostcardReader`、`StoryModule.StoryReviewReader` 与独立 Writer，不反向依赖 |
+| NotificationWriterModule | 跨模块幂等写入站内通知 | `NotificationWriter`；只依赖 Prisma，不依赖 Story/Postcard/Passage，避免 `Story ⇄ Notification` 循环 |
 
 依赖方向：`HTTP Controller → Application Service → Domain Policy → Repository / DB`。跨模块只能依赖对方导出的 `Reader/Policy/Service` 接口；**禁止**在另一模块中直接导入其 Prisma 表访问实现。领域策略只接受输入数据，不依赖 NestJS、Vue 或数据库。
 
@@ -128,7 +129,7 @@ TASK-004 的 `postcard_drafts` 存 `owner_id`、可空 `recipient_id`、`body`�
 
 TASK-005 的 `stories` 存作者/城市、标题/正文/标签、五个审核状态、公开授权与提交/审核/发布/归档时间、`removed_by`；`story_review_actions` 存固定原因码审计。没有 `show_city`、`show_on_map`、`accept_passage_invites` 字段，暂缓项见 `specs/14-story-deferred-scope.md`。
 
-索引建议：`postcards(receiver_id,status,deliver_at)`、`postcards(status,deliver_at)`、`stories(review_status,city_id,published_at)`、`reports(status,created_at)`；按实际 EXPLAIN 再优化。
+索引建议：`postcards(receiver_id,status,deliver_at)`、`postcards(status,deliver_at)`、`stories(review_status,city_id,published_at)`、`reports(status,created_at)`、`story_review_actions(created_at)`；按实际 EXPLAIN 再优化。
 
 约束建议：
 - `receiver_id != sender_id`（邮寄给未来自己的产品扩展除外，当前不在 P0）。
@@ -201,7 +202,7 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 - 地理信息停留在城市级，个人可以选择不公开所在地；不收集精确定位。
 - 资源访问策略应检查：身份、所属者、成员资格、授权、封锁、安全状态、送达/审核状态。
 - TASK-005 已实现：用户角色为 `USER | ADMIN`，只有 `ADMIN` 可访问城市故事审核接口；TASK-020 起扩展为 `USER | MODERATOR | ADMIN`，审核与举报处理要求 `MODERATOR`（`ADMIN` 通过权限蕴含自动满足）。角色通过非生产脚本 `role:grant --email=… --role=MODERATOR|ADMIN` 授予，注册不可自选；会话每次从数据库解析当前角色。详见 `specs/02-auth.md` 的 AUTH-08/AUTH-09 与 `specs/12-safety-and-moderation.md`。
-- TASK-021 起 `ADMIN` 可通过 `GET /admin/users` 按 ID 或昵称查找用户、`PATCH /admin/users/:id/role` 修改角色、`GET /admin/role-changes` 查看审计；用户列表只返回 `id/nickname/role/createdAt`，不返回 email。自改角色 403，最后一名管理员不可降级（409），变更与审计同事务，脚本变更写 `source=SCRIPT` 且无操作者。`CURATOR` 仍未实现；`MODERATOR` 与 `ADMIN` 都不能读取私人明信片、共同日记或个人记忆。完整边界见 `specs/15-roles-and-permissions.md`。
+- TASK-021 起 `ADMIN` 可通过 `GET /admin/users` 按 ID 或昵称查找用户、`PATCH /admin/users/:id/role` 修改角色、`GET /admin/role-changes` 查看审计；用户列表只返回 `id/nickname/role/createdAt`，不返回 email。自改角色 403，最后一名管理员不可降级（409），变更与审计同事务，脚本变更写 `source=SCRIPT` 且无操作者。`CURATOR` 已于 2026-11-05 从角色模型移除（未进入任何代码路径）；`MODERATOR` 与 `ADMIN` 都不能读取私人明信片、共同日记或个人记忆。完整边界见 `specs/15-roles-and-permissions.md`。
 - 被删除、撤回授权或审核下架的公开内容要从城市故事站和地图两个入口同时消失。
 - TASK-009 已实现最小封锁：`user_blocks(blocker_id, blocked_id)` 单向记录，任一方封锁即阻止双方新的邮局与共途通信；封锁不删除历史，已送达信件的读取权保持不变。`BlockPolicy` 是唯一跨模块读取入口。
 - TASK-010 已实现双向信友：`penpal_consents(owner_id, counterpart_id, consent_state, consented_at, revoked_at)` 保存两条单方记录，聚合状态由纯函数派生；`PenpalPolicy.canContinueContact` 是跨模块唯一判定入口，`PenpalReader.listActiveCounterpartIds` 只向邮局提供有效信友 ID。任一方向封锁优先于信友；撤销与拒绝不删除共途或信件。
@@ -227,7 +228,7 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 ## 10. 版本范围（防止一口气做完）
 
 - **P0 毕设核心**：项目基础、认证、个人设置、邮局、距离投递、已审核城市故事、世界记忆地图的业务入口、共途、双向信友、双城日记、个人记忆、安全审核。
-- **P1 特色增强**：善意接力、共同手帐、纪念时间标注、细化通知偏好；`MODERATOR` 与 `ADMIN` 后台角色管理已于 TASK-020/021 完成；`CURATOR` 依赖精选专题立项。
+- **P1 特色增强**：善意接力、共同手帐、纪念时间标注、细化通知偏好；`MODERATOR` 与 `ADMIN` 后台角色管理已于 TASK-020/021 完成；`CURATOR` 已于 2026-11-05 移除，精选专题不再单独立项。
 - **P2 未来功能**：多媒体手帐、音乐、时间胶囊、沉浸式地图视觉等。
 
 P1 / P2 应有 Spec 供未来阅读，但当前任务未授权时不得实现。
@@ -482,7 +483,7 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - DTO：`AuthSessionUserDto` / `AuthUserDto` 的 `role` 枚举改为三值，描述同步；OpenAPI 路径数仍为 51。
 - 脚本：`scripts/grant-admin.mjs` 更名为 `grant-role.mjs`，npm script 改为 `role:grant`，新增 `--role=MODERATOR|ADMIN`（缺省 `ADMIN`，非法值退出非 0，仍拒绝生产环境），未保留旧别名。
 - Web：`shared/authz/roles.ts` 提供 `canModerateRole`，会话 store 的 `isModerator` 更名为 `canModerate`，路由守卫与页头入口随之调整；不新增页面。
-- 仍未实现：`CURATOR`、一人多角色、私人内容举报证据读取与 `RESTRICT`（用户/角色管理、`role_changes` 审计与最后管理员保护已由 TASK-021 补齐）。
+- 仍未实现：`CURATOR`（后于 2026-11-05 取消，不再实施）、一人多角色、私人内容举报证据读取与 `RESTRICT`（用户/角色管理、`role_changes` 审计与最后管理员保护已由 TASK-021 补齐）。
 
 ### 13.23 TASK-021 ADMIN 用户与角色管理（2026-11-02）
 
@@ -494,28 +495,36 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - 脚本：`grant-role.mjs` 与 HTTP 变更一样写 `role_changes`，`source=SCRIPT`、`actor_id=NULL`；同角色不写。
 - 契约：51 → 54 条路径；`AdminUserDto`、`AdminUserListDto`、`UpdateUserRoleDto`、`RoleChangeDto`、`RoleChangeListDto` 与客户端生成一致。
 - Web：`/admin/users`、`/admin/role-changes`；`isAdminRole` / `isAdmin` 只影响入口体验，服务端仍独立校验。
-- 仍未实现：`CURATOR`、精选专题、一人多角色、按 email 查找、用户删除/导出、私人内容举报证据读取与 `RESTRICT`。
+- 仍未实现：`CURATOR` 与精选专题（后于 2026-11-05 取消）、一人多角色、按 email 查找、用户删除/导出、私人内容举报证据读取与 `RESTRICT`。
 
-## 14. 角色与权限（TASK-020 实现 R1，TASK-021 实现 R2，其余仍规划）
+### 13.24 TASK-022 审核结论通知（2026-11-02）
 
-> 2026-10-29 记录目标；2026-11-01 TASK-020 实现 R1：`USER | MODERATOR | ADMIN`、权限蕴含、4 个后台端点开放给 `MODERATOR`、`role:grant` 授权脚本；2026-11-02 TASK-021 实现 R2：用户查找、角色变更、`role_changes` 审计、最后管理员保护与后台页面。`CURATOR` 仍未实现。完整规范见 `specs/15-roles-and-permissions.md`。
+- 数据表：第 20 次迁移 `20261102110000_add_story_review_notifications` 只新增 `NotificationKind.STORY_REVIEW_DECIDED`、`NotificationTargetType.STORY` 与 `story_review_actions(created_at)` 索引；无新表、无回填。
+- 模块：新增 `notification/writer/NotificationWriterModule`，只依赖 Prisma；`StoryModule` 依赖 Writer，`NotificationModule` 依赖 `StoryModule.StoryReviewReader` 与 Writer，无模块循环。
+- 即时写入：`StoryRepository.decideStory` 返回本次 `reviewActionId`；`StoryService` 在事务提交后调用 Writer，失败只记结构化日志，不回滚审核；举报下架复用同一路径。
+- 补发：`StoryReviewReader.listReviewActionsBetween` 只返回 `actionId/storyId/authorId/action/createdAt`；Worker 与 `run-delivery-once` 按 7 天窗口调 `NotificationService.syncStoryReviewDecisions()`。
+- 幂等：事件键 `story_review_decided:<reviewActionId>`，`(user_id, kind, event_key)` 唯一键 + `skipDuplicates`。
+- Web：`STORY_REVIEW_DECIDED` 文案「你的城市故事有了结果」，`STORY` 目标统一跳 `/discover/mine`。
+- 仍未实现：`ACCOUNT_SECURITY`、通知偏好、邮件、实时推送、批量已读、审核详情展示。
+
+## 14. 角色与权限（TASK-020 实现 R1，TASK-021 实现 R2；`CURATOR` 已移除）
+
+> 2026-10-29 记录目标；2026-11-01 TASK-020 实现 R1：`USER | MODERATOR | ADMIN`、权限蕴含、4 个后台端点开放给 `MODERATOR`、`role:grant` 授权脚本；2026-11-02 TASK-021 实现 R2：用户查找、角色变更、`role_changes` 审计、最后管理员保护与后台页面；2026-11-05 移除规划中的 `CURATOR`（城市故事策展人）。完整规范见 `specs/15-roles-and-permissions.md`。
 
 ### 14.1 角色模型
 
-- 目标角色：`USER | MODERATOR | CURATOR | ADMIN`。
+- 角色集：`USER | MODERATOR | ADMIN`（固定，不再新增 `CURATOR`）。
 - `GUEST` 只表示未登录，不写入 `users.role`，不创建 guest 用户行，不发放会话。
 - 采用单枚举 + 权限蕴含：
   - `USER -> {USER}`
   - `MODERATOR -> {USER, MODERATOR}`
-  - `CURATOR -> {USER, CURATOR}`
-  - `ADMIN -> {USER, MODERATOR, CURATOR, ADMIN}`
-- 暂不支持同一账号同时持有 `MODERATOR` 和 `CURATOR`；如后续确认需要兼任，另做 `user_roles` 架构变更，不先建空表。
+  - `ADMIN -> {USER, MODERATOR, ADMIN}`
+- 暂不支持同一账号同时持有多个后台角色；如后续确认需要兼任，另做 `user_roles` 架构变更，不先建空表。
 - `role` 是账号属性；会话每次请求从数据库解析，角色变更下一次请求生效。
 
 ### 14.2 职责边界
 
 - `MODERATOR`：故事审核、举报处理（举报功能实现后）、必要的审核记录；不能管理用户/角色/配置，不能读取私人内容，不能审核自己的故事。
-- `CURATOR`：仅管理已审核、已发布、已授权、未归档的公开故事精选与专题；不能审核，不能访问私人内容；依赖独立精选专题 Spec。
 - `ADMIN`：用户管理、角色授权、必要平台配置、授权范围内内容管理；**不能查看其他用户的邮箱**（本人 email 仍可通过 `/auth/me` 查看），不能读取私人明信片、共同日记或个人记忆。
 
 ### 14.3 后台 API 与数据边界（TASK-021 已实现）
@@ -533,6 +542,6 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 2. R1：`MODERATOR` 最小切片（枚举、权限蕴含、审核接口、非生产授予脚本、测试）——TASK-020 已完成，举报处理一并开放。
 3. R2：`ADMIN` 用户与角色管理（用户查找、角色变更、审计、最后管理员保护、后台页面）——TASK-021 已完成。
 4. R3：私人内容举报的证据读取审计（公开故事举报处理已随 R1 完成）。
-5. R4：`CURATOR` + 精选专题（P1，依赖独立产品 Spec）。
+5. ~~R4：`CURATOR` + 精选专题~~ —— 2026-11-05 取消，不再实施；若重新评估策展能力需另立任务卡。
 
 角色扩展不得与信友、纪念册、举报功能混在同一个任务中。
