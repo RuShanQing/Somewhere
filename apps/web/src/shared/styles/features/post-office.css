@@ -1,0 +1,218 @@
+/* ---------- 邮局与明信片 ---------- */
+
+.post-office-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin: -12px 0 24px;
+}
+
+.delivery-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.delivery-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.delivery-main {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.delivery-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.delivery-note {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.delivery-link {
+  color: var(--accent);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.status-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.compose-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.form-field textarea {
+  width: 100%;
+  min-height: 220px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  line-height: 1.8;
+  resize: vertical;
+}
+
+.form-field textarea:focus {
+  border-color: var(--accent);
+}
+
+.form-field textarea[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.compose-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.character-count {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.character-count-over {
+  color: var(--danger);
+}
+
+.send-confirm {
+  padding: 16px;
+  border: 1px solid rgba(149, 86, 47, 0.35);
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+
+.send-confirm-title {
+  font-weight: 600;
+}
+
+.send-confirm .form-actions {
+  margin-top: 12px;
+}
+
+.safety-actions {
+  margin-top: 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+
+.safety-actions h2 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+}
+
+.blocked-user-list {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blocked-user-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.blocked-user-item > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .blocked-user-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+.letter-card {
+  padding: clamp(24px, 4vw, 36px);
+}
+
+.letter-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.letter-route {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.letter-body {
+  margin-top: 24px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.letter-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 32px;
+  margin: 28px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.letter-times dt {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.letter-times dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+
+.letter-afterword {
+  margin-top: 22px;
+}
+
+.detail-actions {
+  margin-top: 22px;
+}
+

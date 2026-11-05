@@ -1,0 +1,40 @@
+.story-body {
+  margin-top: 18px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.story-footnote {
+  margin-top: 18px;
+}
+
+.report-section {
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.report-section .report-form {
+  margin-top: 14px;
+}
+
+.report-section .report-form textarea {
+  min-height: 120px;
+}
+
+/* 私人举报证据：只展示冻结的前 300 字，不伪装成完整信件。 */
+.evidence-excerpt {
+  margin: 14px 0;
+  padding: 16px 18px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: var(--accent-soft);
+  font-family: var(--font-serif);
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+

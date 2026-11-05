@@ -44,6 +44,11 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
+  // 视觉基线单独成组：`pnpm test:e2e` 只跑 default，`pnpm test:visual` 只跑 visual。
+  projects: [
+    { name: 'default', testIgnore: /visual\.spec\.ts/ },
+    { name: 'visual', testMatch: /visual\.spec\.ts/ },
+  ],
   webServer: [
     {
       command: 'node scripts/prepare-test-db.mjs && node scripts/reset-test-db.mjs && node dist/main.js',

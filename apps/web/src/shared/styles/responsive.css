@@ -1,0 +1,91 @@
+/* ---------- 响应式 ---------- */
+
+@media (max-width: 900px) {
+  .app-shell {
+    display: block;
+    background-image: none;
+  }
+
+  .app-header {
+    position: static;
+    height: auto;
+    gap: 18px;
+    padding: 22px 20px;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper-deep);
+  }
+
+  .brand-link {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .brand-name {
+    font-size: 22px;
+  }
+
+  .main-nav ul {
+    flex-direction: row;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .nav-link {
+    padding: 8px 12px;
+    border-left: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 10px 10px 0 0;
+    white-space: nowrap;
+  }
+
+  .nav-link[aria-current='page'] {
+    border-bottom-color: var(--accent);
+  }
+
+  .nav-description {
+    display: none;
+  }
+
+  .header-account {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 0;
+    padding-top: 14px;
+  }
+
+  .account-actions {
+    justify-content: flex-end;
+  }
+
+  .account-name {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .app-main {
+    padding: 28px 20px 40px;
+  }
+
+  .app-footer {
+    padding: 0 20px 28px;
+  }
+
+  .section-card {
+    padding: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+

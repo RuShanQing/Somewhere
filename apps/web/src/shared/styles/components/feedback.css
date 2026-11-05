@@ -1,0 +1,43 @@
+/* ---------- 全局错误态 ---------- */
+
+.fatal-shell {
+  display: grid;
+  min-height: 100vh;
+  padding: 40px 20px;
+  place-items: center;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(149, 86, 47, 0.1), transparent 42%),
+    var(--paper);
+}
+
+.fatal-main {
+  width: min(100%, 520px);
+  padding: clamp(28px, 5vw, 44px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.fatal-main:focus {
+  outline: none;
+}
+
+.fatal-eyebrow {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.fatal-hint {
+  margin-top: 14px;
+  color: var(--muted);
+}
+
+.fatal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+

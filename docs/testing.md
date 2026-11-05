@@ -1,6 +1,6 @@
 # Somewhere · 测试与独立验收规则
 
-> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-025 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–25 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知、用户/角色管理、审核结论通知、账号安全通知、Web 失败恢复与私人明信片举报任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
+> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-026 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–26 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知、用户/角色管理、审核结论通知、账号安全通知、Web 失败恢复、私人明信片举报与样式分层任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
 
 ## 1. 测试的目标
 
@@ -25,6 +25,8 @@ TDD 的 `RED → GREEN → REFACTOR` 用于写新功能；旁路回归是额外�
 | `pnpm typecheck` | 前后端 TypeScript strict |
 | `pnpm build` | Web 与 API 构建 |
 | `pnpm check:web-bundle` | Web 构建产物体积预算（忽略 sourcemap） |
+| `pnpm check:web-css` | 全局样式分层护栏（入口只 import、分片 ≤300 行、单组件 class 不进全局） |
+| `pnpm test:visual` | Playwright 视觉基线，只在需要比对样式时手动运行；不进 `pnpm verify` |
 | `pnpm test:unit` | Vitest 纯函数 / 组件单元测试 |
 | `pnpm test:integration` | API + 测试 PostgreSQL，隔离数据 |
 | `pnpm test:contract` | OpenAPI 输出、客户端生成产物与响应契约一致 |
@@ -205,7 +207,8 @@ Notes: ...
 | `pnpm test:architecture` | `tests/architecture/check-boundaries.mjs`：跨层/跨模块导入、Prisma 访问边界、浏览器存储禁令；只允许公开 Module/Guard/Service | PASS |
 | `pnpm test:e2e` | Playwright 23 用例，真实 API + PostgreSQL + Vite + Chrome；含故事、地图、邮局、共途、封锁、信友、个人记忆与移动端路径 | PASS |
 | `pnpm test:smoke` | 构建产物 + 真实 HTTP 20 项检查（含故事闭环、地图同源、邮局闭环、共途状态、最小封锁、信友与个人记忆） | PASS |
-| `pnpm verify` | 串行聚合 10 个子门禁，日志写入 `artifacts/verification/<TASK-ID>/verify/<时间戳>/` | PASS（exit 0） |
+| `pnpm check:web-css` | `scripts/check-web-css.mjs`：入口只允许 @import、分片无孤儿/重复、单文件 ≤300 行、禁止 #id、!important 白名单、单组件 class 棘轮（allowlist 91 项） | PASS |
+| `pnpm verify` | 串行聚合 11 个子门禁，日志写入 `artifacts/verification/<TASK-ID>/verify/<时间戳>/` | PASS（exit 0） |
 
 测试隔离与安全：
 
@@ -954,3 +957,32 @@ pnpm verify
 - 旧行为更新：`report.spec.ts` 的 `storyPublic` 改名 `targetVisible`、`STORY_NOT_PUBLIC` 改名 `TARGET_NOT_VISIBLE`，语义未放宽。
 - 已知偶发：`notifications.spec.ts` 的一条 TASK-019 用例在两次「异常中断后立即重跑」的全量会话中各失败一次（同步窗口内查不到刚送达的行），隔离运行 3/3 与随后两次全量 229/229 均通过，未定位到产品缺陷；记为观察项。
 - 最终证据：`artifacts/verification/TASK-025/verify/2026-11-05T05-20-47-922Z`。
+
+## 26. TASK-026 样式分层、护栏与视觉基线实测
+
+> 2026-11-05 记录。范围仅限全局样式的物理拆分、护栏脚本与视觉基线；不迁移页面样式、不改选择器、不改视觉。
+
+### 26.1 拆分与等价性
+
+- `main.css`（1,519 行 / 238 条规则）按规则边界切成 12 个分片，`index.css` 只做 `@import`，顺序即层叠顺序；
+- 逐字节验证：按导入顺序 `cat` 12 个分片后与拆分前 `main.css` `diff` 为空；
+- 最大分片 220 行（`layout.css` / `features/auth.css`），全部 ≤300 行。
+
+### 26.2 护栏
+
+- `pnpm check:web-css`：入口只允许 `@import`、分片无孤儿/重复、单文件 ≤300 行、禁止 `#id`、`!important` 仅 `responsive.css`、单组件 class 棘轮；
+- 现状冻结 91 个「单组件但仍在全局」的 class 到 `scripts/web-css-allowlist.json`，新增违规与 allowlist 过期项都判失败；
+- 故障注入：向 `features/story.css` 追加 `.css-guard-probe` → exit 1（`red/css-single-use-probe.log`）；从 allowlist 删除一项 → exit 1（`red/css-ratchet-probe.log`）；恢复后 PASS。
+
+### 26.3 视觉基线
+
+- `tests/e2e/visual.spec.ts`：发现 / 地图 / 登录 / 404 × 390 / 1280 = 8 张，`maxDiffPixelRatio: 0.01`，`reducedMotion: 'reduce'`；
+- Playwright `projects` 隔离：`pnpm test:e2e`（default，38 用例）与 `pnpm test:visual`（visual，8 张）互不影响，基线不进 `pnpm verify`；
+- 基线连续两次运行通过；文件名带 `-visual-darwin` 后缀，只对生成机器与 Chrome 版本有效。
+
+### 26.4 门禁实测
+
+实测（2026-11-05）：后端单元 31 文件 / 199 用例；Web 单元 16 文件 / 93 用例；集成 23 文件 / 229 用例；契约 55 条路径；Playwright 38 用例 + 视觉 8 张；Smoke 32 项；`pnpm verify` **11/11 PASS**、exit 0。
+
+- 证据：`artifacts/verification/TASK-026/verify/2026-11-05T05-34-33-026Z`。
+- 未覆盖：跨机器视觉基线（字体渲染差异），以及 TASK-027 的按页迁移。

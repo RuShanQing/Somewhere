@@ -1,0 +1,19 @@
+/*
+ * 全局样式入口：本文件只允许 @import。
+ *
+ * 顺序即层叠顺序，必须与拆分前 main.css 的拼接顺序完全一致；
+ * 新增全局样式请先判断是否真的被两个以上组件使用，单组件样式写进 SFC 的 <style scoped>。
+ * 规则由 scripts/check-web-css.mjs 检查。
+ */
+@import './tokens.css';
+@import './layout.css';
+@import './components/form.css';
+@import './components/feedback.css';
+@import './features/auth.css';
+@import './features/post-office.css';
+@import './responsive.css';
+@import './features/discover.css';
+@import './features/story.css';
+@import './features/moderation.css';
+@import './features/passage.css';
+@import './features/notification.css';

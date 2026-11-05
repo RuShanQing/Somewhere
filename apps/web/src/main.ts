@@ -4,7 +4,7 @@ import App from './App.vue';
 import { clearChunkRetryFlag } from './app/chunk-recovery';
 import { router } from './app/router';
 import { reportFatalError } from './shared/state/app-health';
-import './shared/styles/main.css';
+import './shared/styles/index.css';
 
 const app = createApp(App);
 

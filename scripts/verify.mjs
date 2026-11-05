@@ -21,6 +21,7 @@ const steps = [
   { name: 'typecheck', command: 'pnpm', args: ['typecheck'] },
   { name: 'build', command: 'pnpm', args: ['build'] },
   { name: 'check:web-bundle', command: 'pnpm', args: ['check:web-bundle'] },
+  { name: 'check:web-css', command: 'pnpm', args: ['check:web-css'] },
   { name: 'test:unit', command: 'pnpm', args: ['test:unit'] },
   { name: 'test:integration', command: 'pnpm', args: ['test:integration'] },
   { name: 'test:contract', command: 'pnpm', args: ['test:contract'] },

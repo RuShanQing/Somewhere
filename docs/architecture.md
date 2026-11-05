@@ -1,6 +1,6 @@
 # Somewhere · 工程架构（目标架构）
 
-状态：**目标架构 + TASK-001～TASK-025 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`/`role_changes`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面、审核结论通知与 7 天补发、登录顶替旧会话后的账号安全通知、收件人举报私人明信片与 300 字证据快照（30 天、读取审计）及 `RESTRICT_POSTCARD` 处置已完成；共同手帐、日记/共途举报、用户级 `RESTRICT` 与完整安全处置仍是设计，仓库中不存在对应业务实现；原规划的 `CURATOR` 已于 2026-11-05 从角色模型移除。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）、TASK-020（`MODERATOR` 最小切片）、TASK-021（`ADMIN` 用户与角色管理）、TASK-022（审核结论通知）、TASK-023（账号安全通知）、TASK-024（Web 失败恢复与体积门禁）与 TASK-025（私人明信片举报与受限处置）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
+状态：**目标架构 + TASK-001～TASK-026 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`/`role_changes`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面、审核结论通知与 7 天补发、登录顶替旧会话后的账号安全通知、收件人举报私人明信片与 300 字证据快照（30 天、读取审计）及 `RESTRICT_POSTCARD` 处置已完成；共同手帐、日记/共途举报、用户级 `RESTRICT` 与完整安全处置仍是设计，仓库中不存在对应业务实现；原规划的 `CURATOR` 已于 2026-11-05 从角色模型移除。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）、TASK-020（`MODERATOR` 最小切片）、TASK-021（`ADMIN` 用户与角色管理）、TASK-022（审核结论通知）、TASK-023（账号安全通知）、TASK-024（Web 失败恢复与体积门禁）、TASK-025（私人明信片举报与受限处置）与 TASK-026（样式分层与护栏）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
 
 ## 1. 架构目标与优先级
 
@@ -234,6 +234,14 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 - 发版后旧 chunk 404 由 `router.onError` 整页重载一次，一次性标记放在 URL 查询参数 `sw-chunk-retry`，挂载成功后清除；**不使用浏览器存储**；
 - 未处理的 Promise rejection 只记日志，不进入错误态；
 - 构建体积由 `pnpm check:web-bundle` 把关（entry JS / JS 总量 / CSS 总量），并作为 `pnpm verify` 的第 4 步。
+
+样式分层约定（TASK-026）：
+
+- `shared/styles/index.css` 是唯一入口，只允许 `@import`，顺序即层叠顺序；
+- 分片按职责拆到 `tokens.css`、`layout.css`、`components/`、`features/`、`responsive.css`，单个分片 ≤ 300 行；
+- **全局层只放被两个以上组件使用的选择器**；单组件样式写在 SFC 的 `<style scoped>`；
+- 禁止 `#id` 选择器；`!important` 只允许 `responsive.css` 的 reduced-motion 块；
+- 现有 91 个「单组件但仍在全局」的 class 由 `scripts/web-css-allowlist.json` 冻结，**只减不增**，由 `pnpm check:web-css`（`pnpm verify` 第 5 步）强制执行。
 
 ## 10. 版本范围（防止一口气做完）
 

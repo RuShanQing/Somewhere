@@ -1,0 +1,220 @@
+/* ---------- 认证页 ---------- */
+
+.auth-shell {
+  display: grid;
+  min-height: 100vh;
+  padding: 40px 20px;
+  place-items: center;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(149, 86, 47, 0.1), transparent 42%),
+    radial-gradient(circle at 82% 88%, rgba(38, 36, 31, 0.08), transparent 46%),
+    var(--paper);
+}
+
+.auth-main:focus {
+  outline: none;
+}
+
+.auth-panel {
+  width: min(100%, 460px);
+  padding: clamp(28px, 5vw, 44px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 24px 60px -40px rgba(38, 36, 31, 0.5);
+}
+
+.auth-brand {
+  display: inline-block;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  letter-spacing: 0.08em;
+}
+
+.auth-eyebrow {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+}
+
+.auth-panel h1 {
+  margin-top: 18px;
+  font-size: clamp(26px, 4vw, 32px);
+}
+
+.auth-subtitle {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 26px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-field label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.form-field input,
+.form-field select {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+  font: inherit;
+  color: inherit;
+}
+
+.form-field input:focus,
+.form-field select:focus {
+  border-color: var(--accent);
+}
+
+.form-field input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.page-narrow {
+  max-width: 640px;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.reception-fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.reception-fieldset legend {
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.reception-fieldset .field-hint {
+  margin: 4px 0 12px;
+}
+
+.radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.radio-option {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.radio-option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.radio-option input {
+  margin-top: 5px;
+}
+
+.radio-option span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.radio-hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.form-status {
+  padding: 18px;
+  color: var(--muted);
+}
+
+.form-success {
+  padding: 10px 14px;
+  border: 1px solid rgba(79, 122, 74, 0.35);
+  border-radius: 10px;
+  background: rgba(79, 122, 74, 0.08);
+  color: #3f5f3b;
+  font-size: 14px;
+}
+
+.field-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.field-error {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.form-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.form-check input {
+  margin-top: 6px;
+}
+
+.form-alert {
+  padding: 10px 14px;
+  border: 1px solid rgba(162, 58, 42, 0.35);
+  border-radius: 10px;
+  background: rgba(162, 58, 42, 0.08);
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.auth-footer {
+  margin-top: 22px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.auth-footer a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-actions {
+  margin-top: 24px;
+}
+

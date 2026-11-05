@@ -16,7 +16,7 @@
     "test:contract": "tsx tests/contract/check-contract.ts",
     "check:web-bundle": "node scripts/check-web-bundle.mjs",
     "test:architecture": "node tests/architecture/check-boundaries.mjs",
-    "test:e2e": "pnpm --filter @somewhere/api build && playwright test --config tests/e2e/playwright.config.ts",
+    "test:e2e": "pnpm --filter @somewhere/api build && playwright test --config tests/e2e/playwright.config.ts --project=default",
     "test:smoke": "node tests/smoke/smoke.mjs",
     "verify": "node scripts/verify.mjs",
     "db:setup": "bash infra/postgres/create-databases.sh",
@@ -25,7 +25,9 @@
     "db:seed": "pnpm --filter @somewhere/api db:seed",
     "db:test:prepare": "pnpm --filter @somewhere/api db:test:prepare",
     "openapi:export": "pnpm --filter @somewhere/api openapi:export",
-    "api-client:generate": "node scripts/generate-api-client.mjs"
+    "api-client:generate": "node scripts/generate-api-client.mjs",
+    "check:web-css": "node scripts/check-web-css.mjs",
+    "test:visual": "pnpm --filter @somewhere/api build && playwright test --config tests/e2e/playwright.config.ts --project=visual"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
