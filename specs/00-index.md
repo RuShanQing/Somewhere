@@ -2,24 +2,24 @@
 
 **这是面向编码代理的“需求事实源”**，不是功能已经完成的证明。开发阶段按 `tasks/current.md` 选择对应文件，只允许实现已授权范围。文档编号用于稳定交叉引用；发生技术变更时同步检查相关模块。
 
-## 0. 当前实现进度（2026-11-02）
+## 0. 当前实现进度（2026-11-05）
 
-> 截至 TASK-022 完成。这里只记录代码与验收状态，不代表 PRD 全部完成；实际结果以 `tasks/current.md` 和 `artifacts/verification/` 为准。
+> 截至 TASK-024 完成。这里只记录代码与验收状态，不代表 PRD 全部完成；实际结果以 `tasks/current.md` 和 `artifacts/verification/` 为准。
 
 | 规范 | 当前状态 | 已实现 | 尚未实现 |
 |---|---|---|---|
-| [01-navigation.md](01-navigation.md) | 基础完成 | 四导航、路由守卫、登录/注册页、设置页、诚实空态、键盘与移动端 | 纪念册业务页 |
-| [02-auth.md](02-auth.md) | 基础完成 | 注册/登录/退出、`/auth/me`、Argon2id、Cookie、单活动会话、限流、Origin、日志脱敏、`USER/ADMIN` 角色 | 邮箱验证、找回密码、设备会话、账号删除、OAuth |
+| [01-navigation.md](01-navigation.md) | 基础完成 | 四导航、路由守卫、登录/注册页、设置页、诚实空态、键盘与移动端；全局错误态与旧 chunk 恢复（TASK-024） | 无（纪念册两个业务页已由 TASK-011/013 补齐） |
+| [02-auth.md](02-auth.md) | 基础完成 | 注册/登录/退出、`/auth/me`、Argon2id、Cookie、单活动会话（顶替时 `ACCOUNT_SECURITY` 通知）、限流、Origin、日志脱敏、`USER/MODERATOR/ADMIN` 角色与 `role_changes` 审计 | 邮箱验证、找回密码、设备会话管理、账号删除、OAuth |
 | [03-profiles.md](03-profiles.md) | 薄切片完成 | 49 条城市目录、昵称/城市/接信状态、最小 `/settings` | bio、语言、主题标签、可见性、公开资料页、自建城市 |
-| [04-post-office.md](04-post-office.md) | 基础完成 | 邮局三栏摘要、写信页、详情页、回信入口、加载/空/错误态、移动端 | 通知、审核隔离 |
-| [05-postcards-delivery.md](05-postcards-delivery.md) | TASK-012 完成 | 草稿 CRUD、发送事务、按城市距离延迟、Worker 只投递一次、在途保密、演示白名单、共途来源、信友来源、每日上限、共途回信与 `replyToPostcardId` | 模板、通知、审核处置 |
+| [04-post-office.md](04-post-office.md) | 基础完成 | 邮局三栏摘要、写信页、详情页、回信入口、加载/空/错误态、移动端、送达通知与未读红点 | 审核隔离 |
+| [05-postcards-delivery.md](05-postcards-delivery.md) | TASK-012 完成 | 草稿 CRUD、发送事务、按城市距离延迟、Worker 只投递一次、在途保密、演示白名单、共途来源、信友来源、每日上限、共途回信与 `replyToPostcardId`、送达通知 | 模板、审核处置 |
 | [06-city-stories.md](06-city-stories.md) | TASK-005 完成；TASK-014 补开关 | 故事草稿/提交/撤回、管理员审核、公开故事站与详情、城市容量与提交配额、故事级“接受共途邀请”开关 | 显示城市/上地图、匿名作者、30 天轮换 |
 | [07-world-memory-map.md](07-world-memory-map.md) | TASK-006 完成 | 城市聚合接口、`/discover/map` 城市入口页、单城市故事页；复用同一 `Story ID` 与审核状态 | 地图渲染技术（MAP-06 明确列为非目标） |
 | [08-goodwill-relay.md](08-goodwill-relay.md) | 未开始（P1） | 无 | 接力匹配、匿名、终止 |
-| [09-shared-passage.md](09-shared-passage.md) | TASK-017 信友入口完成 | 列表/详情、停泊/续程/归档、`canSend`、非生产 seed、并发与幂等、邮局 `passage_id` 接入、共途内回信闭环、故事来源邀请/接受/拒绝/取消、双方各一封送达后自动完成（仅 `ONE_OFF`）、从已完成/已归档共途发起续程并创建新 Passage ID、从 ACTIVE 信友发起新共途（复用最近一段已结束共途） | 纪念册、通知 |
-| [10-penpals.md](10-penpals.md) | TASK-017 信友入口完成 | 双方同意、撤销/拒绝、三组列表、封锁优先、邮局收件人接入、信友发起新共途（复用续程） | 信友专属暂停、通知、纪念册 |
+| [09-shared-passage.md](09-shared-passage.md) | TASK-017 信友入口完成 | 列表/详情、停泊/续程/归档、`canSend`、非生产 seed、并发与幂等、邮局 `passage_id` 接入、共途内回信闭环、故事来源邀请/接受/拒绝/取消、双方各一封送达后自动完成（仅 `ONE_OFF`）、从已完成/已归档共途发起续程并创建新 Passage ID、从 ACTIVE 信友发起新共途（复用最近一段已结束共途）、送达与审核结论通知 | 共途专属通知、纪念册联动 |
+| [10-penpals.md](10-penpals.md) | TASK-017 信友入口完成 | 双方同意、撤销/拒绝、三组列表、封锁优先、邮局收件人接入、信友发起新共途（复用续程）、送达通知 | 信友专属暂停、信友专属通知、纪念册 |
 | [11-memories.md](11-memories.md) | TASK-013 完成 | 个人记忆 CRUD、双城日记 `diary_pages` 幂等生成、列表（无正文）与只读双页（双方可读、第三人 404） | 共同手帐、来源引用、公开/分享/导出、日记删除 |
-| [12-safety-and-moderation.md](12-safety-and-moderation.md) | TASK-018 公开故事举报 | 通用 Origin/限流/错误基线、`ADMIN` 故事审核与审计、`user_blocks`、封锁列表/创建/解除、邮局/共途/信友拦截、公开故事举报/队列/驳回/下架 | 私人内容举报、`RESTRICT`、通用安全处置、`MODERATOR`、封锁后隐藏历史 |
+| [12-safety-and-moderation.md](12-safety-and-moderation.md) | TASK-018 公开故事举报；TASK-020 开放 `MODERATOR` | 通用 Origin/限流/错误基线、`MODERATOR/ADMIN` 故事审核与审计、`user_blocks`、封锁列表/创建/解除、邮局/共途/信友拦截、公开故事举报/队列/驳回/下架 | 私人内容举报与证据读取、`RESTRICT` 写入口、通用安全处置、封锁后隐藏历史 |
 | [13-notifications.md](13-notifications.md) | TASK-019 送达通知；TASK-022 审核结论通知；TASK-023 账号安全通知完成 | `notifications` 表、三种 P0 通知（`POSTCARD_DELIVERED`/`STORY_REVIEW_DECIDED`/`ACCOUNT_SECURITY`）、即时写入 + 7 天补发、列表/未读数/标记已处理、`/notifications` 与未读红点 | 通知偏好、邮件、批量已读、实时推送 |
 | [14-story-deferred-scope.md](14-story-deferred-scope.md) | 范围决策 | TASK-005 已按边界实现；TASK-014 补邀请开关 | 显示城市/上地图、匿名作者、30 天轮换等 |
 | [15-roles-and-permissions.md](15-roles-and-permissions.md) | TASK-020 R1 完成；TASK-021 R2 完成；2026-11-05 移除 `CURATOR` | `USER/MODERATOR/ADMIN`、权限蕴含、故事审核与举报处理开放给 `MODERATOR`、`role:grant` 脚本、Web 审核台可见性、`ADMIN` 用户/角色管理、`role_changes` 审计与后台页面 | 一人多角色、精选故事/城市专题 |
