@@ -8,7 +8,6 @@
 @import './tokens.css';
 @import './layout.css';
 @import './components/form.css';
-@import './components/feedback.css';
 @import './features/auth.css';
 @import './features/post-office.css';
 @import './responsive.css';
@@ -16,4 +15,3 @@
 @import './features/story.css';
 @import './features/moderation.css';
 @import './features/passage.css';
-@import './features/notification.css';

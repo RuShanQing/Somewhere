@@ -16,3 +16,9 @@ const auth = useAuthStore();
     </p>
   </section>
 </template>
+
+<style scoped>
+.auth-actions {
+  margin-top: 24px;
+}
+</style>

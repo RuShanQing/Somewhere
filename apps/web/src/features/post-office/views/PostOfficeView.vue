@@ -138,3 +138,39 @@ onMounted(loadSummary);
     </div>
   </div>
 </template>
+
+<style scoped>
+.delivery-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.delivery-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.delivery-main {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.delivery-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.delivery-note {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+</style>

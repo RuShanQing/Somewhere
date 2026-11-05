@@ -120,3 +120,9 @@ watch(cityId, reload);
     </SectionCard>
   </div>
 </template>
+
+<style scoped>
+.map-city-actions {
+  margin: 22px 0 0;
+}
+</style>

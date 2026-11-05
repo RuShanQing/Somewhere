@@ -133,3 +133,189 @@ async function handleLogout(): Promise<void> {
     <p v-if="logoutError" class="form-alert header-alert" role="alert">{{ logoutError }}</p>
   </header>
 </template>
+<style scoped>
+.app-header {
+  grid-row: 1 / 2;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  height: 100vh;
+  padding: 40px 26px 32px;
+  border-right: 1px solid var(--line);
+}
+
+.brand-link {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.brand-name {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  letter-spacing: 0.06em;
+}
+
+.brand-tagline {
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: 0.18em;
+}
+
+.main-nav ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-left: 2px solid transparent;
+  border-radius: 0 10px 10px 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.nav-link:hover {
+  background: rgba(255, 253, 247, 0.6);
+}
+
+.nav-link[aria-current='page'] {
+  background: var(--surface);
+  border-left-color: var(--accent);
+}
+
+.nav-label {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.nav-description {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.header-account {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.account-name {
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-eyebrow {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+}
+
+.header-alert {
+  margin-top: 12px;
+}
+
+@media (max-width: 900px) {
+  .app-header {
+    position: static;
+    height: auto;
+    gap: 18px;
+    padding: 22px 20px;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper-deep);
+  }
+
+  .brand-link {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .brand-name {
+    font-size: 22px;
+  }
+
+  .main-nav ul {
+    flex-direction: row;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .nav-link {
+    padding: 8px 12px;
+    border-left: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 10px 10px 0 0;
+    white-space: nowrap;
+  }
+
+  .nav-link[aria-current='page'] {
+    border-bottom-color: var(--accent);
+  }
+
+  .nav-description {
+    display: none;
+  }
+
+  .header-account {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 0;
+    padding-top: 14px;
+  }
+
+  .account-actions {
+    justify-content: flex-end;
+  }
+
+  .account-name {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+}
+
+.notification-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notification-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--danger, #b4463c);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+</style>

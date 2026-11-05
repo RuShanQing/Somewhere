@@ -351,3 +351,18 @@ onMounted(() => load(true));
     </template>
   </div>
 </template>
+
+<style scoped>
+/* 私人举报证据：只展示冻结的前 300 字，不伪装成完整信件。 */
+.evidence-excerpt {
+  margin: 14px 0;
+  padding: 16px 18px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  background: var(--accent-soft);
+  font-family: var(--font-serif);
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+</style>

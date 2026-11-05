@@ -13,3 +13,11 @@ defineProps<{
     <p v-if="hint" class="empty-hint">{{ hint }}</p>
   </div>
 </template>
+
+<style scoped>
+.empty-hint {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+</style>

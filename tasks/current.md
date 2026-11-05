@@ -1,96 +1,87 @@
-# 当前开发任务 · TASK-026
+# 当前开发任务 · TASK-027
 
 状态：**进行中（RED → GREEN）**
 
-任务名称：**CSS-01 样式分层骨架、护栏与视觉基线**
+任务名称：**CSS-02 把单组件样式迁入 SFC `<style scoped>`**
 
 任务类型：P1 工程质量
 
 优先级：P1
 
-变更授权：用户于 2026-11-05 确认按「分层 + 护栏 + 基线」方案执行；TASK-025 已归档到 `tasks/archive/TASK-025.md`。
+变更授权：TASK-026 完成后用户确认继续执行样式迁移；TASK-026 已归档到 `tasks/archive/TASK-026.md`。
 
 ## 1. 背景与目标
 
-`shared/styles/main.css` 已达 1,519 行 / 238 条规则 / 154 个 class，其中 **91 个 class 只被一个组件使用**（占 59%），却全部留在全局层。没有任何机制阻止继续增长。
-
-本任务只做「结构 + 护栏 + 基线」，**不迁移页面样式**（属于 TASK-027）：
+TASK-026 建好了分层骨架与棘轮护栏，但 91 个「只被一个组件使用」的 class 仍留在全局层（`features/*.css`、`layout.css`）。本任务把它们按组件搬进对应 SFC 的 `<style scoped>`，让 allowlist 清零。
 
 ```text
-main.css → index.css（只 @import） + 12 个分片，拼接顺序与原文逐字节一致
-→ 新增 check:web-css 护栏，锁定「单组件 class 不进全局层」的棘轮
-→ 新增 8 张视觉基线，供后续按页迁移时比对
+91 个单组件 class
+→ 按“首个 class 属于目标组件”整块搬迁到该组件 <style scoped>
+→ 组合选择器（.a, .b）先拆分再搬，避免把别人样式带走
+→ allowlist 逐步收缩到 0
+→ 视觉基线 + E2E 证明视觉与行为不变
 ```
 
-## 2. 关键约束
+## 2. 搬迁规则
 
-| 约束 | 说明 |
+| 规则 | 说明 |
 |---|---|
-| 层叠等价 | 分片按原文件顺序被 `@import`，拼接后与 `main.css` **逐字节相同**（`diff` 验证） |
-| 不改选择器 | 本任务禁止改名、禁止合并/拆分规则、禁止调整声明顺序 |
-| 视觉等价 | `pnpm test:e2e` 38 用例保持通过；新增 8 张基线在两次运行中稳定 |
-| 不引入依赖 | 护栏用 Node 脚本，不新增 stylelint / postcss 等包 |
+| 整块搬迁 | 规则的选择器首个 class 属于目标组件时，整块（含其 `@media` 内的部分）搬走 |
+| 组合选择器先拆 | `.admin-user-list, .admin-change-list` 等先拆成两条独立规则，再分别归位 |
+| 共享 class 不动 | `.status-pill`、`.field-hint`、`.letter-times`、`.form-field` 等跨组件 class 继续留在全局 |
+| 不改声明 | 只搬家，不改属性值、不改选择器、不合并规则 |
+| 搬完即验 | 每批迁移后跑 `check:web-css`；全部完成后跑视觉基线与 E2E |
 
-## 3. 拆分方案（按规则边界切片）
+## 3. 迁移清单（按组件）
 
-| 文件 | 行数 | 内容 |
-|---|---|---|
-| `index.css` | 15 | 只 @import，顺序即层叠顺序 |
-| `tokens.css` | 89 | `:root` 变量、reset、排版 |
-| `layout.css` | 220 | 应用骨架、页面容器 |
-| `components/form.css` | 42 | 按钮与表单 |
-| `components/feedback.css` | 43 | 错误态、状态条 |
-| `features/auth.css` | 220 | 登录/注册/设置 |
-| `features/post-office.css` | 218 | 邮局与明信片 |
-| `responsive.css` | 91 | 跨模块媒体查询（保留原位） |
-| `features/discover.css` | 164 | 故事站与地图入口 |
-| `features/story.css` | 40 | 故事详情与举报 |
-| `features/moderation.css` | 82 | 审核台与举报台队列 |
-| `features/passage.css` | 177 | 共途与邀请 |
-| `features/notification.css` | 133 | 通知列表 |
+| 组件 | 搬迁 class 数 |
+|---|---|
+| `SettingsView` | 7（`settings-form`、`reception-fieldset`、`radio-*`、`blocked-user-*`） |
+| `AdminUsersView` | 6（`admin-user-*`） |
+| `NotificationsView` | 6（`notification-list/item/main/title/note/more`） |
+| `PostcardDetailView` | 6（`letter-card/meta/route/body/afterword`、`detail-actions`） |
+| `MapView` | 5（`city-memory-*`） |
+| `PostOfficeView` | 5（`delivery-*`） |
+| `RoleChangesView` | 4（`admin-change-*`） |
+| `DiscoverNav` | 3（`discover-nav*`） |
+| `MemoriesView` | 3（`memory-body/form/list`） |
+| `PassageDetailView` | 3（`passage-detail-card/facts/actions`） |
+| `PageHeader`（共享组件） | 3（`page-header/eyebrow/description`） |
+| `AppHeader` / `App.vue` | 4（`notification-entry/dot`、`auth-shell/auth-main`） |
+| `AuthPageShell` / `RegisterView` / `NotFoundView` | 5（`auth-brand/footer/actions`、`form-check`） |
+| `PassagesView` / `InvitationSection` | 4（`passage-badges/consent-badge`、`invitation-group/error`） |
+| `SectionCard` / `EmptyState` | 3（`badge`、`section-description`、`empty-hint`） |
+| `MapCityView` / `StoryWriteView` / `ReportsView` | 3（`map-city-actions`、`status-banner`、`evidence-excerpt`） |
 
-## 4. 护栏规则（`scripts/check-web-css.mjs`）
+## 4. 明确不做
 
-1. `index.css` 只允许 `@import`；每个分片恰好被引用一次，无孤儿文件、无重复引用；
-2. 单个分片 ≤ 300 行；
-3. 禁止 `#id` 选择器；`!important` 只允许 `responsive.css`（reduced-motion）；
-4. **棘轮**：只被一个 `.vue` 使用的 class 不得留在全局层，现状 91 项写入 `scripts/web-css-allowlist.json`；新增违规失败，allowlist 里过期项同样失败（只减不增）。
+- 修改任何声明值或选择器命名；
+- 迁移共享 class（`status-pill` 等）；
+- 引入 CSS Modules、Tailwind、stylelint；
+- 调整页面结构与交互；
+- 后端、契约、数据库变更。
 
-## 5. 视觉基线
+## 5. 工作拆分
 
-- `tests/e2e/visual.spec.ts`：4 个公开页（发现、地图、登录、404）× 2 个宽度（390 / 1280）= 8 张；
-- Playwright `projects`：`test:e2e` 只跑 `default`，`test:visual` 只跑 `visual`，不进 `pnpm verify`；
-- 基线只在生成它的机器与 Chrome 版本上有效，文档注明。
+- [x] `T27-01` 归档 TASK-026，确认搬迁规则与清单。
+- [x] `T27-02` 预拆分组合选择器（admin-user/admin-change、passage-status/consent）。
+- [x] `T27-03` 按组件迁移 91 个 class，allowlist 收缩到 0。
+- [x] `T27-04` 修复 `navigation.spec.ts` 的挂载竞态（Tab 前等待首屏标题）。
+- [x] `T27-05` 全量门禁、文档同步与提交。
 
-## 6. 明确不做
+## 6. 验收条件
 
-- 把页面样式迁进 SFC `<style scoped>`（TASK-027）；
-- class 改名、BEM 化、设计 token 增删；
-- 引入 UI 框架、CSS-in-JS、Tailwind、stylelint；
-- 改变任何页面视觉与交互；
-- 修改后端、契约或数据库。
+### AC-01 · 归属清零
 
-## 7. 工作拆分
+`scripts/web-css-allowlist.json` 为空数组；`pnpm check:web-css` PASS；全局定义 class 从 154 降到 63；全局 CSS 从 1,519 行降到 680 行左右。
 
-- [x] `T26-01` 归档 TASK-025，确认拆分边界与护栏规则。
-- [x] `T26-02` 按规则边界切分，`diff` 验证逐字节一致，入口改为 `index.css`。
-- [x] `T26-03` `check-web-css` 脚本、allowlist 基线与 `pnpm verify` 接入。
-- [x] `T26-04` 视觉基线与 `test:visual` 项目隔离。
-- [x] `T26-05` 全量门禁、文档同步与提交。
+### AC-02 · 视觉不变
 
-## 8. 验收条件
+`pnpm test:visual` 8 张基线通过；人工抽查后台与通知页截图，布局、侧栏、徽标、卡片与迁移前一致。
 
-### AC-01 · 结构等价
+### AC-03 · 行为不变
 
-12 个分片按 `index.css` 顺序拼接后与拆分前 `main.css` 逐字节相同；`main.ts` 只引入 `index.css`；最大分片 ≤ 300 行。
-
-### AC-02 · 护栏生效
-
-`pnpm check:web-css` PASS；故意在全局层新增一个单组件 class → FAIL；从 allowlist 删一项 → FAIL（棘轮回压）；超过 300 行 → FAIL。
-
-### AC-03 · 视觉与行为不变
-
-`pnpm test:e2e` 38 用例通过；`pnpm test:visual` 8 张基线连续两次通过。
+`pnpm test:e2e` 38 用例通过；`navigation.spec.ts` 的键盘断言保留，只在按键前补「等待首屏挂载」。
 
 ### AC-04 · 门禁
 
@@ -98,37 +89,36 @@ main.css → index.css（只 @import） + 12 个分片，拼接顺序与原文�
 
 ### AC-05 · 文档
 
-`docs/architecture.md` 样式分层约定、`docs/testing.md` §26 与新命令、`README` 门禁与进度表、任务卡同步。
+`docs/architecture.md` 的样式分层约定、`docs/testing.md` §27、`README` 进度表、任务卡同步。
 
-## 9. 执行记录
+## 7. 执行记录
 
 | 字段 | 当前值 |
 |---|---|
 | 开始时间 | 2026-11-05（UTC+8） |
 | 环境 | macOS；Node v24.20.0；pnpm 12.15.0；Playwright 1.64.1 + 本机 Chrome |
-| 代码变更 | `main.css`（1,519 行）拆为 `index.css` + 12 个分片；`main.ts` 改引 `index.css`；新增 `scripts/check-web-css.mjs`、`scripts/web-css-allowlist.json`（91 项）、`tests/e2e/visual.spec.ts` 与 8 张基线；Playwright 增加 `default` / `visual` 两个 project；`package.json` 增加 `check:web-css`、`test:visual`，`test:e2e` 限定 `--project=default`；`verify.mjs` 增加第 5 步 |
-| 等价性验证 | `cat` 12 个分片后与拆分前 `main.css` `diff` 为空（逐字节一致） |
-| 实际运行命令 | `pnpm lint`、`pnpm typecheck`、`pnpm build`、`pnpm check:web-bundle`、`pnpm check:web-css`、`pnpm test:unit`、`pnpm test:integration`、`pnpm test:contract`、`pnpm test:architecture`、`pnpm test:e2e`、`pnpm test:visual`（两次）、`pnpm test:smoke`、`pnpm verify`；护栏故障注入 |
-| 通过项 | 全部命令 exit 0；`pnpm verify` 11/11 PASS；视觉 8/8 连续两次通过；证据 `artifacts/verification/TASK-026/verify/2026-11-05T05-34-33-026Z` |
-| 未通过 / 阻塞 | 无。过程中发现 `wc -l` 因末行无换行少算 13 行，按真实行数 1,519 重新切分并用 `diff` 确认 |
+| 结果 | allowlist 91 → 0；全局定义 class 154 → 63；全局 CSS 1,519 → 约 680 行；单分片最大 117 行 |
+| 代码变更 | 23 个 SFC 新增/追加 `<style scoped>`；`features/notification.css` 清空后删除并同步入口；三个组合选择器预拆分；`navigation.spec.ts` 补「等待首屏挂载」 |
+| 实际运行命令 | `pnpm check:web-css`、`pnpm test:visual`（两次）、`pnpm test:e2e`（两次）、`pnpm verify` |
+| 通过项 | `pnpm verify` 11/11 PASS；视觉 8/8；E2E 38/38；证据 `artifacts/verification/TASK-027/verify/2026-11-05T06-21-15-148Z` |
+| 未通过 / 阻塞 | 过程中 `navigation.spec.ts` 出现一次失败：SPA 首屏未挂载就按 Tab，焦点落在 body；补等待后稳定通过，断言未放宽 |
 | 验收结论 | **DONE · PASS** |
 
-### 9.1 验收证据（实测）
+### 7.1 验收证据
 
 | 验收项 | 证据 | 结果 |
 |---|---|---|
-| AC-01 结构等价 | 12 个分片拼接后与拆分前逐字节相同；最大分片 220 行；`main.ts` 只引用 `index.css` | PASS |
-| AC-02 护栏生效 | 新增 `.css-guard-probe` → exit 1（`red/css-single-use-probe.log`）；删 allowlist 一项 → exit 1（`red/css-ratchet-probe.log`）；恢复后 PASS | PASS |
-| AC-03 视觉与行为不变 | `pnpm test:e2e` 38/38；`pnpm test:visual` 8/8 连续两次 | PASS |
-| AC-04 门禁 | `pnpm verify` 11/11 PASS、exit 0 | PASS |
-| AC-05 文档 | `docs/architecture` 样式分层约定与状态行、`docs/testing` §26 与命令表、`README`、`specs/00-index`、任务卡 | PASS |
+| AC-01 归属清零 | `web-css-allowlist.json` 为 `[]`，`check:web-css` PASS；全局 class 63、全局 CSS ~680 行 | PASS |
+| AC-02 视觉不变 | `test:visual` 8/8；人工抽查 `admin-users.png`、`notification-list.png` 与迁移前一致 | PASS |
+| AC-03 行为不变 | `test:e2e` 38/38；键盘用例只增加挂载等待 | PASS |
+| AC-04 门禁 | `pnpm verify` 11/11 PASS | PASS |
+| AC-05 文档 | `docs/architecture` 样式约定与状态行、`docs/testing` §27、`README`、`specs/00-index`、任务卡 | PASS |
 
 补充说明：
 
-- 护栏的棘轮语义：allowlist 只减不增；若某个 class 不再单组件使用（例如被迁走或删除），脚本会因「allowlist 过期」失败，强制同步收缩。
-- 视觉基线排除在 `pnpm verify` 之外，文件名带 `-visual-darwin`，只在生成它的机器与 Chrome 版本上有效。
-- 本轮**没有**迁移任何页面样式：91 个单组件 class 仍留在 `features/` 分片中，等 TASK-027 逐页搬进 SFC。
+- 迁移中一度丢失 `notification-entry` / `notification-dot` 两条规则（脚本先改 CSS 后写 SFC，写入被已有 style 块拦下）；已从 Git 历史恢复并补进 `AppHeader.vue`，视觉与截图确认恢复正常。
+- 迁移只搬规则，未改任何声明；`@media` 内与目标 class 相关的块随组件一并搬走。
 
-## 10. 下一步
+## 8. 下一步
 
-TASK-027：按页面把单组件 class 迁入 `<style scoped>`（建议顺序：AppHeader/App → settings → 邮局 → 通知/后台 → 发现 → 共途/纪念册），每搬一页从 allowlist 删对应项，靠视觉基线比对。未获批准不自动进入。
+样式技术债收口。建议候选：共同手帐（P1）、双城日记/共途举报、用户级 `RESTRICT` 与通用安全处置。未获批准不自动进入。

@@ -506,3 +506,45 @@ onMounted(() => {
     </template>
   </div>
 </template>
+
+<style scoped>
+.passage-detail-card {
+  display: grid;
+  gap: 14px;
+}
+
+.passage-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.passage-facts div {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 12px;
+}
+
+.passage-facts dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.passage-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.passage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .passage-facts div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+</style>

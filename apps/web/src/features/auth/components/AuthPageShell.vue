@@ -17,3 +17,24 @@ defineProps<{
     </p>
   </section>
 </template>
+
+<style scoped>
+.auth-brand {
+  display: inline-block;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  letter-spacing: 0.08em;
+}
+
+.auth-footer {
+  margin-top: 22px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.auth-footer a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+</style>

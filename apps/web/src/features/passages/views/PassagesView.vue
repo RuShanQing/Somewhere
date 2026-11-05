@@ -115,3 +115,20 @@ onMounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.passage-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.passage-consent-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.8rem;
+}
+</style>

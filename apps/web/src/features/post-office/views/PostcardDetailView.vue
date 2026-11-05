@@ -355,3 +355,41 @@ onMounted(() => {
     </article>
   </div>
 </template>
+
+<style scoped>
+.letter-card {
+  padding: clamp(24px, 4vw, 36px);
+}
+
+.letter-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.letter-route {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.letter-body {
+  margin-top: 24px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.letter-afterword {
+  margin-top: 22px;
+}
+
+.detail-actions {
+  margin-top: 22px;
+}
+</style>

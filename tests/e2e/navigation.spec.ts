@@ -28,6 +28,8 @@ test('SMOKE-02 四个主导航的空态与标题真实可信', async ({ page }) 
 test('SMOKE-02 主导航可键盘访问且顺序稳定', async ({ page }) => {
   await registerViaUi(page, { email: uniqueEmail('keyboard'), nickname: '键盘旅人' });
   await page.goto('/post-office');
+  // 等待应用挂载后再按 Tab：SPA 首次渲染是异步的，过早按键会落在 body 上。
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: '跳到主要内容' })).toBeFocused();

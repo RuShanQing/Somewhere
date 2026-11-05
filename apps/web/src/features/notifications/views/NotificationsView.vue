@@ -201,3 +201,45 @@ onMounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.notification-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.notification-main {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.notification-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.notification-note {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.notification-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}
+</style>

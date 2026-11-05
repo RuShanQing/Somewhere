@@ -295,3 +295,21 @@ onMounted(load);
     </SectionCard>
   </div>
 </template>
+
+<style scoped>
+.status-banner {
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(245, 240, 230, 0.6);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.status-banner strong {
+  display: block;
+  color: var(--ink);
+}
+</style>

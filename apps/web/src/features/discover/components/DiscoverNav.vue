@@ -22,3 +22,32 @@ defineProps<{ active: 'stories' | 'map' }>();
     </RouterLink>
   </nav>
 </template>
+
+<style scoped>
+.discover-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -14px 0 22px;
+}
+
+.discover-nav-link {
+  padding: 7px 15px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 14px;
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+
+.discover-nav-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.discover-nav-link.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+</style>

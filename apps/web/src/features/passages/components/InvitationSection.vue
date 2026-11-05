@@ -130,3 +130,22 @@ onMounted(load);
     </template>
   </SectionCard>
 </template>
+
+<style scoped>
+/* ---- 邀请 ---- */
+.invitation-group {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.invitation-group h3 {
+  font-size: 1rem;
+}
+
+.invitation-error {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+</style>

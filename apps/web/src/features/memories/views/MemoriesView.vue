@@ -321,3 +321,31 @@ onMounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* ---- 个人记忆 ---- */
+.memory-form {
+  margin-bottom: 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.memory-form h3 {
+  font-size: 16px;
+}
+
+.memory-form .form-field textarea {
+  min-height: 140px;
+}
+
+.memory-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+
+.memory-list {
+  margin-top: 8px;
+}
+</style>

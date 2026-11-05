@@ -219,3 +219,62 @@ onMounted(() => {
     </template>
   </div>
 </template>
+
+<style scoped>
+.admin-user-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-user-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.admin-user-main {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.admin-user-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-meta {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.admin-user-role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-user-role select {
+  max-width: 160px;
+}
+
+@media (max-width: 480px) {
+  .admin-user-role {
+    width: 100%;
+  }
+  .admin-user-role select {
+    flex: 1 1 140px;
+  }
+}
+</style>

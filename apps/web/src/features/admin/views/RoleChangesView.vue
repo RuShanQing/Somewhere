@@ -113,3 +113,36 @@ onMounted(() => {
     </SectionCard>
   </div>
 </template>
+
+<style scoped>
+.admin-change-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-change-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.admin-change-line {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-change-meta {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+</style>

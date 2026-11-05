@@ -38,14 +38,7 @@
   overflow-wrap: anywhere;
 }
 
-.passage-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.passage-status-badge,
-.passage-consent-badge {
+.passage-status-badge {
   display: inline-block;
   padding: 2px 10px;
   border-radius: 999px;
@@ -59,56 +52,6 @@
   color: var(--muted);
   font-size: 0.88rem;
   overflow-wrap: anywhere;
-}
-
-.passage-detail-card {
-  display: grid;
-  gap: 14px;
-}
-
-.passage-facts {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-}
-
-.passage-facts div {
-  display: grid;
-  grid-template-columns: 96px 1fr;
-  gap: 12px;
-}
-
-.passage-facts dt {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.passage-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.passage-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* ---- 邀请 ---- */
-.invitation-group {
-  display: grid;
-  gap: 12px;
-  margin-top: 18px;
-}
-
-.invitation-group h3 {
-  font-size: 1rem;
-}
-
-.invitation-error {
-  display: grid;
-  gap: 12px;
-  justify-items: start;
 }
 
 .invitation-toggle {
@@ -140,38 +83,5 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 4px;
-}
-
-/* ---- 个人记忆 ---- */
-.memory-form {
-  margin-bottom: 24px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--line);
-}
-
-.memory-form h3 {
-  font-size: 16px;
-}
-
-.memory-form .form-field textarea {
-  min-height: 140px;
-}
-
-.memory-body {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.8;
-}
-
-.memory-list {
-  margin-top: 8px;
-}
-
-@media (max-width: 560px) {
-  .passage-facts div {
-    grid-template-columns: 1fr;
-    gap: 2px;
-  }
 }
 

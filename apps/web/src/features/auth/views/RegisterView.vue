@@ -148,3 +148,16 @@ async function handleSubmit(): Promise<void> {
     </template>
   </AuthPageShell>
 </template>
+
+<style scoped>
+.form-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.form-check input {
+  margin-top: 6px;
+}
+</style>

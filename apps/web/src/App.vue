@@ -46,3 +46,119 @@ function reload(): void {
     </main>
   </div>
 </template>
+
+<style scoped>
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 16px;
+  z-index: 20;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  transition: top 0.15s ease;
+}
+
+.skip-link:focus {
+  top: 16px;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  min-height: 100vh;
+  background-image: linear-gradient(90deg, var(--paper-deep) 0 288px, transparent 288px);
+}
+
+.app-main {
+  grid-column: 2;
+  padding: 56px clamp(24px, 5vw, 80px) 48px;
+}
+
+.app-main:focus {
+  outline: none;
+}
+
+.app-footer {
+  grid-column: 2;
+  padding: 0 clamp(24px, 5vw, 80px) 32px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+
+.fatal-shell {
+  display: grid;
+  min-height: 100vh;
+  padding: 40px 20px;
+  place-items: center;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(149, 86, 47, 0.1), transparent 42%),
+    var(--paper);
+}
+
+.fatal-main {
+  width: min(100%, 520px);
+  padding: clamp(28px, 5vw, 44px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.fatal-main:focus {
+  outline: none;
+}
+
+.fatal-eyebrow {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.fatal-hint {
+  margin-top: 14px;
+  color: var(--muted);
+}
+
+.fatal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+@media (max-width: 900px) {
+  .app-shell {
+    display: block;
+    background-image: none;
+  }
+
+  .app-main {
+    padding: 28px 20px 40px;
+  }
+
+  .app-footer {
+    padding: 0 20px 28px;
+  }
+}
+
+/* ---------- 认证页 ---------- */
+
+.auth-shell {
+  display: grid;
+  min-height: 100vh;
+  padding: 40px 20px;
+  place-items: center;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(149, 86, 47, 0.1), transparent 42%),
+    radial-gradient(circle at 82% 88%, rgba(38, 36, 31, 0.08), transparent 46%),
+    var(--paper);
+}
+
+.auth-main:focus {
+  outline: none;
+}
+</style>
