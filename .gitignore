@@ -26,3 +26,7 @@ blob-report/
 
 # 本地导出的 OpenAPI 临时文件
 apps/api/openapi.json
+
+# 本地工具产物（不提交）
+.archify/
+.codebuddy/
