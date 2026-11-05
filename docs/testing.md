@@ -1,6 +1,6 @@
 # Somewhere · 测试与独立验收规则
 
-> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-022 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–22 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知、用户/角色管理与审核结论通知任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
+> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-023 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–23 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知、用户/角色管理、审核结论通知与账号安全通知任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
 
 ## 1. 测试的目标
 
@@ -858,3 +858,37 @@ pnpm verify
 - 旧行为更新：`test/unit/notification.spec.ts` 原先断言 `STORY_REVIEW_DECIDED` 不是已知类型；本任务把它改为已知类型，并保留 `ACCOUNT_SECURITY` 仍被拒绝的断言，没有删除类型校验。
 - 故障注入：临时注释 `StoryService` 的即时写入调用，审核结论集成用例 4 条 FAIL、exit 1（`red/verify-failure-proof.log`）；恢复后 8/8 PASS。
 - 最终证据：`artifacts/verification/TASK-022/verify/2026-11-02T11-04-29-360Z`。
+
+## 23. TASK-023 账号安全通知测试计划与实测
+
+> 2026-11-05 记录。范围仅限 `ACCOUNT_SECURITY`：登录顶替旧会话后即时写入、权限与 Web 跳转；不展开密码修改、设备识别与通知偏好。
+
+### 23.1 单元
+
+- `NOTIFICATION_KINDS` 含 `ACCOUNT_SECURITY`，`NOTIFICATION_TARGET_TYPES` 含 `ACCOUNT`；未知类型仍被拒绝。
+- 事件键 `account_security:session_replaced:<newSessionId>` 唯一且不超过 120 字符；不同会话产生不同键。
+- Web `notificationLabel`：`ACCOUNT_SECURITY` 为「你的账号在别处登录」，未知类型保持中性。
+
+### 23.2 集成
+
+- 已登录用户在别处登录后，本人恰好一条 `ACCOUNT_SECURITY`，`target.type=ACCOUNT`、`target.id` 为本人 ID；旧会话立即 401。
+- 首次注册登录、主动退出后再登录、旧会话已过期三种情况都不产生通知。
+- 每次被顶替各产生一条，事件键按新会话区分；重复写入不产生第二条。
+- 他人列表为空、他人标记已处理 404。
+- 临时约束阻断通知插入时登录仍成功、旧会话仍被撤销。
+- 响应不含 email、会话值、IP、UA、设备或城市。
+
+### 23.3 契约 / E2E / Smoke
+
+- 契约：路径数仍 54；`NotificationKind` 含 `ACCOUNT_SECURITY`、`NotificationTargetType` 含 `ACCOUNT`；生成客户端与 OpenAPI 一致。
+- E2E：第二个浏览器上下文登录同一账号后，`/notifications` 显示「你的账号在别处登录」与未读红点，页面不出现 email，点击进入 `/settings`。
+- Smoke：登录轮换会话后本人收到一条 `ACCOUNT_SECURITY`；寄件人仍看不到送达通知；账号安全通知响应不含邮箱或会话字段。
+
+### 23.4 门禁实测
+
+实测（2026-11-05）：后端单元 30 文件 / 192 用例（新增 1 文件 / 3 用例，另更新 1 条旧断言）；Web 单元 14 文件 / 87 用例（新增 1 条断言）；集成 22 文件 / 221 用例（新增 1 文件 / 6 条）；契约 54 条路径（数量不变，新增两个枚举值）；Playwright 37 用例（新增 1 条）；Smoke 31 项（新增 1 项）；`pnpm verify` 9/9 PASS、exit 0。
+
+- 红灯：实现前新增的领域单测 3 条失败（`accountSecuritySessionReplacedEventKey is not a function`）、Web 文案断言 1 条失败；红灯输出未单独归档，最终以绿灯与故障注入为准。
+- 旧行为更新：`test/unit/notification.spec.ts` 原先断言 `ACCOUNT_SECURITY` 不是已知类型；本任务把它改为已知类型，并新增未知类型 `ACCOUNT_SECURITY_UNKNOWN` 仍被拒绝的断言，没有删除类型校验。
+- 故障注入：临时跳过 `AuthService` 的即时通知调用，账号安全集成用例 3 条 FAIL、exit 1（`artifacts/verification/TASK-023/red/verify-failure-proof.log`）；恢复后 6/6 PASS。
+- 最终证据：`artifacts/verification/TASK-023/verify/2026-11-05T03-24-30-500Z`。

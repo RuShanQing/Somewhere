@@ -1,11 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { storyReviewDecidedEventKey } from '../domain/notification';
+import {
+  accountSecuritySessionReplacedEventKey,
+  storyReviewDecidedEventKey,
+} from '../domain/notification';
 
 export interface StoryReviewNotificationRow {
   userId: string;
   storyId: string;
   actionId: string;
+  createdAt: Date;
+}
+
+export interface AccountSecurityNotificationInput {
+  userId: string;
+  sessionId: string;
   createdAt: Date;
 }
 
@@ -30,6 +39,24 @@ export class NotificationWriterRepository {
         eventKey: storyReviewDecidedEventKey(row.actionId),
         createdAt: row.createdAt,
       })),
+      skipDuplicates: true,
+    });
+    return result.count;
+  }
+
+  /** 账号安全通知只指向本人账号，不保存会话值、IP、设备或邮箱。 */
+  async createAccountSecurity(input: AccountSecurityNotificationInput): Promise<number> {
+    const result = await this.prisma.notification.createMany({
+      data: [
+        {
+          userId: input.userId,
+          kind: 'ACCOUNT_SECURITY',
+          targetType: 'ACCOUNT',
+          targetId: input.userId,
+          eventKey: accountSecuritySessionReplacedEventKey(input.sessionId),
+          createdAt: input.createdAt,
+        },
+      ],
       skipDuplicates: true,
     });
     return result.count;

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationWriterModule } from '../notification/writer/notification-writer.module';
 import { AccountService } from './account.service';
 import { AdminUsersController } from './admin-users.controller';
 import { AuthController } from './auth.controller';
@@ -14,6 +15,7 @@ import { SessionGuard } from './guards/session.guard';
 import { SessionService } from './session.service';
 
 @Module({
+  imports: [NotificationWriterModule],
   controllers: [AuthController, AdminUsersController],
   providers: [
     AuthService,

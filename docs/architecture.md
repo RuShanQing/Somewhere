@@ -1,6 +1,6 @@
 # Somewhere · 工程架构（目标架构）
 
-状态：**目标架构 + TASK-001～TASK-022 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`/`role_changes`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面、审核结论通知与 7 天补发已完成；共同手帐、私人内容举报、`RESTRICT` 与完整安全处置仍是设计，仓库中不存在对应业务实现；原规划的 `CURATOR` 已于 2026-11-05 从角色模型移除。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）、TASK-020（`MODERATOR` 最小切片）、TASK-021（`ADMIN` 用户与角色管理）与 TASK-022（审核结论通知）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
+状态：**目标架构 + TASK-001～TASK-023 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`/`role_changes`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面、审核结论通知与 7 天补发、登录顶替旧会话后的账号安全通知已完成；共同手帐、私人内容举报、`RESTRICT` 与完整安全处置仍是设计，仓库中不存在对应业务实现；原规划的 `CURATOR` 已于 2026-11-05 从角色模型移除。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）、TASK-020（`MODERATOR` 最小切片）、TASK-021（`ADMIN` 用户与角色管理）、TASK-022（审核结论通知）与 TASK-023（账号安全通知）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
 
 ## 1. 架构目标与优先级
 
@@ -119,7 +119,7 @@ TASK-004 的实际安排：`DeliveryModule` 只导出纯 `DeliveryPolicy`；`Pos
 | `user_blocks` | blocker_id, blocked_id, created_at | 最高优先级拒绝新的关系行为 |
 | `reports` | id, reporter_id, target_type, target_id, reason, details?, status, open_key?, resolved_at?, resolved_by_id?, resolution_action? | TASK-018 只允许 `STORY`；仅 ADMIN 可查；不复制正文/私人内容 |
 | `moderation_actions` | id, moderator_id, target_type, target_id, action, created_at | 规划；TASK-018 复用 `story_review_actions` 与举报行，不建此表 |
-| `notifications` | id, user_id, kind, target_type, target_id, event_key, created_at, dismissed_at | 不携带信件正文；`(user_id, kind, event_key)` 唯一，`event_key = postcard_delivered:<postcardId>` |
+| `notifications` | id, user_id, kind, target_type, target_id, event_key, created_at, dismissed_at | 不携带信件正文；`(user_id, kind, event_key)` 唯一；事件键分别为 `postcard_delivered:<postcardId>`、`story_review_decided:<reviewActionId>`、`account_security:session_replaced:<newSessionId>` |
 | `role_changes` | id, actor_id?, target_user_id, from_role, to_role, source, created_at | TASK-021；只追加；`source=API` 记操作者，`source=SCRIPT` 的 `actor_id` 为空；不含 email |
 | `relay_notes` | id, chain_id, sender_id, recipient_id?, body, review_status | P1；不推导“欠谁回信” |
 
@@ -505,7 +505,18 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - 补发：`StoryReviewReader.listReviewActionsBetween` 只返回 `actionId/storyId/authorId/action/createdAt`；Worker 与 `run-delivery-once` 按 7 天窗口调 `NotificationService.syncStoryReviewDecisions()`。
 - 幂等：事件键 `story_review_decided:<reviewActionId>`，`(user_id, kind, event_key)` 唯一键 + `skipDuplicates`。
 - Web：`STORY_REVIEW_DECIDED` 文案「你的城市故事有了结果」，`STORY` 目标统一跳 `/discover/mine`。
-- 仍未实现：`ACCOUNT_SECURITY`、通知偏好、邮件、实时推送、批量已读、审核详情展示。
+- 仍未实现：通知偏好、邮件、实时推送、批量已读、审核详情展示。
+
+### 13.25 TASK-023 账号安全通知（2026-11-05）
+
+- 数据表：第 21 次迁移 `20261105120000_add_account_security_notifications` 只新增 `NotificationKind.ACCOUNT_SECURITY` 与 `NotificationTargetType.ACCOUNT`；无新表、无回填。
+- 触发：`SessionService.rotateForUser` 返回本次被顶替的**有效**会话数（`revoked_at IS NULL AND expires_at > now`），`AuthService.login` 在数量大于 0 时写入一条通知；首次登录、主动退出与会话过期不通知。
+- 模块：复用 `notification/writer/NotificationWriterModule`；`AuthModule → NotificationWriterModule`，不产生 `Auth ⇄ Notification` 循环。
+- 幂等：事件键 `account_security:session_replaced:<newSessionId>`，`(user_id, kind, event_key)` 唯一键 + `skipDuplicates`。
+- 不补发：`sessions.revoked_at` 无法区分「被新登录顶替」与「主动退出」，Worker 不派生本类型。
+- 失败隔离：写入异常只记 `account_security_notification_failed userId=…`，登录与旧会话撤销不受影响。
+- Web：文案「你的账号在别处登录」，`ACCOUNT` 目标跳 `/settings`；不采集 IP、UA、设备或城市。
+- 仍未实现：密码修改、找回密码、邮箱验证、登录失败提醒、设备/异地识别。
 
 ## 14. 角色与权限（TASK-020 实现 R1，TASK-021 实现 R2；`CURATOR` 已移除）
 

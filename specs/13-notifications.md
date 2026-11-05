@@ -5,6 +5,8 @@
 > TASK-019 实现状态（2026-11-01）：已实现 `POSTCARD_DELIVERED` 最小切片——`notifications` 表、`GET /notifications`、`GET /notifications/unread-count`、`POST /notifications/:id/dismiss`、Worker 投递后派生同步、`/notifications` 页面与页头未读红点。**未实现**：`STORY_REVIEW_DECIDED`、`ACCOUNT_SECURITY`、通知偏好、邮件发送、批量已读、实时推送。详见 NOTICE-06。
 >
 > TASK-022 实现（2026-11-02）：`STORY_REVIEW_DECIDED` 由独立 Writer 模块在审核事务提交后即时写入，Worker 按最近 7 天对账补发；第 20 次迁移只增加两个枚举值与一个索引。详见第 7 节。
+>
+> TASK-023 实现（2026-11-05）：`ACCOUNT_SECURITY` 在「登录顶替旧会话」后即时写入，不补发；第 21 次迁移只增加两个枚举值。详见第 8 节。
 
 ## NOTICE-01 目标
 
@@ -148,4 +150,45 @@
 - 读取：`NotificationService.syncStoryReviewDecisions()` 使用与即时写入相同的唯一键，重复扫描不产生第二条。
 - Web：`STORY_REVIEW_DECIDED` 文案为「你的城市故事有了结果」，`STORY` 目标统一链接 `/discover/mine`。
 - 契约：路径数仍 54；`NotificationKind` 与 `NotificationTargetType` 各增加一个值，客户端重新生成。
-- 仍未实现：`ACCOUNT_SECURITY`、通知偏好、邮件、实时推送、批量已读、审核详情展示。
+- 仍未实现：通知偏好、邮件、实时推送、批量已读、审核详情展示。
+
+## 8. TASK-023 账号安全通知（已实现）
+
+> 2026-11-05 完成实现与验收。范围仅限 `ACCOUNT_SECURITY`；密码修改、找回密码、邮箱验证、设备识别与通知偏好仍未实现。
+
+### 8.1 触发与边界
+
+- 唯一触发源：登录成功且撤销了至少一个**仍然有效**的旧会话（单活动会话被顶替）；
+- 首次登录、主动退出、会话自然过期都不产生通知；
+- 已过期但未撤销的会话不触发通知，也不再写入 `revoked_at`；
+- 不采集也不保存 IP、User-Agent、设备指纹、城市或登录地点。
+
+### 8.2 生成与幂等
+
+- `SessionService.rotateForUser` 返回本次顶替的有效会话数，`AuthService.login` 在数量大于 0 时调用 `NotificationWriter.createAccountSecurity()`；
+- 事件键 `account_security:session_replaced:<newSessionId>`，`(user_id, kind, event_key)` 唯一键保证一次登录只产生一条；
+- 写入在登录成功后 best-effort 执行，失败只记 `account_security_notification_failed userId=…`，不影响登录与旧会话撤销；
+- **不做补发**：`sessions.revoked_at` 无法区分「被新登录顶替」与「主动退出」，Worker 派生会造假事件。
+
+### 8.3 字段与跳转
+
+- 通知只保存 `user_id / kind=ACCOUNT_SECURITY / target_type=ACCOUNT / target_id=userId / event_key / created_at`；
+- 不保存、不返回 email、会话值、IP、UA、设备、城市或任何私人内容；
+- Web 文案「你的账号在别处登录」，点击进入 `/settings`；未读数与「标记已处理」复用现有逻辑。
+
+### 8.4 验收
+
+- 在别处登录后本人恰好一条，旧会话立即 401；他人列表为空且标记已处理 404；
+- 首次登录、主动退出后再登录、旧会话已过期都不产生通知；
+- 通知写入失败时登录仍成功、旧会话仍被撤销；
+- 响应与数据库行不含 email、会话值、IP、UA、设备或城市；
+- 契约路径数仍 54，`NotificationKind` 含 `ACCOUNT_SECURITY`、`NotificationTargetType` 含 `ACCOUNT`；
+- 既有送达通知、审核结论通知、邮局、角色与认证测试全部保持通过。
+
+### 8.5 实现记录（TASK-023）
+
+- 数据：第 21 次迁移 `20261105120000_add_account_security_notifications` 只执行两次 `ALTER TYPE ... ADD VALUE`；无回填、无新表。
+- 会话：`SessionRepository.revokeOthers` 只撤销 `revoked_at IS NULL AND expires_at > now` 的会话，返回数量即被顶替的有效会话数。
+- 写入：复用 TASK-022 的独立 `NotificationWriterModule`；`AuthModule → NotificationWriterModule`，不产生 `Auth ⇄ Notification` 循环。
+- 不补发：Worker 与 `run-delivery-once` 未接入本类型，README 与架构文档同步说明。
+- 仍未实现：密码修改、找回密码、邮箱验证、登录失败提醒、设备/异地识别、通知偏好、邮件与实时推送。

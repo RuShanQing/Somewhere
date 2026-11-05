@@ -116,7 +116,7 @@ onMounted(() => {
     <PageHeader
       eyebrow="通知"
       title="有人想起你的时候"
-      description="这里只提醒已经抵达的信。通知不会显示正文、寄件人或对方的城市，也不会催你回复。"
+      description="这里只提醒已经抵达的信和需要你知道的账号事件。通知不会显示正文、寄件人、对方的城市或登录设备，也不会催你回复。"
     />
 
     <div class="section-stack">
@@ -148,6 +148,13 @@ onMounted(() => {
                     v-else-if="item.target.type === 'STORY'"
                     class="delivery-link"
                     :to="{ name: 'my-stories' }"
+                  >
+                    {{ notificationLabel(item.kind) }}
+                  </RouterLink>
+                  <RouterLink
+                    v-else-if="item.target.type === 'ACCOUNT'"
+                    class="delivery-link"
+                    :to="{ name: 'settings' }"
                   >
                     {{ notificationLabel(item.kind) }}
                   </RouterLink>

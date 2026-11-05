@@ -241,6 +241,22 @@ async function runHttpChecks() {
   assert(newSessionMe.status === 200, `新会话不可用（${newSessionMe.status}）`);
   pass('登录 200 且响应无 email；新会话生效，旧会话立即 401');
 
+  // ---- 账号安全通知：登录顶替旧会话，事件驱动一次 ----
+  const securityNoticeResponse = await fetch(`${apiBase}/api/v1/notifications?limit=20`, {
+    headers: { cookie: loginSession.pair },
+  });
+  assert(securityNoticeResponse.status === 200, `账号安全通知返回 ${securityNoticeResponse.status}`);
+  const securityNoticeText = await securityNoticeResponse.text();
+  const securityNoticeBody = JSON.parse(securityNoticeText);
+  const replacedSessions = securityNoticeBody.items.filter((item) => item.kind === 'ACCOUNT_SECURITY');
+  assert(replacedSessions.length === 1, `登录顶替旧会话应产生一条账号安全通知，实际 ${replacedSessions.length}`);
+  assert(replacedSessions[0].target.type === 'ACCOUNT', '账号安全通知目标类型不正确');
+  assert(
+    !/"email"\s*:|"session"\s*:|sw_session/i.test(securityNoticeText),
+    '账号安全通知泄露邮箱或会话字段',
+  );
+  pass('账号安全：登录顶替旧会话后产生一条 ACCOUNT_SECURITY，且不含邮箱/会话字段');
+
   // ---- 邮局：草稿、距离延迟、在途保密与 Worker ----
   const reopenedProfile = await fetch(`${apiBase}/api/v1/profile/me`, {
     method: 'PATCH',
@@ -389,7 +405,10 @@ async function runHttpChecks() {
   });
   const senderNotificationBody = await senderNotifications.json();
   assert(senderNotifications.status === 200, `寄件人通知列表返回 ${senderNotifications.status}`);
-  assert(senderNotificationBody.items.length === 0, '寄件人不应看到送达通知');
+  assert(
+    senderNotificationBody.items.every((item) => item.kind !== 'POSTCARD_DELIVERED'),
+    '寄件人不应看到送达通知',
+  );
 
   const unreadBefore = await fetch(`${apiBase}/api/v1/notifications/unread-count`, {
     headers: { cookie: recipientSession.pair },

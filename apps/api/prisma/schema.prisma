@@ -126,11 +126,13 @@ enum ReportResolution {
 enum NotificationKind {
   POSTCARD_DELIVERED
   STORY_REVIEW_DECIDED
+  ACCOUNT_SECURITY
 }
 
 enum NotificationTargetType {
   POSTCARD
   STORY
+  ACCOUNT
 }
 
 model User {

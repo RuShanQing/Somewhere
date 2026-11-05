@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { AppError } from '../../common/errors/app-error';
 import {
   isValidEmail,
@@ -7,6 +7,7 @@ import {
   normalizeEmail,
   normalizeNickname,
 } from './domain/identity';
+import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { PasswordService } from './password.service';
 import { UserRepository } from './repositories/user.repository';
 import { SessionService } from './session.service';
@@ -19,10 +20,13 @@ export interface AuthResult {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly users: UserRepository,
     private readonly passwords: PasswordService,
     private readonly sessions: SessionService,
+    private readonly notificationWriter: NotificationWriter,
   ) {}
 
   async register(input: RegisterInput): Promise<AuthResult> {
@@ -68,11 +72,30 @@ export class AuthService {
       throw AppError.invalidCredentials();
     }
 
-    const session = await this.sessions.rotateForUser(user.id);
+    const { session, revokedCount } = await this.sessions.rotateForUser(user.id);
+    if (revokedCount > 0) {
+      await this.notifySessionReplaced(user.id, session.sessionId);
+    }
     return { user: toSessionUser(user), session };
   }
 
   async logout(sessionId: string): Promise<void> {
     await this.sessions.revoke(sessionId);
+  }
+
+  /**
+   * 单活动会话被顶替后尽力提醒本人；通知失败不影响登录结果。
+   * 只记录用户 ID，不记录 email、会话值、IP 或设备。
+   */
+  private async notifySessionReplaced(userId: string, sessionId: string): Promise<void> {
+    try {
+      await this.notificationWriter.createAccountSecurity({
+        userId,
+        sessionId,
+        createdAt: new Date(),
+      });
+    } catch {
+      this.logger.error(`account_security_notification_failed userId=${userId}`);
+    }
   }
 }

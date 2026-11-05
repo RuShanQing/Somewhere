@@ -835,6 +835,12 @@ try {
   if (!notificationTargetSchema.includes('STORY')) {
     fail('NotificationTargetDto 的 type 必须包含 STORY');
   }
+  if (!notificationSchema.includes('ACCOUNT_SECURITY')) {
+    fail('NotificationDto 的 kind 必须包含 ACCOUNT_SECURITY');
+  }
+  if (!notificationTargetSchema.includes('ACCOUNT')) {
+    fail('NotificationTargetDto 的 type 必须包含 ACCOUNT');
+  }
   if (
     /"body"\s*:|"nickname"\s*:|"senderId"\s*:|"sender"\s*:|"email"\s*:|"city"\s*:|centroidLat|centroidLon|password|session|token/i.test(
       notificationAll,

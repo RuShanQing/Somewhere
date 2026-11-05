@@ -8,6 +8,9 @@ export function notificationLabel(kind: string): string {
   if (kind === 'STORY_REVIEW_DECIDED') {
     return '你的城市故事有了结果';
   }
+  if (kind === 'ACCOUNT_SECURITY') {
+    return '你的账号在别处登录';
+  }
   return '有新的消息';
 }
 

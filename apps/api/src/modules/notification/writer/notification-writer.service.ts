@@ -1,14 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import {
   NotificationWriterRepository,
+  type AccountSecurityNotificationInput,
   type StoryReviewNotificationRow,
 } from './notification-writer.repository';
 
 /**
  * 跨模块可用的通知写入入口。
  *
- * 只负责幂等写入，不依赖 Story / Postcard / Passage，
- * 因此 StoryModule 可以安全依赖本模块而不形成模块循环。
+ * 只负责幂等写入，不依赖 Story / Postcard / Passage / Auth，
+ * 因此 StoryModule 与 AuthModule 都可以安全依赖本模块而不形成模块循环。
  */
 @Injectable()
 export class NotificationWriter {
@@ -16,5 +17,10 @@ export class NotificationWriter {
 
   async createStoryReviewDecisions(rows: StoryReviewNotificationRow[]): Promise<number> {
     return this.repository.createStoryReviewDecisions(rows);
+  }
+
+  /** 登录顶替旧会话后调用；失败由调用方隔离，不影响登录结果。 */
+  async createAccountSecurity(input: AccountSecurityNotificationInput): Promise<number> {
+    return this.repository.createAccountSecurity(input);
   }
 }

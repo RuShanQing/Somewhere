@@ -25,11 +25,15 @@ export class SessionService {
   /**
    * 单活动会话：登录成功后创建新会话，并撤销该用户其他活动会话。
    * 并发登录的竞态未做数据库级串行化，单实例演示场景可接受。
+   * 返回的 revokedCount 只统计确实有效、被本次登录顶替的会话。
    */
-  async rotateForUser(userId: string, now: Date = new Date()): Promise<IssuedSession> {
-    const issued = await this.issue(userId, now);
-    await this.sessions.revokeOthers(userId, issued.sessionId, now);
-    return issued;
+  async rotateForUser(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<{ session: IssuedSession; revokedCount: number }> {
+    const session = await this.issue(userId, now);
+    const revokedCount = await this.sessions.revokeOthers(userId, session.sessionId, now);
+    return { session, revokedCount };
   }
 
   async resolve(token: string, now: Date = new Date()): Promise<ResolvedSession | null> {
