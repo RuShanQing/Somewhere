@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   api,
@@ -10,12 +10,16 @@ import {
 } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import { countPostcardCharacters } from '../../../shared/format/postcard';
+import { useAuthStore } from '../../../shared/stores/auth';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
+import ComposePreview from '../components/ComposePreview.vue';
+import { useDraftAutosave } from '../composables/useDraftAutosave';
 
 const BODY_MAX = 2000;
 
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
 
 const draftId = ref<string | null>(
   typeof route.params.id === 'string' ? route.params.id : null,
@@ -44,9 +48,51 @@ const canSubmit = computed(
 const recipientIsListed = computed(() =>
   recipients.value.some((recipient) => recipient.id === recipientId.value),
 );
+const selectedRecipient = computed(
+  () => recipients.value.find((recipient) => recipient.id === recipientId.value) ?? null,
+);
+/** 预览与发送确认都用同一份解析结果，避免两处各算一遍 */
+const recipientName = computed(
+  () => selectedRecipient.value?.nickname ?? draftRecipientName.value ?? '还没有选择收件人',
+);
+const destinationCity = computed(() => selectedRecipient.value?.city.name ?? '');
+const destinationLabel = computed(() => destinationCity.value || '目的地待确认');
+const senderName = computed(() => auth.user?.nickname ?? '你');
 const pageTitle = computed(() =>
   replyTarget.value ? '写一封会慢慢抵达的回信' : '写一张会慢慢抵达的明信片',
 );
+
+const {
+  status: saveStatus,
+  errorMessage: saveErrorMessage,
+  hasUnsaved,
+  schedule: scheduleSave,
+  retry: retrySave,
+  flush: flushSave,
+  markClean,
+} = useDraftAutosave({
+  canSave: () => !isLoading.value && !bodyIsEmpty.value && !bodyTooLong.value,
+  getPayload: () => ({
+    body: body.value,
+    recipientId: recipientId.value === '' ? null : recipientId.value,
+  }),
+  getDraftId: () => draftId.value,
+  createDraft: (payload) =>
+    api.createPostcardDraft({
+      ...payload,
+      ...(passage.value ? { passageId: passage.value.id } : {}),
+      ...(replyTarget.value ? { replyToPostcardId: replyTarget.value.id } : {}),
+    }),
+  updateDraft: (id, payload) => api.updatePostcardDraft(id, payload),
+  onSaved: (saved, created) => {
+    draftId.value = saved.id;
+    draftRecipientName.value = saved.recipient?.nickname ?? draftRecipientName.value;
+    if (created && !route.params.id) {
+      void router.replace({ name: 'compose', params: { id: saved.id } });
+    }
+  },
+  formatError: friendlyError,
+});
 
 async function handleUnauthorized(error: unknown): Promise<boolean> {
   if (error instanceof ApiError && error.status === 401) {
@@ -60,6 +106,9 @@ async function handleUnauthorized(error: unknown): Promise<boolean> {
 }
 
 function friendlyError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 401) {
+    void handleUnauthorized(error);
+  }
   if (error instanceof ApiError && error.code === 'RATE_LIMITED') {
     return error.message;
   }
@@ -107,6 +156,8 @@ async function loadCompose(): Promise<void> {
     } else {
       recipients.value = await api.postcardRecipients();
     }
+
+    markClean();
   } catch (error) {
     if (await handleUnauthorized(error)) {
       return;
@@ -141,31 +192,13 @@ async function saveDraft(): Promise<string | null> {
 
   isSaving.value = true;
   try {
-    const payload = {
-      body: body.value,
-      recipientId: recipientId.value === '' ? null : recipientId.value,
-    };
-    const draft = draftId.value
-      ? await api.updatePostcardDraft(draftId.value, payload)
-      : await api.createPostcardDraft({
-          ...payload,
-          ...(passage.value ? { passageId: passage.value.id } : {}),
-          ...(replyTarget.value ? { replyToPostcardId: replyTarget.value.id } : {}),
-        });
-
-    draftId.value = draft.id;
-    draftRecipientName.value = draft.recipient?.nickname ?? null;
-    if (!route.params.id) {
-      await router.replace({ name: 'compose', params: { id: draft.id } });
-    }
-    savedMessage.value = '草稿已保存。寄出之前，只有你能看到它。';
-    return draft.id;
-  } catch (error) {
-    if (await handleUnauthorized(error)) {
+    const saved = await flushSave();
+    if (!saved) {
+      saveError.value = saveErrorMessage.value ?? '草稿没有保存成功，请检查网络后重试。';
       return null;
     }
-    saveError.value = friendlyError(error);
-    return null;
+    savedMessage.value = '草稿已保存。寄出之前，只有你能看到它。';
+    return draftId.value;
   } finally {
     isSaving.value = false;
   }
@@ -203,11 +236,13 @@ async function confirmSend(): Promise<void> {
   isSending.value = true;
   sendError.value = null;
   try {
-    const id = await saveDraft();
-    if (!id) {
+    const saved = await flushSave();
+    if (!saved || !draftId.value) {
+      sendError.value = saveErrorMessage.value ?? '草稿没有保存成功，暂时不能寄出。';
+      isConfirming.value = false;
       return;
     }
-    const result = await api.sendPostcardDraft(id, newIdempotencyKey());
+    const result = await api.sendPostcardDraft(draftId.value, newIdempotencyKey());
     await router.push({
       name: 'postcard-detail',
       params: { id: result.postcardId },
@@ -223,11 +258,42 @@ async function confirmSend(): Promise<void> {
   }
 }
 
+function handleBeforeUnload(event: BeforeUnloadEvent): void {
+  if (!hasUnsaved()) {
+    return;
+  }
+  event.preventDefault();
+  event.returnValue = '';
+}
+
+let removeLeaveGuard: (() => void) | null = null;
+
+onMounted(() => {
+  removeLeaveGuard = router.beforeEach((to, from) => {
+    // 同一条 compose 路由下补上草稿 id 不算离开页面
+    if (to.name === 'compose' && from.name === 'compose') {
+      return true;
+    }
+    if (!hasUnsaved()) {
+      return true;
+    }
+    return window.confirm('这封草稿还有内容没有保存，确定离开吗？');
+  });
+});
+
 onMounted(loadCompose);
+onMounted(() => {
+  window.addEventListener('beforeunload', handleBeforeUnload);
+});
+onBeforeUnmount(() => {
+  removeLeaveGuard?.();
+  removeLeaveGuard = null;
+  window.removeEventListener('beforeunload', handleBeforeUnload);
+});
 </script>
 
 <template>
-  <div class="page page-narrow">
+  <div class="page compose-page">
     <PageHeader
       eyebrow="邮局 · 写信"
       :title="pageTitle"
@@ -241,105 +307,251 @@ onMounted(loadCompose);
       <button class="button button-quiet" type="button" @click="loadCompose">重新读取</button>
     </div>
 
-    <form v-else class="section-card compose-form" novalidate @submit.prevent="requestSend">
-      <div v-if="passage" class="passage-compose-context">
-        <p v-if="replyTarget" class="form-success" role="status">
-          回复 {{ replyTarget.sender.nickname }} 的明信片
-        </p>
-        <p class="form-success" role="status">这段共途 · {{ passage.topic }}</p>
-        <p class="field-hint">
-          收件人由这段共途决定：{{ passage.counterpart.nickname }}。寄出后仍按双方城市距离计算到达时间。
-        </p>
-      </div>
-
-      <div class="form-field">
-        <label for="compose-recipient">收件人</label>
-        <select
-          id="compose-recipient"
-          v-model="recipientId"
-          name="recipient"
-          :disabled="Boolean(passage)"
-        >
-          <option value="">请选择收件人</option>
-          <option v-for="recipient in recipients" :key="recipient.id" :value="recipient.id">
-            {{ recipient.nickname }} · {{ recipient.city.name }}
-          </option>
-          <option
-            v-if="recipientId && !recipientIsListed && draftRecipientName"
-            :value="recipientId"
-          >
-            {{ draftRecipientName }}（当前不可接信）
-          </option>
-        </select>
-        <p v-if="passage" class="field-hint">
-          {{
-            passage.permissions.canSend
-              ? '收件人固定为这段共途的对方，不能改成其他人。'
-              : '这段共途当前不允许新的通信；续程或由对方恢复后才能寄出。'
-          }}
-        </p>
-        <p v-else-if="recipients.length === 0 && !draftRecipientName" class="field-hint">
-          当前没有可用的收件人。需要对方在设置中选择城市，或你们先成为信友。
-        </p>
-        <p v-else class="field-hint">
-          收件人来自受控演示白名单和你的信友，不是公开的用户搜索。
-        </p>
-      </div>
-
-      <div class="form-field">
-        <label for="compose-body">正文</label>
-        <textarea
-          id="compose-body"
-          v-model="body"
-          name="body"
-          rows="10"
-          aria-describedby="compose-body-hint"
-          :aria-invalid="bodyTooLong ? 'true' : undefined"
-          placeholder="写下此刻想寄给远方的话…"
-        ></textarea>
-        <div class="compose-foot">
-          <p id="compose-body-hint" class="field-hint">1–2000 个字符，全空白不算正文。</p>
-          <p class="character-count" :class="{ 'character-count-over': bodyTooLong }">
-            {{ bodyLength }} / 2000
+    <div v-else class="compose-workspace">
+      <form class="section-card compose-form" novalidate @submit.prevent="requestSend">
+        <div v-if="passage" class="passage-compose-context">
+          <p v-if="replyTarget" class="form-success" role="status">
+            回复 {{ replyTarget.sender.nickname }} 的明信片
+          </p>
+          <p class="form-success" role="status">这段共途 · {{ passage.topic }}</p>
+          <p class="field-hint">
+            收件人由这段共途决定：{{ passage.counterpart.nickname }}。寄出后仍按双方城市距离计算到达时间。
           </p>
         </div>
-      </div>
 
-      <p v-if="saveError" class="form-alert" role="alert">{{ saveError }}</p>
-      <p v-if="savedMessage" class="form-success" role="status">{{ savedMessage }}</p>
-      <p v-if="sendError" class="form-alert" role="alert">{{ sendError }}</p>
-
-      <div class="form-actions">
-        <button class="button button-quiet" type="button" :disabled="isSaving || isSending" @click="saveDraft">
-          {{ isSaving ? '正在保存…' : '保存草稿' }}
-        </button>
-        <button class="button" type="submit" :disabled="!canSubmit || isSaving || isSending">
-          寄出这张明信片
-        </button>
-        <RouterLink
-          v-if="passage"
-          class="delivery-link"
-          :to="{ name: 'passage-detail', params: { id: passage.id } }"
-        >
-          返回共途
-        </RouterLink>
-        <RouterLink class="delivery-link" :to="{ name: 'post-office' }">返回邮局</RouterLink>
-      </div>
-
-      <div v-if="isConfirming" class="send-confirm">
-        <p class="send-confirm-title">寄出后，正文与到达时间都不能再修改。</p>
-        <p class="field-hint">
-          具体到达时间由服务器根据双方城市距离计算；页面不会用本地时钟提前开信。
-        </p>
-        <div class="form-actions">
-          <button class="button" type="button" :disabled="isSending" @click="confirmSend">
-            {{ isSending ? '正在寄出…' : '确认寄出' }}
-          </button>
-          <button class="button button-quiet" type="button" :disabled="isSending" @click="isConfirming = false">
-            再想想
-          </button>
+        <div class="form-field">
+          <label for="compose-recipient">收件人</label>
+          <select
+            id="compose-recipient"
+            v-model="recipientId"
+            name="recipient"
+            :disabled="Boolean(passage)"
+            @change="scheduleSave"
+          >
+            <option value="">请选择收件人</option>
+            <option v-for="recipient in recipients" :key="recipient.id" :value="recipient.id">
+              {{ recipient.nickname }} · {{ recipient.city.name }}
+            </option>
+            <option
+              v-if="recipientId && !recipientIsListed && draftRecipientName"
+              :value="recipientId"
+            >
+              {{ draftRecipientName }}（当前不可接信）
+            </option>
+          </select>
+          <p v-if="passage" class="field-hint">
+            {{
+              passage.permissions.canSend
+                ? '收件人固定为这段共途的对方，不能改成其他人。'
+                : '这段共途当前不允许新的通信；续程或由对方恢复后才能寄出。'
+            }}
+          </p>
+          <p v-else-if="recipients.length === 0 && !draftRecipientName" class="field-hint">
+            当前没有可用的收件人。需要对方在设置中选择城市，或你们先成为信友。
+          </p>
+          <p v-else class="field-hint">
+            收件人来自受控演示白名单和你的信友，不是公开的用户搜索。
+          </p>
         </div>
-      </div>
-    </form>
+
+        <div class="form-field">
+          <label for="compose-body">正文</label>
+          <textarea
+            id="compose-body"
+            v-model="body"
+            name="body"
+            rows="10"
+            aria-describedby="compose-body-hint"
+            :aria-invalid="bodyTooLong ? 'true' : undefined"
+            placeholder="写下此刻想寄给远方的话…"
+            @input="scheduleSave"
+          ></textarea>
+          <div class="compose-foot">
+            <p id="compose-body-hint" class="field-hint">1–2000 个字符，全空白不算正文。</p>
+            <p class="character-count" :class="{ 'character-count-over': bodyTooLong }">
+              {{ bodyLength }} / 2000
+            </p>
+          </div>
+          <p
+            v-if="bodyLength > 0"
+            class="autosave-status"
+            :data-status="saveStatus"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <template v-if="saveStatus === 'saving'">正在保存…</template>
+            <template v-else-if="saveStatus === 'saved'">已保存</template>
+            <template v-else-if="saveStatus === 'error'">
+              {{ saveErrorMessage }}
+              <button class="autosave-retry" type="button" @click="retrySave">重试</button>
+            </template>
+            <template v-else-if="saveStatus === 'pending'">有改动，等待保存…</template>
+            <template v-else>尚未保存</template>
+          </p>
+        </div>
+
+        <p v-if="saveError" class="form-alert" role="alert">{{ saveError }}</p>
+        <p v-if="savedMessage" class="form-success" role="status">{{ savedMessage }}</p>
+        <p v-if="sendError" class="form-alert" role="alert">{{ sendError }}</p>
+
+        <div class="form-actions">
+          <button
+            class="button button-quiet"
+            type="button"
+            :disabled="isSaving || isSending"
+            @click="saveDraft"
+          >
+            {{ isSaving ? '正在保存…' : '保存草稿' }}
+          </button>
+          <button class="button" type="submit" :disabled="!canSubmit || isSaving || isSending">
+            寄出这张明信片
+          </button>
+          <RouterLink
+            v-if="passage"
+            class="delivery-link"
+            :to="{ name: 'passage-detail', params: { id: passage.id } }"
+          >
+            返回共途
+          </RouterLink>
+          <RouterLink class="delivery-link" :to="{ name: 'post-office' }">返回邮局</RouterLink>
+        </div>
+
+        <div v-if="isConfirming" class="send-confirm">
+          <p class="send-confirm-title">寄出后，正文与到达时间都不能再修改。</p>
+          <dl class="send-summary">
+            <div>
+              <dt>收件人</dt>
+              <dd>{{ recipientName }}</dd>
+            </div>
+            <div>
+              <dt>目的地</dt>
+              <dd>{{ destinationLabel }}</dd>
+            </div>
+            <div>
+              <dt>预计送达</dt>
+              <dd>由服务器按两座城市的距离计算（同城最快 12 小时，最远约 5 天）</dd>
+            </div>
+          </dl>
+          <p class="field-hint">
+            具体到达时间在寄出时由服务器确定；页面不会用本地时钟提前开信。
+          </p>
+          <div class="form-actions">
+            <button class="button" type="button" :disabled="isSending" @click="confirmSend">
+              {{ isSending ? '正在寄出…' : '确认寄出' }}
+            </button>
+            <button
+              class="button button-quiet"
+              type="button"
+              :disabled="isSending"
+              @click="isConfirming = false"
+            >
+              再想想
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <aside class="compose-preview-column">
+        <ComposePreview
+          :body="body"
+          :recipient-name="recipientName"
+          :destination-city="destinationCity"
+          :sender-name="senderName"
+        />
+        <p class="field-hint preview-note">
+          预览与左侧正文共用同一份内容；这里不会另存草稿。
+        </p>
+      </aside>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.compose-page {
+  max-width: 1040px;
+}
+
+.compose-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 40px;
+  align-items: start;
+}
+
+.compose-preview-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.preview-note {
+  margin-top: 0;
+}
+
+.send-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+
+.send-summary div {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.send-summary dt {
+  width: 64px;
+  flex: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+}
+
+.send-summary dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.autosave-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.autosave-status[data-status='saved'] {
+  color: var(--sage-ink);
+}
+
+.autosave-status[data-status='error'] {
+  color: var(--red);
+}
+
+.autosave-retry {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--indigo);
+  font-size: 11.5px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+@media (max-width: 1200px) {
+  .compose-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+</style>

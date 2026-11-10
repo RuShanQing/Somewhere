@@ -83,6 +83,7 @@ try {
     '/api/v1/postcards/drafts/{id}/send',
     '/api/v1/postcards/transit',
     '/api/v1/postcards/inbox',
+    '/api/v1/postcards/archive',
     '/api/v1/postcards/{id}',
     '/api/v1/stories',
     '/api/v1/stories/{id}',
@@ -226,6 +227,41 @@ try {
   }
   if (/"email"\s*:/.test(detailSchema)) {
     fail('PostcardDetailDto 不能包含 email');
+  }
+
+  const archiveSchema = JSON.stringify({
+    page: document.components?.schemas?.ArchivePageDto ?? {},
+    item: document.components?.schemas?.ArchiveItemDto ?? {},
+  });
+  if (!archiveSchema.includes('"items"') || !archiveSchema.includes('"nextCursor"')) {
+    fail('通信档案契约缺少 items 或 nextCursor');
+  }
+  if (
+    !archiveSchema.includes('"counterpart"') ||
+    !archiveSchema.includes('"direction"') ||
+    !archiveSchema.includes('"deliveredAt"') ||
+    !archiveSchema.includes('"originCity"') ||
+    !archiveSchema.includes('"destinationCity"')
+  ) {
+    fail('通信档案条目缺少对方、城市或时间字段');
+  }
+  if (/"body"\s*:/.test(archiveSchema)) {
+    fail('通信档案契约不能包含正文 body');
+  }
+  if (/"email"\s*:/.test(archiveSchema) || /centroidLat|centroidLon/.test(archiveSchema)) {
+    fail('通信档案契约不能包含 email 或经纬度');
+  }
+
+  const archiveOperation = document.paths['/api/v1/postcards/archive']?.get as
+    | OpenApiOperation
+    | undefined;
+  for (const name of ['direction', 'from', 'to', 'limit', 'cursor']) {
+    const parameter = archiveOperation?.parameters?.find(
+      (item) => item.in === 'query' && item.name === name,
+    );
+    if (!parameter) {
+      fail(`通信档案契约缺少 ${name} 查询参数`);
+    }
   }
 
   const draftSchema = JSON.stringify(

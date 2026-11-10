@@ -126,7 +126,7 @@ onMounted(() => {
 .passage-consent-badge {
   display: inline-block;
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: 2px;
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 0.8rem;

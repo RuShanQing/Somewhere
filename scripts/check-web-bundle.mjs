@@ -5,11 +5,13 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const assetsDir = resolve(root, 'apps/web/dist/assets');
 
-// 当前实测：entry 119.7 KB、JS 总量 269.5 KB、CSS 17.9 KB；预算留约 35%–70% 余量。
+// 当前实测：entry 122.9 KB、JS 总量 295.9 KB、CSS 40.4 KB。
+// CSS 预算在 PO-UX-05 从 30 KB 调到 48 KB：邮局视觉层（tokens、6 个卡片/情境组件、首页双栏）
+// 让 CSS 从 29.8 KB 增到 40.4 KB，旧的 30 KB 已是不可执行的上限；新预算保留约 7 KB 余量。
 const BUDGETS = {
   entryKb: 160,
   jsTotalKb: 400,
-  cssTotalKb: 30,
+  cssTotalKb: 48,
 };
 
 function toKb(bytes) {

@@ -1,17 +1,72 @@
+/*
+ * 设计令牌：纸、墨、三色。
+ * 靛 = 在途 / 链接 / 主动作；赭 = 读数与面值；朱 = 抵达与拦截。
+ * 旧变量名（--paper / --line / --accent …）保留为语义别名，取值统一到这里。
+ */
+
 :root {
-  --paper: #f5f0e6;
-  --paper-deep: #ebe2d2;
+  /* 纸与墨 */
+  --paper: #faf7f0;
   --surface: #fffdf7;
-  --ink: #26241f;
-  --muted: #6f665a;
-  --line: rgba(38, 36, 31, 0.14);
-  --accent: #95562f;
-  --accent-soft: rgba(149, 86, 47, 0.12);
-  --danger: #a23a2a;
-  --radius: 14px;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+  --ink: #1e1d19;
+  --ink-soft: #3f3d35;
+  --muted: #6b6759;
+
+  /* 三色 */
+  --indigo: #3b4a68;
+  --indigo-deep: #32405c;
+  --indigo-soft: rgba(59, 74, 104, 0.1);
+  --ochre: #b8823c;
+  --ochre-ink: #96682c;
+  --red: #b2503a;
+  --red-soft: rgba(178, 80, 58, 0.09);
+
+  /* 语义别名：老样式继续可用 */
+  --accent: var(--indigo);
+  --accent-soft: var(--indigo-soft);
+  --danger: var(--red);
+  --line: rgba(30, 29, 25, 0.13);
+  --line-strong: rgba(30, 29, 25, 0.3);
+
+  /* 形状：近乎直角，不用阴影 */
+  --radius: 2px;
+  --radius-sm: 2px;
+  --radius-lg: 3px;
+
+  /* 字体：正文用黑体，注用楷体，数字用等宽 */
+  --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont,
     sans-serif;
-  --font-serif: 'Songti SC', 'Noto Serif SC', Georgia, 'Times New Roman', serif;
+  --font-kai: 'Kaiti SC', 'STKaiti', 'KaiTi', 'Songti SC', serif;
+  --font-mono: 'SF Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, 'Roboto Mono', monospace;
+
+  /* 版式 */
+  --gutter: clamp(20px, 4vw, 60px);
+  --main-left: 300px;
+
+  /* 动效 */
+  --dur-1: 120ms;
+  --dur-2: 220ms;
+  --dur-3: 420ms;
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /*
+   * 邮局视觉层（PO-UX-01）。四种主色里暖纸白、深蓝灰、暖陶土分别复用
+   * --paper/--surface、--indigo、--red，不另立同义变量；只补鼠尾草绿一支。
+   * 用法见 docs/design-post-office.md。
+   */
+  --sage: #6f7f5f; /* 结构线、已抵达标记：只作图形与 ≥24px 大字（4.0:1） */
+  --sage-ink: #566449; /* 鼠尾草文字与读数（纸底 5.9:1） */
+  --sage-soft: rgba(111, 127, 95, 0.12); /* 完成态、选中态的底 */
+}
+
+/*
+ * 邮局作用域：邮局视图根节点挂 data-surface="post-office" 后，子树里沿用赭色的
+ * 记号（标题手画线、计数、链接下划线）统一换到鼠尾草绿。未挂载时全站取值不变。
+ * 挂载点由 PO-UX-02 的邮局布局负责，本任务只定义钩子。
+ */
+[data-surface='post-office'] {
+  --ochre: var(--sage);
+  --ochre-ink: var(--sage-ink);
 }
 
 *,
@@ -30,18 +85,32 @@ body {
   background-color: var(--paper);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.7;
+  font-size: 15px;
+  line-height: 1.75;
+  -webkit-font-smoothing: antialiased;
 }
 
 h1,
 h2,
 h3 {
   margin: 0;
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.22;
+}
+
+h2 {
+  font-size: 17px;
+}
+
+h3 {
+  font-size: 15px;
 }
 
 p {
@@ -60,14 +129,36 @@ a {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 4px;
+::selection {
+  background: var(--indigo);
+  color: #ffffff;
 }
 
+:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--indigo);
+}
+
+input,
+textarea {
+  caret-color: var(--ink);
+}
+
+/* 注：数字与编号统一等宽 */
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

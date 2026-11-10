@@ -20,8 +20,19 @@ import {
   postcardRoleFor,
   type PostcardStatusValue,
 } from './domain/visibility';
+import type { ArchiveQueryDto } from './dto/archive-query.dto';
+import type { ArchiveItemDto, ArchivePageDto } from './dto/archive-response.dto';
 import type { CreatePostcardDraftDto, UpdatePostcardDraftDto } from './dto/draft.dto';
 import type { PostcardListQueryDto } from './dto/list-query.dto';
+import {
+  ARCHIVE_CURSOR_ERROR,
+  ARCHIVE_DEFAULT_LIMIT,
+  decodeArchiveCursor,
+  encodeArchiveCursor,
+  validateArchiveRange,
+  type ArchiveDirection,
+} from './domain/archive';
+import type { ArchivePostcardRow } from './repositories/postcard.repository';
 import type {
   DraftSummaryDto,
   InboxItemDto,
@@ -446,6 +457,54 @@ export class PostcardService {
     }));
   }
 
+  /**
+   * 通信档案：只返回已送达的信；收到按 deliveredAt、寄出按 sentAt。
+   * 列表不返回正文；游标同时绑定方向，避免跨方向复用。
+   */
+  async listArchive(user: AuthenticatedUser, query: ArchiveQueryDto): Promise<ArchivePageDto> {
+    const direction = query.direction ?? 'received';
+    const rangeError = validateArchiveRange(query.from, query.to);
+    if (rangeError) {
+      throw AppError.validation([rangeError]);
+    }
+
+    let cursor = null;
+    if (query.cursor !== undefined) {
+      cursor = decodeArchiveCursor(query.cursor);
+      if (!cursor || cursor.direction !== direction) {
+        throw AppError.validation([ARCHIVE_CURSOR_ERROR]);
+      }
+    }
+
+    const limit = query.limit ?? ARCHIVE_DEFAULT_LIMIT;
+    const rows = await this.postcards.listArchivePage({
+      direction,
+      userId: user.id,
+      from: new Date(query.from),
+      to: new Date(query.to),
+      limit: limit + 1,
+      cursor,
+    });
+
+    const hasMore = rows.length > limit;
+    const visible = hasMore ? rows.slice(0, limit) : rows;
+    const last = visible.at(-1);
+    const lastAt =
+      last === undefined
+        ? null
+        : direction === 'received'
+          ? (last.deliveredAt ?? last.deliverAt)
+          : last.sentAt;
+
+    return {
+      items: visible.map((row) => this.toArchiveItem(row, direction)),
+      nextCursor:
+        hasMore && last && lastAt
+          ? encodeArchiveCursor({ direction, at: lastAt, id: last.id })
+          : null,
+    };
+  }
+
   async getPostcard(user: AuthenticatedUser, id: string): Promise<PostcardDetailDto> {
     const postcard = await this.postcards.findById(id);
     if (!postcard) {
@@ -650,6 +709,33 @@ export class PostcardService {
 
   private toParticipant(account: { id: string; nickname: string }): PostcardParticipantDto {
     return { id: account.id, nickname: account.nickname };
+  }
+
+  private toArchiveItem(
+    row: ArchivePostcardRow,
+    direction: ArchiveDirection,
+  ): ArchiveItemDto {
+    const counterpart = direction === 'received' ? row.sender : row.receiver;
+    return {
+      id: row.id,
+      direction,
+      status: 'DELIVERED',
+      counterpart: { id: counterpart.id, nickname: counterpart.nickname },
+      originCity: {
+        id: row.originCity.id,
+        name: row.originCity.name,
+        countryCode: row.originCity.countryCode,
+      },
+      destinationCity: {
+        id: row.destinationCity.id,
+        name: row.destinationCity.name,
+        countryCode: row.destinationCity.countryCode,
+      },
+      passageId: row.passageId,
+      sentAt: row.sentAt.toISOString(),
+      deliverAt: row.deliverAt.toISOString(),
+      deliveredAt: (row.deliveredAt ?? row.deliverAt).toISOString(),
+    };
   }
 
   private toCity(city: City): PostcardCityDto {

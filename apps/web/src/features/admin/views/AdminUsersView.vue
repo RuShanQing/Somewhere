@@ -173,7 +173,7 @@ onMounted(() => {
         />
 
         <ul v-else class="admin-user-list">
-          <li v-for="item in items" :key="item.id" class="admin-user-row">
+          <li v-for="item in items" :key="item.id" class="record-row admin-user-row">
             <div class="admin-user-main">
               <p class="admin-user-name">{{ item.nickname }}</p>
               <p class="admin-user-meta">
@@ -235,11 +235,17 @@ onMounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #ffffff;
+  padding: 13px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  border-radius: 0;
 }
+
+.admin-user-row:last-child {
+  border-bottom: 0;
+}
+
 
 .admin-user-main {
   min-width: 0;

@@ -132,6 +132,20 @@ for (const file of webFiles) {
   }
 }
 
+// 展示组件只接收 props：共享 UI 不得自己请求 API（PO-UX-02）。
+let sharedUiFiles = 0;
+for (const file of webFiles) {
+  if (!file.includes('/src/shared/ui/')) {
+    continue;
+  }
+  sharedUiFiles += 1;
+  for (const { specifier } of readImports(file).specifiers) {
+    if (specifier.includes('/api/') || specifier.includes('shared/api')) {
+      report('WEB_UI_MUST_NOT_CALL_API', file, specifier);
+    }
+  }
+}
+
 for (const file of clientFiles) {
   const { specifiers } = readImports(file);
   for (const { specifier } of specifiers) {
@@ -154,6 +168,7 @@ passed.push(
   `[architecture] PASS: API 不导入 Web 代码，且 Prisma 仅在 repository / src/prisma 中使用（检查 ${apiFiles.length} 个文件）`,
   '[architecture] PASS: 不存在跨模块深层导入与前端功能互相引用',
   '[architecture] PASS: Web 源码不使用 localStorage/sessionStorage 保存会话',
+  `[architecture] PASS: 共享 UI 不直接请求 API（检查 ${sharedUiFiles} 个文件）`,
   `[architecture] PASS: api-client 保持浏览器安全（检查 ${clientFiles.length} 个文件）`,
   '',
 );

@@ -8,6 +8,8 @@
 @import './tokens.css';
 @import './layout.css';
 @import './components/form.css';
+@import './components/status.css';
+@import './components/record.css';
 @import './features/auth.css';
 @import './features/post-office.css';
 @import './responsive.css';

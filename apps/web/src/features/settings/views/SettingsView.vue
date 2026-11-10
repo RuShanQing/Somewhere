@@ -11,6 +11,7 @@ import {
 } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import { formatDateTime } from '../../../shared/format/postcard';
+import { RECEPTION_OPTIONS } from '../../../shared/profile/reception';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import { useAuthStore } from '../../../shared/stores/auth';
 
@@ -19,16 +20,6 @@ interface SettingsForm {
   cityId: string;
   receptionMode: ReceptionMode;
 }
-
-const RECEPTION_OPTIONS: ReadonlyArray<{
-  value: ReceptionMode;
-  label: string;
-  hint: string;
-}> = [
-  { value: 'OPEN', label: '愿意接新信', hint: '仍受安全规则与频率限制。' },
-  { value: 'RESTING', label: '休息中', hint: '暂不参与新的相遇；已经在途的信照常送达。' },
-  { value: 'CLOSED', label: '关闭', hint: '拒绝新的陌生人通信；已有记忆不受影响。' },
-];
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -276,19 +267,27 @@ onMounted(loadSettings);
   gap: 8px;
 }
 
+/* 接信状态是可点选的一行记录：左刻线表示当前选择 */
 .radio-option {
   display: flex;
   gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #ffffff;
+  padding: 11px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
   cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.radio-option:hover {
+  border-left-color: var(--line-strong);
 }
 
 .radio-option:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-left-color: var(--ink);
+  background: transparent;
 }
 
 .radio-option input {
@@ -321,7 +320,7 @@ onMounted(loadSettings);
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 2px;
 }
 
 .blocked-user-item > div {

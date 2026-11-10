@@ -325,6 +325,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/postcards/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 通信档案（只读）
+         * @description 按收到/寄出与时间区间分页；只返回已送达的信，不返回正文。区间为半开区间 [from, to)，最大 32 天。
+         */
+        get: operations["PostcardsController_listArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/postcards/{id}": {
         parameters: {
             query?: never;
@@ -1496,6 +1516,38 @@ export interface components {
             senderNickname: string;
             /** @description 实际送达时间（UTC ISO 8601） */
             deliveredAt: string;
+        };
+        ArchiveItemDto: {
+            /** @description 明信片 ID */
+            id: string;
+            /**
+             * @description 收到或寄出
+             * @enum {string}
+             */
+            direction: "received" | "sent";
+            /**
+             * @description 档案只收已送达的信件
+             * @example DELIVERED
+             * @enum {string}
+             */
+            status: "DELIVERED";
+            /** @description 对方：收到为寄件人，寄出为收件人 */
+            counterpart: components["schemas"]["PostcardParticipantDto"];
+            originCity: components["schemas"]["PostcardCityDto"];
+            destinationCity: components["schemas"]["PostcardCityDto"];
+            /** @description 所属共途 ID；非共途信为 null */
+            passageId?: string | null;
+            /** @description 服务端发送时间（UTC ISO 8601） */
+            sentAt: string;
+            /** @description 预计送达时间（UTC ISO 8601） */
+            deliverAt: string;
+            /** @description 实际送达时间（UTC ISO 8601） */
+            deliveredAt: string;
+        };
+        ArchivePageDto: {
+            items: components["schemas"]["ArchiveItemDto"][];
+            /** @description 下一页游标；没有更多时为 null */
+            nextCursor?: string | null;
         };
         PostcardDetailDto: {
             /** @description 明信片 ID */
@@ -3095,6 +3147,52 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    PostcardsController_listArchive: {
+        parameters: {
+            query: {
+                /** @description 收到（received）或寄出（sent）；默认 received */
+                direction?: "received" | "sent";
+                /** @description 区间开始（含），ISO 8601；由客户端按本地月份计算 */
+                from: string;
+                /** @description 区间结束（不含），ISO 8601；与 from 的跨度不超过 32 天 */
+                to: string;
+                /** @description 返回数量，1–50，默认 20 */
+                limit?: number;
+                /** @description 上一页返回的 nextCursor，不透明字符串 */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivePageDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

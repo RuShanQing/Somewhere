@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import AppHeader from './app/components/AppHeader.vue';
+import BrandMark from './app/components/BrandMark.vue';
 import { hasFatalError, resetFatalError } from './shared/state/app-health';
 
 const route = useRoute();
@@ -37,10 +38,14 @@ function reload(): void {
     <main id="main-content" class="app-main" tabindex="-1">
       <RouterView />
     </main>
-    <footer class="app-footer">Somewhere · 慢一点，也能抵达</footer>
+    <footer class="app-footer">Somewhere —— 慢一点，也能抵达。</footer>
   </div>
 
   <div v-else class="auth-shell">
+    <RouterLink class="auth-brand" to="/discover">
+      <BrandMark />
+      <span>Somewhere</span>
+    </RouterLink>
     <main id="main-content" class="auth-main" tabindex="-1">
       <RouterView />
     </main>
@@ -54,7 +59,7 @@ function reload(): void {
   left: 16px;
   z-index: 20;
   padding: 10px 18px;
-  border-radius: 999px;
+  border-radius: 2px;
   background: var(--ink);
   color: var(--paper);
   transition: top 0.15s ease;
@@ -65,16 +70,14 @@ function reload(): void {
 }
 
 .app-shell {
-  display: grid;
-  grid-template-columns: 288px minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
+  display: flex;
   min-height: 100vh;
-  background-image: linear-gradient(90deg, var(--paper-deep) 0 288px, transparent 288px);
+  flex-direction: column;
 }
 
 .app-main {
-  grid-column: 2;
-  padding: 56px clamp(24px, 5vw, 80px) 48px;
+  flex: 1;
+  padding: 30px var(--gutter) 40px var(--main-left);
 }
 
 .app-main:focus {
@@ -82,29 +85,25 @@ function reload(): void {
 }
 
 .app-footer {
-  grid-column: 2;
-  padding: 0 clamp(24px, 5vw, 80px) 32px;
+  padding: 0 var(--gutter) 26px var(--main-left);
   color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.12em;
+  font-family: var(--font-kai);
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
 }
 
+/* ---------- 整页错误 ---------- */
 .fatal-shell {
   display: grid;
   min-height: 100vh;
-  padding: 40px 20px;
-  place-items: center;
-  background:
-    radial-gradient(circle at 18% 12%, rgba(149, 86, 47, 0.1), transparent 42%),
-    var(--paper);
+  padding: 90px var(--gutter);
+  place-items: start;
 }
 
 .fatal-main {
-  width: min(100%, 520px);
-  padding: clamp(28px, 5vw, 44px);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--surface);
+  width: min(100%, 460px);
+  padding-top: 18px;
+  border-top: 1px solid var(--line-strong);
 }
 
 .fatal-main:focus {
@@ -113,14 +112,21 @@ function reload(): void {
 
 .fatal-eyebrow {
   color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.18em;
+  font-size: 11px;
+  letter-spacing: 0.28em;
   text-transform: uppercase;
 }
 
+.fatal-main h1 {
+  margin-top: 12px;
+}
+
 .fatal-hint {
-  margin-top: 14px;
+  margin-top: 12px;
+  max-width: 46ch;
   color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.9;
 }
 
 .fatal-actions {
@@ -130,35 +136,53 @@ function reload(): void {
   margin-top: 24px;
 }
 
-@media (max-width: 900px) {
-  .app-shell {
-    display: block;
-    background-image: none;
-  }
-
-  .app-main {
-    padding: 28px 20px 40px;
-  }
-
-  .app-footer {
-    padding: 0 20px 28px;
-  }
+/* ---------- 认证页：与内页同一条左锚线 ---------- */
+.auth-shell {
+  min-height: 100vh;
+  padding: 84px var(--gutter) 64px;
 }
 
-/* ---------- 认证页 ---------- */
+.auth-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: calc(var(--main-left) - var(--gutter));
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
 
-.auth-shell {
-  display: grid;
-  min-height: 100vh;
-  padding: 40px 20px;
-  place-items: center;
-  background:
-    radial-gradient(circle at 18% 12%, rgba(149, 86, 47, 0.1), transparent 42%),
-    radial-gradient(circle at 82% 88%, rgba(38, 36, 31, 0.08), transparent 46%),
-    var(--paper);
+.auth-main {
+  width: min(100%, 460px);
+  margin: 26px 0 0 calc(var(--main-left) - var(--gutter));
 }
 
 .auth-main:focus {
   outline: none;
+}
+
+@media (max-width: 900px) {
+  .app-main {
+    padding: 20px var(--gutter) 32px;
+  }
+
+  .app-footer {
+    padding: 0 var(--gutter) 24px;
+  }
+
+  .auth-shell {
+    padding: 40px var(--gutter) 48px;
+  }
+
+  .auth-brand,
+  .auth-main {
+    margin-left: 0;
+  }
+
+  .auth-brand {
+    font-size: 10px;
+  }
 }
 </style>

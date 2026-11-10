@@ -85,7 +85,7 @@ onMounted(() => {
         />
 
         <ul v-else class="admin-change-list">
-          <li v-for="item in items" :key="item.id" class="admin-change-row">
+          <li v-for="item in items" :key="item.id" class="record-row admin-change-row">
             <p class="admin-change-line">
               <strong>{{ item.actor?.nickname ?? '系统脚本' }}</strong>
               把
@@ -129,11 +129,17 @@ onMounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #ffffff;
+  padding: 13px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  border-radius: 0;
 }
+
+.admin-change-row:last-child {
+  border-bottom: 0;
+}
+
 
 .admin-change-line {
   margin: 0;

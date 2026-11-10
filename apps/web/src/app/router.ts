@@ -31,6 +31,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '写一张明信片', requiresAuth: true, mainNav: true },
   },
   {
+    path: '/post-office/archive',
+    name: 'archive',
+    component: () => import('../features/post-office/views/ArchiveView.vue'),
+    meta: { title: '通信档案', requiresAuth: true, mainNav: true },
+  },
+  {
     path: '/postcards/:id',
     name: 'postcard-detail',
     component: () => import('../features/post-office/views/PostcardDetailView.vue'),

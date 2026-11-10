@@ -134,7 +134,7 @@ onMounted(() => {
 
         <template v-else>
           <ul v-if="items.length > 0" class="notification-list">
-            <li v-for="item in items" :key="item.id" class="notification-item">
+            <li v-for="item in items" :key="item.id" class="record-row notification-item">
               <div class="notification-main">
                 <p class="notification-title">
                   <RouterLink
@@ -215,11 +215,17 @@ onMounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #ffffff;
+  padding: 13px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  border-radius: 0;
 }
+
+.notification-item:last-child {
+  border-bottom: 0;
+}
+
 
 .notification-main {
   min-width: 0;

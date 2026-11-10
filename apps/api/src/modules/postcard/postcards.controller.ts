@@ -27,6 +27,8 @@ import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { SessionGuard } from '../auth/guards/session.guard';
+import { ArchiveQueryDto } from './dto/archive-query.dto';
+import { ArchivePageDto } from './dto/archive-response.dto';
 import {
   CreatePostcardDraftDto,
   UpdatePostcardDraftDto,
@@ -170,6 +172,22 @@ export class PostcardsController {
     @Query() query: PostcardListQueryDto,
   ): Promise<InboxItemDto[]> {
     return this.postcards.listInbox(user, query);
+  }
+
+  @Get('archive')
+  @ApiOperation({
+    summary: '通信档案（只读）',
+    description:
+      '按收到/寄出与时间区间分页；只返回已送达的信，不返回正文。区间为半开区间 [from, to)，最大 32 天。',
+  })
+  @ApiOkResponse({ type: ArchivePageDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })
+  listArchive(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ArchiveQueryDto,
+  ): Promise<ArchivePageDto> {
+    return this.postcards.listArchive(user, query);
   }
 
   @Get(':id')

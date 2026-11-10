@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, type Postcard } from '@prisma/client';
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
+import type { ArchiveCursor, ArchiveDirection } from '../domain/archive';
 
 export interface SendFromDraftInput {
   draftId: string;
@@ -33,6 +34,39 @@ export interface IncomingPostcardRow {
 export interface TransitPostcardRow {
   id: string;
   deliverAt: Date;
+}
+
+export interface ArchivePostcardRow {
+  id: string;
+  passageId: string | null;
+  sentAt: Date;
+  deliverAt: Date;
+  deliveredAt: Date | null;
+  sender: { id: string; nickname: string };
+  receiver: { id: string; nickname: string };
+  originCity: { id: string; name: string; countryCode: string };
+  destinationCity: { id: string; name: string; countryCode: string };
+}
+
+const archiveSelect = {
+  id: true,
+  passageId: true,
+  sentAt: true,
+  deliverAt: true,
+  deliveredAt: true,
+  sender: { select: { id: true, nickname: true } },
+  receiver: { select: { id: true, nickname: true } },
+  originCity: { select: { id: true, name: true, countryCode: true } },
+  destinationCity: { select: { id: true, name: true, countryCode: true } },
+} satisfies Prisma.PostcardSelect;
+
+export interface ArchivePageQuery {
+  direction: ArchiveDirection;
+  userId: string;
+  from: Date;
+  to: Date;
+  limit: number;
+  cursor: ArchiveCursor | null;
 }
 
 export interface BilateralDeliveryCandidate {
@@ -122,6 +156,63 @@ export class PostcardRepository {
       take: limit,
       skip: offset,
       select: { id: true, deliverAt: true },
+    });
+  }
+
+  /**
+   * 通信档案：只查已送达；收到按 deliveredAt、寄出按 sentAt 做 keyset 分页。
+   * 游标条件与范围条件用 AND 组合，保证新信插入时不会重复或跳过。
+   */
+  async listArchivePage(input: ArchivePageQuery): Promise<ArchivePostcardRow[]> {
+    const { direction, userId, from, to, limit, cursor } = input;
+
+    if (direction === 'received') {
+      return this.prisma.postcard.findMany({
+        where: {
+          receiverId: userId,
+          status: 'DELIVERED',
+          deliverAt: { lte: new Date() },
+          deliveredAt: { gte: from, lt: to },
+          ...(cursor
+            ? {
+                AND: [
+                  {
+                    OR: [
+                      { deliveredAt: { lt: cursor.at } },
+                      { deliveredAt: cursor.at, id: { lt: cursor.id } },
+                    ],
+                  },
+                ],
+              }
+            : {}),
+        },
+        orderBy: [{ deliveredAt: 'desc' }, { id: 'desc' }],
+        take: limit,
+        select: archiveSelect,
+      });
+    }
+
+    return this.prisma.postcard.findMany({
+      where: {
+        senderId: userId,
+        status: 'DELIVERED',
+        sentAt: { gte: from, lt: to },
+        ...(cursor
+          ? {
+              AND: [
+                {
+                  OR: [
+                    { sentAt: { lt: cursor.at } },
+                    { sentAt: cursor.at, id: { lt: cursor.id } },
+                  ],
+                },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      select: archiveSelect,
     });
   }
 

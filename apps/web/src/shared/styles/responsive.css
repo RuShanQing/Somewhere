@@ -1,11 +1,5 @@
 /* ---------- 响应式 ---------- */
 
-@media (max-width: 900px) {
-  .section-card {
-    padding: 20px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

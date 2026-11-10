@@ -36,6 +36,7 @@
 | 登录注册与会话 | [02-auth.md](02-auth.md) | P0 |
 | 个人资料 / 城市级隐私 / 接信状态 | [03-profiles.md](03-profiles.md) | P0 |
 | 邮局首页：新来信、在途、继续写信 | [04-post-office.md](04-post-office.md) | P0 |
+| 邮局：通信档案（按月份 / 收寄方向） | [16-post-office-archive.md](16-post-office-archive.md) | P2（API 与页面已实现） |
 | 明信片：草稿、发送、按距离延迟投递 | [05-postcards-delivery.md](05-postcards-delivery.md) | P0 |
 | 发现：城市故事站 | [06-city-stories.md](06-city-stories.md) | P0 |
 | 发现：世界记忆地图（仅产品功能） | [07-world-memory-map.md](07-world-memory-map.md) | P0 |

@@ -19,6 +19,8 @@ export type PostcardDetail = components['schemas']['PostcardDetailDto'];
 export type PostcardSendResult = components['schemas']['SendPostcardResponseDto'];
 export type PostcardInboxItem = components['schemas']['InboxItemDto'];
 export type PostcardTransitItem = components['schemas']['TransitItemDto'];
+export type PostcardArchiveItem = components['schemas']['ArchiveItemDto'];
+export type PostcardArchivePage = components['schemas']['ArchivePageDto'];
 export type CreatePostcardDraftInput = components['schemas']['CreatePostcardDraftDto'];
 export type UpdatePostcardDraftInput = components['schemas']['UpdatePostcardDraftDto'];
 export type StoryCity = components['schemas']['StoryCityDto'];
@@ -100,6 +102,16 @@ export type RoleChangeList = components['schemas']['RoleChangeListDto'];
 export interface PostcardListParams {
   limit?: number;
   offset?: number;
+}
+
+export interface PostcardArchiveParams {
+  direction?: 'received' | 'sent';
+  /** 半开区间开始（含），ISO 8601 */
+  from: string;
+  /** 半开区间结束（不含），ISO 8601 */
+  to: string;
+  limit?: number;
+  cursor?: string;
 }
 
 export interface StoryListParams {
@@ -190,6 +202,7 @@ export interface ApiClient {
   sendPostcardDraft(id: string, idempotencyKey?: string): Promise<PostcardSendResult>;
   transitPostcards(params?: PostcardListParams): Promise<PostcardTransitItem[]>;
   inboxPostcards(params?: PostcardListParams): Promise<PostcardInboxItem[]>;
+  postcardArchive(params: PostcardArchiveParams): Promise<PostcardArchivePage>;
   postcardDetail(id: string): Promise<PostcardDetail>;
   stories(params?: StoryListParams): Promise<PublicStoryList>;
   storyDetail(id: string): Promise<PublicStoryDetail>;
@@ -345,6 +358,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<PostcardTransitItem[]>(withListQuery('/api/v1/postcards/transit', params)),
     inboxPostcards: (params) =>
       request<PostcardInboxItem[]>(withListQuery('/api/v1/postcards/inbox', params)),
+    postcardArchive: (params) =>
+      request<PostcardArchivePage>(withQuery('/api/v1/postcards/archive', params)),
     postcardDetail: (id) =>
       request<PostcardDetail>(`/api/v1/postcards/${encodeURIComponent(id)}`),
     stories: (params) =>

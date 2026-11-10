@@ -1,48 +1,52 @@
-/* ---------- 页面 ---------- */
+/* ---------- 页面骨架 ---------- */
 
 .page {
-  max-width: 880px;
+  position: relative;
+  max-width: 760px;
 }
 
 .section-stack {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 44px;
 }
 
+/* 区块不画盒子：一条实线收住标题，内容直接铺在纸上 */
 .section-card {
-  padding: 24px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding-top: 14px;
+  border-top: 1px solid var(--line-strong);
 }
 
 .section-heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
 }
 
 .section-heading h2 {
-  font-size: 20px;
+  font-size: 17px;
+  letter-spacing: 0;
 }
 
+/* 空态：不画盒子，用一句带破折号的楷体注 */
 .empty-state {
-  margin-top: 18px;
-  padding: 22px;
-  border: 1px dashed var(--line);
-  border-radius: 12px;
-  background: rgba(245, 240, 230, 0.5);
+  margin-top: 14px;
 }
 
 .empty-title {
-  font-weight: 600;
+  font-family: var(--font-kai);
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.empty-title::before {
+  content: '—— ';
+  color: var(--line-strong);
 }
 
 .empty-description {
-  margin-top: 4px;
+  margin-top: 3px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
 }
-

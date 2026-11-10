@@ -185,6 +185,27 @@ describe('API 客户端', () => {
     expect(captured[1]?.url).toBe('/api/v1/postcards/inbox?limit=5&offset=10');
   });
 
+  it('通信档案使用方向、半开区间与游标参数', async () => {
+    const { client, captured } = buildClient(200, { items: [], nextCursor: null });
+
+    await client.postcardArchive({
+      direction: 'sent',
+      from: '2026-11-01T00:00:00.000Z',
+      to: '2026-12-01T00:00:00.000Z',
+      limit: 10,
+      cursor: 'next/page',
+    });
+
+    const url = new URL(captured[0]!.url, 'http://localhost');
+    expect(url.pathname).toBe('/api/v1/postcards/archive');
+    expect(url.searchParams.get('direction')).toBe('sent');
+    expect(url.searchParams.get('from')).toBe('2026-11-01T00:00:00.000Z');
+    expect(url.searchParams.get('to')).toBe('2026-12-01T00:00:00.000Z');
+    expect(url.searchParams.get('limit')).toBe('10');
+    expect(url.searchParams.get('cursor')).toBe('next/page');
+    expect(captured[0]?.init.method).toBe('GET');
+  });
+
   it('个人记忆列表携带分页参数，写操作使用 JSON 与正确方法', async () => {
     const list = buildClient(200, { items: [] });
     await list.client.personalMemories({ limit: 5, offset: 10 });

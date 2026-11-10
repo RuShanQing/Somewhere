@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Violet Mini Run — Web Assets Demo</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; padding: 24px; background: #f8f7f4; color: #222; }
+    .examples { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-end; }
+    .panel { padding: 12px 22px; border-radius: 12px; background: white; }
+    .label { margin: 0; color: #555; font-size: 13px; }
+    .sprite {
+      display: block;
+      width: 108px;
+      height: 156px;
+      background: url("./violet_mini_run_spritesheet_864x156.png") 0 0 no-repeat;
+      animation: mini-run 800ms steps(8) infinite;
+    }
+    @keyframes mini-run { to { background-position-x: -864px; } }
+    @media (prefers-reduced-motion: reduce) {
+      .sprite { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <h1>迷你 2D 跑步角色</h1>
+  <div class="examples">
+    <section class="panel">
+      <p class="label">Animated WebP</p>
+      <img src="./violet_mini_run_alpha.webp" width="108" height="156" alt="奔跑的迷你角色，身后飘着信件" />
+    </section>
+    <section class="panel">
+      <p class="label">Animated APNG</p>
+      <img src="./violet_mini_run_alpha.png" width="108" height="156" alt="奔跑的迷你角色，身后飘着信件" />
+    </section>
+    <section class="panel">
+      <p class="label">PNG Sprite Sheet (CSS)</p>
+      <div class="sprite" role="img" aria-label="奔跑的迷你角色，身后飘着信件"></div>
+    </section>
+  </div>
+</body>
+</html>

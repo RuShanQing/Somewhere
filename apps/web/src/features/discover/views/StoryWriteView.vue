@@ -301,7 +301,7 @@ onMounted(load);
   margin-bottom: 20px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 2px;
   background: rgba(245, 240, 230, 0.6);
   color: var(--muted);
   font-size: 14px;

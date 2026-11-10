@@ -116,48 +116,68 @@ onMounted(loadCityMemories);
 
 <style scoped>
 .city-memory-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 14px;
-  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .city-memory-card {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: #ffffff;
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+
+.city-memory-card:last-child {
+  border-bottom: 0;
 }
 
 .city-memory-card:hover {
-  border-color: var(--accent);
-  transform: translateY(-1px);
+  background: var(--surface);
 }
 
 .city-memory-link {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 18px 20px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 4px;
   overflow-wrap: anywhere;
 }
 
 .city-memory-name {
-  font-family: var(--font-serif);
-  font-size: 19px;
-  line-height: 1.4;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.city-memory-name::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  flex: none;
+  border: 1px solid var(--ink);
+  transform: translateY(-2px);
 }
 
 .city-memory-meta {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
-@media (max-width: 900px) {
-  .city-memory-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+@media (max-width: 600px) {
+  .city-memory-link {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .city-memory-meta {
+    white-space: normal;
   }
 }
 </style>

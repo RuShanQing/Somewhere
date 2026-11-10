@@ -1,8 +1,9 @@
+/* 城市故事正文：读起来像一页纸 */
 .story-body {
   margin-top: 18px;
-  font-family: var(--font-serif);
-  font-size: 18px;
-  line-height: 2;
+  max-width: 62ch;
+  font-size: 16.5px;
+  line-height: 1.95;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -13,7 +14,7 @@
 
 .report-section {
   margin-top: 26px;
-  padding-top: 20px;
+  padding-top: 16px;
   border-top: 1px solid var(--line);
 }
 
@@ -24,4 +25,3 @@
 .report-section .report-form textarea {
   min-height: 120px;
 }
-

@@ -1019,3 +1019,431 @@ pnpm verify
 
 - 视觉基线只覆盖 4 个公开页；登录态页面靠 E2E 截图人工抽查，未纳入自动比对；
 - 跨机器字体差异仍存在，基线只在生成机器有效。
+
+## 28. PO-UX-02 邮局卡片组件实测
+
+> 2026-11-09 记录。范围仅限五个共享展示组件；没有接入页面，也没有改路由、接口与数据。
+
+### 28.1 新增测试层
+
+- Web 首次引入组件测试：`apps/web/tests/letter-components.spec.ts`（16 用例，`@vue/test-utils` + memory history 路由 + jsdom）；
+- 覆盖：四种状态的文案与装饰矩阵、邮票三种静态主题、邮票装饰/可读两种模式、邮戳真实日期与无日期不盖章、`dl/dt/dd` 字段行、卡片可点击 / 可聚焦 / 可导航、无障碍名称、同一组件跨状态复用；
+- `pnpm test:architecture` 新增规则：`src/shared/ui/**` 不得 import `shared/api`（组件只接收 props）。
+
+### 28.2 实测
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --filter @somewhere/web test:unit` | PASS：17 文件 / 111 用例（新增 16） |
+| `pnpm --filter @somewhere/web typecheck` | PASS |
+| `pnpm lint` | PASS |
+| `pnpm test:architecture` | PASS（共享 UI 11 个文件） |
+| `pnpm check:web-css` | PASS |
+| `pnpm --filter @somewhere/web build` + `pnpm check:web-bundle` | PASS：CSS 29.8 / 30 KB |
+
+### 28.3 未覆盖
+
+- 组件尚未接入任何页面：E2E 与视觉基线都不覆盖；
+- 组件外观用临时预览页在 1440 / 390 截图检查（跑完即删），不是正式页面；
+- 没有真实 API 联调：组件不请求接口，也不接收正文。
+
+## 29. PO-UX-03 邮路组件实测
+
+> 2026-11-09 记录。范围仅限 `DeliveryRoute.vue` 与邮路时间格式化；没有接入页面，也没有改接口与数据。
+
+### 29.1 覆盖
+
+- 起终点城市、寄出 / 预计 / 抵达时间；已送达优先 `deliveredAt`；
+- 假时钟（2031 年）下 `IN_TRANSIT` 仍是「正在路上」：状态只读 prop，前端时钟不能改写；
+- 送信人没有内联位置，位置不由 `sentAt` / `deliverAt` 计算；
+- 紧凑 / 完整两种尺寸的时间格式（`11.09 20:00` / `2026.11.09 20:00`）；
+- 城市为 `null` 时显示「未公开的城市」；
+- 线路只有两个节点，没有中转站；
+- 轨道 `aria-hidden`，城市、时间与状态用文本朗读。
+
+### 29.2 实测
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --filter @somewhere/web test:unit` | PASS：18 文件 / 122 用例（新增 11） |
+| `pnpm --filter @somewhere/web typecheck` | PASS |
+| `pnpm lint` | PASS |
+| `pnpm test:architecture` | PASS（共享 UI 12 个文件） |
+| `pnpm check:web-css` | PASS |
+| `pnpm --filter @somewhere/web build` + `pnpm check:web-bundle` | PASS：CSS 29.8 / 30 KB |
+
+视觉检查：临时预览页在 1440 / 390 截图，无横向溢出；送信人脚底 75% 与线路中心重合（实测 199px = 199px），紧凑与完整两种尺寸均正常。
+
+### 29.3 未覆盖
+
+- 组件尚未接入页面，E2E 与视觉基线不覆盖；
+- 截图来自临时预览页（跑完即删），不是正式页面；
+- 超长城市名只有 `ellipsis` 兜底，未做真实边界数据验证。
+
+## 30. PO-UX-04 邮局右侧情境栏实测
+
+> 2026-11-09 记录。范围仅限四个情境面板与容器组件；没有接入首页，也没有改接口与数据。
+
+### 30.1 覆盖
+
+- 统计数字只来自传入的概览条数；未加载时显示「—」，不会出现默认 0；
+- 接信状态三种文案与设置页共用 `shared/profile/reception.ts`，且面板内没有开关，只能去 `/settings` 修改；
+- 灵感来自静态配置，点击只跳转 `/post-office/compose`，不创建草稿、不发送；
+- 邮票收藏没有数字、没有真实邮票，仅「规划中」与虚线空位；
+- `hiddenPanels` 可独立隐藏任意面板，其余面板不受影响；
+- 面板是原生 `<details open>`，`summary` 可折叠；
+- 挂载时 `globalThis.fetch` 未被调用（组件不自行请求）。
+
+### 30.2 实测
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --filter @somewhere/web test:unit` | PASS：19 文件 / 133 用例（新增 11） |
+| `pnpm --filter @somewhere/web typecheck` | PASS |
+| `pnpm lint` | PASS |
+| `pnpm test:architecture` | PASS（共享 UI 12 个文件） |
+| `pnpm check:web-css` | PASS |
+| `pnpm --filter @somewhere/web build` + `pnpm check:web-bundle` | PASS：CSS 29.8 / 30 KB |
+
+视觉检查：临时预览页在 1440（右侧 280px 栏）与 390（全宽堆叠）截图，`scrollWidth === clientWidth`，四个面板、折叠标记、空位与「规划中」均正常。
+
+### 30.3 未覆盖
+
+- 情境栏尚未接入 `PostOfficeView`，页面级「一次 summary + 一次 profile」的组合留给双栏布局任务；
+- 移动端折叠依赖原生 `<details>`，默认展开，未做「移动端默认收起」的媒体查询；
+- 视觉检查来自临时预览页，不是正式页面。
+
+## 31. PO-UX-05 邮局首页重构实测
+
+> 2026-11-09 记录。范围仅限 `/post-office` 首页与组件接入；不改接口、数据库与全站导航。
+
+### 31.1 覆盖
+
+- 主栏三段（新来信 / 正在路上 / 继续写信）使用真实 summary 数组，空态文案保持原文；
+- 侧栏四个面板接入真实计数与资料状态；统计未加载显示「—」；
+- 加载、错误 + 重新读取、三个空态；
+- 桌面双栏、390px 单栏与无横向溢出；
+- 既有 E2E 选择器全部保留：`.empty-state`、`.status-pill`、`写一张明信片`、`打开来信` 等。
+
+### 31.2 实测
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --filter @somewhere/web test:unit` | PASS：19 文件 / 134 用例 |
+| `pnpm check:web-css` | PASS |
+| `pnpm check:web-bundle` | PASS：CSS 40.6 / 48 KB（预算由 30 KB 上调，见 §31.4） |
+| 临时截图（1440 / 390，寄件人与收件人各两张） | 双栏/单栏正确，`scrollWidth === clientWidth` |
+
+### 31.3 未覆盖
+
+- 视觉基线未包含邮局首页（`visual.spec.ts` 仍只有 discover / map / login / not-found）；
+- 首次 verify 时 lint 因临时截图用例未删除而失败，删除后重跑通过；不是产品代码问题。
+
+### 31.4 门禁调整
+
+CSS 预算由 30 KB 调到 48 KB：邮局视觉层与卡片/情境组件让 CSS 从 29.8 KB 增到 40.6 KB，30 KB 已不可执行。entry（160 KB）与 JS（400 KB）预算未变，`scripts/check-web-bundle.mjs` 与 `docs/design.md` 已同步。
+
+## 32. PO-UX-06 明信片阅读页实测
+
+> 2026-11-09 记录。范围仅限 `/postcards/:id` 的阅读空间；复用既有详情接口，不改 API、DTO 与数据库。
+
+### 32.1 覆盖
+
+- 正文只渲染服务端返回的 `body`；受限态二次防守，即使响应带正文也不显示；
+- 收件人在途时 `.letter-body` 数量为 0（不请求、不缓存、不做「先隐藏再揭露」）；
+- 受限后 `.letter-body` 为 0、状态胶囊为「暂时受限」、统一受限说明可见；
+- `canReply === true` 才出现回信按钮；共途信提供「返回共途」；
+- 邮戳只在已送达且有 `deliveredAt` 时出现，城市取寄出城市；
+- 撕掉旧的 `RouteTrack` 客户端时钟进度，改用状态驱动的 `DeliveryRoute`；新增 `showStatus` 关闭重复状态行；
+- 动画 420ms、从 55% 透明度起，正文始终可读，reduced-motion 下关闭。
+
+### 32.2 实测
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --filter @somewhere/web test:unit` | PASS：19 文件 / 135 用例 |
+| `pnpm --filter @somewhere/web typecheck` / `pnpm lint` | PASS |
+| `pnpm test:e2e`（全量） | PASS：38 用例（含 postcards / postcard-reports / reply） |
+| `pnpm verify` | **11/11 PASS**，证据 `artifacts/verification/TASK-000/verify/2026-11-09T09-08-47-939Z` |
+| 临时截图（1440 / 390，在途与已送达） | 无横向溢出，信纸、邮票、邮戳与排版正常 |
+
+### 32.3 未覆盖
+
+- 没有对动画逐帧断言；用 `reducedMotion: 'reduce'` 截最终态，动画本身靠 CSS 约束；
+- 受限态只有在举报裁决后才会出现，截图来自 `postcard-reports.spec.ts` 的 1280 视口，未单独补 1440/390；
+- 旧组件 `PostcardSurface.vue`、`RouteTrack.vue` 已无引用，仍保留在仓库，等待归档决定。
+
+## 33. PO-UX-07 在途阅读实测
+
+> 2026-11-09 记录。范围仅限在途明信片的双方视角、时间与邮路表达；不改接口与投递算法。
+
+### 33.1 覆盖
+
+- 新增 `tests/e2e/postcard-transit.spec.ts`，用两个独立账号 + 共途 seed 走完整流程；
+- 寄件人：状态「正在路上」、正文可见、`在途 · 只有寄件人能读到这段内容`、寄出/预计抵达时间、无邮戳、无回信、无举报、「返回共途」可见；
+- 收件人：送达前详情 404、`.letter-body` 为 0；
+- 邮路：`.route-node` 恰好 2 个，页面不出现「中转 / 分拣 / %」等虚假进度；
+- 隐私：城市级说明可见；
+- 送达后：收件人正文可读、状态「已抵达」、邮戳出现。
+
+### 33.2 实测
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --filter @somewhere/web test:unit` | PASS：19 文件 / 135 用例 |
+| `npx playwright test ... postcard-transit.spec.ts` | PASS：1 用例 |
+| `pnpm verify` | **11/11 PASS**，证据 `artifacts/verification/TASK-000/verify/2026-11-09T09-18-50-892Z` |
+
+说明：第一次 verify 时 `test:integration` 的「通知标记已处理」用例偶发 404（与本次改动无关）；单独重跑 229/229 通过，完整 verify 复跑通过。
+
+### 33.3 未覆盖
+
+- 未新增页面单测：在途逻辑沿用既有 API 与组件测试，浏览器层由 Playwright 覆盖；
+- 受限态不在本任务范围。
+
+## 34. PO-UX-08 写信页双栏实测
+
+> 2026-11-09 记录。范围仅限写信页的布局与发送确认；API、草稿、共途与回信规则保持不变。
+
+### 34.1 覆盖
+
+- 新增 `apps/web/tests/compose-view.spec.ts`（5 用例，mock API + memory router）：
+  - 预览与正文共用同一份内容，页面只有一个 textarea；
+  - 字数 `2001 / 2000`、超限样式与寄出禁用；
+  - 保存草稿只调用草稿 API，不触发发送；
+  - 确认区展示收件人、目的地、预计送达与不可撤回说明；
+  - 连续点击确认只创建并发送一次。
+- 既有 E2E 覆盖三种入口：`postcards.spec`（普通）、`passages.spec`（共途）、`reply.spec`（回信）；`postcard-transit.spec` 与 `postcard-reports.spec` 覆盖共途发信链路。
+
+### 34.2 实测
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --filter @somewhere/web test:unit` | PASS：20 文件 / 140 用例（新增 5） |
+| `pnpm --filter @somewhere/web typecheck` / `pnpm lint` | PASS |
+| `pnpm check:web-css` | PASS |
+| `pnpm check:web-bundle` | PASS：CSS 42.9 / 48 KB |
+| `pnpm verify` | **11/11 PASS**，证据 `artifacts/verification/TASK-000/verify/2026-11-09T10-30-36-040Z`（E2E 39/39） |
+
+视觉检查：临时 E2E 截图 1440（双栏）与 390（单栏、无横向溢出），普通与共途两种模式；预览与正文一致。截图文件跑完即删，产出在 `artifacts/verification/TASK-000/e2e/compose-*.png`。
+
+### 34.3 未覆盖
+
+- 回信入口未单独截图（由 `reply.spec` 端到端覆盖）；
+- 预计送达时间只能展示策略说明：详情/草稿 API 不返回寄出前的精确 `deliverAt`，精确时间由发送响应给出，未伪造前端计算值。
+
+## 35. PO-UX-09 写信页自动保存实测
+
+> 2026-11-09 记录。范围仅限写信页的自动保存、失败重试与离开保护；不改接口与投递规则。
+
+### 35.1 覆盖
+
+新增 `apps/web/tests/compose-autosave.spec.ts`（7 用例，fake timers + mock API）：
+
+- 连续输入只在停止 800ms 后保存一次，且写的是最后一版正文；
+- 同一草稿串行保存：第一个 PATCH 未完成时不会发第二个；完成后用最新正文再发；
+- 服务端确认前状态是「正在保存」，不会出现「已保存」；
+- 保存失败时正文留在 textarea，提示「内容还留在这页上」，点重试成功；
+- `online` 事件触发自动重试；
+- 未保存时离开路由会弹确认，取消后留在原页（RouterView 挂载，真实守卫）；
+- 正文不写入 `localStorage` / `sessionStorage`。
+
+新增 `tests/e2e/compose-autosave.spec.ts`：
+
+- 真实 PATCH：首次自动保存创建草稿并补上 URL，刷新后正文一致；
+- 拦截草稿 PATCH 模拟断网：错误提示、正文保留；解除拦截后重试成功；
+- 离开保护：确认框取消后仍留在写信页，保存后离开不拦截；
+- 390px 下错误状态不横向溢出。
+
+### 35.2 实测
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --filter @somewhere/web test:unit` | PASS：21 文件 / 147 用例（新增 7） |
+| `pnpm --filter @somewhere/web typecheck` / `pnpm lint` | PASS |
+| `pnpm --filter @somewhere/web build` + `pnpm check:web-bundle` | PASS：CSS 43.4 / 48 KB |
+| `pnpm test:e2e`（全量） | PASS：40 用例 |
+| `pnpm verify` | **11/11 PASS**，证据 `artifacts/verification/TASK-000/verify/2026-11-09T10-48-25-131Z` |
+
+截图：`artifacts/verification/TASK-000/e2e/autosave-saved-1280.png`、`autosave-error-390.png`。
+
+### 35.3 未覆盖
+
+- 未测试多标签页互相覆盖（最后写入者获胜，服务端未做版本号）；
+- `beforeunload` 的系统弹窗未自动断言，只验证了站内路由守卫；
+- 未模拟极慢网络下的节流上限，串行与快照逻辑由单测覆盖。
+
+## 36. PO-UX-10 响应式与无障碍审计
+
+> 2026-11-09 记录。范围覆盖邮局首页、信封卡片、邮路、送达/在途详情、写信工作台；临时审计用例跑完删除，截图保留。
+
+### 36.1 断点与溢出
+
+审计脚本创建两个真实账号、一条共途、一封在途信、一封送达信与一份草稿，再对 4 个页面 × 5 个宽度（1440 / 1280 / 1024 / 768 / 390）逐页检查：
+
+- `documentElement.scrollWidth <= clientWidth + 1` 全部通过；
+- 首页 1440/1280 为双栏（侧栏在主栏右侧），1024/768 为单栏且情境栏折到主栏之后并呈 2×2 网格，390 单列；
+- 写信页 1440/1280 双栏，1024/768/390 单栏，预览在编辑区之后；
+- 详情页在 768/390 保持单列阅读宽度，没有横向滚动。
+
+截图：`artifacts/verification/TASK-000/e2e/audit-{home,home-recipient,transit,delivered,compose}-{1440,1280,1024,768,390}.png`（25 张）。
+
+### 36.2 键盘与焦点
+
+- 390px 主内容区所有可见交互元素高度 ≥32px（审计结果为空列表）；
+- 首页 Tab 顺序：跳过链接 → 品牌 → 四项主导航 → 通知/设置，焦点外框均为 `solid 2px`；
+- 情境面板：`summary` 聚焦后 Enter 可折叠/展开；
+- 信封卡片：聚焦后 Enter 进入详情/草稿；
+- 表单输入框：移除了 `outline: none`，键盘进入时恢复全局 `:focus-visible` 外框。
+
+### 36.3 无障碍与动效
+
+- 页面无 `<img>`；邮票/邮戳 SVG 装饰时 `aria-hidden`，送信人背景在 `aria-hidden` 轨道内；
+- 写信页 2 个表单控件均有 `label`；DOM 审计无重复 id、无未命名链接/按钮/`summary`；
+- 状态均带文字（已抵达/正在路上/草稿/暂时受限/已保存/保存失败），不只靠颜色；
+- reduced-motion 下 `.letter-sheet` 与 `.route-walker-art` 的 `animation-name` 均为 `none`。
+
+### 36.4 门禁
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --filter @somewhere/web test:unit` | PASS：21 文件 / 147 用例 |
+| `pnpm test:visual` | PASS：8/8 |
+| `pnpm verify` | **11/11 PASS**（E2E 40/40），证据 `artifacts/verification/TASK-000/verify/2026-11-09T11-02-54-704Z` |
+
+### 36.5 未覆盖与偏差
+
+- 未接入 axe-core，无障碍检查是 DOM 断言 + 键盘走查，不是完整规则引擎；
+- 390px 仍是顶部导航两行，没有底部四项导航：PRD 有此设想，但会改动全站 shell 与 8 张视觉基线，本轮不擅自修改；
+- 未测 200% 缩放与 320px 极小屏。
+
+## 37. PO-ARCH-01 通信档案 API 与索引实测
+
+> 2026-11-09 记录。只做后端：API、索引、DTO、契约与测试；未实现页面、未改 Worker、未改 `/inbox`、`/transit`。
+
+### 37.1 实现
+
+- `GET /api/v1/postcards/archive?direction&from&to&limit&cursor`，只读、会话保护；
+- `ArchiveQueryDto`：方向枚举、ISO 区间（≤32 天）、limit 1–50、游标；
+- `domain/archive.ts`：base64url `direction|at|id` 游标、范围校验；
+- `PostcardRepository.listArchivePage`：keyset + 关系一次取回，收到按 `deliveredAt`、寄出按 `sentAt`；
+- 两条索引迁移 `20261109130000_add_postcard_archive_indexes`；
+- OpenAPI 与 `packages/api-client/src/generated.ts` 已重新生成，客户端新增 `postcardArchive`。
+
+### 37.2 测试
+
+| 层 | 覆盖 | 结果 |
+|---|---|---|
+| API 单测 | 游标编码/解码/伪造、方向不匹配、32 天区间边界 | PASS（API 203 用例） |
+| API 集成 | 401、参数 422、收到/寄出排序、分页翻页稳定、受限排除、详情权限、第三人空档案、响应无正文/邮箱/坐标 | PASS（24 文件 / 236 用例） |
+| 性能 | 600 封信的首页查询 <1500ms；`pg_indexes` 两条索引存在；`EXPLAIN` 命中收到索引 | PASS |
+| 契约 | 路径、查询参数、`ArchivePageDto`/`ArchiveItemDto` 字段、无 `body`/`email`/坐标、客户端生成一致 | PASS |
+| 客户端 | 方向/区间/limit/cursor 查询参数编码 | PASS（Web 148 用例） |
+| 全量门禁 | `pnpm verify` | **11/11 PASS**，证据 `artifacts/verification/TASK-000/verify/2026-11-09T11-39-41-302Z` |
+
+### 37.3 未覆盖
+
+- 档案页面、E2E 与视觉基线（留给页面任务）；
+- 迁移使用普通 `CREATE INDEX`，没有在超大表上验证 `CONCURRENTLY`；
+- 性能测试用 600 行本地数据，不是 10k+ 压测；
+- 「全部」混合方向、按人筛选、导出未实现。
+
+## 38. PO-ARCH-02 通信档案页实测
+
+> 2026-11-09 记录。页面依赖 PO-ARCH-01 的 `GET /postcards/archive`；未改 API、数据库与主导航。
+
+### 38.1 覆盖
+
+- 新增 `tests/archive-month.spec.ts`：本地月份格式、非法月份、跨年半开区间；
+- 新增 `tests/archive-view.spec.ts`（mock API）：默认收到、方向切换写 URL、本地月份区间、空态、错误 + 重试、游标追加、旧请求晚到不覆盖新筛选；
+- 新增 `tests/e2e/postcard-archive.spec.ts`：
+  - 真实两账号 + 共途寄信 → 送达 → 收件人首页底部入口 → 收到档案 → 卡片进入详情；
+  - 方向切换、上月空态、当月恢复；390px 无横向溢出；方向控件焦点环可见；
+  - 寄件人「寄出」档案；
+  - 拦截档案请求模拟失败，重新读取后恢复；
+  - 拦截档案请求返回两页，验证「加载更多」追加、到底文案与焦点回到列表。
+- 卡片复用 `EnvelopeCard`，只显示对方、城市、状态与时间；页面与卡片均不接收正文。
+
+### 38.2 实测
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --filter @somewhere/web test:unit` | PASS：23 文件 / 159 用例（新增 11） |
+| `pnpm --filter @somewhere/api test:unit` | PASS：203 用例 |
+| `pnpm test:integration` | PASS：236 用例 |
+| `pnpm test:e2e` | PASS：43 用例 |
+| `pnpm check:web-bundle` | PASS：CSS 46.4 / 48 KB |
+| `pnpm verify` | **11/11 PASS**，证据 `artifacts/verification/TASK-000/verify/2026-11-09T11-51-46-151Z` |
+
+截图：`artifacts/verification/TASK-000/e2e/archive-home-entry-1440.png`、`archive-received-1440.png`、`archive-received-390.png`、`archive-sent-1440.png`。
+
+### 38.3 未覆盖
+
+- 档案页未纳入视觉基线（仍只有 discover / map / login / not-found）；
+- 真实数据的分页只到一页；两页「加载更多」用 Playwright 路由拦截验证 UI，游标本身由 PO-ARCH-01 集成测试覆盖；
+- 未在其他时区运行浏览器测试；月份换算依赖运行环境的本地时区。
+
+## 39. PO-UX-12 邮局改造最终验收实测
+
+> 2026-11-09 记录。只做验收与回归，不改业务代码、权限、投递规则和视觉样式。
+
+### 39.1 新增回归用例
+
+`tests/e2e/post-office-acceptance.spec.ts`（1 用例）用两个真实虚构账号 + 共途 seed 串起：
+
+- 首页 1440 双栏、1024 单栏（情境栏 2×2）、390 单列，三处 `scrollWidth <= clientWidth + 1`；
+- 写信页 1440 双栏、1024/390 单栏，预览在编辑区之后；
+- 键盘 Tab 到 `.envelope-card`、焦点环 `solid 2px`、Enter 进入详情；
+- 正常状态下 `.letter-sheet` / `.route-walker-art` 分别运行 `letter-open` / `delivery-route-run`，`reducedMotion: 'reduce'` 后两者的 `animation-name` 均为 `none`；
+- 送达后收件人「新来信」出现、打开详情正文可读、状态「已抵达」、邮戳可见；
+- 截图写入 `artifacts/verification/TASK-000/e2e/accept-*.png`。
+
+时序说明：`page.setViewportSize` 后媒体查询立即生效，但 `vw` 参与计算的自定义属性要等下一帧排版；直接测量会把 1024 的 `--gutter` 误判成 390 的溢出。用例用「resize + 两帧 rAF」固定时序，未放宽任何布局断言。
+
+### 39.2 12 项重点验收映射
+
+| 验收项 | 主要证据 |
+|---|---|
+| 新来信正常显示 | E2E `postcards.spec` 送达后收件箱；`post-office-acceptance.spec` 收件人首页与详情 |
+| 在途不泄露正文 | E2E `postcards.spec` 收件人 404 且 `.letter-body` 为 0；`postcard-transit.spec`；集成 `postcards.spec` |
+| 草稿显示与恢复 | E2E `postcards.spec` 保存→刷新；`compose-autosave.spec` 创建草稿并补 URL |
+| 自动保存不覆盖新内容 | 单元 `compose-autosave.spec`「同一草稿的保存串行执行，旧请求不会覆盖新正文」 |
+| 回信权限 | 集成 `postcard-replies.spec` 9 条；E2E `reply.spec` |
+| 共途通信权限 | 集成 `passages.spec` / `passage-postcards.spec`；E2E `passages.spec` / `safety.spec` / `penpals.spec` |
+| 封锁与受限 | E2E `safety.spec`、`postcard-reports.spec`（受限截图 `postcard-restricted.png`） |
+| 正式发送幂等 | 单元 `api-client.spec` 断言 `Idempotency-Key`；集成「同一草稿重复发送与同一幂等键都不会产生第二张明信片」；`compose-view.spec` 连续确认只发送一次 |
+| Worker 投递后状态 | 集成「Worker 只投递一次」；E2E 推进到期 + 真实 Worker + 二次扫描不增加来信 |
+| 通知未读数 | 集成 `notifications.spec` 11 条；E2E `notifications.spec` 红点、标记已处理与 390px |
+| 1440 / 1024 / 390 | `post-office-acceptance.spec` + 10 张截图 |
+| reduced-motion / 键盘 | `post-office-acceptance.spec` 动画名与焦点环断言；`navigation.spec` Tab 顺序 |
+
+### 39.3 门禁实测
+
+实测（2026-11-09）：API 单元 32 文件 / 203 用例；Web 单元 23 文件 / 159 用例（邮局定向 9 文件 / 89 用例）；集成 24 文件 / 236 用例；契约 56 条路径；架构检查 PASS；Playwright 44 用例（新增 1）；Smoke 32 项；视觉基线 8/8；`pnpm check:web-bundle` entry 123.5/160 KB、JS 305.1/400 KB、CSS 46.5/48 KB；`pnpm check:web-css` 3 条 PASS；`pnpm verify` **11/11 PASS**、exit 0，证据 `artifacts/verification/TASK-000/verify/2026-11-09T12-17-15-523Z`。
+
+- 未发现业务缺陷；唯一失败是新增用例自身的测量时序，修正方式为等待两帧，未改产品代码或放宽断言。
+- CSS 预算余量只剩约 1.5 KB，后续邮局样式改动需先删等价值。
+- 视觉基线仍不含邮局页面；邮局外观靠本轮 10 张 E2E 截图人工核对。
+
+## 40. 邮路抵达动画（2026-11-09 补充）
+
+- 变更：`DeliveryRoute.vue` 在 `DELIVERED` 时用 `.route-arrival` 替代终点圆点，背景为 8 帧 `violet_front_happy_delivery_spritesheet_864x156.png`；在途 / 受限保持原圆点与送信人；轨道仍整体 `aria-hidden`。
+- 资源：`apps/web/src/assets/violet_front_happy_delivery_spritesheet_864x156.png`（198 KB，来源 `violet_front_happy/`）。
+- 单元：`tests/delivery-route.spec.ts` 12 用例（新增 2）：抵达显示角色且无终点圆点；在途 / 受限不显示抵达角色。
+- E2E：`post-office-acceptance.spec.ts` 增加 `.route-arrival-art` 可见、`.route-node-destination` 为 0、正常动画名匹配 `delivery-route-arrival-*`、`reduce` 后为 `none`，并新增 1440 抵达截图。
+- 实测：Web 单元 23 文件 / 161 用例；受影响 E2E 7/7；全量默认 E2E 44/44；lint / typecheck PASS；bundle entry 123.5/160 KB、JS 305.3/400 KB、CSS 47.1/48 KB；CSS 护栏 3 条 PASS。
+- 运行说明：本机开发服务器占用 4301 / 5273，E2E 用临时配置改到 4302 / 5274 并把 `E2E_API_URL` 指向同一端口；临时配置已在跑完后删除，默认端口行为未改。
+- 截图：`artifacts/verification/TASK-000/e2e/accept-delivered-1440.png`、`accept-delivered-390.png`。
+- 风险：CSS 余量约 0.9 KB；角色 PNG 198 KB，若需减重可转 WebP（q90 约 69 KB）。
+
+## 41. 送信人位置改为已用时间百分比（2026-11-10）
+
+- 规则：`DeliveryRoute.vue` 的送信人 `left` 由 `(当前时间 - sentAt) / (deliverAt - sentAt)` 计算，夹在 0–98%；超过预计时间仍为 `IN_TRANSIT` 时停在 98%，不提前抵达。时间缺失或非法回退 50%，页面每 60 秒更新一次。
+- 边界：百分比只用于装饰位置，不改变 `status`、时间、正文可读性与回信权限；不输出百分比文字；轨道仍 `aria-hidden`。
+- 文档同步：`docs/design-post-office.md` §12.1 规则 3 与邮路摘要、`specs/04-post-office.md` 状态/路线说明。
+- 单元：`tests/delivery-route.spec.ts` 15/15（40%、98% 封顶、0% 与 50% 回退、每分钟更新）；Web 全量 23 文件 / 164 用例。
+- E2E：`postcard-transit.spec.ts` 断言送信人 `left` 为百分比且刚寄出时 <1%；受影响 6/6；全量默认 44/44。
+- 门禁：lint / typecheck PASS；bundle entry 123.5/160 KB、JS 305.7/400 KB、CSS 47.1/48 KB；CSS 护栏 3 条 PASS。
+- 运行说明：开发服务器仍占用 4301/5273，E2E 用临时配置跑在 4302/5274；临时配置已删除。
+- 截图：`artifacts/verification/TASK-000/e2e/transit-sender-detail.png`（刚寄出，送信人位于起点）。
+- 遗留：未重跑 `pnpm verify`（端口被本机 dev server 占用）；若需完整门禁，先停止 dev server。

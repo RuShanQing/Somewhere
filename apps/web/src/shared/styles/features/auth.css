@@ -1,112 +1,35 @@
+/* ---------- 认证页 ---------- */
 
-
+/* 一条顶线代替卡片盒子：登录页也像一页纸 */
 .auth-panel {
-  width: min(100%, 460px);
-  padding: clamp(28px, 5vw, 44px);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--surface);
-  box-shadow: 0 24px 60px -40px rgba(38, 36, 31, 0.5);
+  width: 100%;
+  padding-top: 18px;
+  border-top: 1px solid var(--line-strong);
 }
 
 .auth-eyebrow {
-  margin-top: 4px;
+  margin-top: 2px;
   color: var(--muted);
   font-size: 11px;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
 }
 
 .auth-panel h1 {
-  margin-top: 18px;
-  font-size: clamp(26px, 4vw, 32px);
+  margin-top: 14px;
+  font-size: clamp(24px, 3.4vw, 32px);
 }
 
 .auth-subtitle {
   margin-top: 8px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.8;
 }
 
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  margin-top: 26px;
+  gap: 16px;
+  margin-top: 24px;
 }
-
-.form-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.form-field label {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.form-field input,
-.form-field select {
-  width: 100%;
-  padding: 11px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #ffffff;
-  font: inherit;
-  color: inherit;
-}
-
-.form-field input:focus,
-.form-field select:focus {
-  border-color: var(--accent);
-}
-
-.form-field input[aria-invalid='true'] {
-  border-color: var(--danger);
-}
-
-.page-narrow {
-  max-width: 640px;
-}
-
-.form-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px;
-}
-
-.form-status {
-  padding: 18px;
-  color: var(--muted);
-}
-
-.form-success {
-  padding: 10px 14px;
-  border: 1px solid rgba(79, 122, 74, 0.35);
-  border-radius: 10px;
-  background: rgba(79, 122, 74, 0.08);
-  color: #3f5f3b;
-  font-size: 14px;
-}
-
-.field-hint {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.field-error {
-  color: var(--danger);
-  font-size: 13px;
-}
-
-.form-alert {
-  padding: 10px 14px;
-  border: 1px solid rgba(162, 58, 42, 0.35);
-  border-radius: 10px;
-  background: rgba(162, 58, 42, 0.08);
-  color: var(--danger);
-  font-size: 14px;
-}
-

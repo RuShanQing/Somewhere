@@ -76,6 +76,8 @@ export type {
   PersonalMemory,
   PersonalMemoryList,
   UpdatePersonalMemoryInput,
+  PostcardArchiveItem,
+  PostcardArchivePage,
   PostcardDetail,
   PostcardDraft,
   PostcardInboxItem,

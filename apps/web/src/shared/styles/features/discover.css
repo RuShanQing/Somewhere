@@ -1,11 +1,11 @@
-/* ---------- 城市故事与审核 ---------- */
+/* ---------- 城市故事 ---------- */
 
 .filter-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 14px;
-  margin: -6px 0 24px;
+  margin: 0 0 30px;
 }
 
 .filter-row .form-field {
@@ -13,20 +13,22 @@
   flex: 1 1 180px;
 }
 
+/* 故事按册页排：一条底线一行，不套卡片 */
 .story-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin-top: 18px;
+  margin-top: 4px;
   padding: 0;
   list-style: none;
 }
 
 .story-card {
-  padding: 18px 20px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: #ffffff;
+  padding: 16px 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.story-card:last-child {
+  border-bottom: 0;
 }
 
 .story-card-head {
@@ -38,8 +40,8 @@
 }
 
 .story-card-title {
-  font-size: 19px;
-  line-height: 1.4;
+  font-size: 17px;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
@@ -51,37 +53,42 @@
 }
 
 .story-card-title a:hover {
-  text-decoration-color: var(--accent);
+  text-decoration-color: var(--ochre);
 }
 
 .story-meta {
   margin-top: 4px;
   color: var(--muted);
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
   overflow-wrap: anywhere;
 }
 
 .story-excerpt {
-  margin-top: 12px;
-  color: var(--ink-soft, var(--ink));
-  line-height: 1.8;
+  margin-top: 10px;
+  max-width: 62ch;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.85;
   overflow-wrap: anywhere;
 }
 
+/* 标签退回成点号分开的词 */
 .tag-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 14px;
+  gap: 0 10px;
+  margin-top: 12px;
   padding: 0;
   list-style: none;
-}
-
-.tag {
-  padding: 3px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
   color: var(--muted);
-  font-size: 12px;
+  font-family: var(--font-kai);
+  font-size: 12.5px;
 }
 
+.tag::before {
+  content: '·';
+  margin-right: 4px;
+  color: var(--line-strong);
+}

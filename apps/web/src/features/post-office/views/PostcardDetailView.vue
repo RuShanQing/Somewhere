@@ -12,7 +12,10 @@ import { formatDateTime, postcardStatusLabel } from '../../../shared/format/post
 import { toFriendlyReportMessage } from '../../../shared/safety/report-messages';
 import { REPORT_REASON_OPTIONS } from '../../../shared/safety/report-state';
 import { useAuthStore } from '../../../shared/stores/auth';
+import DeliveryRoute from '../../../shared/ui/DeliveryRoute.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
+import PostalMark from '../../../shared/ui/PostalMark.vue';
+import PostageStamp from '../../../shared/ui/PostageStamp.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -48,8 +51,54 @@ const statusLabel = computed(() =>
   detail.value ? postcardStatusLabel(detail.value.status) : '',
 );
 const isDelivered = computed(() => detail.value?.status === 'DELIVERED');
-const canReply = computed(() => detail.value?.canReply === true);
+const isInTransit = computed(() => detail.value?.status === 'IN_TRANSIT');
 const viewerId = computed(() => auth.user?.id ?? '');
+const viewerRole = computed<'sender' | 'receiver' | 'guest'>(() => {
+  if (!detail.value || !viewerId.value) {
+    return 'guest';
+  }
+  if (detail.value.sender.id === viewerId.value) {
+    return 'sender';
+  }
+  if (detail.value.receiver.id === viewerId.value) {
+    return 'receiver';
+  }
+  return 'guest';
+});
+const isSender = computed(() => viewerRole.value === 'sender');
+
+/** 寄件人与收件人看到的说明不同：在途时收件人还没有任何阅读入口 */
+const pageDescription = computed(() => {
+  if (isInTransit.value && isSender.value) {
+    return '这封信还在路上。只有你能看到自己写下的内容；收件人要等它抵达后才能阅读。';
+  }
+  return '信是慢慢抵达的。这里不会显示谁已经读过，也不催你立刻回复。';
+});
+
+/**
+ * 正文只认服务端：`body` 为字符串才渲染。
+ * 受限态再做一次防守，即使响应里带了正文也不显示。
+ */
+const readableBody = computed<string | null>(() => {
+  const current = detail.value;
+  if (!current || current.status === 'RESTRICTED') {
+    return null;
+  }
+  return typeof current.body === 'string' && current.body.length > 0 ? current.body : null;
+});
+
+const showLetterHead = computed(() => detail.value?.status !== 'RESTRICTED');
+
+/** 邮戳只用真实的抵达时间与寄出城市，没有就不盖 */
+const postmark = computed(() => {
+  const current = detail.value;
+  if (!current || current.status !== 'DELIVERED' || !current.deliveredAt) {
+    return null;
+  }
+  return { city: current.originCity.name, at: current.deliveredAt };
+});
+
+const canReply = computed(() => detail.value?.canReply === true);
 const otherUser = computed(() => {
   if (!detail.value || !viewerId.value) {
     return null;
@@ -73,7 +122,7 @@ const isReceiver = computed(
 );
 /** 只有收件人、已送达、且正文对本人可见时才能举报；受限后不再提供入口。 */
 const canReport = computed(
-  () => isReceiver.value && detail.value?.status === 'DELIVERED' && detail.value?.body !== null,
+  () => isReceiver.value && detail.value?.status === 'DELIVERED' && readableBody.value !== null,
 );
 
 async function loadBlockState(): Promise<void> {
@@ -178,7 +227,7 @@ onMounted(() => {
     <PageHeader
       eyebrow="邮局 · 明信片"
       :title="title"
-      description="信是慢慢抵达的。这里不会显示谁已经读过，也不催你立刻回复。"
+      :description="pageDescription"
     />
 
     <p v-if="isLoading" class="form-status" role="status">正在取出这封信…</p>
@@ -198,9 +247,12 @@ onMounted(() => {
       <button class="button button-quiet" type="button" @click="loadPostcard">重新读取</button>
     </div>
 
-    <article v-else-if="detail" class="section-card letter-card">
+    <article v-else-if="detail" class="letter-card">
       <div class="letter-meta">
         <span class="status-pill">{{ statusLabel }}</span>
+        <span v-if="viewerRole !== 'guest'" class="letter-viewer">
+          {{ isSender ? '你寄出的信' : '寄给你的信' }}
+        </span>
         <span class="letter-route">
           {{ detail.sender.nickname }} · {{ detail.originCity.name }}
           <span aria-hidden="true">→</span>
@@ -208,10 +260,49 @@ onMounted(() => {
         </span>
       </div>
 
-      <p v-if="detail.body !== null" class="letter-body">{{ detail.body }}</p>
-      <div v-else class="empty-state">
-        <p class="empty-title">这封信目前只显示受限提示。</p>
-        <p class="empty-description">安全处置中的内容不会返回正文或举报细节。</p>
+      <DeliveryRoute
+        class="letter-route-track"
+        size="full"
+        :status="detail.status"
+        :show-status="false"
+        :origin-city="detail.originCity.name"
+        :destination-city="detail.destinationCity.name"
+        :sent-at="detail.sentAt"
+        :deliver-at="detail.deliverAt"
+        :delivered-at="detail.deliveredAt"
+      />
+      <p class="field-hint route-privacy">只显示城市级信息，不含住址与实时位置。</p>
+
+      <div
+        class="letter-sheet"
+        :data-state="detail.status"
+        :data-animate="readableBody !== null"
+      >
+        <div v-if="showLetterHead" class="letter-head" aria-hidden="true">
+          <span v-if="postmark" class="letter-postmark">
+            <PostalMark :city="postmark.city" :at="postmark.at" decorative />
+          </span>
+          <span class="letter-stamp">
+            <PostageStamp
+              :variant="detail.status === 'DELIVERED' ? 'airmail' : 'standard'"
+              decorative
+            />
+          </span>
+        </div>
+
+        <p v-if="isInTransit && isSender && readableBody" class="letter-visibility">
+          在途 · 只有寄件人能读到这段内容
+        </p>
+
+        <p v-if="readableBody" class="letter-body">{{ readableBody }}</p>
+        <div v-else class="empty-state">
+          <p class="empty-title">这封信目前只显示受限提示。</p>
+          <p class="empty-description">安全处置中的内容不会返回正文或举报细节。</p>
+        </div>
+
+        <p v-if="readableBody" class="letter-sign">
+          —— {{ detail.sender.nickname }}，{{ detail.originCity.name }}
+        </p>
       </div>
 
       <dl class="letter-times">
@@ -225,7 +316,7 @@ onMounted(() => {
         </div>
       </dl>
 
-      <p v-if="isDelivered && detail.body !== null" class="field-hint letter-afterword">
+      <p v-if="isDelivered && readableBody !== null" class="field-hint letter-afterword">
         {{
           canReply
             ? '这是一封已经抵达的共途来信。回信会在双方仍允许新的通信时，按同样的距离慢慢抵达。'
@@ -240,6 +331,13 @@ onMounted(() => {
           :to="{ name: 'compose', query: { replyToPostcardId: postcardId } }"
         >
           回信
+        </RouterLink>
+        <RouterLink
+          v-if="detail.passageId"
+          class="button button-quiet"
+          :to="{ name: 'passage-detail', params: { id: detail.passageId } }"
+        >
+          返回共途
         </RouterLink>
         <RouterLink class="button button-quiet" :to="{ name: 'post-office' }">返回邮局</RouterLink>
       </div>
@@ -358,7 +456,7 @@ onMounted(() => {
 
 <style scoped>
 .letter-card {
-  padding: clamp(24px, 4vw, 36px);
+  min-width: 0;
 }
 
 .letter-meta {
@@ -366,23 +464,113 @@ onMounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 16px;
-  padding-bottom: 18px;
+  padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
 
 .letter-route {
   color: var(--muted);
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
   overflow-wrap: anywhere;
 }
 
-.letter-body {
+.letter-viewer {
+  padding: 1px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+.letter-route-track {
   margin-top: 24px;
-  font-family: var(--font-serif);
-  font-size: 18px;
-  line-height: 2;
+}
+
+.route-privacy {
+  margin-top: 6px;
+}
+
+/* 暖白信纸：邮戳与邮票只占页眉，不与正文抢位置 */
+.letter-sheet {
+  position: relative;
+  margin-top: 24px;
+  padding: 26px 26px 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgba(30, 29, 25, 0.06),
+    0 14px 24px -20px rgba(30, 29, 25, 0.45);
+}
+
+.letter-sheet[data-state='RESTRICTED'] {
+  background: var(--paper);
+  box-shadow: none;
+}
+
+/* 只有服务端给了可读正文才播放拆信动画；正文始终在 DOM 里，且一开始就可见 */
+.letter-sheet[data-animate='true'] {
+  animation: letter-open 420ms var(--ease-out) both;
+}
+
+@keyframes letter-open {
+  from {
+    opacity: 0.55;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.letter-head {
+  position: relative;
+  height: 84px;
+  margin-bottom: 18px;
+}
+
+.letter-stamp {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 46px;
+}
+
+.letter-postmark {
+  position: absolute;
+  top: 8px;
+  right: 36px;
+  width: 76px;
+}
+
+.letter-visibility {
+  margin-bottom: 14px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.letter-body {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 17px;
+  line-height: 1.95;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.letter-sign {
+  margin-top: 26px;
+  color: var(--muted);
+  font-family: var(--font-kai);
+  font-size: 13.5px;
+  text-align: right;
 }
 
 .letter-afterword {
@@ -391,5 +579,36 @@ onMounted(() => {
 
 .detail-actions {
   margin-top: 22px;
+}
+
+@media (max-width: 640px) {
+  .letter-sheet {
+    padding: 20px 18px;
+  }
+
+  .letter-head {
+    height: 72px;
+  }
+
+  .letter-stamp {
+    width: 40px;
+  }
+
+  .letter-postmark {
+    top: 6px;
+    right: 30px;
+    width: 66px;
+  }
+
+  .letter-body {
+    font-size: 16.5px;
+    line-height: 1.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letter-sheet[data-animate='true'] {
+    animation: none;
+  }
 }
 </style>

@@ -27,27 +27,34 @@ defineProps<{ active: 'stories' | 'map' }>();
 .discover-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: -14px 0 22px;
+  gap: 26px;
+  margin: -4px 0 26px;
 }
 
 .discover-nav-link {
-  padding: 7px 15px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  position: relative;
+  padding: 0 0 6px;
   color: var(--muted);
-  font-size: 14px;
-  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  transition: color var(--dur-1) var(--ease-out);
 }
 
 .discover-nav-link:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .discover-nav-link.is-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--ink);
+}
+
+.discover-nav-link.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1.5px;
+  background: var(--ochre);
 }
 </style>

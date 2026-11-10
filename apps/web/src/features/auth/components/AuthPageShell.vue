@@ -21,7 +21,7 @@ defineProps<{
 <style scoped>
 .auth-brand {
   display: inline-block;
-  font-family: var(--font-serif);
+  font-family: var(--font-kai);
   font-size: 22px;
   letter-spacing: 0.08em;
 }

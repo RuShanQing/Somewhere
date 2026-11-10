@@ -1,0 +1,15 @@
+/* 8 frames × 108px, total 960ms */
+.violet-front-happy {
+  width: 108px;
+  height: 156px;
+  background-image: url("./assets/violet_front_happy_delivery_spritesheet_864x156.png");
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  animation: violet-front-happy-loop 960ms steps(8) infinite;
+}
+@keyframes violet-front-happy-loop {
+  to { background-position: -864px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .violet-front-happy { animation: none; }
+}
