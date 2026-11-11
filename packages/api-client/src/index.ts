@@ -28,6 +28,12 @@ export type OwnStory = components['schemas']['OwnStoryDto'];
 export type PublicStoryItem = components['schemas']['PublicStoryItemDto'];
 export type PublicStoryList = components['schemas']['PublicStoryListDto'];
 export type PublicStoryDetail = components['schemas']['PublicStoryDetailDto'];
+export type LiteratureCard = components['schemas']['LiteratureCardDto'];
+export type LiteratureList = components['schemas']['LiteratureListDto'];
+export type LiteratureDetail = components['schemas']['LiteratureDetailDto'];
+export type LiteratureIssue = components['schemas']['LiteratureIssueDto'];
+export type LiteratureRecentIssues = components['schemas']['LiteratureRecentIssuesDto'];
+export type LiteratureCalendar = components['schemas']['LiteratureCalendarDto'];
 export type ModerationStoryItem = components['schemas']['ModerationStoryItemDto'];
 export type ModerationQueue = components['schemas']['ModerationQueueDto'];
 export type CreateStoryInput = components['schemas']['CreateStoryDto'];
@@ -126,6 +132,17 @@ export interface ModerationQueueParams {
   limit?: number;
 }
 
+export interface LiteratureListParams {
+  form?: string;
+  mood?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface LiteratureRecentIssuesParams {
+  limit?: number;
+}
+
 export interface CityMemoryParams {
   topic?: string;
 }
@@ -206,6 +223,12 @@ export interface ApiClient {
   postcardDetail(id: string): Promise<PostcardDetail>;
   stories(params?: StoryListParams): Promise<PublicStoryList>;
   storyDetail(id: string): Promise<PublicStoryDetail>;
+  literature(params?: LiteratureListParams): Promise<LiteratureList>;
+  literatureDetail(workId: string): Promise<LiteratureDetail>;
+  literatureCurrentIssue(): Promise<LiteratureIssue>;
+  literatureIssue(date: string): Promise<LiteratureIssue>;
+  literatureCalendar(month: string): Promise<LiteratureCalendar>;
+  literatureRecentIssues(params?: LiteratureRecentIssuesParams): Promise<LiteratureRecentIssues>;
   cityMemories(params?: CityMemoryParams): Promise<CityMemoryList>;
   myStories(): Promise<OwnStory[]>;
   myStory(id: string): Promise<OwnStory>;
@@ -366,6 +389,22 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<PublicStoryList>(withQuery('/api/v1/stories', params)),
     storyDetail: (id) =>
       request<PublicStoryDetail>(`/api/v1/stories/${encodeURIComponent(id)}`),
+    literature: (params) =>
+      request<LiteratureList>(withQuery('/api/v1/literature', params)),
+    literatureDetail: (workId) =>
+      request<LiteratureDetail>(`/api/v1/literature/${encodeURIComponent(workId)}`),
+    literatureCurrentIssue: () =>
+      request<LiteratureIssue>('/api/v1/literature/issues/current'),
+    literatureIssue: (date) =>
+      request<LiteratureIssue>(`/api/v1/literature/issues/${encodeURIComponent(date)}`),
+    literatureCalendar: (month) =>
+      request<LiteratureCalendar>(
+        `/api/v1/literature/issues/calendar?month=${encodeURIComponent(month)}`,
+      ),
+    literatureRecentIssues: (params) =>
+      request<LiteratureRecentIssues>(
+        withQuery('/api/v1/literature/issues/recent', params),
+      ),
     cityMemories: (params) =>
       request<CityMemoryList>(withQuery('/api/v1/discovery/cities', params)),
     myStories: () => request<OwnStory[]>('/api/v1/stories/mine'),

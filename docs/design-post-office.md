@@ -3,6 +3,8 @@
 > 状态：**已建立**（2026-11-09）。只定义邮局的视觉语言与样式接口，不改业务规则、接口、DTO、权限与投递算法。
 > 上位文档：[design.md](design.md)（全站 v2「速写」）。本文只写邮局作用域内的差异与不变项；与业务 Spec 冲突时，以 [specs/04-post-office.md](../specs/04-post-office.md) 和 `AGENTS.md` 的产品不变量为准。
 
+> **作用域同步（2026-11-11）**：世界来信页面不挂载 `data-surface="post-office"`，因此不会继承本文的鼠尾草绿替换规则；它们直接使用全站 v2 tokens 与 SFC scoped 样式。本文的邮局作用域、投递视觉与业务规则保持原状，世界来信实现未改动邮局页面。
+
 ## 0. 范围与作用机制
 
 覆盖三个已存在的邮局视图：`/post-office`（三段台账）、`/post-office/compose`（写信）、`/postcards/:id`（拆信）。

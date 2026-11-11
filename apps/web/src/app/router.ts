@@ -49,6 +49,24 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '发现', mainNav: true },
   },
   {
+    path: '/discover/literature',
+    name: 'literature',
+    component: () => import('../features/literature/views/LiteratureHomeView.vue'),
+    meta: { title: '世界来信', mainNav: true },
+  },
+  {
+    path: '/discover/literature/archive',
+    name: 'literature-archive',
+    component: () => import('../features/literature/views/LiteratureArchiveView.vue'),
+    meta: { title: '文学档案', mainNav: true },
+  },
+  {
+    path: '/discover/literature/:workId',
+    name: 'literature-detail',
+    component: () => import('../features/literature/views/LiteratureDetailView.vue'),
+    meta: { title: '世界来信', mainNav: true },
+  },
+  {
     path: '/discover/map',
     name: 'map',
     component: () => import('../features/discover/views/MapView.vue'),

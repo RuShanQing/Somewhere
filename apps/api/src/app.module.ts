@@ -6,6 +6,7 @@ import { ConfigModule } from './config/config.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { HealthModule } from './modules/health/health.module';
+import { LiteratureModule } from './modules/literature/literature.module';
 import { MemoryModule } from './modules/memory/memory.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { PassageModule } from './modules/passage/passage.module';
@@ -25,6 +26,7 @@ import { PrismaModule } from './prisma/prisma.module';
     PostcardModule,
     StoryModule,
     DiscoveryModule,
+    LiteratureModule,
     SafetyModule,
     PassageModule,
     PenpalModule,

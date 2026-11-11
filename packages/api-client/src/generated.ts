@@ -976,6 +976,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/literature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 已发布文学作品档案
+         * @description 只返回当前具有有效公开资格的作品；支持文体、心境筛选与稳定游标分页。列表不含正文。
+         */
+        get: operations["LiteraturePublicController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature/{workId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 公开文学作品详情
+         * @description 只返回当前有效的公开版本；未发布、撤回、授权失效或不存在统一返回不可访问。
+         */
+        get: operations["LiteraturePublicController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature/issues/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 当前 UTC 日期期刊 */
+        get: operations["LiteratureIssueController_current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature/issues/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 最近期刊（含当前日期） */
+        get: operations["LiteratureIssueController_recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature/issues/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 指定 UTC 月份的文学日历 */
+        get: operations["LiteratureIssueController_calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature/issues/{date}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 指定日期的历史期刊 */
+        get: operations["LiteratureIssueController_byDate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/memories/personal": {
         parameters: {
             query?: never;
@@ -2166,6 +2274,95 @@ export interface components {
         CityMemoryListDto: {
             /** @description 有活跃公开故事的城市；按最近公开时间倒序，不按数量排序 */
             items: components["schemas"]["CityMemoryItemDto"][];
+        };
+        LiteratureCardDto: {
+            /** @description 稳定作品 ID */
+            workId: string;
+            /** @description 不可变版本 ID（只用于缓存与审计，不接受作为查询参数） */
+            versionId: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 作者 */
+            authorName: string;
+            /**
+             * @description 文体
+             * @enum {string}
+             */
+            form: "ESSAY" | "POEM" | "LETTER" | "EXCERPT";
+            /**
+             * @description 心境
+             * @enum {string}
+             */
+            mood: "HOMETOWN_AND_RETURN" | "SOLITUDE_AND_ALONENESS" | "PEOPLE_AND_ENCOUNTER" | "CITY_AND_DISTANCE" | "SEASONS_AND_WEATHER" | "TIME_AND_MEMORY" | "ORDINARY_DAYS" | "LOVE_AND_FAREWELL";
+            /** @description 展示语言（BCP-47） */
+            displayLanguage: string;
+            /** @description 来源版本（书目信息） */
+            sourceEdition?: string | null;
+        };
+        LiteratureListDto: {
+            items: components["schemas"]["LiteratureCardDto"][];
+            /** @description 下一页游标；没有更多时为 null */
+            nextCursor?: string | null;
+        };
+        LiteratureDetailDto: {
+            /** @description 稳定作品 ID */
+            workId: string;
+            /** @description 不可变版本 ID（只用于缓存与审计，不接受作为查询参数） */
+            versionId: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 作者 */
+            authorName: string;
+            /**
+             * @description 文体
+             * @enum {string}
+             */
+            form: "ESSAY" | "POEM" | "LETTER" | "EXCERPT";
+            /**
+             * @description 心境
+             * @enum {string}
+             */
+            mood: "HOMETOWN_AND_RETURN" | "SOLITUDE_AND_ALONENESS" | "PEOPLE_AND_ENCOUNTER" | "CITY_AND_DISTANCE" | "SEASONS_AND_WEATHER" | "TIME_AND_MEMORY" | "ORDINARY_DAYS" | "LOVE_AND_FAREWELL";
+            /** @description 展示语言（BCP-47） */
+            displayLanguage: string;
+            /** @description 来源版本（书目信息） */
+            sourceEdition?: string | null;
+            /** @description 原题 */
+            originalTitle?: string | null;
+            /** @description 原文语言（BCP-47） */
+            originalLanguage: string;
+            /** @description Markdown 正文；不含原始 HTML，渲染方必须按纯文本处理 */
+            bodyMarkdown: string;
+            /** @description 公开时间（UTC ISO 8601） */
+            publishedAt: string;
+        };
+        LiteratureIssueDto: {
+            /** @description 真实期刊日期（UTC，YYYY-MM-DD） */
+            issueDate: string;
+            /**
+             * @description 期刊状态
+             * @enum {string}
+             */
+            status: "PUBLISHED" | "UNAVAILABLE" | "EMPTY";
+            version?: components["schemas"]["LiteratureCardDto"] | null;
+            /** @description 不可用原因（不包含正文或内部审批信息） */
+            reason?: string | null;
+        };
+        LiteratureRecentIssuesDto: {
+            items: components["schemas"]["LiteratureIssueDto"][];
+        };
+        LiteratureCalendarDayDto: {
+            /** @description UTC 日期 YYYY-MM-DD */
+            date: string;
+            /** @enum {string} */
+            status: "PUBLISHED" | "UNAVAILABLE" | "EMPTY" | "FUTURE";
+            workId?: string | null;
+            versionId?: string | null;
+        };
+        LiteratureCalendarDto: {
+            /** @description YYYY-MM */
+            month: string;
+            days: components["schemas"]["LiteratureCalendarDayDto"][];
         };
         PersonalMemoryDto: {
             /** @description 个人记忆 ID */
@@ -4760,6 +4957,152 @@ export interface operations {
             };
             /** @description 主题参数不合法 */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    LiteraturePublicController_list: {
+        parameters: {
+            query?: {
+                /** @description 文体：essay / poem / letter / excerpt（也接受大写机器值） */
+                form?: string;
+                /** @description 心境：kebab-case，例如 ordinary-days；也接受大写机器值 */
+                mood?: string;
+                /** @description 上一页返回的 nextCursor */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 12 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureListDto"];
+                };
+            };
+        };
+    };
+    LiteraturePublicController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureDetailDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    LiteratureIssueController_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureIssueDto"];
+                };
+            };
+        };
+    };
+    LiteratureIssueController_recent: {
+        parameters: {
+            query?: {
+                /** @description 返回最近几期，1–30，默认 7 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureRecentIssuesDto"];
+                };
+            };
+        };
+    };
+    LiteratureIssueController_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureCalendarDto"];
+                };
+            };
+        };
+    };
+    LiteratureIssueController_byDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureIssueDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -17,6 +17,12 @@
     "db:seed": "tsx prisma/seed.ts",
     "role:grant": "node scripts/grant-role.mjs",
     "passage:seed": "node scripts/seed-passage.mjs",
+    "literature:curate": "node dist/tools/curate-literature.js",
+    "literature:curate:verify": "node dist/tools/curate-literature.js --verify",
+    "literature:check": "node dist/tools/literature-admin.js check",
+    "literature:approve": "node dist/tools/literature-admin.js approve",
+    "literature:withdraw": "node dist/tools/literature-admin.js withdraw",
+    "literature:sync": "node dist/tools/sync-literature.js",
     "prisma:generate": "prisma generate",
     "openapi:export": "nest build && node dist/tools/export-openapi.js"
   },
@@ -32,7 +38,8 @@
     "cookie-parser": "^1.4.7",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
-    "dotenv": "^17.2.3"
+    "dotenv": "^17.2.3",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.10",

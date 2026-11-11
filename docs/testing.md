@@ -1,6 +1,15 @@
 # Somewhere · 测试与独立验收规则
 
-> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-027 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–27 节记录认证、城市与资料、邮局、城市故事、世界记忆地图、共途、共途发信、封锁、信友、个人记忆、回信、双城日记、邀请、自动完成、续程、信友发起新共途、公开故事举报、送达通知、用户/角色管理、审核结论通知、账号安全通知、Web 失败恢复、私人明信片举报、样式分层与 scoped 迁移任务实际实现的命令与实测结果。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
+> 当前状态：**测试策略与脚本命令契约 + TASK-001～TASK-027 + 世界来信 V1.0 已落地的可运行基线**。第 1–9 节是长期约束；第 11 节与第 13–27 节记录早期业务实测；第 42–51 节记录世界来信 V1.0 任务实测与综合验收。早期章节中的「未执行 / 端口冲突」等表述按任务时序保留，若与同章后续补充或 §51 冲突，以后者与 `tasks/current.md` §19 为准。除已列出的已验证能力外，不得据此声称其他业务测试已经通过。
+
+## 0. 当前基线（2026-11-11）
+
+- 最终门禁：`pnpm verify` **PASS 11/11**；`pnpm test:visual` PASS 8/8；`pnpm test:smoke` PASS 32 项；无跳过用例。
+- 全量计数：API 单元 46 文件 / 307 用例，Web 单元 25 文件 / 180 用例，集成 29 文件 / 301 用例，契约 62 条路径，E2E 54 条。
+- Prisma：`validate` PASS，`migrate status` 26 条且 up to date，`migrate diff` 为 empty migration。
+- 构建体积：entry 124.9/160 KB、JS 336.1/400 KB、CSS 62.8/64 KB。
+- 世界来信功能与原创测试数据验收完成；**真实文学内容尚未人工批准，正式公开发布仍为 NOT READY**。
+- 最终证据：`artifacts/verification/TASK-LIT-08/verify/2026-11-11T03-24-58-256Z`。
 
 ## 1. 测试的目标
 
@@ -1447,3 +1456,109 @@ CSS 预算由 30 KB 调到 48 KB：邮局视觉层与卡片/情境组件让 CSS 
 - 运行说明：开发服务器仍占用 4301/5273，E2E 用临时配置跑在 4302/5274；临时配置已删除。
 - 截图：`artifacts/verification/TASK-000/e2e/transit-sender-detail.png`（刚寄出，送信人位于起点）。
 - 遗留：未重跑 `pnpm verify`（端口被本机 dev server 占用）；若需完整门禁，先停止 dev server。
+
+## 42. TASK-00 世界来信 V1.0 工程基线（2026-11-10 实测）
+
+- 目的：在 TASK-LIT-01～08 开始前确认真实命令、环境与可回归基线；不新增业务功能。
+- 状态变更：工作区未提交的 WL-01 实现按用户要求丢弃，工作区回到 `d6f261a`；丢弃前副本在 `/tmp/somewhere-wl01-backup-20261110/`（仓库外）。
+- 环境：Node v24.20.0、pnpm 12.15.0、PostgreSQL 5432；开发服务器占用 4301/5273。
+- 实测（全 PASS）：lint、typecheck、build、check:web-bundle（entry 123.5/160、JS 305.7/400、CSS 47.1/48 KB）、check:web-css（3 条）、test:unit（API 32 文件/203 用例 + Web 23 文件/164 用例）、test:integration（24 文件/236 用例）、test:contract（56 条路径，产物一致）、test:architecture（6 项）、test:e2e（4302/5274 临时配置，44/44）、test:smoke（32 项）。
+- `pnpm verify`：NOT_RUN。默认 E2E 固定 4301/5273 且 `reuseExistingServer: false`，与开发服务器冲突；10 个非 E2E 步骤已逐个执行，E2E 用等价临时配置执行，临时配置已删除。
+- 证据命名约定：`TASK-LIT-*` 不匹配 `scripts/verify.mjs` / `tests/e2e/task.ts` 中的 `TASK-\d{3}`，运行总入口与 E2E 必须显式设置 `VERIFY_TASK=TASK-LIT-0X`、`E2E_TASK=TASK-LIT-0X`，否则证据目录落到 `TASK-000`。
+- 证据：`artifacts/verification/TASK-00/baseline/*.log`、`artifacts/verification/TASK-00/e2e/`。
+
+## 43. TASK-LIT-01 世界来信领域契约与模型实测（2026-11-10）
+
+- 目标：在不提供公开接口的前提下，验证 Front Matter、审批清单、私有版权证据、批次关系与数据库约束。
+- 单元：`apps/api/test/unit/literature-front-matter.spec.ts`（18）、`literature-approvals.spec.ts`（14）、`literature-rights.spec.ts`（7）、`literature-batch.spec.ts`（4），API 全量 36 文件 / 246 用例。
+- 集成：`apps/api/test/integration/literature-model.spec.ts` 10 例，覆盖七张表存在、`work_id` / `(work_id, content_hash)` / `issue_date` 唯一、版本正文与来源不可更新、版本不可删除、期刊修订只追加、审批哈希与作品一致、公开资格作品一致、期刊当前修订归属、来源路径 CHECK。全量 25 文件 / 246 用例。
+- 迁移：测试库 `prisma migrate deploy` 应用 `20261110160000_add_literature_models`；`prisma migrate diff --from-url <test> --to-schema-datamodel` 输出 `This is an empty migration.`。
+- 契约：`pnpm test:contract` 仍为 56 条路径，客户端产物逐字节一致（本任务未新增 API）。
+- 架构：`pnpm test:architecture` 通过；Prisma 仅出现在 repository，跨模块只依赖导出接口。
+- 隔离：集成测试沿用 `setup-env.ts` 的“库名必须含 test”守卫；测试文本为原创短句，不包含真实作品或真实授权记录。
+- 未执行：`pnpm test:e2e` / `pnpm test:visual`（无页面或 API 变更）、`pnpm verify`（默认 E2E 端口被开发服务器占用）。
+- 补充（2026-11-10）：端口释放后已随 TASK-LIT-SRC 的 `pnpm verify` 全量复跑通过，见 §44。
+- 证据：`artifacts/verification/TASK-LIT-01/`。
+
+## 44. TASK-LIT-SRC 本地候选整理器实测（2026-11-10）
+
+- 目标：验证 TXT / HTML / EPUB 导入、候选 Markdown 自校验、来源记录、重复检测与写入边界；不连接数据库。
+- 单元：`literature-source-text.spec.ts`（6）、`literature-source-html.spec.ts`（6）、`literature-source-epub.spec.ts`（5）、`literature-source-curator.spec.ts`（11），共 28 例。
+- 覆盖：中文/英文段落、诗歌换行、UTF-8 BOM / UTF-16LE/BE、非法 UTF-8、HTML 实体与标题、`<pre>`/`<table>` 拒绝、未闭合标签、EPUB spine 顺序与缺章、候选自校验、书目草案不复制正文、重复与未变化、节选标记、路径越界、AI 导读隔离、候选手改检测、CLI 退出码。
+- 文件边界：测试在 `mkdtempSync` 临时根目录运行；断言 `approved/` 与 `approvals.json` 内容不变，`incoming/` 不新增文件。
+- 数据库：本任务不访问数据库；集成测试未新增用例，仍为 25 文件 / 246 例。
+- 补充执行（2026-11-10，端口释放后）：`pnpm test:e2e` PASS 44/44（1.3 min）；`pnpm test:visual` PASS 8/8（5.5s）；`pnpm verify` PASS 11/11，exit 0（证据：`artifacts/verification/TASK-LIT-SRC/verify/2026-11-10T16-00-38-178Z`）。
+- 证据：`artifacts/verification/TASK-LIT-SRC/`。
+
+## 45. TASK-LIT-02 人工审批与撤回实测（2026-11-11）
+
+- 目标：验证候选检查、精确哈希批准、不可变版本、公开资格、撤回顺序、故障与并发安全。
+- 单元：`literature-approvals-document.spec.ts` 7 例（原子写入、rename 前中断、锁、空清单、status/file 校验、旧条目兼容、损坏清单）；API 全量 41 文件 / 281 用例。
+- 集成：`literature-admin.spec.ts` 14 例（检查不写库、精确哈希与审计、缺证据、候选改动、一字节新版本与 --replace、幂等、并发锁、符号链接、译文双侧证据、撤回阻断与归档、数据库失败、期刊 WITHDRAW、审计只追加、AI 署名拒绝）；全量 26 文件 / 260 用例。
+- 迁移：`20261111120000_add_literature_audit_records` 在隔离测试库应用；审计表含 `version_sha256` 格式检查、撤回原因检查与只追加触发器。
+- 门禁：`pnpm test:e2e` 44/44；`pnpm test:visual` 8/8；`pnpm verify` 11/11，exit 0。
+- 证据：`artifacts/verification/TASK-LIT-02/`、`artifacts/verification/TASK-LIT-02/verify/2026-11-10T16-16-10-603Z`。
+
+## 46. TASK-LIT-03 公开文学查询 API 实测（2026-11-11）
+
+- 目标：验证匿名公开档案/详情的可见性、筛选、分页、字段边界与撤回即时性。
+- 单元：`literature-public-cursor.spec.ts` 4 例（游标往返/非法输入、公开资格谓词、正文安全兜底）；API 全量 42 文件 / 285 用例。
+- 集成：`literature-public.spec.ts` 10 例（已发布可读、未发布/无资格、撤回、过期、不存在、历史版本参数、文体/心境筛选、分页无重复、列表字段边界、危险 HTML、撤回后 404、匿名与 Cookie 同形）；全量 27 文件 / 270 用例。
+- 契约：`expectedPaths` 增至 58 条；新增断言“列表卡片禁止正文/审批字段”“详情必须含 bodyMarkdown 且禁止审批/路径/证据”；客户端逐字节一致。
+- 门禁：`pnpm test:e2e` 44/44；`pnpm test:visual` 8/8；`pnpm verify` 11/11，exit 0。
+- 证据：`artifacts/verification/TASK-LIT-03/`、`artifacts/verification/TASK-LIT-03/verify/2026-11-11T00-16-05-559Z`。
+
+## 47. TASK-LIT-04 半小时增量同步实测（2026-11-11）
+
+- 目标：验证 Worker 启动补扫、UTC 00/30 调度、防重叠、幂等、事务回滚、文件异常隔离与不误撤回。
+- 单元：`literature-sync-scheduler.spec.ts` 4 例、`literature-sync-approval-guard.spec.ts` 4 例；API 全量 44 文件 / 293 用例。
+- 集成：`literature-sync.spec.ts` 12 例（合法入库与幂等、正文改动、单文件隔离、清单/目录缺失不撤回、文件缺失 MISSING、授权过期/缺失、符号链接、数据库失败、中断恢复、期刊不被重选、日志脱敏、清单损坏）；全量 28 文件 / 282 用例。
+- 手工证据：原创测试 Markdown `evidence-window-at-dusk` 经 `literature:sync` 导入测试库；`SYNCED`、版本哈希、公开资格、审批与同步记录见 `artifacts/verification/TASK-LIT-04-db-evidence.json`。
+- 门禁：`pnpm test:e2e` 44/44；`pnpm test:visual` 8/8；`pnpm verify` 11/11，exit 0。
+- 证据：`artifacts/verification/TASK-LIT-04/`。
+
+## 48. TASK-LIT-05 每日轮换与文学日历实测（2026-11-11）
+
+- 目标：验证 UTC 日期边界、确定性选稿、同日幂等、撤回替补与未来日期隔离。
+- 单元：`literature-rotation.spec.ts` 10 例（23:59:59/00:00:00、非法日期/月份、闰月、从未入选/最久未选/作者/文体/稳定排序/候选不足放宽）；API 全量 45 文件 / 303 用例。
+- 集成：`literature-rotation.spec.ts` 19 例（首次生成与重复不洗牌、同日新增、Worker 重启、单作品、全部入选、作者/文体多样性、撤回替补、无替补、授权过期、多日停机、未来日期、版本更新、历史不重排、跨日边界、并发、API 状态/字段边界、多版本去重）；全量 29 文件 / 301 用例。
+- 契约：62 条路径；期刊/日历 DTO 禁止正文与内部审批字段；客户端产物逐字节一致。
+- 门禁：`pnpm test:e2e` 44/44；`pnpm test:visual` 8/8；`pnpm verify` 11/11，exit 0。
+- 证据：`artifacts/verification/TASK-LIT-05/`、`artifacts/verification/TASK-LIT-05/verify/2026-11-11T00-52-06-059Z`。
+
+## 49. TASK-LIT-06 世界来信前端实测（2026-11-11）
+
+- 目标：验证文学首页、日期栏/月历、档案筛选、阅读页、撤回态、响应式与无障碍。
+- 单元：`apps/web/tests/literature.spec.ts` 5 例（跨月/跨年/闰日、Markdown 分块、HTML 不作为元素、日期栏与月历键盘/选中）；Web 全量 24 文件 / 169 用例。
+- 集成：沿用 `literature-public`、`literature-rotation` 等 29 文件 / 301 用例，API 未改。
+- E2E：`tests/e2e/literature.spec.ts` 7 例（Discover 进入、当期阅读、日期切换、月历保持选中、档案筛选/详情返回、撤回不显示正文、键盘/reduced-motion、五档宽度、原故事站与地图）；全量 51 条 PASS。
+- 构建：CSS 60.9 KB / 64 KB（预算从 48 上调，见 `docs/architecture.md`）；entry 124.9/160、JS 329.1/400。
+- 门禁：`pnpm verify` 11/11，exit 0。
+- 截图：`artifacts/verification/TASK-LIT-06/e2e/{lit-home-1440,lit-home-390,lit-archive-1440,lit-detail-390}.png`。
+- 证据：`artifacts/verification/TASK-LIT-06/`、`artifacts/verification/TASK-LIT-06/verify/2026-11-11T01-28-40-325Z`。
+
+## 50. TASK-LIT-07 远方的一扇窗实测（2026-11-11）
+
+- 目标：验证心境映射、按需请求、公开故事过滤、异步防覆盖、状态恢复与权限不变。
+- 单元：`apps/web/tests/literature-story-window.spec.ts` 11 例（八类映射、候选去重排序、按需请求、无匹配、快速更换防覆盖、请求中关闭、全部看过、返回恢复、返回失权、焦点检查移除预览）；Web 全量 25 文件 / 180 用例。
+- E2E：`tests/e2e/literature.spec.ts` 新增 2 例（默认不发请求→展开→换窗→故事详情→返回恢复→收起；无匹配心境空态）；全量 53 条 PASS。
+- 数据：E2E 用隔离测试库种子创建 2 篇公开、1 篇待审、1 篇撤回故事；测试结束按明确标题清理，避免污染其他故事用例。
+- 权限：只调用现有公开 `/api/v1/stories` 与 `/stories/:id`；没有新增 API、表或 Story 可见性判断。
+- 构建：entry 124.9/160、JS 336.1/400、CSS 62.8/64 KB。
+- 门禁：`pnpm verify` 11/11，exit 0。
+- 截图：`artifacts/verification/TASK-LIT-07/e2e/{lit-window-1440,lit-window-390}.png`。
+- 证据：`artifacts/verification/TASK-LIT-07/`、`artifacts/verification/TASK-LIT-07/verify/2026-11-11T02-37-45-078Z`。
+
+## 51. TASK-LIT-08 世界来信 V1.0 综合验收（2026-11-11）
+
+- 目标：只做验证、缺陷修复与发布评估，不增加产品功能。
+- 最终门禁：`pnpm verify` 11/11，exit 0；`pnpm test:visual` 8/8；`pnpm test:smoke` 32 项；无跳过用例。
+- 全量计数：API 单元 46 文件 / 307 用例；Web 单元 25 文件 / 180 用例；集成 29 文件 / 301 用例；契约 62 条路径；E2E 54 条；架构 6 项；CSS 3 项。
+- 定向计数：文学 API 单元 14 文件 / 104 用例；文学集成 5 文件 / 65 用例；文学 Web 单元 2 文件 / 16 用例；文学 E2E 10 条。
+- 新增验收测试：`literature-sync-stable-file.spec.ts` 4 例直接验证 size/mtime/inode 半写入检测；E2E 新增原创长文作品，验证 390/1440 可读、段落换行与无横向溢出。
+- 数据库：`prisma validate` PASS；`migrate status` 26 条且 up to date；`migrate diff` 为 empty migration；测试库仅有 `e2e-*` 原创测试作品，无真实批准文学。
+- 内容库：一次性 `literature:sync` 输出 `APPROVALS_MISSING`、0 入库，证明没有凭空发布内容；真实内容库无 `approved/`、`rights/` 与 `approvals.json`。
+- 截图：`artifacts/verification/TASK-LIT-08/e2e/` 包含首页、档案、详情、故事窗与长文阅读的 1440/390 证据。
+- 失败记录：长文 E2E 初次因 `getByText('正文结束')` 同时匹配正文与结束标记而严格模式失败，已改用 `getByLabel` 并复跑通过；根目录诊断脚本曾因 `@prisma/client` 解析失败，改在 `apps/api` 上下文执行成功，均非最终门禁失败。
+- 未执行：生产数据库/真实内容库的发布检查（未被授权，且尚无可核验的真实批准作品）。
+- 证据：`artifacts/verification/TASK-LIT-08/`、`artifacts/verification/TASK-LIT-08/verify/2026-11-11T03-24-58-256Z`。

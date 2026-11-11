@@ -3,6 +3,8 @@
 > 文档状态：**已实施**（2026-11-09）。本文件取代 v1「纸与邮戳」方案。
 > 仓库里的样式以 `apps/web/src/shared/styles/` 与各 SFC 的 `<style scoped>` 为准；本文只记录决定。
 
+> **世界来信视觉实现补充（2026-11-11）**：文学首页、档案、阅读页与「远方的一扇窗」复用本文件 v2 色彩、字体、留白与焦点规范，不新增 UI 框架、webfont、图标库或作品专属假封面；页面样式均为 SFC `<style scoped>`，未新增全局样式分片。月历/窗口动画 220–240ms 并遵守全局 `prefers-reduced-motion`。CSS 总预算在 TASK-LIT-06 从 48 KB 调整为 64 KB，最终实测 62.8 KB。响应式与截图见 `docs/testing.md` §49、§50、§51 及 `artifacts/verification/TASK-LIT-08/e2e/`。
+
 ## 0. 定位与非目标
 
 一句话：**正文是排好的字，纸边是随手写下和画下的注。**

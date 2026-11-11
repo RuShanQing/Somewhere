@@ -37,6 +37,10 @@ export interface AppConfig {
   passageInvitationTtlDays: number;
   /** 每账号滚动 24 小时最多提交的公开故事举报数量。 */
   reportMaxPerDay: number;
+  /** 世界来信本地文学目录（含 approvals.json、approved/、rights/）。 */
+  literatureLibraryDir: string;
+  /** 每日轮换的重复冷却天数；候选不足时放宽。 */
+  literatureRotationCooldownDays: number;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -137,5 +141,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     passageInvitationMaxPerDay: readInteger(env, 'PASSAGE_INVITATION_MAX_PER_DAY', 2),
     passageInvitationTtlDays: readInteger(env, 'PASSAGE_INVITATION_TTL_DAYS', 7),
     reportMaxPerDay: readInteger(env, 'REPORT_MAX_PER_DAY', 5),
+    literatureLibraryDir: readString(env, 'LITERATURE_LIBRARY_DIR', '../../content/literature'),
+    literatureRotationCooldownDays: readInteger(env, 'LITERATURE_ROTATION_COOLDOWN_DAYS', 30),
   };
 }

@@ -92,6 +92,12 @@ try {
     '/api/v1/stories/{id}/submit',
     '/api/v1/stories/{id}/withdraw',
     '/api/v1/discovery/cities',
+    '/api/v1/literature',
+    '/api/v1/literature/{workId}',
+    '/api/v1/literature/issues/current',
+    '/api/v1/literature/issues/recent',
+    '/api/v1/literature/issues/calendar',
+    '/api/v1/literature/issues/{date}',
     '/api/v1/passages',
     '/api/v1/passages/{id}',
     '/api/v1/passages/{id}/pause',
@@ -186,6 +192,40 @@ try {
   }
   if (/centroidLat|centroidLon|latitude|longitude/.test(citySchema)) {
     fail('公开城市契约不能包含经纬度');
+  }
+
+  const literatureCardSchema = JSON.stringify(
+    document.components?.schemas?.LiteratureCardDto ?? {},
+  );
+  if (/bodyMarkdown|contentBody|approvedBy|evidenceKey|sourcePath|rightsType/.test(literatureCardSchema)) {
+    fail('文学列表卡片不能包含正文或内部审批字段');
+  }
+  if (!literatureCardSchema.includes('"workId"') || !literatureCardSchema.includes('"versionId"')) {
+    fail('文学卡片必须同时区分 workId 与 versionId');
+  }
+
+  const literatureDetailSchema = JSON.stringify(
+    document.components?.schemas?.LiteratureDetailDto ?? {},
+  );
+  if (!literatureDetailSchema.includes('"bodyMarkdown"')) {
+    fail('文学详情契约必须包含 bodyMarkdown');
+  }
+  if (/approvedBy|evidenceKey|sourcePath|rightsType|approvedAt/.test(literatureDetailSchema)) {
+    fail('文学详情契约不能包含审批、路径或证据字段');
+  }
+
+  const literatureIssueSchema = JSON.stringify(
+    document.components?.schemas?.LiteratureIssueDto ?? {},
+  );
+  if (/bodyMarkdown|contentBody|approvedBy|evidenceKey|sourcePath/.test(literatureIssueSchema)) {
+    fail('期刊契约不能包含正文或内部审批字段');
+  }
+
+  const literatureCalendarSchema = JSON.stringify(
+    document.components?.schemas?.LiteratureCalendarDto ?? {},
+  );
+  if (/bodyMarkdown|contentBody|approvedBy|evidenceKey|sourcePath/.test(literatureCalendarSchema)) {
+    fail('日历契约不能包含正文或内部审批字段');
   }
 
   const profileSchema = JSON.stringify(document.components?.schemas?.ProfileResponseDto ?? {});

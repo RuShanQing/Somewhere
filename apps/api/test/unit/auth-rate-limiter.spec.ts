@@ -27,6 +27,8 @@ function buildConfig(max: number, windowMs: number): AppConfig {
     passageInvitationMaxPerDay: 2,
     passageInvitationTtlDays: 7,
     reportMaxPerDay: 5,
+    literatureLibraryDir: '/tmp/somewhere-literature',
+    literatureRotationCooldownDays: 30,
   };
 }
 

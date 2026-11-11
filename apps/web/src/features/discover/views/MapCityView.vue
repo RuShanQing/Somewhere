@@ -5,7 +5,7 @@ import { api, type CitySummary } from '../../../shared/api/client';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
-import DiscoverNav from '../components/DiscoverNav.vue';
+import DiscoverNav from '../../../shared/ui/DiscoverNav.vue';
 import StoryCard from '../components/StoryCard.vue';
 import { usePublicFeed } from '../composables/usePublicFeed';
 

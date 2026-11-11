@@ -1,6 +1,15 @@
-# Somewhere · 工程架构（目标架构）
+# Somewhere · 工程架构（当前架构）
 
-状态：**目标架构 + TASK-001～TASK-027 已落地的最小切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`/`role_changes`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面、审核结论通知与 7 天补发、登录顶替旧会话后的账号安全通知、收件人举报私人明信片与 300 字证据快照（30 天、读取审计）及 `RESTRICT_POSTCARD` 处置已完成；共同手帐、日记/共途举报、用户级 `RESTRICT` 与完整安全处置仍是设计，仓库中不存在对应业务实现；原规划的 `CURATOR` 已于 2026-11-05 从角色模型移除。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）、TASK-020（`MODERATOR` 最小切片）、TASK-021（`ADMIN` 用户与角色管理）、TASK-022（审核结论通知）、TASK-023（账号安全通知）、TASK-024（Web 失败恢复与体积门禁）、TASK-025（私人明信片举报与受限处置）、TASK-026（样式分层与护栏）与 TASK-027（单组件样式 scoped 化）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
+状态：**当前架构 + TASK-001～TASK-027 与 世界来信 V1.0 已落地并综合验收的功能切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`/`role_changes`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面、审核结论通知与 7 天补发、登录顶替旧会话后的账号安全通知、收件人举报私人明信片与 300 字证据快照（30 天、读取审计）及 `RESTRICT_POSTCARD` 处置已完成；共同手帐、日记/共途举报、用户级 `RESTRICT` 与完整安全处置仍是设计，仓库中不存在对应业务实现；原规划的 `CURATOR` 已于 2026-11-05 从角色模型移除。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）、TASK-020（`MODERATOR` 最小切片）、TASK-021（`ADMIN` 用户与角色管理）、TASK-022（审核结论通知）、TASK-023（账号安全通知）、TASK-024（Web 失败恢复与体积门禁）、TASK-025（私人明信片举报与受限处置）、TASK-026（样式分层与护栏）与 TASK-027（单组件样式 scoped 化）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
+
+## 0. 当前实现与发布状态（2026-11-11）
+
+- 既有核心链路：认证、资料、邮局、故事、地图、共途、信友、记忆、通知、审核与安全处置的已实现切片维持原约束；本文后续章节按任务时序保留历史说明。
+- 世界来信：`TASK-LIT-00`、`TASK-LIT-SRC`、`TASK-LIT-01～08` 的代码与自动化验收已完成，包含领域契约、候选整理、人工审批/撤回、公开查询、半小时同步、每日轮换、文学前端与故事窗。
+- 最终门禁：`pnpm verify` 11/11、E2E 54/54、视觉 8/8、契约 62 条路径、Prisma 26 条迁移且无漂移；详见 `docs/testing.md` §51 与 `tasks/current.md` §19。
+- 文档位置：文学专题说明已从 `docs/literature-*.md` 归档到 `tasks/archive/literature-*.md`；当前权威状态以 `specs/17-world-literature.md`、`docs/architecture.md`、`docs/testing.md` 与 `tasks/current.md` 为准。
+- 发布状态：**NOT READY**。`content/literature/` 只有虚构示例与空 `review/`，没有真实 `approvals.json`、`approved/`、`rights/` 或人类正式批准记录；功能验收通过不等于真实文学内容已获授权。
+- 当前边界：单实例 Worker；CSS 预算 64 KB（实测 62.8 KB）；公开 API 未接 CDN；故事窗只消费公开 Story API，不复制故事可见性规则。
 
 ## 1. 架构目标与优先级
 
@@ -60,7 +69,7 @@ somewhere/
 └── artifacts/verification/        # 忽略 Git 的实际检查证据
 ```
 
-**目录是未来目标**；TASK-001 已创建 `apps/web`、`apps/api`、`packages/api-client`、`tests/{e2e,contract,architecture,smoke}`、`infra/postgres` 与 `scripts/verify.mjs`；TASK-003 新增 `modules/profile`；TASK-004 新增 `modules/postcard`、`modules/delivery`、`src/worker` 与 `src/tools/run-delivery-once.ts`；TASK-005 新增 `modules/story` 与 Web `features/moderation`；TASK-006 新增 `modules/discovery`；TASK-007 新增 `modules/passage`；TASK-009 新增 `modules/safety`；TASK-010 新增 `modules/penpal` 与 Web `features/penpals`；TASK-011 新增 `modules/memory` 并启用 Web `features/memories` 的个人记忆区域；TASK-014 在既有 `modules/passage` 内新增邀请表、邀请 Controller / Repository / Service，并在 Web `features/passages` 增加邀请页与共途邀请区域，未新建模块。TASK-019 新增 `modules/notification`（送达通知）与 Web `features/notifications`。`src/modules` 中除 `auth`/`health`/`profile`/`postcard`/`delivery`/`story`/`discovery`/`passage`/`safety`/`penpal`/`memory`/`notification` 之外的领域模块仍不存在，不得把目录图当成已实现功能。
+**目录是未来目标**；TASK-001 已创建 `apps/web`、`apps/api`、`packages/api-client`、`tests/{e2e,contract,architecture,smoke}`、`infra/postgres` 与 `scripts/verify.mjs`；TASK-003 新增 `modules/profile`；TASK-004 新增 `modules/postcard`、`modules/delivery`、`src/worker` 与 `src/tools/run-delivery-once.ts`；TASK-005 新增 `modules/story` 与 Web `features/moderation`；TASK-006 新增 `modules/discovery`；TASK-007 新增 `modules/passage`；TASK-009 新增 `modules/safety`；TASK-010 新增 `modules/penpal` 与 Web `features/penpals`；TASK-011 新增 `modules/memory` 并启用 Web `features/memories` 的个人记忆区域；TASK-014 在既有 `modules/passage` 内新增邀请表、邀请 Controller / Repository / Service，并在 Web `features/passages` 增加邀请页与共途邀请区域，未新建模块。TASK-019 新增 `modules/notification`（送达通知）与 Web `features/notifications`。`src/modules` 中除 `auth`/`health`/`profile`/`postcard`/`delivery`/`story`/`discovery`/`literature`/`passage`/`safety`/`penpal`/`memory`/`notification` 之外的领域模块仍不存在，不得把目录图当成已实现功能。TASK-LIT-01 新增 `modules/literature`（仅领域契约与数据模型，无 Controller / Worker）；TASK-LIT-SRC 在 `modules/literature/source` 新增本地候选整理器与 `src/tools/curate-literature.ts`（只写 `content/literature/review/`，不接数据库）；TASK-LIT-02 在 `modules/literature/approval` 新增人工审批/撤回编排，并由 `src/tools/literature-admin.ts` 提供 `check / approve / withdraw`；TASK-LIT-03 新增公开只读 `LiteraturePublicController`、服务与仓储（`/api/v1/literature`），不提供写接口；TASK-LIT-04 新增 `modules/literature/sync` 与 `src/tools/sync-literature.ts`，由 Worker 每半小时触发；TASK-LIT-05 新增 `LiteratureRotationService` 与 `GET /literature/issues/*`，由 Worker 在同步后确保当日期刊；TASK-LIT-06 新增 Web `features/literature` 与 `/discover/literature` 系列路由，Discover 分栏移到 `shared/ui/DiscoverNav.vue`；TASK-LIT-07 在阅读页新增 `StoryWindow`，只通过公开 Story API 读取相关城市故事，无后端改动。
 
 ## 4. 后端模块与依赖边界
 
@@ -72,6 +81,7 @@ somewhere/
 | DeliveryModule | 距离与延迟纯策略 | `DeliveryPolicy` |
 | StoryModule | 城市故事、审核状态与故事级邀请开关 | `ApprovedStoryReader`（公开故事与邀请目标窄读取）、`StoryReviewReader`（审核结论所需的最小字段） |
 | DiscoveryModule | 发现入口、主题筛选、世界记忆地图城市聚合 | 组合 `ApprovedStoryReader` + `CityService`；只读；不复制故事表、不新增可见性条件 |
+| LiteratureModule | 世界来信领域契约、不可变版本、人工审批、公开资格与 UTC 期刊模型；本地候选整理（TXT/HTML/EPUB → review/ 候选稿）；人类触发的批准/撤回；公开档案、详情、期刊与日历读取；每半小时增量同步；确定性每日轮换 | TASK-LIT-01 导出 `LiteraryWorkRepository`（只创建版本、切换当前指针）；TASK-LIT-SRC 的 `literature/source` 只读写本地文件；TASK-LIT-02 导出 `LiteratureAdminRepository`（版本/审批/公开资格/审计事务），CLI 只在人类 `--by + --confirm` 下调用；TASK-LIT-03 导出 `LiteraturePublicRepository` 并只挂 `GET /literature` 与 `GET /literature/{workId}`；TASK-LIT-04 导出 `LiteratureSyncService`（文件 → 不可变版本的增量事务）；TASK-LIT-05 导出 `LiteratureRotationService`（Worker 唯一写入口）与期刊只读 API |
 | PassageModule | 共途经历状态、参与者、停泊 / 恢复、故事来源邀请、续程与新 Passage ID、投递后自动完成 | `PassagePolicy`, `PassageReader`, `PassageCompletionService`, `PassageInvitationService`（供信友入口创建邀请）；邀请与续程 HTTP 由同模块 `InvitationsController` / `PassagesController` 提供 |
 | PenpalModule | 双向信友授权；信友发起新共途入口 | `PenpalPolicy`, `PenpalReader`；PAS-06 HTTP 入口由同模块 `PenpalsController` 提供 |
 | MemoryModule | 个人记忆 CRUD；双城日记生成 / 读取（已实现）；共同手帐 P1 | 导出 `MemoryService`（Worker 生成用）；单向依赖 `PostcardModule.PostcardReader` 与 `PassageModule.PassageReader`；`MemoryReader` / `MemoryPolicy` 仍规划 |
@@ -85,6 +95,20 @@ somewhere/
 TASK-005 的实际安排：城市故事的状态、审核决定与审核审计同属 `StoryModule`，由该模块提供最小审核接口；这样状态更新和审计写入保持同一事务。通用 `SafetyModule` 的举报、封锁与跨内容处置仍待后续任务，不在 TASK-005 中提前实现。
 
 TASK-006 的实际安排：世界记忆地图的城市聚合放在新的 `DiscoveryModule`，它单向依赖 `ProfileModule.CityService` 与 `StoryModule.ApprovedStoryReader`，只做组合与映射，不持有任何表。**没有**在 `ProfileModule` 的 `/cities` 上增加 `hasPublicStories`，也没有新增 `/cities/:id/stories` 别名，因为前者会形成 `ProfileModule ⇄ StoryModule` 循环依赖，后者会制造第二套公开查询。公开谓词统一由 `story/domain/story-visibility.ts` 定义。
+
+TASK-LIT-01 的实际安排：世界来信是独立领域，不依赖 Story / Postcard / Passage / Memory 的任何表。四类事实分开建模——人工审批（`literary_approvals`）、文件同步（`literary_versions` + `literature_sync_records`）、公开资格（`literary_public_grants`）、当日期刊（`literary_daily_issues` + `literary_daily_issue_revisions`）。版本正文不可更新由数据库触发器兜底；审批哈希、公开资格作品与期刊当前修订的关系同样由触发器校验。本任务不提供公开接口，`ApprovedStoryReader` 仍是故事可见性的唯一入口。
+
+TASK-LIT-SRC 的实际安排：本地候选整理器放在 `modules/literature/source/`，通过 `src/tools/curate-literature.ts` 以命令行运行。它只读取 `incoming/`（或 `--root` 内任意相对路径），只写 `review/`；不导入 `PrismaService`，不读取 `approvals.json`、`rights/`、`approved/`，也不调用审批命令。候选 Markdown 生成后立即用 `parseLiteratureDocument` 自校验，正文与提取结果再做段落对照；任何不一致都拒绝写出。
+
+TASK-LIT-02 的实际安排：人工审批/撤回编排在 `modules/literature/approval/`，CLI 为 `src/tools/literature-admin.ts`。批准顺序是“暂存文件 → 数据库事务 → 原子发布 `approved/` → 原子写 `approvals.json`”；撤回顺序是“数据库撤销公开资格 → 归档本地文件 → 追加审批清单”。数据库事务同时写 `literature_audit_records`（只追加触发器兜底），并把当期期刊引用改为 `WITHDRAW` 修订。工具要求人类 `--by` 与 `--confirm`，拒绝 AI 署名；数据库失败时不报告撤回成功，也不移动本地文件。
+
+TASK-LIT-03 的实际安排：公开读取放在同一 `LiteratureModule`，Controller 只提供 `GET /api/v1/literature` 与 `GET /api/v1/literature/{workId}`。公开唯一谓词集中在 `domain/literature-visibility.ts`（未见撤销且未过期）；仓储按 `grantedAt DESC, versionId DESC` 做游标分页，列表 select 不含正文。详情只按 `workId` 查找当前有效公开版本，不提供版本参数；未批准、未发布、撤回、过期与不存在统一 404。两个端点都输出 `Cache-Control: no-store`，服务端不缓存，撤回事务提交后下一次请求立即 404。
+
+TASK-LIT-04 的实际安排：同步服务在 `modules/literature/sync/`，Worker 用独立定时链（启动立即一次 + UTC 00/30），与明信片 `setInterval` 互不影响；同一进程用 `running` 防重叠，不引入 Redis/队列/分布式锁。同步只读 `approved/*.md` 与 `approvals.json`，写入前重新校验审批清单，事务内创建不可变版本并对齐审批/公开资格/当前指针；已存在版本只补全状态。目录、清单或文件异常只写同步记录，不触发撤回；同步不修改 `literary_daily_issues`。
+
+TASK-LIT-05 的实际安排：`LiteratureRotationService` 是期刊唯一写入口，Worker 在每次同步后调用 `ensureCurrentIssue`。当前日期没有期刊时按确定性规则选一个版本并创建 `SELECT` 修订；已有有效期刊则原样返回。当前版本失权/撤回时尝试合法替补并追加 `REPLACE`，无替补则追加一次 `WITHDRAW`。公开 Controller 只读 `literary_daily_issues` 与当前修订，未来日期 404，日历对未来日期返回 `FUTURE`；所有期刊 DTO 不含正文。冷却天数由 `LITERATURE_ROTATION_COOLDOWN_DAYS` 配置，默认 30。
+
+TASK-LIT-07 的实际安排：故事窗是纯 Web 组合，放在 `features/literature/story-window` 与 `StoryWindow.vue`，不导入 StoryModule 或 Prisma。心境到 `topicTags` 的映射固定在 `mood-topics.ts`，通过现有 `GET /api/v1/stories?topic=` 逐个主题取公开列表，再去重、排序、按会话已看 ID 选择。预览前再调 `GET /api/v1/stories/{id}` 复核当前公开资格；失效则清除预览。异步请求用递增序号丢弃旧响应；窗口状态与已选故事放在阅读页 URL 查询参数中，返回时重新校验。未新增 API、表或可见性规则，共途邀请仍只存在于原故事详情页。
 
 TASK-007 的实际安排：`PassageModule` 拥有 `passages`、`passage_participants`、`passage_events`，单向依赖 `AuthModule.SessionGuard` 与 `ProfileModule.ProfileReader`（只取对方昵称与城市名）；领域状态机与 `canSend` 是 `domain/` 下的纯函数，`PassagePolicy` 只是可注入包装，尚未被其他模块消费。**没有**提供 `POST /passages`：在邀请 / 接受流程实现前，公开创建接口会让一方替另一方表达同意。邮局尚未绑定 `passage_id`，因此停泊规则目前通过响应中的 `permissions.canSend` 对外可验证，TASK-008 再接入发送事务。
 
@@ -124,6 +148,14 @@ TASK-004 的实际安排：`DeliveryModule` 只导出纯 `DeliveryPolicy`；`Pos
 | `report_evidence` | id, report_id（唯一）, excerpt(≤300), metadata, created_at, expires_at, first_viewed_at?, view_count | TASK-025；举报时冻结，30 天后不可读；只含 300 字与白名单元数据 |
 | `evidence_access_log` | id, evidence_id, actor_id, action, created_at | TASK-025；只追加的读取审计，不可改删 |
 | `relay_notes` | id, chain_id, sender_id, recipient_id?, body, review_status | P1；不推导“欠谁回信” |
+| `literary_works` | id, work_id, title, original_title?, author_name, original_language, display_language, form, mood, summary?, current_version_id? | TASK-LIT-01；`work_id` 唯一且与文件名一致；当前版本必须属于同一作品 |
+| `literary_versions` | id, work_id, content_hash, schema_version, content_body, source_path, source_edition?, 元数据快照 | `(work_id, content_hash)` 唯一；正文/来源不可更新、版本不可删除（触发器）；哈希为原始文件字节 SHA-256 |
+| `literary_approvals` | id, version_id, work_id, scope, content_hash, rights_type, evidence_key, approved_by, approved_at, expires_at?, withdrawn_at? | `(version_id, scope)` 唯一；哈希与作品必须与版本一致；`evidence_key` 为私有相对路径，不进公开 DTO |
+| `literary_public_grants` | id, version_id（唯一）, work_id, granted_at, expires_at?, revoked_at? | 与审批、同步分离；过期或撤销立即失去公开资格 |
+| `literary_daily_issues` | id, issue_date（唯一）, current_revision_id? | UTC 日期唯一；当前修订必须属于本期刊 |
+| `literary_daily_issue_revisions` | id, issue_id, revision_number, action, version_id?, reason? | `(issue_id, revision_number)` 唯一；只追加；`WITHDRAW` 不带版本 |
+| `literature_sync_records` | id, work_id?, content_hash?, source_path, status, detail?, scanned_at | 只追加；不保存正文片段 |
+| `literature_audit_records` | id, work_id, version_id?, version_sha256, action, actor, reason?, detail?, created_at | TASK-LIT-02；只追加；`WITHDRAW` 必须带原因；不可更新或删除 |
 
 当前实际落库与上表略有差异：昵称仍在 `users.nickname`，`profiles` 只存 `city_id` 与 `reception_mode`；`bio`、`languages`、`topicTags`、`profileVisibility` 尚未实现。完整 Profile 任务再评估是否迁移，避免双写。
 
@@ -216,14 +248,14 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 | 导航 | 路由 | 子视图 |
 |---|---|---|
 | 邮局 | `/post-office` | 来信、在途、草稿 |
-| 发现 | `/discover`、`/discover/map`、`/discover/map/:cityId` | 城市故事站、世界记忆地图城市入口、单城市故事 |
+| 发现 | `/discover`、`/discover/literature`、`/discover/literature/archive`、`/discover/literature/:workId`、`/discover/map`、`/discover/map/:cityId` | 城市故事站、世界来信首页/档案/阅读、世界记忆地图城市入口、单城市故事 |
 | 共途 | `/passages`、`/passages/:id` | 我的共途、明信片、续程 / 停泊；信友入口 `/penpals` |
 | 纪念册 | `/memories` | 双城日记（未开放）、共同手帐（P1）、个人记忆 CRUD |
 | 非主导航 | `/auth/*`, `/settings`, `/penpals`, `/notifications`, `/post-office/compose/:id?`, `/discover/stories/:id`, `/postcards/:id` | 登录、设置、信友、通知、写信、故事详情 |
 
 后台路由：`/admin/moderation`（故事审核）、`/admin/moderation/reports`（举报处理，均为 `MODERATOR/ADMIN`）；TASK-021 新增 `/admin/users`（用户与角色管理，`ADMIN`）与 `/admin/role-changes`（角色变更审计，`ADMIN`）。暂不把 `/admin/moderation` 改名为 `/moderation`，避免无业务收益的路由迁移。
 
-产品规则：发现中的“城市故事站”是内容列表入口，“世界记忆地图”是同一故事集合的城市入口；不新增独立的“地图故事”实体，详情页路由统一为 `/discover/stories/:id`。本文**不规定地图渲染维度、引擎或组件**。
+产品规则：发现中的“城市故事站”是内容列表入口，“世界记忆地图”是同一故事集合的城市入口；不新增独立的“地图故事”实体，详情页路由统一为 `/discover/stories/:id`。本文**不规定地图渲染维度、引擎或组件**。TASK-LIT-06 保留 `/discover` 为城市故事站，不迁移旧路由；世界来信作为 `/discover/literature` 子栏目，档案静态路由先于 `:workId` 注册，避免被作品 ID 误匹配。四个主导航不变，只在本级 Discover 分栏新增“世界来信”。
 
 前端必须包含：加载 / 空态 / 错误态、键盘可用、表单标签、屏幕阅读器说明、移动及桌面响应式布局、操作前权限提示。
 
@@ -233,7 +265,7 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 - 错误态只显示通用文案，不渲染错误对象、堆栈、URL 参数或用户数据；
 - 发版后旧 chunk 404 由 `router.onError` 整页重载一次，一次性标记放在 URL 查询参数 `sw-chunk-retry`，挂载成功后清除；**不使用浏览器存储**；
 - 未处理的 Promise rejection 只记日志，不进入错误态；
-- 构建体积由 `pnpm check:web-bundle` 把关（entry JS / JS 总量 / CSS 总量），并作为 `pnpm verify` 的第 4 步。
+- 构建体积由 `pnpm check:web-bundle` 把关（entry JS / JS 总量 / CSS 总量），并作为 `pnpm verify` 的第 4 步；TASK-LIT-06 将 CSS 总预算从 48 KB 调到 64 KB（文学首页/档案/阅读页的 scoped 样式，实测 60.9 KB）。
 
 样式分层约定（TASK-026）：
 

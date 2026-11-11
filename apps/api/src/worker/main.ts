@@ -5,6 +5,9 @@ import { AppModule } from '../app.module';
 import { JsonLogger } from '../common/logging/json-logger';
 import { sanitizeForLog } from '../common/logging/sanitize';
 import { APP_CONFIG, type AppConfig } from '../config/app-config';
+import { LiteratureRotationService } from '../modules/literature/literature-rotation.service';
+import { LiteratureScanScheduler } from '../modules/literature/sync/literature-scan-scheduler';
+import { LiteratureSyncService } from '../modules/literature/sync/literature-sync.service';
 import { MemoryService } from '../modules/memory/memory.service';
 import { NotificationService } from '../modules/notification/notification.service';
 import { PostcardDeliveryService } from '../modules/postcard/postcard-delivery.service';
@@ -16,6 +19,8 @@ async function bootstrap(): Promise<void> {
   const delivery = app.get(PostcardDeliveryService);
   const memories = app.get(MemoryService);
   const notifications = app.get(NotificationService);
+  const literatureSync = app.get(LiteratureSyncService);
+  const literatureRotation = app.get(LiteratureRotationService);
 
   let running = false;
 
@@ -84,7 +89,49 @@ async function bootstrap(): Promise<void> {
     void scan();
   }, config.deliveryPollIntervalMs);
 
+  // 世界来信：启动立即补扫一次，之后按 UTC 00/30 执行；日志只输出计数与错误码。
+  const literatureScheduler = new LiteratureScanScheduler(async () => {
+    try {
+      const summary = await literatureSync.scan();
+      logger.record({
+        level: summary.failed > 0 || summary.rejected > 0 ? 'warn' : 'info',
+        msg: 'literature_sync',
+        approvals: summary.approvals,
+        files: summary.files,
+        synced: summary.synced,
+        unchanged: summary.unchanged,
+        rejected: summary.rejected,
+        missing: summary.missing,
+        failed: summary.failed,
+        issues: summary.issues.slice(0, 20).map((issue) => ({
+          file: issue.file,
+          code: issue.code,
+        })),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
+      logger.record({ level: 'error', msg: 'literature_sync_failed', detail: message });
+    }
+
+    try {
+      // 同步只更新候选池；当日期刊已存在时 ensure 不会重新洗牌。
+      const rotation = await literatureRotation.ensureCurrentIssue();
+      logger.record({
+        level: rotation.action === 'WITHDRAWN' ? 'warn' : 'info',
+        msg: 'literature_rotation',
+        issueDate: rotation.issueDate,
+        status: rotation.status,
+        action: rotation.action,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
+      logger.record({ level: 'error', msg: 'literature_rotation_failed', detail: message });
+    }
+  });
+  await literatureScheduler.start();
+
   const shutdown = async (): Promise<void> => {
+    literatureScheduler.stop();
     clearInterval(timer);
     await app.close();
     process.exit(0);

@@ -26,6 +26,8 @@ function buildConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     passageInvitationMaxPerDay: 2,
     passageInvitationTtlDays: 7,
     reportMaxPerDay: 5,
+    literatureLibraryDir: '/tmp/somewhere-literature',
+    literatureRotationCooldownDays: 30,
     ...overrides,
   };
 }

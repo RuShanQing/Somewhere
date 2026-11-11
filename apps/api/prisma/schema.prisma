@@ -577,3 +577,226 @@ model RoleChange {
   @@index([targetUserId, createdAt(sort: Desc)])
   @@map("role_changes")
 }
+
+// ---------------------------------------------------------------------------
+// TASK-LIT-01 · 世界来信领域契约
+// 四类事实分开建模：人工审批（literary_approvals）、文件同步（literary_versions +
+// literature_sync_records）、公开资格（literary_public_grants）、当日期刊
+// （literary_daily_issues + literary_daily_issue_revisions）。
+// ---------------------------------------------------------------------------
+
+enum LiteraryForm {
+  ESSAY
+  POEM
+  LETTER
+  EXCERPT
+}
+
+enum LiteraryMood {
+  HOMETOWN_AND_RETURN
+  SOLITUDE_AND_ALONENESS
+  PEOPLE_AND_ENCOUNTER
+  CITY_AND_DISTANCE
+  SEASONS_AND_WEATHER
+  TIME_AND_MEMORY
+  ORDINARY_DAYS
+  LOVE_AND_FAREWELL
+}
+
+enum LiteraryRightsScope {
+  ORIGINAL_TEXT
+  TRANSLATION
+}
+
+enum LiteraryRightsType {
+  PUBLIC_DOMAIN
+  LICENSED
+  PERMISSION_GRANTED
+}
+
+enum LiterarySyncStatus {
+  PARSED
+  REJECTED
+  SYNCED
+  UNCHANGED
+  MISSING
+}
+
+enum DailyIssueRevisionAction {
+  SELECT
+  REPLACE
+  WITHDRAW
+}
+
+enum LiteratureAuditAction {
+  APPROVE
+  WITHDRAW
+}
+
+/// 稳定作品身份：work_id 与文件名一致，指向当前版本指针。
+model LiteraryWork {
+  id               String       @id @default(uuid()) @db.Uuid
+  workId           String       @unique @map("work_id") @db.VarChar(80)
+  title            String       @db.VarChar(160)
+  originalTitle    String?      @map("original_title") @db.VarChar(160)
+  authorName       String       @map("author_name") @db.VarChar(160)
+  originalLanguage String       @map("original_language") @db.VarChar(35)
+  displayLanguage  String       @map("display_language") @db.VarChar(35)
+  form             LiteraryForm
+  mood             LiteraryMood
+  summary          String?      @db.VarChar(280)
+  currentVersionId String?      @unique @map("current_version_id") @db.Uuid
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  currentVersion LiteraryVersion?  @relation("WorkCurrentVersion", fields: [currentVersionId], references: [id], onDelete: Restrict)
+  versions       LiteraryVersion[] @relation("WorkVersions")
+  approvals      LiteraryApproval[]
+  publicGrants   LiteraryPublicGrant[]
+  syncRecords    LiteratureSyncRecord[]
+  auditRecords   LiteratureAuditRecord[]
+
+  @@index([mood, form])
+  @@map("literary_works")
+}
+
+/// 不可变版本：正文只允许创建，不允许被普通更新流程覆盖（数据库触发器兜底）。
+model LiteraryVersion {
+  id               String       @id @default(uuid()) @db.Uuid
+  workId           String       @map("work_id") @db.VarChar(80)
+  contentHash      String       @map("content_hash") @db.Char(64)
+  schemaVersion    Int          @map("schema_version")
+  contentBody      String       @map("content_body") @db.Text
+  sourcePath       String       @map("source_path") @db.VarChar(255)
+  sourceEdition    String?      @map("source_edition") @db.VarChar(160)
+  title            String       @db.VarChar(160)
+  originalTitle    String?      @map("original_title") @db.VarChar(160)
+  authorName       String       @map("author_name") @db.VarChar(160)
+  originalLanguage String       @map("original_language") @db.VarChar(35)
+  displayLanguage  String       @map("display_language") @db.VarChar(35)
+  form             LiteraryForm
+  mood             LiteraryMood
+  summary          String?      @db.VarChar(280)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  work           LiteraryWork          @relation("WorkVersions", fields: [workId], references: [workId], onDelete: Restrict)
+  currentOf      LiteraryWork?         @relation("WorkCurrentVersion")
+  approvals      LiteraryApproval[]
+  publicGrant    LiteraryPublicGrant?
+  dailyRevisions DailyIssueRevision[]
+  auditRecords   LiteratureAuditRecord[]
+
+  @@unique([workId, contentHash])
+  @@index([workId, createdAt(sort: Desc)])
+  @@map("literary_versions")
+}
+
+/// 人工审批事实：按 scope 独立核验原文与译文的使用依据；哈希必须与版本一致。
+model LiteraryApproval {
+  id          String              @id @default(uuid()) @db.Uuid
+  versionId   String              @map("version_id") @db.Uuid
+  workId      String              @map("work_id") @db.VarChar(80)
+  scope       LiteraryRightsScope
+  contentHash String              @map("content_hash") @db.Char(64)
+  rightsType  LiteraryRightsType  @map("rights_type")
+  evidenceKey String              @map("evidence_key") @db.VarChar(255)
+  approvedBy  String              @map("approved_by") @db.VarChar(120)
+  approvedAt  DateTime            @map("approved_at") @db.Timestamptz(3)
+  expiresAt   DateTime?           @map("expires_at") @db.Timestamptz(3)
+  withdrawnAt DateTime?           @map("withdrawn_at") @db.Timestamptz(3)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  version LiteraryVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  work    LiteraryWork    @relation(fields: [workId], references: [workId], onDelete: Restrict)
+
+  @@unique([versionId, scope])
+  @@index([workId, approvedAt(sort: Desc)])
+  @@map("literary_approvals")
+}
+
+/// 公开资格：与审批、同步分离；过期或撤销后不得继续公开。
+model LiteraryPublicGrant {
+  id        String    @id @default(uuid()) @db.Uuid
+  versionId String    @unique @map("version_id") @db.Uuid
+  workId    String    @map("work_id") @db.VarChar(80)
+  grantedAt DateTime  @map("granted_at") @db.Timestamptz(3)
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  version LiteraryVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  work    LiteraryWork    @relation(fields: [workId], references: [workId], onDelete: Restrict)
+
+  @@index([workId, grantedAt(sort: Desc)])
+  @@map("literary_public_grants")
+}
+
+/// UTC 期刊日期唯一；当期选择事实全部记录在修订表，避免覆盖历史。
+model DailyIssue {
+  id                String    @id @default(uuid()) @db.Uuid
+  issueDate         DateTime  @unique @map("issue_date") @db.Date
+  currentRevisionId String?   @unique @map("current_revision_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  currentRevision DailyIssueRevision?  @relation("IssueCurrentRevision", fields: [currentRevisionId], references: [id], onDelete: Restrict)
+  revisions       DailyIssueRevision[] @relation("IssueRevisions")
+
+  @@map("literary_daily_issues")
+}
+
+/// 只追加的期刊修订：SELECT / REPLACE / WITHDRAW；禁止 UPDATE 与 DELETE。
+model DailyIssueRevision {
+  id             String                   @id @default(uuid()) @db.Uuid
+  issueId        String                   @map("issue_id") @db.Uuid
+  revisionNumber Int                      @map("revision_number")
+  action         DailyIssueRevisionAction
+  versionId      String?                  @map("version_id") @db.Uuid
+  reason         String?                  @db.VarChar(200)
+  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  issue     DailyIssue       @relation("IssueRevisions", fields: [issueId], references: [id], onDelete: Restrict)
+  currentOf DailyIssue?      @relation("IssueCurrentRevision")
+  version   LiteraryVersion? @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@unique([issueId, revisionNumber])
+  @@map("literary_daily_issue_revisions")
+}
+
+/// 同步审计：记录每次扫描看到的事实，不承载正文；detail 不得写入正文片段。
+model LiteratureSyncRecord {
+  id            String             @id @default(uuid()) @db.Uuid
+  workId        String?            @map("work_id") @db.VarChar(80)
+  contentHash   String?            @map("content_hash") @db.Char(64)
+  sourcePath    String             @map("source_path") @db.VarChar(255)
+  schemaVersion Int?               @map("schema_version")
+  status        LiterarySyncStatus
+  detail        String?            @db.VarChar(500)
+  scannedAt     DateTime           @map("scanned_at") @db.Timestamptz(3)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  work LiteraryWork? @relation(fields: [workId], references: [workId], onDelete: SetNull)
+
+  @@index([workId, scannedAt(sort: Desc)])
+  @@index([status, scannedAt(sort: Desc)])
+  @@map("literature_sync_records")
+}
+
+/// 人工批准 / 撤回的追加式审计：只允许插入，不允许更新或删除。
+model LiteratureAuditRecord {
+  id            String                @id @default(uuid()) @db.Uuid
+  workId        String                @map("work_id") @db.VarChar(80)
+  versionId     String?               @map("version_id") @db.Uuid
+  versionSha256 String                @map("version_sha256") @db.Char(64)
+  action        LiteratureAuditAction
+  actor         String                @db.VarChar(120)
+  reason        String?               @db.VarChar(200)
+  detail        String?               @db.VarChar(500)
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  work    LiteraryWork     @relation(fields: [workId], references: [workId], onDelete: Restrict)
+  version LiteraryVersion? @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@index([workId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+  @@map("literature_audit_records")
+}

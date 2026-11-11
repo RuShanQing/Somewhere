@@ -5,7 +5,7 @@ import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import { toFriendlyStoryMessage } from '../../../shared/story/messages';
-import DiscoverNav from '../components/DiscoverNav.vue';
+import DiscoverNav from '../../../shared/ui/DiscoverNav.vue';
 
 const items = ref<CityMemoryItem[]>([]);
 const topic = ref('');
