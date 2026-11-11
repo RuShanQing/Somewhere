@@ -3,6 +3,7 @@ import { computed, onMounted } from 'vue';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
+import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { usePassages } from '../composables/usePassages';
 import InvitationSection from '../components/InvitationSection.vue';
 import { consentLabel, groupPassages, progressLabel } from '../passage-groups';
@@ -56,6 +57,7 @@ onMounted(() => {
               >
                 <span class="passage-topic">{{ passage.topic }}</span>
                 <span class="passage-meta">
+                  <UserAvatar :user-id="passage.counterpart.id" :avatar="passage.counterpart.avatar" :size="24" label="对方头像" />
                   与 {{ passage.counterpart.nickname }}
                   <template v-if="passage.counterpart.city">
                     · {{ passage.counterpart.city.name }}
@@ -96,7 +98,7 @@ onMounted(() => {
                 :to="{ name: 'passage-detail', params: { id: passage.id } }"
               >
                 <span class="passage-topic">{{ passage.topic }}</span>
-                <span class="passage-meta">与 {{ passage.counterpart.nickname }}</span>
+                <span class="passage-meta"><UserAvatar :user-id="passage.counterpart.id" :avatar="passage.counterpart.avatar" :size="24" label="对方头像" /> 与 {{ passage.counterpart.nickname }}</span>
                 <span class="passage-badges">
                   <span class="passage-status-badge">已归档</span>
                 </span>

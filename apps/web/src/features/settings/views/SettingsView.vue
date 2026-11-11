@@ -13,6 +13,7 @@ import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import { formatDateTime } from '../../../shared/format/postcard';
 import { RECEPTION_OPTIONS } from '../../../shared/profile/reception';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
+import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { useAuthStore } from '../../../shared/stores/auth';
 
 interface SettingsForm {
@@ -152,6 +153,20 @@ onMounted(loadSettings);
     </div>
 
     <form v-else class="section-card settings-form" novalidate @submit.prevent="saveSettings">
+      <div class="avatar-entry">
+        <UserAvatar
+          v-if="profile"
+          :user-id="profile.userId"
+          :avatar="profile.avatar"
+          :size="56"
+          label="你的头像"
+        />
+        <div>
+          <strong>定制头像</strong>
+          <p class="field-hint">组合一个属于你的形象，会在各处一致显示。</p>
+        </div>
+        <RouterLink class="button button-quiet" to="/settings/avatar">去定制</RouterLink>
+      </div>
       <div class="form-field">
         <label for="settings-nickname">昵称</label>
         <input
@@ -238,6 +253,17 @@ onMounted(loadSettings);
 </template>
 
 <style scoped>
+.avatar-entry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.avatar-entry > div {
+  flex: 1;
+  min-width: 0;
+}
 .settings-form {
   display: flex;
   flex-direction: column;

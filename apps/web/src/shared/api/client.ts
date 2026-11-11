@@ -10,6 +10,8 @@ export type {
   AdminUserListParams,
   AuthSessionUser,
   AuthUser,
+  AvatarCatalog,
+  AvatarComposition,
   BlockedUser,
   BlockList,
   BlockUserInput,

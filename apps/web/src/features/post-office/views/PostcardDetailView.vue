@@ -9,6 +9,7 @@ import {
 } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import { formatDateTime, postcardStatusLabel } from '../../../shared/format/postcard';
+import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { toFriendlyReportMessage } from '../../../shared/safety/report-messages';
 import { REPORT_REASON_OPTIONS } from '../../../shared/safety/report-state';
 import { useAuthStore } from '../../../shared/stores/auth';
@@ -254,8 +255,10 @@ onMounted(() => {
           {{ isSender ? '你寄出的信' : '寄给你的信' }}
         </span>
         <span class="letter-route">
+          <UserAvatar :user-id="detail.sender.id" :avatar="detail.sender.avatar" :size="24" label="寄件人头像" />
           {{ detail.sender.nickname }} · {{ detail.originCity.name }}
           <span aria-hidden="true">→</span>
+          <UserAvatar :user-id="detail.receiver.id" :avatar="detail.receiver.avatar" :size="24" label="收件人头像" />
           {{ detail.receiver.nickname }} · {{ detail.destinationCity.name }}
         </span>
       </div>
@@ -301,6 +304,7 @@ onMounted(() => {
         </div>
 
         <p v-if="readableBody" class="letter-sign">
+          <UserAvatar :user-id="detail.sender.id" :avatar="detail.sender.avatar" :size="24" label="寄件人头像" />
           —— {{ detail.sender.nickname }}，{{ detail.originCity.name }}
         </p>
       </div>

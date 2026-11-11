@@ -30,7 +30,7 @@ function archiveItem(overrides: Partial<PostcardArchiveItem> = {}): PostcardArch
     id: 'postcard-1',
     direction: 'received',
     status: 'DELIVERED',
-    counterpart: { id: 'user-2', nickname: '远方的人' },
+    counterpart: { id: 'user-2', nickname: '远方的人', avatar: null },
     originCity: { id: 'city-1', name: '里斯本', countryCode: 'PT' },
     destinationCity: { id: 'city-2', name: '上海', countryCode: 'CN' },
     passageId: null,
@@ -114,7 +114,7 @@ describe('通信档案页', () => {
           archiveItem({
             id: 'postcard-2',
             direction: 'sent',
-            counterpart: { id: 'user-3', nickname: '收信的人' },
+            counterpart: { id: 'user-3', nickname: '收信的人', avatar: null },
           }),
         ],
         nextCursor: null,

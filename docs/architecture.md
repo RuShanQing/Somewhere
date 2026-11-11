@@ -9,7 +9,8 @@
 - 最终门禁：`pnpm verify` 11/11、E2E 54/54、视觉 8/8、契约 62 条路径、Prisma 26 条迁移且无漂移；详见 `docs/testing.md` §51 与 `tasks/current.md` §19。
 - 文档位置：文学专题说明已从 `docs/literature-*.md` 归档到 `tasks/archive/literature-*.md`；当前权威状态以 `specs/17-world-literature.md`、`docs/architecture.md`、`docs/testing.md` 与 `tasks/current.md` 为准。
 - 发布状态：**NOT READY**。`content/literature/` 只有虚构示例与空 `review/`，没有真实 `approvals.json`、`approved/`、`rights/` 或人类正式批准记录；功能验收通过不等于真实文学内容已获授权。
-- 当前边界：单实例 Worker；CSS 预算 64 KB（实测 62.8 KB）；公开 API 未接 CDN；故事窗只消费公开 Story API，不复制故事可见性规则。
+- 当前边界：单实例 Worker；CSS 预算 64 KB（TASK-AVATAR 后实测 63.9 KB）；公开 API 未接 CDN；故事窗只消费公开 Story API，不复制故事可见性规则。
+- 定制头像：`TASK-AVATAR` 已实现 specs/18-encounters.md 任务 A（程序化 SVG 部件拼装、`profiles.avatar` 组合存储、`GET /avatar/catalog`、共享 `UserAvatar` 组件、定制器 `/settings/avatar`、故事/共途/信友/明信片/档案展示点传播）；任务 B（相遇推荐与偏好）未实现。详见 §13.27。
 
 ## 1. 架构目标与优先级
 
@@ -76,7 +77,7 @@ somewhere/
 | 模块 | 唯一职责 | 公开给其他模块的服务 |
 |---|---|---|
 | AuthModule | 注册、登录、会话、身份和角色 | `SessionGuard`, `SessionService`, `AccountService`；`RoleService`（TASK-021）负责用户查找、角色变更与 `role_changes` 审计 |
-| ProfileModule | 昵称、城市、接信状态 | `CityService`, `ProfileReader` |
+| ProfileModule | 昵称、城市、接信状态、定制头像组合与部件目录 | `CityService`, `ProfileReader`（含 `findResolvedAvatars`） |
 | PostcardModule | 草稿、发送、在途、收信、投递状态；回信引用；投递后触发共途完成对账 | `PostcardService`, `PostcardDeliveryService`, `PostcardReader`（只读窄接口，供 MemoryModule 读取已送达内容，不暴露正文给非参与者） |
 | DeliveryModule | 距离与延迟纯策略 | `DeliveryPolicy` |
 | StoryModule | 城市故事、审核状态与故事级邀请开关 | `ApprovedStoryReader`（公开故事与邀请目标窄读取）、`StoryReviewReader`（审核结论所需的最小字段） |
@@ -157,7 +158,7 @@ TASK-004 的实际安排：`DeliveryModule` 只导出纯 `DeliveryPolicy`；`Pos
 | `literature_sync_records` | id, work_id?, content_hash?, source_path, status, detail?, scanned_at | 只追加；不保存正文片段 |
 | `literature_audit_records` | id, work_id, version_id?, version_sha256, action, actor, reason?, detail?, created_at | TASK-LIT-02；只追加；`WITHDRAW` 必须带原因；不可更新或删除 |
 
-当前实际落库与上表略有差异：昵称仍在 `users.nickname`，`profiles` 只存 `city_id` 与 `reception_mode`；`bio`、`languages`、`topicTags`、`profileVisibility` 尚未实现。完整 Profile 任务再评估是否迁移，避免双写。
+当前实际落库与上表略有差异：昵称仍在 `users.nickname`；`profiles` 存 `city_id`、`reception_mode` 与 TASK-AVATAR 新增的可空 `avatar`（JSONB 组合描述）；`bio`、`languages`、`topicTags`、`profileVisibility` 尚未实现（语言/主题/性别/年龄段由 specs/18 任务 B 承接）。完整 Profile 任务再评估是否迁移，避免双写。
 
 TASK-004 的 `postcard_drafts` 存 `owner_id`、可空 `recipient_id`、`body`、`sent_postcard_id`（发送后标记已使用）；`postcards` 存双方 ID、正文、`status`、双方城市快照、`sent_at/deliver_at/delivered_at` 与可空 `idempotency_key`。没有 `passage_id`、`reply_to_postcard_id` 或模板字段，留给后续显式迁移。
 
@@ -196,6 +197,7 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 示例路径（各功能详情以 Spec 为准）：
 - `POST /auth/register`、`POST /auth/login`、`POST /auth/logout`、`GET /auth/me`
 - `GET/PATCH /profile/me`
+- `GET /avatar/catalog`（公开部件目录；TASK-AVATAR）
 - `GET /post-office/summary`
 - `GET /postcards/recipients`（TASK-004 演示白名单）
 - `GET/POST /postcards/drafts`、`GET/PATCH/DELETE /postcards/drafts/:id`、`POST /postcards/drafts/:id/send`
@@ -579,6 +581,18 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - 通知：处置成功后给发件人写 `POSTCARD_RESTRICTED`（事件键 `postcard_restricted:<postcardId>`），不补发、不通知举报人。
 - Web：明信片详情新增收件人举报入口与受限提示；举报台新增证据面板与「限制这封信」；通知文案「一张明信片因安全处理已受限」。
 - 仍未实现：双城日记/共途/个人记忆举报、申诉、附件、用户级 `RESTRICT`。
+
+### 13.27 TASK-AVATAR 定制头像实现（2026-11-11）
+
+- 数据表：第 27 次迁移 `20261111140000_add_profile_avatar` 只新增 `profiles.avatar JSONB` 可空列；NULL 表示未定制，前端用确定性默认头像。无回填、无正文。
+- 领域：`profile/domain/avatar.ts` 纯函数——部件目录（8 维度 + 3 点缀色板）、`validateAvatarComposition`（白名单 + 范围 + 版本）、`defaultAvatarFor`（FNV-1a + mulberry32 确定性）。部件 ID 与色板只增不删，旧组合永远可渲染（ADR-0002）。
+- 共享 DTO：`AvatarCompositionDto` 放 `common/http/avatar-composition.dto.ts`，供 Profile/Passage/Penpal/Postcard/Story 复用，避免跨模块 DTO 深层导入；`profile/dto/avatar-composition.dto.ts` 为桶重导出。
+- API：`GET /avatar/catalog` 公开部件目录（`AvatarController`）；`GET/PATCH /profile/me` 扩展 `avatar`（PATCH 传 null 恢复默认）。`ProfileReader` 增 `avatar` 字段与 `findResolvedAvatars`（服务端解析有效头像，供不暴露 userId 的公开场景）。
+- 展示传播：`PassageCounterpartDto`/`PenpalCounterpartDto`/`PostcardParticipantDto`/`ArchiveItemDto.counterpart` 增可空 `avatar`；`PublicStoryItemDto`/`PublicStoryDetailDto` 增服务端解析的 `authorAvatar`（不返回作者 ID，保持公开故事隐私约束）。草稿收件人头像本轮为 null（默认渲染）。
+- Web：`shared/avatar/avatar.ts`（与 API 一致的默认算法 + SVG 渲染 + data URI）与 `shared/ui/UserAvatar.vue`（`<img>` 渲染，不用 v-html）；定制器 `features/settings/views/AvatarCustomizerView.vue` 独立路由 `/settings/avatar`（代码分割）；设置页入口；故事卡/故事详情/共途列表与详情/信友卡/明信片署名统一接入。展示点复用现有样式，未新增全局 CSS。
+- 审核边界：部件库白名单即审核（SAFETY-02 可审计规则），不接受任意 SVG/图片上传，任意合法组合天然合规。
+- 门禁：`pnpm verify` 11/11；契约 63 条路径；CSS 63.9/64 KB。详见 `docs/testing.md` §52。
+- 仍未实现：任务 B（相遇推荐与偏好、性别/年龄段/语言/话题字段、`encounter_preferences`）；匿名作者头像（匿名作者本身属暂缓项）。
 
 ## 14. 角色与权限（TASK-020 实现 R1，TASK-021 实现 R2；`CURATOR` 已移除）
 

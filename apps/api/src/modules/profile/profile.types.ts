@@ -1,4 +1,5 @@
 import type { ReceptionMode } from '@prisma/client';
+import type { AvatarComposition } from './domain/avatar';
 
 export interface CitySummary {
   id: string;
@@ -11,4 +12,5 @@ export interface ProfileView {
   nickname: string;
   city: CitySummary | null;
   receptionMode: ReceptionMode;
+  avatar: AvatarComposition | null;
 }

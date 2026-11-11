@@ -1,7 +1,8 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsIn, IsOptional, IsString, IsUUID, Length } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsIn, IsOptional, IsString, IsUUID, Length, ValidateNested } from 'class-validator';
 import { RECEPTION_MODES, type ReceptionModeValue } from '../domain/reception';
+import { AvatarCompositionDto } from './avatar-composition.dto';
 
 export class UpdateProfileDto {
   @ApiPropertyOptional({ description: '公开昵称，1–32 个字符', example: '海边写信的人', minLength: 1, maxLength: 32 })
@@ -29,4 +30,14 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsIn(RECEPTION_MODES, { message: '接信状态必须是 OPEN / RESTING / CLOSED' })
   receptionMode?: ReceptionModeValue;
+
+  @ApiPropertyOptional({
+    description: '定制头像组合；传 null 表示恢复默认头像。部件 ID 与色板由服务端白名单校验',
+    type: () => AvatarCompositionDto,
+    nullable: true,
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AvatarCompositionDto)
+  avatar?: AvatarCompositionDto | null;
 }

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { AvatarController } from './avatar.controller';
 import { CitiesController } from './cities.controller';
 import { CityService } from './city.service';
 import { ProfileController } from './profile.controller';
@@ -10,7 +11,7 @@ import { ProfileRepository } from './repositories/profile.repository';
 
 @Module({
   imports: [AuthModule],
-  controllers: [CitiesController, ProfileController],
+  controllers: [CitiesController, ProfileController, AvatarController],
   providers: [CityService, ProfileService, ProfileReader, CityRepository, ProfileRepository],
   exports: [CityService, ProfileReader],
 })

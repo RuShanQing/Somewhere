@@ -75,6 +75,7 @@ try {
     '/api/v1/auth/me',
     '/api/v1/cities',
     '/api/v1/profile/me',
+    '/api/v1/avatar/catalog',
     '/api/v1/health',
     '/api/v1/post-office/summary',
     '/api/v1/postcards/recipients',
@@ -232,8 +233,16 @@ try {
   if (!profileSchema.includes('"nickname"') || !profileSchema.includes('"receptionMode"')) {
     fail('ProfileResponseDto 缺少昵称或接信状态');
   }
+  if (!profileSchema.includes('"avatar"')) {
+    fail('ProfileResponseDto 缺少定制头像 avatar 字段');
+  }
   if (/"email"\s*:/.test(profileSchema)) {
     fail('ProfileResponseDto 不能包含 email');
+  }
+
+  const avatarCatalogSchema = JSON.stringify(document.components?.schemas?.AvatarCatalogDto ?? {});
+  if (!avatarCatalogSchema.includes('"slots"') || !avatarCatalogSchema.includes('"palettes"')) {
+    fail('AvatarCatalogDto 缺少 slots 或 palettes');
   }
 
   const summarySchema = JSON.stringify(

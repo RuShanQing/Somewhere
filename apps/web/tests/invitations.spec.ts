@@ -43,6 +43,7 @@ function passage(id = 'passage-1'): PassageSummary {
       nickname: '虚构旅人',
       city: null,
       consentState: 'ALLOW',
+      avatar: null,
     },
     permissions: { canSend: true },
   };

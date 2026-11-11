@@ -72,6 +72,7 @@ export class PenpalService {
               countryCode: profile.city.countryCode,
             }
           : null,
+        avatar: profile.avatar,
       };
       if (view === 'ACTIVE') {
         active.push({ counterpart });

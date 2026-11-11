@@ -243,6 +243,7 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
     ]);
     expect(Object.keys(passage.me).sort()).toEqual(['consentState', 'pausedAt']);
     expect(Object.keys(passage.counterpart).sort()).toEqual([
+      'avatar',
       'city',
       'consentState',
       'id',

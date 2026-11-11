@@ -9,6 +9,7 @@ import { PassageReader } from '../passage/passage-reader.service';
 import { PenpalReader } from '../penpal/penpal-reader.service';
 import { BlockPolicy } from '../safety/block-policy.service';
 import { CityService } from '../profile/city.service';
+import type { AvatarCompositionDto } from '../../common/http/avatar-composition.dto';
 import type { MailProfile } from '../profile/profile-reader.service';
 import { ProfileReader } from '../profile/profile-reader.service';
 import { validatePostcardBody } from './domain/body';
@@ -496,8 +497,12 @@ export class PostcardService {
           ? (last.deliveredAt ?? last.deliverAt)
           : last.sentAt;
 
+    const avatarById = await this.profiles.findResolvedAvatars(
+      visible.map((row) => (direction === 'received' ? row.sender.id : row.receiver.id)),
+    );
+
     return {
-      items: visible.map((row) => this.toArchiveItem(row, direction)),
+      items: visible.map((row) => this.toArchiveItem(row, direction, avatarById)),
       nextCursor:
         hasMore && last && lastAt
           ? encodeArchiveCursor({ direction, at: lastAt, id: last.id })
@@ -539,6 +544,11 @@ export class PostcardService {
     const canRead = canReadPostcardBody(user.id, postcard, now);
     const canReply =
       role === 'RECEIVER' && (await this.evaluateReply(user, postcard)) === null;
+    const avatarProfiles = await this.profiles.findMailProfiles([
+      postcard.senderId,
+      postcard.receiverId,
+    ]);
+    const avatarById = new Map(avatarProfiles.map((profile) => [profile.userId, profile.avatar]));
     return {
       id: postcard.id,
       status: postcard.status,
@@ -548,8 +558,8 @@ export class PostcardService {
       sentAt: postcard.sentAt.toISOString(),
       deliverAt: postcard.deliverAt.toISOString(),
       deliveredAt: postcard.deliveredAt?.toISOString() ?? null,
-      sender: this.toParticipant(sender[0]),
-      receiver: this.toParticipant(receiver[0]),
+      sender: this.toParticipant(sender[0], avatarById.get(postcard.senderId) ?? null),
+      receiver: this.toParticipant(receiver[0], avatarById.get(postcard.receiverId) ?? null),
       originCity: this.toCity(originCity),
       destinationCity: this.toCity(destinationCity),
     };
@@ -682,7 +692,7 @@ export class PostcardService {
   ): PostcardDraftResponseDto {
     return {
       id: draft.id,
-      recipient: recipient ? { id: recipient.id, nickname: recipient.nickname } : null,
+      recipient: recipient ? { id: recipient.id, nickname: recipient.nickname, avatar: null } : null,
       body: draft.body,
       passageId: draft.passageId,
       replyToPostcardId: draft.replyToPostcardId,
@@ -707,20 +717,28 @@ export class PostcardService {
     };
   }
 
-  private toParticipant(account: { id: string; nickname: string }): PostcardParticipantDto {
-    return { id: account.id, nickname: account.nickname };
+  private toParticipant(
+    account: { id: string; nickname: string },
+    avatar: AvatarCompositionDto | null,
+  ): PostcardParticipantDto {
+    return { id: account.id, nickname: account.nickname, avatar };
   }
 
   private toArchiveItem(
     row: ArchivePostcardRow,
     direction: ArchiveDirection,
+    avatarById: ReadonlyMap<string, AvatarCompositionDto>,
   ): ArchiveItemDto {
     const counterpart = direction === 'received' ? row.sender : row.receiver;
     return {
       id: row.id,
       direction,
       status: 'DELIVERED',
-      counterpart: { id: counterpart.id, nickname: counterpart.nickname },
+      counterpart: {
+        id: counterpart.id,
+        nickname: counterpart.nickname,
+        avatar: avatarById.get(counterpart.id) ?? null,
+      },
       originCity: {
         id: row.originCity.id,
         name: row.originCity.name,

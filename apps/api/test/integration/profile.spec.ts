@@ -21,6 +21,7 @@ interface ProfileBody {
   nickname: string;
   city: CityBody | null;
   receptionMode: string;
+  avatar?: unknown;
   email?: unknown;
   passwordHash?: unknown;
 }
@@ -33,7 +34,7 @@ interface ApiErrorBody {
 }
 
 const CITY_KEYS = ['countryCode', 'id', 'name'];
-const PROFILE_KEYS = ['city', 'nickname', 'receptionMode', 'userId'];
+const PROFILE_KEYS = ['avatar', 'city', 'nickname', 'receptionMode', 'userId'];
 
 let sequence = 0;
 
@@ -118,6 +119,7 @@ describe('PROFILE · 城市目录与本人资料（真实 PostgreSQL）', () => 
     expect(profile.nickname).toBe('海边写信的人');
     expect(profile.city).toBeNull();
     expect(profile.receptionMode).toBe('OPEN');
+    expect(profile.avatar).toBeNull();
     expect(profile).not.toHaveProperty('email');
     expect(profile).not.toHaveProperty('passwordHash');
   });

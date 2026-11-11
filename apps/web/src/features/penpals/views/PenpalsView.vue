@@ -4,6 +4,7 @@ import { api } from '../../../shared/api/client';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
+import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { usePenpals } from '../composables/usePenpals';
 import { toFriendlyPenpalMessage } from '../messages';
 import {
@@ -99,6 +100,7 @@ onMounted(() => {
                 class="passage-card penpal-card"
               >
                 <span class="passage-topic">
+                  <UserAvatar :user-id="item.counterpart.id" :avatar="item.counterpart.avatar" :size="28" label="对方头像" />
                   {{ item.counterpart.nickname }}{{ penpalCityLabel(item.counterpart) }}
                 </span>
                 <span class="passage-hint">
@@ -166,6 +168,7 @@ onMounted(() => {
                 class="passage-card penpal-card"
               >
                 <span class="passage-topic">
+                  <UserAvatar :user-id="item.counterpart.id" :avatar="item.counterpart.avatar" :size="28" label="对方头像" />
                   {{ item.counterpart.nickname }}{{ penpalCityLabel(item.counterpart) }}
                 </span>
                 <span class="passage-hint">对方希望与你成为信友。</span>
@@ -204,6 +207,7 @@ onMounted(() => {
                 class="passage-card penpal-card"
               >
                 <span class="passage-topic">
+                  <UserAvatar :user-id="item.counterpart.id" :avatar="item.counterpart.avatar" :size="28" label="对方头像" />
                   {{ item.counterpart.nickname }}{{ penpalCityLabel(item.counterpart) }}
                 </span>
                 <span class="passage-hint">已发出请求，等待对方回应。</span>

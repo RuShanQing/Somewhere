@@ -8,7 +8,7 @@
 - 城市目录为手工种子 49 条，含 `country_code` 与城市中心坐标；公开接口只返回 `id/name/countryCode`，不返回经纬度；不接受用户自建城市。
 - 资料行按需创建：没有 `profiles` 行时返回城市为空、`OPEN`；修改时 upsert。
 - 新用户 `receptionMode` 默认 `OPEN`。
-- 仍未实现：`bio`、`languages`、`topicTags`、`profileVisibility`、公开资料页与完整设置项。
+- 仍未实现：`bio`、`profileVisibility`、公开资料页与完整设置项。定制头像 `avatar` 已由 [18-encounters.md](18-encounters.md) 任务 A 实现（TASK-AVATAR）；`languages`、`topicTags`、`gender`、`ageBand` 与相遇偏好由任务 B 承接（未实现）。
 
 ## PROFILE-01 目标
 
@@ -25,6 +25,11 @@
 | `topicTags` | 主题偏好，限制数量与长度 | 用户设置 |
 | `receptionMode` | `OPEN / RESTING / CLOSED` | 仅以“可否接新信”展示 |
 | `profileVisibility` | `CITY_VISIBLE / REGION_ONLY / HIDDEN` | 由本人选择 |
+| `avatar` | 定制头像组合描述（部件 ID + 色板 + version），可空；空则用确定性默认头像 | 是（公开形象） |
+| `gender` | 可选 `FEMALE / MALE / NON_BINARY / UNDISCLOSED`；仅用于相遇过滤 | **否（只进不出）** |
+| `ageBand` | 可选五档年龄段；仅用于相遇过滤，不收集精确生日 | **否（只进不出）** |
+
+`languages`、`topicTags`、`avatar`、`gender`、`ageBand` 与相遇偏好的完整规则、枚举与验收见 [18-encounters.md](18-encounters.md)；`gender`/`ageBand` 任何非本人接口都不返回。
 
 不收集精确 GPS、街道住址、实时定位、通讯录或在线时间；公开作者资料不展示邮箱。
 

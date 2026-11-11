@@ -187,6 +187,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '设置', requiresAuth: true, shell: true },
   },
   {
+    path: '/settings/avatar',
+    name: 'avatar-customizer',
+    component: () => import('../features/settings/views/AvatarCustomizerView.vue'),
+    meta: { title: '定制头像', requiresAuth: true, shell: true },
+  },
+  {
     path: '/auth/login',
     name: 'login',
     component: () => import('../features/auth/views/LoginView.vue'),

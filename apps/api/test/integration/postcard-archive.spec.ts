@@ -29,7 +29,11 @@ interface ArchiveItem {
   id: string;
   direction: 'received' | 'sent';
   status: 'DELIVERED';
-  counterpart: { id: string; nickname: string };
+  counterpart: {
+    id: string;
+    nickname: string;
+    avatar: { version: number; parts: Record<string, string>; colors: Record<string, number> } | null;
+  };
   originCity: CityBody;
   destinationCity: CityBody;
   passageId: string | null;
@@ -228,7 +232,10 @@ describe('POSTCARD ARCHIVE · 通信档案（真实 PostgreSQL）', () => {
     const item = page.items[0]!;
     expect(item.direction).toBe('received');
     expect(item.status).toBe('DELIVERED');
-    expect(item.counterpart).toEqual({ id: bob.id, nickname: bob.nickname });
+    expect(Object.keys(item.counterpart).sort()).toEqual(['avatar', 'id', 'nickname']);
+    expect(item.counterpart.id).toBe(bob.id);
+    expect(item.counterpart.nickname).toBe(bob.nickname);
+    expect(item.counterpart.avatar?.version).toBe(1);
     expect(item.originCity).toEqual(cities[0]);
     expect(item.destinationCity).toEqual(cities[1]);
     expect(item.sentAt).toBe('2026-11-06T08:00:00.000Z');
@@ -296,7 +303,10 @@ describe('POSTCARD ARCHIVE · 通信档案（真实 PostgreSQL）', () => {
     });
 
     expect(page.items.map((item) => item.id)).toEqual([newer.id, older.id]);
-    expect(page.items[0]?.counterpart).toEqual({ id: bob.id, nickname: bob.nickname });
+    expect(Object.keys(page.items[0]!.counterpart).sort()).toEqual(['avatar', 'id', 'nickname']);
+    expect(page.items[0]?.counterpart.id).toBe(bob.id);
+    expect(page.items[0]?.counterpart.nickname).toBe(bob.nickname);
+    expect(page.items[0]?.counterpart.avatar?.version).toBe(1);
     expect(page.items[0]?.direction).toBe('sent');
     expect(page.items[0]?.sentAt).toBe('2026-11-07T08:00:00.000Z');
   });

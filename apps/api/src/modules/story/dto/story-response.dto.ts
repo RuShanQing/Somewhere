@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { AvatarCompositionDto } from '../../../common/http/avatar-composition.dto';
 
 export class StoryCityDto {
   @ApiProperty({ description: '城市 ID' })
@@ -74,6 +75,9 @@ export class PublicStoryItemDto {
   @ApiProperty({ description: '作者公开昵称；不返回邮箱或用户 ID' })
   authorNickname!: string;
 
+  @ApiProperty({ type: () => AvatarCompositionDto, description: '作者有效头像组合（服务端解析，未定制用默认）；不返回用户 ID' })
+  authorAvatar!: AvatarCompositionDto;
+
   @ApiProperty({ type: () => StoryCityDto })
   city!: StoryCityDto;
 
@@ -99,6 +103,9 @@ export class PublicStoryDetailDto {
 
   @ApiProperty({ description: '作者公开昵称' })
   authorNickname!: string;
+
+  @ApiProperty({ type: () => AvatarCompositionDto, description: '作者有效头像组合（服务端解析）' })
+  authorAvatar!: AvatarCompositionDto;
 
   @ApiProperty({ type: () => StoryCityDto })
   city!: StoryCityDto;

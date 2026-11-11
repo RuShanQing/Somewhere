@@ -11,6 +11,8 @@ export type HealthStatus = components['schemas']['HealthResponseDto'];
 export type CitySummary = components['schemas']['CitySummaryDto'];
 export type Profile = components['schemas']['ProfileResponseDto'];
 export type UpdateProfileInput = components['schemas']['UpdateProfileDto'];
+export type AvatarComposition = components['schemas']['AvatarCompositionDto'];
+export type AvatarCatalog = components['schemas']['AvatarCatalogDto'];
 export type ReceptionMode = Profile['receptionMode'];
 export type PostOfficeSummary = components['schemas']['PostOfficeSummaryDto'];
 export type PostcardRecipient = components['schemas']['RecipientResponseDto'];
@@ -209,6 +211,7 @@ export interface ApiClient {
   cities(query?: string): Promise<CitySummary[]>;
   profileMe(): Promise<Profile>;
   updateProfile(input: UpdateProfileInput): Promise<Profile>;
+  avatarCatalog(): Promise<AvatarCatalog>;
   postOfficeSummary(): Promise<PostOfficeSummary>;
   postcardRecipients(passageId?: string): Promise<PostcardRecipient[]>;
   postcardDrafts(params?: PostcardListParams): Promise<PostcardDraft[]>;
@@ -349,6 +352,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     profileMe: () => request<Profile>('/api/v1/profile/me'),
     updateProfile: (input) =>
       request<Profile>('/api/v1/profile/me', { method: 'PATCH', body: input }),
+    avatarCatalog: () => request<AvatarCatalog>('/api/v1/avatar/catalog'),
     postOfficeSummary: () => request<PostOfficeSummary>('/api/v1/post-office/summary'),
     postcardRecipients: (passageId) =>
       request<PostcardRecipient[]>(

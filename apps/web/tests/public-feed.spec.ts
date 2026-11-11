@@ -13,6 +13,20 @@ function story(id: string): PublicStoryItem {
     excerpt: '摘要',
     topicTags: [],
     authorNickname: '虚构作者',
+    authorAvatar: {
+      version: 1,
+      parts: {
+        face: 'face-round',
+        eyes: 'eyes-dot',
+        brows: 'brows-soft',
+        mouth: 'mouth-smile',
+        hair: 'hair-short',
+        accessory: 'none',
+        top: 'top-tee',
+        background: 'bg-plain',
+      },
+      colors: { accessory: 3, top: 3, background: 3 },
+    },
     city: { id: 'city-1', name: '虚构城市', countryCode: 'CN' },
     publishedAt: '2026-10-29T00:00:00.000Z',
   };

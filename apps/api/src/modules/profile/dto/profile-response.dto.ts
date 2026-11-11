@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { RECEPTION_MODES, type ReceptionModeValue } from '../domain/reception';
+import { AvatarCompositionDto } from './avatar-composition.dto';
 import { CitySummaryDto } from './city-summary.dto';
 
 export class ProfileResponseDto {
@@ -22,4 +23,11 @@ export class ProfileResponseDto {
     example: 'OPEN',
   })
   receptionMode!: ReceptionModeValue;
+
+  @ApiProperty({
+    description: '定制头像组合；null 表示未定制，前端用确定性默认头像',
+    type: () => AvatarCompositionDto,
+    nullable: true,
+  })
+  avatar!: AvatarCompositionDto | null;
 }

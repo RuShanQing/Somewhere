@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { AvatarCompositionDto } from '../../../common/http/avatar-composition.dto';
 import { PENPAL_STATUSES } from '../domain/penpal-policy';
 
 export class PenpalCityDto {
@@ -25,6 +26,9 @@ export class PenpalCounterpartDto {
 
   @ApiProperty({ type: () => PenpalCityDto, nullable: true, description: '对方公开城市' })
   city!: PenpalCityDto | null;
+
+  @ApiProperty({ type: () => AvatarCompositionDto, nullable: true, description: '对方定制头像组合；null 表示未定制' })
+  avatar!: AvatarCompositionDto | null;
 }
 
 export class PenpalActiveDto {

@@ -13,6 +13,7 @@ function counterpart(id: string, cityName?: string) {
     id,
     nickname: `旅人${id}`,
     city: cityName ? { id: `city-${id}`, name: cityName, countryCode: 'CN' } : null,
+    avatar: null,
   };
 }
 

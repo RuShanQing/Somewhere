@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ReceptionMode } from '@prisma/client';
 import { AccountService } from '../auth/account.service';
+import { defaultAvatarFor, type AvatarComposition } from './domain/avatar';
 import type { CitySummary } from './profile.types';
 import { ProfileRepository, type ProfileWithCity } from './repositories/profile.repository';
 
@@ -11,6 +12,7 @@ export interface MailProfile {
   cityId: string | null;
   city: CitySummary | null;
   receptionMode: ReceptionMode;
+  avatar: AvatarComposition | null;
 }
 
 /**
@@ -60,6 +62,22 @@ export class ProfileReader {
     return this.findMailProfiles(accounts.map((account) => account.id));
   }
 
+  /**
+   * 返回每个用户的有效头像组合：已定制用其组合，未定制用确定性默认。
+   * 供故事作者等不暴露 userId 的公开场景服务端解析头像。
+   */
+  async findResolvedAvatars(userIds: string[]): Promise<Map<string, AvatarComposition>> {
+    const uniqueIds = Array.from(new Set(userIds));
+    const profiles = await this.profiles.findManyByUserIds(uniqueIds);
+    const byUserId = new Map(profiles.map((profile) => [profile.userId, profile]));
+    return new Map(
+      uniqueIds.map((userId) => {
+        const raw = byUserId.get(userId)?.avatar as AvatarComposition | null | undefined;
+        return [userId, raw ?? defaultAvatarFor(userId)];
+      }),
+    );
+  }
+
   private toMailProfile(
     userId: string,
     nickname: string,
@@ -77,6 +95,7 @@ export class ProfileReader {
           }
         : null,
       receptionMode: profile?.receptionMode ?? 'OPEN',
+      avatar: (profile?.avatar as AvatarComposition | null) ?? null,
     };
   }
 }

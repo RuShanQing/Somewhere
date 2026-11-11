@@ -6,6 +6,8 @@ import type { AuthenticatedUser } from '../../common/http/request.types';
 import { AccountService } from '../auth/account.service';
 import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { CityService } from '../profile/city.service';
+import { ProfileReader } from '../profile/profile-reader.service';
+import type { AvatarCompositionDto } from '../../common/http/avatar-composition.dto';
 import { ApprovedStoryReader } from './approved-story-reader.service';
 import {
   excerptOf,
@@ -48,6 +50,7 @@ export class StoryService {
     private readonly publicStories: ApprovedStoryReader,
     private readonly cities: CityService,
     private readonly accounts: AccountService,
+    private readonly profiles: ProfileReader,
     private readonly notificationWriter: NotificationWriter,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -191,13 +194,14 @@ export class StoryService {
 
     const hasMore = rows.length > limit;
     const visible = hasMore ? rows.slice(0, limit) : rows;
-    const [cityById, nicknameById] = await Promise.all([
+    const [cityById, nicknameById, avatarById] = await Promise.all([
       this.loadCities(visible),
       this.loadNicknames(visible),
+      this.loadAuthorAvatars(visible),
     ]);
 
     const items = visible.map((story) =>
-      this.toPublicItem(story, this.cityFor(story, cityById), nicknameById),
+      this.toPublicItem(story, this.cityFor(story, cityById), nicknameById, avatarById),
     );
     const last = visible.at(-1);
     return {
@@ -214,9 +218,10 @@ export class StoryService {
     if (!story || !story.publishedAt) {
       throw AppError.resourceNotAccessible();
     }
-    const [city, nicknameById] = await Promise.all([
+    const [city, nicknameById, avatarById] = await Promise.all([
       this.requireCity(story.cityId, false),
       this.loadNicknames([story]),
+      this.loadAuthorAvatars([story]),
     ]);
     return {
       id: story.id,
@@ -225,6 +230,7 @@ export class StoryService {
       topicTags: story.topicTags,
       acceptsPassageInvites: story.inviteOptIn,
       authorNickname: nicknameById.get(story.authorId) ?? '远方作者',
+      authorAvatar: avatarById.get(story.authorId)!,
       city: this.toCity(city),
       publishedAt: story.publishedAt.toISOString(),
     };
@@ -397,6 +403,13 @@ export class StoryService {
     return new Map(accounts.map((account) => [account.id, account.nickname]));
   }
 
+  /** 服务端解析作者有效头像（未定制用默认），不暴露作者 ID。 */
+  private async loadAuthorAvatars(
+    rows: Story[],
+  ): Promise<ReadonlyMap<string, AvatarCompositionDto>> {
+    return this.profiles.findResolvedAvatars(rows.map((story) => story.authorId));
+  }
+
   private cityFor(story: Story, cityById: Map<string, City>): City {
     const city = cityById.get(story.cityId);
     if (!city) {
@@ -431,6 +444,7 @@ export class StoryService {
     story: Story,
     city: City,
     nicknameById: Map<string, string>,
+    avatarById: ReadonlyMap<string, AvatarCompositionDto>,
   ): PublicStoryItemDto {
     if (!story.publishedAt) {
       throw AppError.resourceNotAccessible();
@@ -441,6 +455,7 @@ export class StoryService {
       excerpt: excerptOf(story.body),
       topicTags: story.topicTags,
       authorNickname: nicknameById.get(story.authorId) ?? '远方作者',
+      authorAvatar: avatarById.get(story.authorId)!,
       city: this.toCity(city),
       publishedAt: story.publishedAt.toISOString(),
     };

@@ -825,3 +825,68 @@ Story `topicTags` 是自由文本，公开 API 按精确标签过滤；映射只
 - `specs/17-world-literature.md` 增加 §10 发布门槛与 AC-81～85；`specs/00-index.md` 更新状态。
 - `docs/testing.md` §51 记录最终门禁、定向证据、失败与未执行项。
 - 本任务不新增产品功能，不修改选稿规则，不删除或放宽既有测试。
+
+## 20. 当前任务：TASK-AVATAR 定制头像（2026-11-11）
+
+状态：**DONE · PASS**（2026-11-11）
+
+任务类型：P1 前端 + Profile 扩展（任务 A）
+
+变更授权：用户 2026-11-11 经 `/grill-with-docs` 设计访谈确认共识，并以 `/implement` 明确批准「先验收 LIT-08 + 批准任务 A，然后直接实施任务 A」。
+
+### 20.1 LIT-08 验收确认
+
+- 用户 2026-11-11 接受 TASK-LIT-08 综合验收结论（§19）：功能与原创测试数据验收完成，`pnpm verify` 11/11、E2E 54/54、契约 62 条路径、26 条迁移无漂移。
+- 真实文学内容发布门槛仍 **NOT READY**（无真实批准内容），属内容运营事项，不阻断任务 A。
+- 本轮仅新增设计文档（`GLOSSARY.md`、`docs/adr/0001`、`0002`、`specs/18-encounters.md`）与修订 `specs/03-profiles.md`、`specs/00-index.md`，未改业务代码，LIT-08 门禁结论仍成立。
+
+### 20.2 任务 A 范围（按 specs/18-encounters.md）
+
+- 程序化 SVG 部件拼装定制头像（ADR-0002）：无上传、无 AI 生成；黑白灰主体 + 橙/电光蓝/柠檬黄点缀；半身圆形构图。
+- 后端：`profiles.avatar` 组合列 + 迁移；`GET /avatar/catalog` 公开部件目录；`GET/PATCH /profile/me` 扩展 `avatar`；组合校验与默认头像纯函数。
+- 前端：共享 `UserAvatar` 组件 + 部件库；定制器独立路由 `/settings/avatar`；设置页入口；故事/共途/信友/明信片/设置展示点统一接入。
+- 验收：AC-01～AC-10（ENC-11）；契约/架构/体积门禁同步；旧回归通过。
+- **任务 B（相遇推荐与偏好）本轮不实施**，待后续单独批准。
+
+### 20.3 约束
+
+- 部件 ID 与色板只增不删；组合 JSON 服务端白名单校验；任意合法组合天然合规（部件库即审核边界）。
+- 匿名故事仍匿名标识，不显示头像；公开接口不返回邮箱/坐标/角色。
+- CSS 预算余量约 1.2 KB：定制器独立路由代码分割，单组件样式 scoped；实施先腾预算或申请上调。
+- 测试从外部观察（HTTP 集成 + E2E），纯函数单元锁定校验/默认头像；不删旧断言、不放宽权限。
+
+### 20.4 验收映射（specs/18-encounters.md ENC-11 任务 A）
+
+| 验收 | 证据 |
+|---|---|
+| AC-01 保存合法组合持久读取 | 集成 `avatar.spec`「保存合法组合后可持久读取」；E2E `avatar.spec` 定制→保存→刷新 |
+| AC-02 非法组合 422 不落库 | 集成 `avatar.spec`「白名单外部件/越界色板/非法版本/多余字段均 422 且不落库」 |
+| AC-03 传 null 恢复默认 | 集成 `avatar.spec`「传 null 恢复默认」；E2E 恢复默认；Web 单元默认头像确定性 |
+| AC-04 部件目录公开可读 | 集成 `avatar.spec` catalog；契约 `AvatarCatalogDto` |
+| AC-05 旧组合只增不删可渲染 | Web 单元 `avatar.spec` 渲染；部件/色板只增不删设计 |
+| AC-06 各展示点统一头像 | E2E `avatar-display.spec` 故事作者/共途对方；集成 passage/penpal/postcard/archive 字段断言 |
+| AC-07 公开故事作者头像与昵称 | E2E `avatar-display.spec` authorAvatar 反映定制且不暴露作者 ID；匿名作者属暂缓项 |
+| AC-08 390px/键盘/reduced-motion | E2E `avatar.spec` 390px 无溢出 + 键盘 Space 选择 |
+| AC-09 合法组合免逐张审核 | 集成白名单校验；部件库即审核边界 |
+| AC-10 契约/架构 | `pnpm test:contract` 63 路径；`pnpm test:architecture` 6 项 |
+
+### 20.5 实际执行
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm verify`（`VERIFY_TASK=E2E_TASK=TASK-AVATAR`） | **PASS：11/11，exit 0** |
+| API 单元 | PASS：47 文件 / 319 用例（新增 avatar-domain 12） |
+| Web 单元 | PASS：26 文件 / 187 用例（新增 avatar 7） |
+| 集成 | PASS：30 文件 / 306 用例（新增 avatar 5） |
+| 契约 | PASS：63 条路径，客户端逐字节一致 |
+| E2E | PASS：58 条（新增 avatar 2 + avatar-display 2） |
+| `check:web-bundle` / `check:web-css` | PASS：entry 125.3/160、JS 348.9/400、CSS 63.9/64；CSS 护栏 3 项 |
+
+证据：`artifacts/verification/TASK-AVATAR/verify/2026-11-11T07-57-39-051Z`；截图 `artifacts/verification/TASK-AVATAR/e2e/`。
+
+### 20.6 文档同步与遗留
+
+- 同步：`specs/18-encounters.md`（AC-07 修正）、`specs/03-profiles.md`、`specs/00-index.md`、`docs/architecture.md` §13.27、`docs/testing.md` §52、`GLOSSARY.md`、`docs/adr/0001`/`0002`。
+- 未执行：`pnpm test:visual`（基线仅发现页空态/地图/登录/404，不受头像改动影响）。
+- 遗留：任务 B（相遇推荐与偏好）未实现，待单独批准；草稿收件人头像本轮为默认渲染；CSS 余量约 0.1 KB，后续页面需先腾预算。
+- 偏離说明：全量套件高负载下曾偶发 notifications 404 与发现页冷启动超时，单独重跑均通过；`avatar-display` 初版测试污染已以自清理修复，最终门禁无失败、无跳过。

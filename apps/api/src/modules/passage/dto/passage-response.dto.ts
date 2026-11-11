@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { AvatarCompositionDto } from '../../../common/http/avatar-composition.dto';
 
 export const PASSAGE_KINDS = ['ONE_OFF', 'ONGOING', 'SEASONAL'] as const;
 export const PASSAGE_PROGRESS_STATUSES = ['ACTIVE', 'COMPLETED', 'ARCHIVED'] as const;
@@ -43,6 +44,9 @@ export class PassageCounterpartDto {
 
   @ApiProperty({ enum: PASSAGE_CONSENT_STATES, description: '对方当前通信意愿；不返回原因' })
   consentState!: (typeof PASSAGE_CONSENT_STATES)[number];
+
+  @ApiProperty({ type: () => AvatarCompositionDto, nullable: true, description: '对方定制头像组合；null 表示未定制' })
+  avatar!: AvatarCompositionDto | null;
 }
 
 export class PassagePermissionsDto {

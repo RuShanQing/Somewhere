@@ -1,0 +1,1 @@
+export { AvatarCompositionDto } from '../../../common/http/avatar-composition.dto';

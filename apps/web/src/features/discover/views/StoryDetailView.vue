@@ -8,6 +8,7 @@ import { REPORT_REASON_OPTIONS } from '../../../shared/safety/report-state';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
+import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { toFriendlyStoryMessage } from '../../../shared/story/messages';
 import { useAuthStore } from '../../../shared/stores/auth';
 
@@ -97,7 +98,10 @@ onMounted(loadStory);
     </div>
 
     <SectionCard v-else-if="story" :title="story.title" :description="`${story.city.name} · ${story.authorNickname}`">
-      <p class="story-meta">公开于 {{ formatDateTime(story.publishedAt) }}</p>
+      <p class="story-meta">
+        <UserAvatar :user-id="story.id" :avatar="story.authorAvatar" :size="28" label="作者头像" />
+        公开于 {{ formatDateTime(story.publishedAt) }}
+      </p>
       <p class="story-body">{{ story.body }}</p>
       <ul v-if="story.topicTags.length > 0" class="tag-list" aria-label="主题标签">
         <li v-for="tag in story.topicTags" :key="tag" class="tag">{{ tag }}</li>

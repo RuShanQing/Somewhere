@@ -1562,3 +1562,17 @@ CSS 预算由 30 KB 调到 48 KB：邮局视觉层与卡片/情境组件让 CSS 
 - 失败记录：长文 E2E 初次因 `getByText('正文结束')` 同时匹配正文与结束标记而严格模式失败，已改用 `getByLabel` 并复跑通过；根目录诊断脚本曾因 `@prisma/client` 解析失败，改在 `apps/api` 上下文执行成功，均非最终门禁失败。
 - 未执行：生产数据库/真实内容库的发布检查（未被授权，且尚无可核验的真实批准作品）。
 - 证据：`artifacts/verification/TASK-LIT-08/`、`artifacts/verification/TASK-LIT-08/verify/2026-11-11T03-24-58-256Z`。
+
+## 52. TASK-AVATAR 定制头像实测（2026-11-11）
+
+- 目标：实现 specs/18-encounters.md 任务 A（程序化 SVG 定制头像），不含任务 B（相遇推荐）。
+- 最终门禁：`pnpm verify`（`VERIFY_TASK=E2E_TASK=TASK-AVATAR`）**11/11，exit 0**。
+- 全量计数：API 单元 47 文件 / 319 用例；Web 单元 26 文件 / 187 用例；集成 30 文件 / 306 用例；契约 63 条路径；E2E 58 条；架构 6 项；smoke 32 项；CSS 3 项。
+- 新增测试：`avatar-domain.spec.ts`（API 纯函数 12 例：目录/组合校验/默认头像）；`avatar.spec.ts`（API 集成 5 例：catalog/保存持久/恢复默认/白名单 422/账号隔离）；`avatar.spec.ts`（Web 单元 7 例：解析/SVG 渲染/data URI/UserAvatar 组件）；E2E `avatar.spec.ts` 2 例（定制→保存→刷新→恢复默认、390px 键盘）与 `avatar-display.spec.ts` 2 例（故事作者头像服务端解析、共途对方头像）。
+- 契约：`ProfileResponseDto`/`UpdateProfileDto` 增 `avatar`；`PassageCounterpartDto`/`PenpalCounterpartDto`/`PostcardParticipantDto`/`ArchiveItemDto.counterpart` 增 `avatar`；`PublicStoryItemDto`/`PublicStoryDetailDto` 增服务端解析的 `authorAvatar`（不暴露作者 ID）；新增 `GET /avatar/catalog`。`AvatarCompositionDto` 放 `common/http` 避免跨模块 DTO 导入。
+- 数据库：新增迁移 `20261111140000_add_profile_avatar`（`profiles.avatar JSONB` 可空），共 27 条；`migrate diff` 为 empty migration。
+- 体积：entry 125.3/160、JS 348.9/400、CSS 63.9/64 KB；定制器独立路由代码分割，展示点复用 UserAvatar 未新增全局 CSS。
+- 测试隔离修复：`avatar-display.spec.ts` 初版留下已审核故事与进行中共途，污染全套件后续“发现/共途空态”断言；已补故事撤回与共途归档自清理，复跑全量 E2E 通过。
+- 偶发记录：高负载下全量套件曾出现 notifications 404 用例与发现页冷启动超时偶发失败，单独重跑均通过；最终全量门禁无失败、无跳过。
+- 未执行：`pnpm test:visual`（视觉基线仅截发现页空态/地图/登录/404，头像改动不影响这些基线；且基线为机器特定）。
+- 证据：`artifacts/verification/TASK-AVATAR/verify/2026-11-11T07-57-39-051Z`；截图 `artifacts/verification/TASK-AVATAR/e2e/`（avatar-customizer、avatar-story-detail、avatar-passages 等）。

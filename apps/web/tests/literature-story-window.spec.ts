@@ -43,6 +43,20 @@ function story(id: string, title: string): PublicStoryItem {
     excerpt: `摘要 ${title}`,
     topicTags: ['城市日常'],
     authorNickname: '测试作者',
+    authorAvatar: {
+      version: 1,
+      parts: {
+        face: 'face-round',
+        eyes: 'eyes-dot',
+        brows: 'brows-soft',
+        mouth: 'mouth-smile',
+        hair: 'hair-short',
+        accessory: 'none',
+        top: 'top-tee',
+        background: 'bg-plain',
+      },
+      colors: { accessory: 3, top: 3, background: 3 },
+    },
     city: { id: 'city-1', name: '测试城', countryCode: 'CN' },
     publishedAt: '2026-11-11T00:00:00.000Z',
   };

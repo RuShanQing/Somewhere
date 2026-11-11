@@ -10,6 +10,7 @@ import {
 } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
+import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { canPause, canResume, consentLabel, progressLabel } from '../passage-groups';
 import {
   toFriendlyPassageMessage,
@@ -239,6 +240,7 @@ onMounted(() => {
             <div>
               <dt>对方</dt>
               <dd>
+                <UserAvatar :user-id="passage.counterpart.id" :avatar="passage.counterpart.avatar" :size="28" label="对方头像" />
                 {{ passage.counterpart.nickname }}
                 <template v-if="passage.counterpart.city">
                   · {{ passage.counterpart.city.name }}

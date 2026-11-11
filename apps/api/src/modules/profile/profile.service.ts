@@ -8,6 +8,7 @@ import {
   normalizeNickname,
 } from '../../common/identity/nickname';
 import { CityService } from './city.service';
+import { validateAvatarComposition, type AvatarComposition } from './domain/avatar';
 import { isReceptionMode } from './domain/reception';
 import type { ProfileView } from './profile.types';
 import { ProfileRepository, type ProfileWithCity } from './repositories/profile.repository';
@@ -16,6 +17,7 @@ export interface UpdateProfileInput {
   nickname?: string;
   cityId?: string | null;
   receptionMode?: ReceptionMode;
+  avatar?: AvatarComposition | null;
 }
 
 @Injectable()
@@ -38,8 +40,9 @@ export class ProfileService {
     const hasNickname = input.nickname !== undefined;
     const hasCity = input.cityId !== undefined;
     const hasReceptionMode = input.receptionMode !== undefined;
+    const hasAvatar = input.avatar !== undefined;
 
-    if (!hasNickname && !hasCity && !hasReceptionMode) {
+    if (!hasNickname && !hasCity && !hasReceptionMode && !hasAvatar) {
       throw AppError.validation(['body:empty']);
     }
 
@@ -55,6 +58,13 @@ export class ProfileService {
       throw AppError.validation(['receptionMode:invalid']);
     }
 
+    if (hasAvatar && input.avatar !== null) {
+      const result = validateAvatarComposition(input.avatar);
+      if (!result.ok) {
+        throw AppError.validation(result.errors);
+      }
+    }
+
     // 先验证城市，避免昵称已更新但城市非法的半成功状态
     if (hasCity && input.cityId !== null) {
       const city = await this.cities.findById(input.cityId as string);
@@ -68,10 +78,11 @@ export class ProfileService {
     }
 
     const profile =
-      hasCity || hasReceptionMode
+      hasCity || hasReceptionMode || hasAvatar
         ? await this.profiles.upsert(user.id, {
             cityId: input.cityId,
             receptionMode: input.receptionMode,
+            avatar: input.avatar,
           })
         : await this.profiles.findByUserId(user.id);
 
@@ -88,6 +99,7 @@ export class ProfileService {
       nickname,
       city: profile?.city ? { id: profile.city.id, name: profile.city.name, countryCode: profile.city.countryCode } : null,
       receptionMode: profile?.receptionMode ?? 'OPEN',
+      avatar: (profile?.avatar as AvatarComposition | null) ?? null,
     };
   }
 }

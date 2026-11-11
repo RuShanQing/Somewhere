@@ -113,6 +113,7 @@ async function verifyStory(item: PublicStoryItem): Promise<PublicStoryItem | nul
       excerpt: detail.body.slice(0, 140),
       topicTags: detail.topicTags,
       authorNickname: detail.authorNickname,
+      authorAvatar: detail.authorAvatar,
       city: detail.city,
       publishedAt: detail.publishedAt,
     };
@@ -282,6 +283,7 @@ onMounted(() => {
         excerpt: detail.body.slice(0, 140),
         topicTags: detail.topicTags,
         authorNickname: detail.authorNickname,
+        authorAvatar: detail.authorAvatar,
         city: detail.city,
         publishedAt: detail.publishedAt,
       };

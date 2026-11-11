@@ -185,6 +185,26 @@ export interface paths {
         patch: operations["ProfileController_update"];
         trace?: never;
     };
+    "/api/v1/avatar/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 头像部件目录
+         * @description 公开可读；返回维度部件与点缀色板，只增不删。
+         */
+        get: operations["AvatarController_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/post-office/summary": {
         parameters: {
             query?: never;
@@ -1457,6 +1477,40 @@ export interface components {
              */
             countryCode: string;
         };
+        AvatarCompositionDto: {
+            /**
+             * @description 部件库版本
+             * @example 1
+             */
+            version: number;
+            /**
+             * @description 每个维度一个部件 ID
+             * @example {
+             *       "face": "face-round",
+             *       "eyes": "eyes-dot",
+             *       "brows": "brows-soft",
+             *       "mouth": "mouth-smile",
+             *       "hair": "hair-short",
+             *       "accessory": "none",
+             *       "top": "top-tee",
+             *       "background": "bg-plain"
+             *     }
+             */
+            parts: {
+                [key: string]: string;
+            };
+            /**
+             * @description 点缀槽位的色板索引
+             * @example {
+             *       "accessory": 0,
+             *       "top": 1,
+             *       "background": 3
+             *     }
+             */
+            colors: {
+                [key: string]: number;
+            };
+        };
         ProfileResponseDto: {
             /**
              * @description 用户 ID（UUID）
@@ -1476,6 +1530,8 @@ export interface components {
              * @enum {string}
              */
             receptionMode: "OPEN" | "RESTING" | "CLOSED";
+            /** @description 定制头像组合；null 表示未定制，前端用确定性默认头像 */
+            avatar: components["schemas"]["AvatarCompositionDto"] | null;
         };
         UpdateProfileDto: {
             /**
@@ -1494,6 +1550,37 @@ export interface components {
              * @enum {string}
              */
             receptionMode?: "OPEN" | "RESTING" | "CLOSED";
+            /** @description 定制头像组合；传 null 表示恢复默认头像。部件 ID 与色板由服务端白名单校验 */
+            avatar?: components["schemas"]["AvatarCompositionDto"] | null;
+        };
+        AvatarCatalogSlotDto: {
+            /**
+             * @description 维度名
+             * @example face
+             */
+            slot: string;
+            /** @description 该维度可选部件 ID（只增不删） */
+            parts: string[];
+        };
+        AvatarCatalogPaletteDto: {
+            /**
+             * @description 点缀槽位名
+             * @example top
+             */
+            slot: string;
+            /** @description 可选点缀色（只增不删） */
+            colors: string[];
+        };
+        AvatarCatalogDto: {
+            /**
+             * @description 部件库版本
+             * @example 1
+             */
+            version: number;
+            /** @description 部件维度目录 */
+            slots: components["schemas"]["AvatarCatalogSlotDto"][];
+            /** @description 点缀色板目录 */
+            palettes: components["schemas"]["AvatarCatalogPaletteDto"][];
         };
         IncomingSummaryDto: {
             /** @description 明信片 ID */
@@ -1555,6 +1642,8 @@ export interface components {
             id: string;
             /** @description 公开昵称 */
             nickname: string;
+            /** @description 定制头像组合；null 表示未定制 */
+            avatar: components["schemas"]["AvatarCompositionDto"] | null;
         };
         PostcardDraftResponseDto: {
             /** @description 草稿 ID */
@@ -1723,6 +1812,8 @@ export interface components {
              * @enum {string}
              */
             consentState: "ALLOW" | "PAUSED" | "CLOSED";
+            /** @description 对方定制头像组合；null 表示未定制 */
+            avatar: components["schemas"]["AvatarCompositionDto"] | null;
         };
         PassagePermissionsDto: {
             /** @description 当前是否允许开展新的共途通信；由进度与双方意愿共同决定 */
@@ -2112,6 +2203,8 @@ export interface components {
             topicTags: string[];
             /** @description 作者公开昵称；不返回邮箱或用户 ID */
             authorNickname: string;
+            /** @description 作者有效头像组合（服务端解析，未定制用默认）；不返回用户 ID */
+            authorAvatar: components["schemas"]["AvatarCompositionDto"];
             city: components["schemas"]["StoryCityDto"];
             /** @description 公开时间（UTC ISO 8601） */
             publishedAt: string;
@@ -2134,6 +2227,8 @@ export interface components {
             acceptsPassageInvites: boolean;
             /** @description 作者公开昵称 */
             authorNickname: string;
+            /** @description 作者有效头像组合（服务端解析） */
+            authorAvatar: components["schemas"]["AvatarCompositionDto"];
             city: components["schemas"]["StoryCityDto"];
             /** @description 公开时间（UTC ISO 8601） */
             publishedAt: string;
@@ -2202,6 +2297,8 @@ export interface components {
             nickname: string;
             /** @description 对方公开城市 */
             city: components["schemas"]["PenpalCityDto"] | null;
+            /** @description 对方定制头像组合；null 表示未定制 */
+            avatar: components["schemas"]["AvatarCompositionDto"] | null;
         };
         PenpalActiveDto: {
             counterpart: components["schemas"]["PenpalCounterpartDto"];
@@ -2964,6 +3061,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AvatarController_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 部件目录 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvatarCatalogDto"];
                 };
             };
         };

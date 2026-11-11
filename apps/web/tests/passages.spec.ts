@@ -25,6 +25,7 @@ function passage(overrides: Partial<PassageSummary> = {}): PassageSummary {
       nickname: '虚构旅人',
       city: { id: 'city-1', name: '虚构城市', countryCode: 'CN' },
       consentState: 'ALLOW',
+      avatar: null,
     },
     permissions: { canSend: true },
     ...overrides,

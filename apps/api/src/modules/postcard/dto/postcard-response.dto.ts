@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { AvatarCompositionDto } from '../../../common/http/avatar-composition.dto';
 
 export class PostcardCityDto {
   @ApiProperty({ description: '城市 ID' })
@@ -17,6 +18,9 @@ export class PostcardParticipantDto {
 
   @ApiProperty({ description: '公开昵称' })
   nickname!: string;
+
+  @ApiProperty({ type: () => AvatarCompositionDto, nullable: true, description: '定制头像组合；null 表示未定制' })
+  avatar!: AvatarCompositionDto | null;
 }
 
 export class RecipientResponseDto {

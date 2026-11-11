@@ -203,6 +203,7 @@ export class PassageService {
         nickname: counterpartProfile?.nickname ?? '一位旅人',
         city: counterpartProfile?.city ?? null,
         consentState: counterpart?.consentState ?? 'CLOSED',
+        avatar: counterpartProfile?.avatar ?? null,
       },
       permissions: {
         canSend:

@@ -217,6 +217,7 @@ model Profile {
   userId        String        @id @map("user_id") @db.Uuid
   cityId        String?       @map("city_id") @db.Uuid
   receptionMode ReceptionMode @default(OPEN) @map("reception_mode")
+  avatar        Json?         @map("avatar")
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)

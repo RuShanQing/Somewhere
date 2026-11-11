@@ -41,6 +41,7 @@
 | 发现：城市故事站 | [06-city-stories.md](06-city-stories.md) | P0 |
 | 发现：世界记忆地图（仅产品功能） | [07-world-memory-map.md](07-world-memory-map.md) | P0 |
 | 发现：世界来信（可信文学、UTC 每日轮换） | [17-world-literature.md](17-world-literature.md) | P1（V1.0 功能与综合验收完成；发布待真实内容人工批准） |
+| 发现：相遇推荐 + 设置：定制头像与相遇偏好 | [18-encounters.md](18-encounters.md) | P1（任务 A 定制头像已实现 TASK-AVATAR；任务 B 相遇推荐未实现） |
 | 发现：善意的接力 | [08-goodwill-relay.md](08-goodwill-relay.md) | P1 |
 | 共途：共同经历 / 停泊 / 续程 / 归档 | [09-shared-passage.md](09-shared-passage.md) | P0 |
 | 共途：双向信友联系 | [10-penpals.md](10-penpals.md) | P0 |
