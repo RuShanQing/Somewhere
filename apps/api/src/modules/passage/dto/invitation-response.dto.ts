@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export const INVITATION_DIRECTIONS = ['INCOMING', 'OUTGOING'] as const;
+export const INVITATION_SOURCES = ['STORY', 'CONTINUE', 'ENCOUNTER'] as const;
 export const INVITATION_STATES = [
   'PENDING',
   'ACCEPTED',
@@ -42,6 +43,9 @@ export class InvitationDto {
 
   @ApiProperty({ enum: INVITATION_STATES, description: '邀请状态' })
   state!: (typeof INVITATION_STATES)[number];
+
+  @ApiProperty({ enum: INVITATION_SOURCES, description: '邀请来源：故事 / 续程（含信友）/ 相遇' })
+  source!: (typeof INVITATION_SOURCES)[number];
 
   @ApiProperty({ description: '共同主题；不包含信件正文' })
   topic!: string;

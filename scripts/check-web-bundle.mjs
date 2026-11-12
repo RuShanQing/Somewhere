@@ -5,13 +5,14 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const assetsDir = resolve(root, 'apps/web/dist/assets');
 
-// 当前实测：entry 124.9 KB、JS 总量 329.1 KB、CSS 60.9 KB。
+// 当前实测：entry 125.7 KB、JS 总量 359.6 KB、CSS 64.8 KB。
 // CSS 预算在 PO-UX-05 从 30 KB 调到 48 KB；TASK-LIT-06 新增完整文学首页/档案/阅读页
-// 后升到 64 KB（scoped 样式仍按分片产出）。新预算保留约 3 KB 余量。
+// 后升到 64 KB；TASK-ENCOUNTER 新增相遇页与相遇偏好表单后升到 68 KB（scoped 样式仍按分片产出）。
+// 新预算保留约 3 KB 余量。
 const BUDGETS = {
   entryKb: 160,
   jsTotalKb: 400,
-  cssTotalKb: 64,
+  cssTotalKb: 68,
 };
 
 function toKb(bytes) {

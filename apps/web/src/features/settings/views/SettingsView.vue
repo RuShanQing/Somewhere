@@ -14,6 +14,7 @@ import { formatDateTime } from '../../../shared/format/postcard';
 import { RECEPTION_OPTIONS } from '../../../shared/profile/reception';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
+import EncounterPreferencesForm from '../components/EncounterPreferencesForm.vue';
 import { useAuthStore } from '../../../shared/stores/auth';
 
 interface SettingsForm {
@@ -249,6 +250,8 @@ onMounted(loadSettings);
 
       <p v-else class="empty-description">还没有封锁任何用户。</p>
     </section>
+
+    <EncounterPreferencesForm v-if="!isLoading && !loadError" />
   </div>
 </template>
 

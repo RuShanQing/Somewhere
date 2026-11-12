@@ -890,3 +890,66 @@ Story `topicTags` 是自由文本，公开 API 按精确标签过滤；映射只
 - 未执行：`pnpm test:visual`（基线仅发现页空态/地图/登录/404，不受头像改动影响）。
 - 遗留：任务 B（相遇推荐与偏好）未实现，待单独批准；草稿收件人头像本轮为默认渲染；CSS 余量约 0.1 KB，后续页面需先腾预算。
 - 偏離说明：全量套件高负载下曾偶发 notifications 404 与发现页冷启动超时，单独重跑均通过；`avatar-display` 初版测试污染已以自清理修复，最终门禁无失败、无跳过。
+
+## 21. 当前任务：TASK-ENCOUNTER 相遇推荐与偏好（2026-11-11）
+
+状态：**DONE · PASS**（2026-11-12）
+
+任务类型：P1 新 EncounterModule + Profile 扩展 + 邀请第四来源（任务 B）
+
+变更授权：用户 2026-11-11 明确「批准任务 B」。范围按 specs/18-encounters.md ENC-05～ENC-10 与 AC-11～AC-25；依赖任务 A 的 UserAvatar（已完成）。
+
+### 21.1 范围
+
+- Profile 扩展：`languages`/`topicTags`/`gender`/`ageBand` + `encounter_preferences`（participate、excludedCityIds）；经 `PATCH /profile/me` 写入；gender/ageBand 只进不出。
+- 新 EncounterModule（发现域，只读 Reader/Policy）：候选池谓词 + 每日确定性选择（每日 3 张、30 天冷却、拒绝双向永久排除）；`encounter_views` 表；`GET /encounters/daily`。
+- 邀请第四来源「相遇」：`passage_invitations.source` 枚举 + 迁移；复用邀请状态机/限额/过期。
+- Web：发现「相遇」子栏目 + 设置「相遇偏好」区块。
+
+### 21.2 约束
+
+- 架构 avoiding 循环：相遇邀请 HTTP 入口放 EncounterModule（调用 PassageModule 导出的邀请服务），参照 TASK-017 信友入口先例；EncounterModule 只读 ProfileReader/BlockPolicy/PassageReader，不直读他人表。
+- 性别/年龄任何非本人接口不返回；推荐卡字段白名单；封锁优先；404 不枚举。
+- 测试从外部观察（HTTP 集成 + E2E）+ 纯函数单元；不删旧断言、不放宽权限。
+
+### 21.3 验收映射（specs/18-encounters.md ENC-11 任务 B）
+
+| 验收 | 证据 |
+|---|---|
+| AC-11 偏好保存/读取、词表/范围/上限 422 | 集成 `encounters.spec`「AC-11」；单元 `encounter-fields.spec` |
+| AC-12 gender/ageBand 只进不出 | 集成「AC-12」+ 契约 EncounterCardDto 隐私断言 |
+| AC-13 参与开关双向 | 集成「AC-13 双向」+「AC-13/14」 |
+| AC-14 休眠原因与偏好保留 | 集成「AC-13/14 休眠原因」 |
+| AC-15 过滤矩阵 | 集成「AC-15 语言/话题/性别/年龄/排除地区」+「未归档共途」；单元 `encounter-pool.spec` |
+| AC-16 每日 3 张确定性、空态 | 集成「AC-15/16/18」；单元每日选择；E2E 闭环 |
+| AC-17 失格移除不补选、冷却、拒绝永久排除 | 集成「AC-17 拒绝双向永久排除」；冷却由单元谓词锁定 |
+| AC-18 推荐卡字段白名单 | 集成「AC-15/16/18」+ 契约；E2E |
+| AC-19 相遇邀请防枚举/资格/限额/主题 | 集成「AC-19/20/21」 |
+| AC-20 接受创建共途 | 集成「AC-19/20/21」+ E2E 闭环 |
+| AC-21 每日限额全来源共享 | 集成「AC-19/20/21」（第 3 次 429） |
+| AC-22 发现「相遇」子栏目、四主导航不变、设置偏好区块 | E2E「AC-22」 |
+| AC-23 封锁双向排除、解除恢复 | 集成「AC-15/23」 |
+| AC-24 迁移重放、来源约束、旧回归 | 集成「AC-24」+ 全量回归 317；migrate diff empty |
+| AC-25 契约/架构 | `pnpm test:contract` 65 路径；`pnpm test:architecture` 6 项 |
+
+### 21.4 实际执行
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm verify`（`VERIFY_TASK=E2E_TASK=TASK-ENCOUNTER`，NODE_ENV 未设） | **PASS：11/11，exit 0** |
+| API 单元 | PASS：49 文件 / 337 用例（新增 encounter-pool 11 + encounter-fields 7） |
+| Web 单元 | PASS：26 文件 / 187 用例 |
+| 集成 | PASS：31 文件 / 317 用例（新增 encounters 11） |
+| 契约 | PASS：65 条路径，客户端逐字节一致 |
+| E2E | PASS：60 条（新增 encounters 2） |
+| `check:web-bundle` / `check:web-css` | PASS：entry 125.7/160、JS 359.6/400、CSS 64.8/68；CSS 护栏 3 项 |
+
+证据：`artifacts/verification/TASK-ENCOUNTER/verify/2026-11-12T03-52-06-313Z`；截图 `artifacts/verification/TASK-ENCOUNTER/e2e/`。
+
+### 21.5 文档同步与遗留
+
+- 同步：`specs/18-encounters.md`（状态 + ENC-07/09 邀请入口偏离 + ENC-08 范围列）、`specs/03-profiles.md`、`specs/00-index.md`、`docs/architecture.md` §13.28 与模块/数据模型表、`docs/testing.md` §53、`scripts/check-web-bundle.mjs`（CSS 预算 68）。
+- 架构偏离：相遇邀请入口 `POST /encounters/invitations`（EncounterModule）而非原设计 `POST /invitations` 三选一，避免 Passage⇄Encounter 循环（参照 TASK-017）。
+- 未执行：`pnpm test:visual`（基线不受本次改动影响）。
+- 遗留：冷却窗口（30 天）与次日换新由纯函数单元锁定，未做跨日 E2E（需时间推进）；匿名作者头像属暂缓项；CSS 余量约 3.2 KB。
+- 环境记录：验证须保持 NODE_ENV 未设（production 会触发 test-db 保护并改变 Vue 测试行为）；E2E `getByLabel('城市')` 统一改 exact 匹配以避免偏好表单子串冲突。

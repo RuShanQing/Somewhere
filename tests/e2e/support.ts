@@ -56,7 +56,7 @@ export function sessionCookieFrom(
 
 /** 在设置页选择城市列表中的第一个城市并保存。 */
 export async function chooseFirstCityAndSave(page: Page): Promise<string> {
-  const citySelect = page.getByLabel('城市');
+  const citySelect = page.getByLabel('城市', { exact: true });
   const firstOption = citySelect.locator('option').nth(1);
   const cityId = await firstOption.getAttribute('value');
   if (!cityId) {

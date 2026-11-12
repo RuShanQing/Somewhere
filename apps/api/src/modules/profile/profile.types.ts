@@ -1,4 +1,5 @@
 import type { ReceptionMode } from '@prisma/client';
+import type { AgeBandValue, GenderValue } from '../../common/identity/encounter-options';
 import type { AvatarComposition } from './domain/avatar';
 
 export interface CitySummary {
@@ -7,10 +8,22 @@ export interface CitySummary {
   countryCode: string;
 }
 
+export interface EncounterPreferencesView {
+  participate: boolean;
+  excludedCityIds: string[];
+  genderRange: string[];
+  ageBandRange: string[];
+}
+
 export interface ProfileView {
   userId: string;
   nickname: string;
   city: CitySummary | null;
   receptionMode: ReceptionMode;
   avatar: AvatarComposition | null;
+  languages: string[];
+  topicTags: string[];
+  gender: GenderValue | null;
+  ageBand: AgeBandValue | null;
+  encounterPreferences: EncounterPreferencesView;
 }

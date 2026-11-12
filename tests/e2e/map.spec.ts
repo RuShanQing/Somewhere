@@ -21,7 +21,7 @@ test('MAP AC-05 城市入口与故事站指向同一 Story ID，撤回后同时�
 
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /发现/ }).click();
   await page.getByRole('link', { name: '写一段城市故事' }).click();
-  const citySelect = page.getByLabel('城市');
+  const citySelect = page.getByLabel('城市', { exact: true });
   await expect(citySelect).not.toHaveValue('');
   // 选项文案是「城市名 · 国家代码」，地图入口只显示城市名
   const cityOptionText = (await citySelect.locator('option:checked').textContent())?.trim() ?? '';

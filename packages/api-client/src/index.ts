@@ -13,7 +13,14 @@ export type Profile = components['schemas']['ProfileResponseDto'];
 export type UpdateProfileInput = components['schemas']['UpdateProfileDto'];
 export type AvatarComposition = components['schemas']['AvatarCompositionDto'];
 export type AvatarCatalog = components['schemas']['AvatarCatalogDto'];
+export type EncounterCard = components['schemas']['EncounterCardDto'];
+export type DailyEncounters = components['schemas']['DailyEncountersDto'];
+export type EncounterPreferences = components['schemas']['EncounterPreferencesDto'];
+export type CreateEncounterInvitationInput = components['schemas']['CreateEncounterInvitationDto'];
+export type EncounterInvitationResult = components['schemas']['EncounterInvitationResultDto'];
 export type ReceptionMode = Profile['receptionMode'];
+export type GenderValue = NonNullable<UpdateProfileInput['gender']>;
+export type AgeBandValue = NonNullable<UpdateProfileInput['ageBand']>;
 export type PostOfficeSummary = components['schemas']['PostOfficeSummaryDto'];
 export type PostcardRecipient = components['schemas']['RecipientResponseDto'];
 export type PostcardDraft = components['schemas']['PostcardDraftResponseDto'];
@@ -212,6 +219,8 @@ export interface ApiClient {
   profileMe(): Promise<Profile>;
   updateProfile(input: UpdateProfileInput): Promise<Profile>;
   avatarCatalog(): Promise<AvatarCatalog>;
+  encountersDaily(): Promise<DailyEncounters>;
+  createEncounterInvitation(input: CreateEncounterInvitationInput): Promise<EncounterInvitationResult>;
   postOfficeSummary(): Promise<PostOfficeSummary>;
   postcardRecipients(passageId?: string): Promise<PostcardRecipient[]>;
   postcardDrafts(params?: PostcardListParams): Promise<PostcardDraft[]>;
@@ -353,6 +362,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     updateProfile: (input) =>
       request<Profile>('/api/v1/profile/me', { method: 'PATCH', body: input }),
     avatarCatalog: () => request<AvatarCatalog>('/api/v1/avatar/catalog'),
+    encountersDaily: () => request<DailyEncounters>('/api/v1/encounters/daily'),
+    createEncounterInvitation: (input) =>
+      request<EncounterInvitationResult>('/api/v1/encounters/invitations', { method: 'POST', body: input }),
     postOfficeSummary: () => request<PostOfficeSummary>('/api/v1/post-office/summary'),
     postcardRecipients: (passageId) =>
       request<PostcardRecipient[]>(

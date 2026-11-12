@@ -9,8 +9,9 @@
 - 最终门禁：`pnpm verify` 11/11、E2E 54/54、视觉 8/8、契约 62 条路径、Prisma 26 条迁移且无漂移；详见 `docs/testing.md` §51 与 `tasks/current.md` §19。
 - 文档位置：文学专题说明已从 `docs/literature-*.md` 归档到 `tasks/archive/literature-*.md`；当前权威状态以 `specs/17-world-literature.md`、`docs/architecture.md`、`docs/testing.md` 与 `tasks/current.md` 为准。
 - 发布状态：**NOT READY**。`content/literature/` 只有虚构示例与空 `review/`，没有真实 `approvals.json`、`approved/`、`rights/` 或人类正式批准记录；功能验收通过不等于真实文学内容已获授权。
-- 当前边界：单实例 Worker；CSS 预算 64 KB（TASK-AVATAR 后实测 63.9 KB）；公开 API 未接 CDN；故事窗只消费公开 Story API，不复制故事可见性规则。
-- 定制头像：`TASK-AVATAR` 已实现 specs/18-encounters.md 任务 A（程序化 SVG 部件拼装、`profiles.avatar` 组合存储、`GET /avatar/catalog`、共享 `UserAvatar` 组件、定制器 `/settings/avatar`、故事/共途/信友/明信片/档案展示点传播）；任务 B（相遇推荐与偏好）未实现。详见 §13.27。
+- 当前边界：单实例 Worker；CSS 预算 68 KB（TASK-ENCOUNTER 后实测 64.8 KB）；公开 API 未接 CDN；故事窗只消费公开 Story API，不复制故事可见性规则。
+- 定制头像：`TASK-AVATAR` 已实现 specs/18-encounters.md 任务 A（程序化 SVG 部件拼装、`profiles.avatar` 组合存储、`GET /avatar/catalog`、共享 `UserAvatar` 组件、定制器 `/settings/avatar`、故事/共途/信友/明信片/档案展示点传播）。详见 §13.27。
+- 相遇推荐：`TASK-ENCOUNTER` 已实现 specs/18-encounters.md 任务 B（Profile 偏好扩展、`encounter_preferences`/`encounter_views`、EncounterModule 每日确定性推荐、邀请第四来源 ENCOUNTER、发现「相遇」子栏目与设置偏好区块）。详见 §13.28。
 
 ## 1. 架构目标与优先级
 
@@ -77,7 +78,8 @@ somewhere/
 | 模块 | 唯一职责 | 公开给其他模块的服务 |
 |---|---|---|
 | AuthModule | 注册、登录、会话、身份和角色 | `SessionGuard`, `SessionService`, `AccountService`；`RoleService`（TASK-021）负责用户查找、角色变更与 `role_changes` 审计 |
-| ProfileModule | 昵称、城市、接信状态、定制头像组合与部件目录 | `CityService`, `ProfileReader`（含 `findResolvedAvatars`） |
+| ProfileModule | 昵称、城市、接信状态、定制头像组合与部件目录、相遇偏好 | `CityService`, `ProfileReader`（含 `findResolvedAvatars`、`listEncounterCandidates`、`findEncounterProfile`） |
+| EncounterModule | 相遇推荐（发现域）：候选池硬过滤 + 每日确定性选择 + 展示记录；相遇邀请入口 | 只读 `ProfileReader`/`BlockPolicy`/`PassageReader`；调用 `PassageInvitationService.createEncounter`；不反向被 Passage 依赖 |
 | PostcardModule | 草稿、发送、在途、收信、投递状态；回信引用；投递后触发共途完成对账 | `PostcardService`, `PostcardDeliveryService`, `PostcardReader`（只读窄接口，供 MemoryModule 读取已送达内容，不暴露正文给非参与者） |
 | DeliveryModule | 距离与延迟纯策略 | `DeliveryPolicy` |
 | StoryModule | 城市故事、审核状态与故事级邀请开关 | `ApprovedStoryReader`（公开故事与邀请目标窄读取）、`StoryReviewReader`（审核结论所需的最小字段） |
@@ -128,13 +130,15 @@ TASK-004 的实际安排：`DeliveryModule` 只导出纯 `DeliveryPolicy`；`Pos
 | `users` | id, email_normalized, password_hash, role, email_verified_at, created_at | 邮箱唯一、密码不可逆哈希；`role` 为 `USER | ADMIN` |
 | `sessions` | id, user_id, session_hash, expires_at, revoked_at | 不存明文 Cookie |
 | `cities` | id, name, country_code, centroid_lat, centroid_lon | 静态城市目录，仅用于城市级信息 |
-| `profiles` | user_id, nickname, city_id, languages, reception_mode | 公开资料不含邮箱 / 详细地址 |
+| `profiles` | user_id, nickname, city_id, reception_mode, avatar, languages, topic_tags, gender, age_band | 公开资料不含邮箱 / 详细地址；gender/age_band 只进不出 |
+| `encounter_preferences` | user_id, participate, excluded_city_ids, gender_range, age_band_range | TASK-ENCOUNTER；与 profiles 一对一；参与开关默认 false |
+| `encounter_views` | id, viewer_id, counterpart_id, shown_on | TASK-ENCOUNTER；每日推荐展示记录；`(viewer_id,counterpart_id,shown_on)` 唯一；不含正文 |
 | `postcards` | id, sender_id, receiver_id, passage_id?, reply_to_postcard_id?, origin_city_id, destination_city_id, body, status, sent_at, deliver_at, delivered_at | 在途不可读；发送后内容与时间不可变 |
 | `postcard_drafts` | id, owner_id, recipient_id?, body, updated_at | 仅作者读写；草稿不等于已寄出 |
 | `stories` | id, author_id, city_id, title, body, topic_tags, review_status, invite_opt_in, public_consent_at?, submitted_at?, reviewed_at?, published_at?, archived_at? | 故事站与地图使用同一表；仅 APPROVED 且已发布未归档对外；邀请开关默认 false |
 | `story_review_actions` | id, story_id, moderator_id, action, reason_code?, created_at | 故事审核审计；只追加，不向公众展示 |
 | `passages` | id, topic, kind, progress_status, previous_passage_id?, created_at, updated_at, completed_at?, archived_at? | 记录一段经历，不等于联系人；归档为经历级终态；续程创建新 ID，旧共途不被改写 |
-| `passage_invitations` | id, initiator_id, receiver_id, story_id?, previous_passage_id?, topic, state, created_at, expires_at, responded_at?, passage_id?, pending_pair_key? | 来源恰好一个：故事或上一程；同一对用户最多一个 PENDING；接受事务内创建唯一共途；不存信件正文 |
+| `passage_invitations` | id, initiator_id, receiver_id, story_id?, previous_passage_id?, source, topic, state, created_at, expires_at, responded_at?, passage_id?, pending_pair_key? | 来源 STORY/CONTINUE/ENCOUNTER 与 story_id/previous_passage_id 一致性约束；同一对用户最多一个 PENDING；接受事务内创建唯一共途；不存信件正文 |
 | `passage_participants` | passage_id, user_id, consent_state, paused_at?, last_confirmed_at? | 两人分别控制自己的许可；主键 `(passage_id,user_id)`；不建 `resume_after` |
 | `passage_events` | id, passage_id, actor_id, event_type, metadata_redacted?, created_at | 只记录状态迁移，不保存任何信件或用户文本 |
 | `penpal_consents` | owner_id, counterpart_id, consent_state, consented_at?, revoked_at? | 两条单方记录；`ALLOW/REVOKED`；复合主键；长期联系必须双方同意 |
@@ -158,7 +162,7 @@ TASK-004 的实际安排：`DeliveryModule` 只导出纯 `DeliveryPolicy`；`Pos
 | `literature_sync_records` | id, work_id?, content_hash?, source_path, status, detail?, scanned_at | 只追加；不保存正文片段 |
 | `literature_audit_records` | id, work_id, version_id?, version_sha256, action, actor, reason?, detail?, created_at | TASK-LIT-02；只追加；`WITHDRAW` 必须带原因；不可更新或删除 |
 
-当前实际落库与上表略有差异：昵称仍在 `users.nickname`；`profiles` 存 `city_id`、`reception_mode` 与 TASK-AVATAR 新增的可空 `avatar`（JSONB 组合描述）；`bio`、`languages`、`topicTags`、`profileVisibility` 尚未实现（语言/主题/性别/年龄段由 specs/18 任务 B 承接）。完整 Profile 任务再评估是否迁移，避免双写。
+当前实际落库与上表略有差异：昵称仍在 `users.nickname`；`profiles` 存 `city_id`、`reception_mode`、可空 `avatar`（TASK-AVATAR）与 `languages`/`topic_tags`/`gender`/`age_band`（TASK-ENCOUNTER）；`bio`、`profileVisibility` 尚未实现。完整 Profile 任务再评估是否迁移，避免双写。
 
 TASK-004 的 `postcard_drafts` 存 `owner_id`、可空 `recipient_id`、`body`、`sent_postcard_id`（发送后标记已使用）；`postcards` 存双方 ID、正文、`status`、双方城市快照、`sent_at/deliver_at/delivered_at` 与可空 `idempotency_key`。没有 `passage_id`、`reply_to_postcard_id` 或模板字段，留给后续显式迁移。
 
@@ -198,6 +202,7 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 - `POST /auth/register`、`POST /auth/login`、`POST /auth/logout`、`GET /auth/me`
 - `GET/PATCH /profile/me`
 - `GET /avatar/catalog`（公开部件目录；TASK-AVATAR）
+- `GET /encounters/daily`、`POST /encounters/invitations`（相遇推荐与邀请；TASK-ENCOUNTER）
 - `GET /post-office/summary`
 - `GET /postcards/recipients`（TASK-004 演示白名单）
 - `GET/POST /postcards/drafts`、`GET/PATCH/DELETE /postcards/drafts/:id`、`POST /postcards/drafts/:id/send`
@@ -592,7 +597,18 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - Web：`shared/avatar/avatar.ts`（与 API 一致的默认算法 + SVG 渲染 + data URI）与 `shared/ui/UserAvatar.vue`（`<img>` 渲染，不用 v-html）；定制器 `features/settings/views/AvatarCustomizerView.vue` 独立路由 `/settings/avatar`（代码分割）；设置页入口；故事卡/故事详情/共途列表与详情/信友卡/明信片署名统一接入。展示点复用现有样式，未新增全局 CSS。
 - 审核边界：部件库白名单即审核（SAFETY-02 可审计规则），不接受任意 SVG/图片上传，任意合法组合天然合规。
 - 门禁：`pnpm verify` 11/11；契约 63 条路径；CSS 63.9/64 KB。详见 `docs/testing.md` §52。
-- 仍未实现：任务 B（相遇推荐与偏好、性别/年龄段/语言/话题字段、`encounter_preferences`）；匿名作者头像（匿名作者本身属暂缓项）。
+- 仍未实现：匿名作者头像（匿名作者本身属暂缓项）。任务 B 已由 TASK-ENCOUNTER 实现（§13.28）。
+
+### 13.28 TASK-ENCOUNTER 相遇推荐与偏好实现（2026-11-12）
+
+- 数据表：第 28～30 次迁移——`20261111150000_add_encounters`（`profiles` 增 languages/topic_tags/gender/age_band；新表 `encounter_preferences`、`encounter_views`；`passage_invitations.source` 枚举 + 回填 + 一致性约束）、`20261111150100_add_encounter_preference_ranges`（gender_range/age_band_range）、`20261111150200_drop_legacy_invitation_source_check`（删除 TASK-016 的 XOR 旧约束，其与 ENCOUNTER 两者皆空冲突）。共 30 条迁移，无漂移。
+- 领域：`encounter/domain/encounter-pool.ts` 纯函数——`encounterActiveReason`（休眠原因）、`isEncounterCandidate`（硬过滤谓词）、`selectDailyEncounters`（hash(viewerId+UTC日期) 确定性洗牌取 3）。共享选项 `common/identity/encounter-options.ts`（词表/枚举/上限）。
+- 模块：新 `EncounterModule`（发现域）单向依赖 ProfileReader/BlockPolicy/PassageReader，调用 PassageModule 导出的 `PassageInvitationService.createEncounter`；**PassageModule 不反向依赖 EncounterModule**（避免循环，参照 TASK-017）。相遇邀请 HTTP 入口在 EncounterModule（`POST /encounters/invitations`），是对原“POST /invitations 三选一”设计的架构偏离。
+- Profile：`ProfileReader` 增 `listEncounterCandidates`/`findEncounterProfile`；`ProfileService`/仓储处理偏好与词表校验（`domain/encounter-fields.ts`）。gender/ageBand 只进不出。
+- Passage：`PassageInvitationService.createEncounter` 复用邀请状态机/封锁/重复 PENDING/未归档共途/每日限额；`PassageReader` 增批量关系查询（未归档共途/PENDING/拒绝）；`InvitationDto` 增 `source`。
+- Web：发现「相遇」子栏目（`/discover/encounters`，DiscoverNav 增项）+ 设置「相遇偏好」区块（`EncounterPreferencesForm`）；推荐卡复用 UserAvatar。
+- 门禁：`pnpm verify` 11/11；契约 65 路径；CSS 预算升至 68 KB（实测 64.8）。详见 `docs/testing.md` §53。
+- 测试隔离：E2E `getByLabel('城市')` 因偏好表单产生子串冲突，统一改 exact 匹配；相遇 E2E 自清理（归档共途）。
 
 ## 14. 角色与权限（TASK-020 实现 R1，TASK-021 实现 R2；`CURATOR` 已移除）
 

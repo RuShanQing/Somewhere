@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import {
   Prisma,
+  type AgeBand,
   type City,
+  type EncounterPreference,
+  type Gender,
   type Profile,
   type ReceptionMode,
 } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import type { AgeBandValue, GenderValue } from '../../../common/identity/encounter-options';
 import type { AvatarComposition } from '../domain/avatar';
 
 export type ProfileWithCity = Profile & { city: City | null };
@@ -14,6 +18,17 @@ export interface ProfileChanges {
   cityId?: string | null;
   receptionMode?: ReceptionMode;
   avatar?: AvatarComposition | null;
+  languages?: string[];
+  topicTags?: string[];
+  gender?: GenderValue | null;
+  ageBand?: AgeBandValue | null;
+}
+
+export interface PreferenceChanges {
+  participate?: boolean;
+  excludedCityIds?: string[];
+  genderRange?: string[];
+  ageBandRange?: string[];
 }
 
 @Injectable()
@@ -54,6 +69,18 @@ export class ProfileRepository {
           ? Prisma.DbNull
           : (changes.avatar as unknown as Prisma.InputJsonValue);
     }
+    if (changes.languages !== undefined) {
+      update.languages = changes.languages;
+    }
+    if (changes.topicTags !== undefined) {
+      update.topicTags = changes.topicTags;
+    }
+    if (changes.gender !== undefined) {
+      update.gender = changes.gender;
+    }
+    if (changes.ageBand !== undefined) {
+      update.ageBand = changes.ageBand;
+    }
 
     const avatarCreate =
       changes.avatar === undefined
@@ -72,9 +99,54 @@ export class ProfileRepository {
         cityId: changes.cityId ?? null,
         ...(changes.receptionMode ? { receptionMode: changes.receptionMode } : {}),
         ...avatarCreate,
+        ...(changes.languages !== undefined ? { languages: changes.languages } : {}),
+        ...(changes.topicTags !== undefined ? { topicTags: changes.topicTags } : {}),
+        ...(changes.gender !== undefined ? { gender: changes.gender } : {}),
+        ...(changes.ageBand !== undefined ? { ageBand: changes.ageBand } : {}),
       },
       update,
       include: { city: true },
+    });
+  }
+
+  async findPreferences(userId: string): Promise<EncounterPreference | null> {
+    return this.prisma.encounterPreference.findUnique({ where: { userId } });
+  }
+
+  async upsertPreferences(userId: string, changes: PreferenceChanges): Promise<EncounterPreference> {
+    const update: Prisma.EncounterPreferenceUpdateInput = {};
+    if (changes.participate !== undefined) {
+      update.participate = changes.participate;
+    }
+    if (changes.excludedCityIds !== undefined) {
+      update.excludedCityIds = changes.excludedCityIds;
+    }
+    if (changes.genderRange !== undefined) {
+      update.genderRange = changes.genderRange as Gender[];
+    }
+    if (changes.ageBandRange !== undefined) {
+      update.ageBandRange = changes.ageBandRange as AgeBand[];
+    }
+    return this.prisma.encounterPreference.upsert({
+      where: { userId },
+      create: {
+        userId,
+        participate: changes.participate ?? false,
+        excludedCityIds: changes.excludedCityIds ?? [],
+        genderRange: (changes.genderRange ?? []) as Gender[],
+        ageBandRange: (changes.ageBandRange ?? []) as AgeBand[],
+      },
+      update,
+    });
+  }
+
+  /** 参与相遇推荐的候选（participate=true），联查昵称与资料。供 EncounterModule 只读。 */
+  async findParticipatingCandidates() {
+    return this.prisma.encounterPreference.findMany({
+      where: { participate: true },
+      include: {
+        user: { select: { nickname: true, profile: { include: { city: true } } } },
+      },
     });
   }
 }

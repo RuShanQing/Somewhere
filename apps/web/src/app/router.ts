@@ -79,6 +79,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '城市记忆', mainNav: true },
   },
   {
+    path: '/discover/encounters',
+    name: 'encounters',
+    component: () => import('../features/discover/views/EncountersView.vue'),
+    meta: { title: '相遇', requiresAuth: true, mainNav: true },
+  },
+  {
     path: '/discover/stories/:id',
     name: 'story-detail',
     component: () => import('../features/discover/views/StoryDetailView.vue'),

@@ -97,6 +97,26 @@ export class PassageRepository {
     return count > 0;
   }
 
+  /** 与指定用户存在未归档共途的对方 ID 集合（相遇候选池过滤用）。 */
+  async listUnarchivedCounterpartIds(userId: string): Promise<Set<string>> {
+    const rows = await this.prisma.passage.findMany({
+      where: {
+        progressStatus: { not: 'ARCHIVED' },
+        participants: { some: { userId } },
+      },
+      select: { participants: { select: { userId: true } } },
+    });
+    const ids = new Set<string>();
+    for (const row of rows) {
+      for (const participant of row.participants) {
+        if (participant.userId !== userId) {
+          ids.add(participant.userId);
+        }
+      }
+    }
+    return ids;
+  }
+
   /** 信友入口：读取双方所有已结束共途的窄信息，由纯函数选最近一段。 */
   async listEndedBetween(
     firstUserId: string,

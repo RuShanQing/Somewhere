@@ -106,7 +106,7 @@ test('STORY AC-06 写作页在 390px 可用且无横向溢出', async ({ page })
     nickname: '移动写作者',
   });
   await page.goto('/discover/write');
-  await expect(page.getByLabel('城市')).toBeVisible();
+  await expect(page.getByLabel('城市', { exact: true })).toBeVisible();
   await expect(page.getByLabel('标题')).toBeVisible();
   await expect(page.getByLabel('正文')).toBeVisible();
   await expect(page.getByRole('button', { name: '保存草稿' })).toBeVisible();

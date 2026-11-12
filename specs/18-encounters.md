@@ -2,7 +2,7 @@
 
 **优先级：P1** · 归属：ProfileModule / EncounterModule / PassageModule / Web 设置与发现
 
-> 实现状态：**任务 A「定制头像」已实现（TASK-AVATAR，2026-11-11，`pnpm verify` 11/11）；任务 B「相遇推荐与偏好」未实现**。2026-11-11 经设计访谈确认（见 `GLOSSARY.md`、`docs/adr/0001-encounter-recommendation-deterministic-daily.md`、`docs/adr/0002-programmatic-svg-avatar.md`）。本文件是两个任务的需求事实源；任务 B 实施前须登记 `tasks/current.md` 审批。
+> 实现状态：**任务 A「定制头像」（TASK-AVATAR）与任务 B「相遇推荐与偏好」（TASK-ENCOUNTER）均已实现（2026-11-12，`pnpm verify` 11/11）**。2026-11-11 经设计访谈确认（见 `GLOSSARY.md`、`docs/adr/0001-encounter-recommendation-deterministic-daily.md`、`docs/adr/0002-programmatic-svg-avatar.md`）。
 >
 > 任务拆分：**任务 A「定制头像」先行**；**任务 B「相遇推荐与偏好」依赖 A**（推荐卡复用 `UserAvatar` 组件与默认头像）。
 
@@ -116,8 +116,8 @@
 ## ENC-07 相遇邀请（第四来源，任务 B）
 
 - 邀请仍是共途**唯一创建入口**；新增来源「相遇」，与故事/续程/信友并列。
-- `POST /api/v1/invitations` body 三选一来源：`{ storyId | previousPassageId | encounterCounterpartId, topic }`。
-- **防枚举**：`encounterCounterpartId` 必须是**当日推荐卡之一**（服务端复核），否则 404 `RESOURCE_NOT_ACCESSIBLE`；不能借任意 ID 试探陌生人。
+- 相遇邀请经 `POST /api/v1/encounters/invitations`（EncounterModule 入口）发起，body `{ counterpartId, topic }`；EncounterModule 复核“当日推荐卡”后调用 PassageModule 导出的 `PassageInvitationService.createEncounter` 创建邀请。故事/续程/信友来源仍走既有入口。**入口放 EncounterModule 是为避免 Passage⇄Encounter 模块循环**（参照 TASK-017 信友入口先例）；这是对原“POST /invitations 三选一”设计的架构偏离。
+- **防枚举**：`encounterCounterpartId` 必须是**当日推荐卡之一**（服务端复核），否则 404 `RESOURCE_NOT_ACCESSIBLE`；不能借任意 ID 试探陌生人。重复 PENDING/未归档共途的目标已被剔除出推荐池，故入口优先返回 404（与 ENC-10 “404 不枚举”一致）；409 仅在竞态下由 `createPending` 事务兜底。
 - 被推荐者授权 = 参与开关开启（类比故事 `invite_opt_in`，用户级）。
 - 复用既有规则：接收者 `OPEN` + `participate`（否则 403 `INVITATION_NOT_ALLOWED`）；封锁优先（403 `CONTACT_BLOCKED`）；同一对用户最多一个 PENDING（409）；已有未归档共途（409）；**每日 2 次邀请限额全来源共享**（429）；主题 1–80 字符（422）；7 天过期；接受事务创建 `ONE_OFF / ACTIVE` 共途与两名 `ALLOW` 参与者。
 - 邀请阶段不创建明信片、不消耗寄信额度、不建立信友。
@@ -126,7 +126,7 @@
 ## ENC-08 数据模型
 
 - `profiles` 扩展：`avatar JSONB NULL`、`languages TEXT[] NOT NULL DEFAULT '{}'`、`topic_tags TEXT[] NOT NULL DEFAULT '{}'`、`gender` 枚举 NULL、`age_band` 枚举 NULL。`profiles.user_id` 唯一不变。
-- 新表 `encounter_preferences`：`user_id UUID PK FK users`、`participate BOOLEAN NOT NULL DEFAULT false`、`excluded_city_ids UUID[] NOT NULL DEFAULT '{}'`、`updated_at`。与 profiles 一对一，按需创建。
+- 新表 `encounter_preferences`：`user_id UUID PK FK users`、`participate BOOLEAN NOT NULL DEFAULT false`、`excluded_city_ids UUID[] NOT NULL DEFAULT '{}'`、`gender_range Gender[] NOT NULL DEFAULT '{}'`、`age_band_range AgeBand[] NOT NULL DEFAULT '{}'`、`updated_at`。与 profiles 一对一，按需创建。
 - 新表 `encounter_views`：`id`、`viewer_id`、`counterpart_id`、`shown_on DATE`（UTC）、`created_at`；唯一 `(viewer_id, counterpart_id, shown_on)`，索引 `(viewer_id, shown_on)`。只记录展示事实，不含正文。
 - `passage_invitations` 扩展：新增 `source` 枚举 `STORY / CONTINUE / ENCOUNTER`（信友来源归 `CONTINUE`，因其复用续程）；既有行回填（`story_id` 非空 → `STORY`，否则 `CONTINUE`）；来源一致性约束：`STORY ↔ story_id 非空且 previous_passage_id 空`、`CONTINUE ↔ previous_passage_id 非空且 story_id 空`、`ENCOUNTER ↔ 两者均空`。相遇邀请接收者 = 被推荐人（既有 `receiver_id`）。
 - 枚举：`Gender`、`AgeBand`（值见 ENC-05）。
@@ -140,7 +140,7 @@
 | GET | `/api/v1/profile/me` | 本人 | 增加 `avatar / languages / topicTags / gender / ageBand / encounterPreferences`（本人可见全部） |
 | PATCH | `/api/v1/profile/me` | 本人 | DTO 白名单扩展上述字段；`avatar` 可为组合或 `null`（恢复默认）；非法组合/词表/范围 422 |
 | GET | `/api/v1/encounters/daily` | 本人 | `{ active, reason?, cards[] }`；休眠 `reason ∈ NOT_OPEN / NOT_PARTICIPATING / NO_CITY`，`cards = []` |
-| POST | `/api/v1/invitations` | 登录 | 来源三选一；相遇来源校验见 ENC-07 |
+| POST | `/api/v1/encounters/invitations` | 登录 | body `{ counterpartId, topic }`；目标须为当日推荐卡，校验见 ENC-07 |
 
 - DTO、OpenAPI、`packages/api-client` 同步生成；`pnpm test:contract` 路径数增加且逐字节一致。
 - 错误码沿用既有：401 `AUTH_REQUIRED`、403 `FORBIDDEN / CONTACT_BLOCKED / INVITATION_NOT_ALLOWED`、404 `RESOURCE_NOT_ACCESSIBLE`、409 `INVITATION_ALREADY_PENDING / INVITATION_STATE_CONFLICT`、422 `VALIDATION_ERROR`、429 `RATE_LIMITED`。

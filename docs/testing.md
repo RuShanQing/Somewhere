@@ -1576,3 +1576,18 @@ CSS 预算由 30 KB 调到 48 KB：邮局视觉层与卡片/情境组件让 CSS 
 - 偶发记录：高负载下全量套件曾出现 notifications 404 用例与发现页冷启动超时偶发失败，单独重跑均通过；最终全量门禁无失败、无跳过。
 - 未执行：`pnpm test:visual`（视觉基线仅截发现页空态/地图/登录/404，头像改动不影响这些基线；且基线为机器特定）。
 - 证据：`artifacts/verification/TASK-AVATAR/verify/2026-11-11T07-57-39-051Z`；截图 `artifacts/verification/TASK-AVATAR/e2e/`（avatar-customizer、avatar-story-detail、avatar-passages 等）。
+
+## 53. TASK-ENCOUNTER 相遇推荐与偏好实测（2026-11-12）
+
+- 目标：实现 specs/18-encounters.md 任务 B（相遇推荐与偏好），依赖任务 A 的 UserAvatar。
+- 最终门禁：`pnpm verify`（`VERIFY_TASK=E2E_TASK=TASK-ENCOUNTER`，NODE_ENV 未设）**11/11，exit 0**。
+- 全量计数：API 单元 49 文件 / 337 用例；Web 单元 26 文件 / 187 用例；集成 31 文件 / 317 用例；契约 65 条路径；E2E 60 条；架构 6 项；smoke 32 项；CSS 3 项。
+- 新增测试：`encounter-pool.spec.ts`（纯函数 11 例：休眠原因/候选池谓词/每日确定性选择）；`encounter-fields.spec.ts`（词表/范围/上限校验）；`encounters.spec.ts`（API 集成 11 例：偏好保存/休眠/过滤矩阵/每日 3 张/封锁/拒绝排除/邀请防枚举与限额/来源约束）；E2E `encounters.spec.ts` 2 例（子栏目/休眠/偏好表单、推荐→邀请→接受→共途闭环）。
+- 契约：新增 `GET /encounters/daily`、`POST /encounters/invitations`；`EncounterCardDto` 不含 gender/ageBand/接信状态/邮箱/坐标/角色；`ProfileResponseDto` 增 encounterPreferences；`InvitationDto` 增 source。
+- 数据库：新增 3 条迁移（add_encounters、preference_ranges、drop_legacy_invitation_source_check），共 30 条；`migrate diff` 为 empty migration。删除 TASK-016 的 XOR 旧约束（与 ENCOUNTER 两者皆空冲突）。
+- 体积：entry 125.7/160、JS 359.6/400、CSS 64.8/68 KB（CSS 预算因新增相遇页与偏好表单从 64 升至 68）。
+- 架构偏离：相遇邀请入口放 EncounterModule（`POST /encounters/invitations`）而非原设计的 `POST /invitations` 三选一，以避免 Passage⇄Encounter 模块循环（参照 TASK-017）；已同步 specs/18 ENC-07/09。
+- 测试隔离修复：偏好表单使 E2E `getByLabel('城市')` 子串冲突（匹配 2 元素），统一改 exact 匹配（support/settings/map/stories）；相遇 E2E 归档共途自清理。
+- 环境记录：`NODE_ENV=production` 会触发 test-db 生产保护并改变 Vue 测试行为，验证须保持 NODE_ENV 未设（Vite build 默认 production，不含 devtools）；高负载下文学日期单元用例曾偶发，单独/正常环境复跑均通过。
+- 未执行：`pnpm test:visual`（基线仅发现页空态/地图/登录/404，不受本次改动影响）。
+- 证据：`artifacts/verification/TASK-ENCOUNTER/verify/2026-11-12T03-52-06-313Z`；截图 `artifacts/verification/TASK-ENCOUNTER/e2e/`（encounters-cards、encounters-passage、encounters-dormant-390）。

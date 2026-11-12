@@ -1,0 +1,72 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsString, IsUUID } from 'class-validator';
+import { AvatarCompositionDto } from '../../../common/http/avatar-composition.dto';
+
+export class EncounterCityDto {
+  @ApiProperty({ description: '城市 ID' })
+  id!: string;
+
+  @ApiProperty({ description: '城市名' })
+  name!: string;
+
+  @ApiProperty({ description: '国家代码' })
+  countryCode!: string;
+}
+
+/** 推荐卡字段白名单：不含 gender/ageBand/接信状态/在线/邮箱/坐标/角色。 */
+export class EncounterCardDto {
+  @ApiProperty({ description: '对方用户 ID' })
+  userId!: string;
+
+  @ApiProperty({ description: '对方公开昵称' })
+  nickname!: string;
+
+  @ApiProperty({ type: () => AvatarCompositionDto, nullable: true, description: '对方头像组合；null 用默认' })
+  avatar!: AvatarCompositionDto | null;
+
+  @ApiProperty({ type: () => EncounterCityDto, nullable: true, description: '对方公开城市' })
+  city!: EncounterCityDto | null;
+
+  @ApiProperty({ description: '对方语言', type: [String] })
+  languages!: string[];
+
+  @ApiProperty({ description: '对方话题', type: [String] })
+  topicTags!: string[];
+}
+
+export class DailyEncountersDto {
+  @ApiProperty({ description: '是否处于活跃可推荐状态' })
+  active!: boolean;
+
+  @ApiPropertyOptional({
+    description: '休眠原因：NOT_PARTICIPATING / NOT_OPEN / NO_CITY；活跃时为 null',
+    nullable: true,
+    enum: ['NOT_PARTICIPATING', 'NOT_OPEN', 'NO_CITY'],
+  })
+  reason!: 'NOT_PARTICIPATING' | 'NOT_OPEN' | 'NO_CITY' | null;
+
+  @ApiProperty({ description: '今日推荐卡（最多 3 张，当日固定）', type: () => [EncounterCardDto] })
+  cards!: EncounterCardDto[];
+}
+
+export class CreateEncounterInvitationDto {
+  @ApiProperty({ description: '被邀请的当日推荐卡用户 ID' })
+  @IsUUID('4', { message: 'counterpartId 不合法' })
+  counterpartId!: string;
+
+  @ApiProperty({ description: '共同主题，1–80 个 Unicode 字符', minLength: 1, maxLength: 80 })
+  @IsString({ message: '主题必须是字符串' })
+  topic!: string;
+}
+
+/** 相遇邀请创建结果（最小）；完整邀请经 GET /invitations 读取。 */
+export class EncounterInvitationResultDto {
+  @ApiProperty({ description: '邀请 ID' })
+  id!: string;
+
+  @ApiProperty({ description: '邀请状态', example: 'PENDING' })
+  state!: string;
+
+  @ApiProperty({ description: '过期时间（UTC ISO 8601）' })
+  expiresAt!: string;
+}

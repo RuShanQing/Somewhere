@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { InvitationSource } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
@@ -34,6 +35,7 @@ interface InvitationRow {
   receiverId: string;
   storyId: string | null;
   previousPassageId: string | null;
+  source: InvitationSource;
   topic: string;
   state: PassageInvitationState;
   createdAt: Date;
@@ -102,6 +104,7 @@ export class PassageInvitationService {
       initiatorId: user.id,
       receiverId: story.authorId,
       storyId: story.storyId,
+      source: 'STORY',
       topic: topic.value,
       now,
       expiresAt,
@@ -177,6 +180,7 @@ export class PassageInvitationService {
       receiverId: counterpart.userId,
       storyId: null,
       previousPassageId: previous.id,
+      source: 'CONTINUE',
       topic: topic.value,
       now,
       expiresAt,
@@ -190,6 +194,69 @@ export class PassageInvitationService {
       new Map([[counterpartProfile.userId, counterpartProfile]]),
       new Map(),
       new Map([[previous.id, previous.topic]]),
+    );
+  }
+
+  /**
+   * 相遇来源邀请（第四来源）。被推荐者授权 = 参与开关开启。
+   * “是否当日推荐卡”由 EncounterModule 在调用前复核（防枚举）；
+   * 本方法复用邀请状态机、封锁、重复 PENDING、未归档共途与每日限额。
+   */
+  async createEncounter(
+    user: AuthenticatedUser,
+    counterpartId: string,
+    input: { topic: string },
+  ): Promise<InvitationDto> {
+    const topic = validateInvitationTopic(input.topic);
+    if (!topic.ok) {
+      throw AppError.validation([
+        topic.reason === 'blank' ? 'topic:blank' : 'topic:length',
+      ]);
+    }
+    if (counterpartId === user.id) {
+      throw AppError.validation(['counterpartId:self']);
+    }
+
+    const receiverProfile = await this.profiles.findEncounterProfile(counterpartId);
+    if (!receiverProfile) {
+      throw AppError.resourceNotAccessible();
+    }
+    if (await this.blocks.isBlockedEitherDirection(user.id, counterpartId)) {
+      throw AppError.contactBlocked();
+    }
+    if (!receiverProfile.participate || receiverProfile.receptionMode !== 'OPEN') {
+      throw AppError.invitationNotAllowed('对方当前不接收新的相遇邀请');
+    }
+
+    const now = new Date();
+    const since = new Date(now.getTime() - DAY_MS);
+    const recentCount = await this.invitations.countCreatedSince(user.id, since);
+    if (recentCount >= this.config.passageInvitationMaxPerDay) {
+      throw AppError.invitationLimitReached();
+    }
+
+    const pairKey = pendingPairKey(user.id, counterpartId);
+    const expiresAt = new Date(
+      now.getTime() + this.config.passageInvitationTtlDays * DAY_MS,
+    );
+    const record = await this.invitations.createPending({
+      initiatorId: user.id,
+      receiverId: counterpartId,
+      storyId: null,
+      previousPassageId: null,
+      source: 'ENCOUNTER',
+      topic: topic.value,
+      now,
+      expiresAt,
+      pendingPairKey: pairKey,
+    });
+
+    return this.toDto(
+      record,
+      user.id,
+      new Map<string, MailProfile>([[receiverProfile.userId, receiverProfile]]),
+      new Map(),
+      new Map(),
     );
   }
 
@@ -375,6 +442,7 @@ export class PassageInvitationService {
       id: row.id,
       direction: isIncoming ? 'INCOMING' : 'OUTGOING',
       state: row.state,
+      source: row.source,
       topic: row.topic,
       story:
         row.storyId && storyTitle !== undefined

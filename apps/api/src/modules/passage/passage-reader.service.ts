@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { selectLatestEndedPassage } from './domain/passage-continuation';
 import { canSendPassage } from './domain/passage-policy';
+import { PassageInvitationRepository } from './repositories/passage-invitation.repository';
 import { PassageRepository } from './repositories/passage.repository';
 
 export interface PassageSendContext {
@@ -16,7 +17,25 @@ export interface PassageSendContext {
  */
 @Injectable()
 export class PassageReader {
-  constructor(private readonly passages: PassageRepository) {}
+  constructor(
+    private readonly passages: PassageRepository,
+    private readonly invitations: PassageInvitationRepository,
+  ) {}
+
+  /** 相遇候选池只读：与 viewer 有未归档共途的对方 ID。 */
+  async listUnarchivedCounterpartIds(userId: string): Promise<Set<string>> {
+    return this.passages.listUnarchivedCounterpartIds(userId);
+  }
+
+  /** 相遇候选池只读：与 viewer 有待回应邀请的对方 ID。 */
+  async listPendingCounterpartIds(userId: string, now: Date): Promise<Set<string>> {
+    return this.invitations.listPendingCounterpartIds(userId, now);
+  }
+
+  /** 相遇候选池只读：任一方向曾拒绝的对方 ID（永久排除）。 */
+  async listDeclinedCounterpartIds(userId: string): Promise<Set<string>> {
+    return this.invitations.listDeclinedCounterpartIds(userId);
+  }
 
   /** 信友请求资格：只返回是否存在至少一段已完成共途，不暴露主题或内容。 */
   async hasCompletedPassageWith(userId: string, counterpartId: string): Promise<boolean> {

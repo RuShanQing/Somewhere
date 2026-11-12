@@ -76,6 +76,8 @@ try {
     '/api/v1/cities',
     '/api/v1/profile/me',
     '/api/v1/avatar/catalog',
+    '/api/v1/encounters/daily',
+    '/api/v1/encounters/invitations',
     '/api/v1/health',
     '/api/v1/post-office/summary',
     '/api/v1/postcards/recipients',
@@ -243,6 +245,17 @@ try {
   const avatarCatalogSchema = JSON.stringify(document.components?.schemas?.AvatarCatalogDto ?? {});
   if (!avatarCatalogSchema.includes('"slots"') || !avatarCatalogSchema.includes('"palettes"')) {
     fail('AvatarCatalogDto 缺少 slots 或 palettes');
+  }
+
+  const encounterCardSchema = JSON.stringify(document.components?.schemas?.EncounterCardDto ?? {});
+  if (!encounterCardSchema.includes('"userId"') || !encounterCardSchema.includes('"nickname"')) {
+    fail('EncounterCardDto 缺少 userId 或 nickname');
+  }
+  if (/gender|ageBand|receptionMode|"email"|centroidLat|centroidLon|"role"/i.test(encounterCardSchema)) {
+    fail('推荐卡契约不能包含性别/年龄/接信状态/邮箱/坐标/角色');
+  }
+  if (!profileSchema.includes('"encounterPreferences"')) {
+    fail('ProfileResponseDto 缺少 encounterPreferences');
   }
 
   const summarySchema = JSON.stringify(

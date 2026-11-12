@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ active: 'stories' | 'literature' | 'map' }>();
+defineProps<{ active: 'stories' | 'literature' | 'map' | 'encounters' }>();
 </script>
 
 <template>
@@ -27,6 +27,14 @@ defineProps<{ active: 'stories' | 'literature' | 'map' }>();
       :to="{ name: 'map' }"
     >
       世界记忆地图
+    </RouterLink>
+    <RouterLink
+      class="discover-nav-link"
+      :class="{ 'is-active': active === 'encounters' }"
+      :aria-current="active === 'encounters' ? 'page' : undefined"
+      :to="{ name: 'encounters' }"
+    >
+      相遇
     </RouterLink>
   </nav>
 </template>

@@ -52,7 +52,10 @@ onMounted(load);
             <span class="passage-topic">{{ invitation.topic }}</span>
             <span class="passage-meta">来自 {{ invitation.counterpart.nickname }}</span>
             <span class="passage-hint">
-              <template v-if="invitation.previousPassage">
+              <template v-if="invitation.source === 'ENCOUNTER'">
+                来自相遇
+              </template>
+              <template v-else-if="invitation.previousPassage">
                 续自：{{ invitation.previousPassage.topic }}
               </template>
               <template v-else>
@@ -98,7 +101,10 @@ onMounted(load);
             <span class="passage-topic">{{ invitation.topic }}</span>
             <span class="passage-meta">发给 {{ invitation.counterpart.nickname }}</span>
             <span class="passage-hint">
-              <template v-if="invitation.previousPassage">
+              <template v-if="invitation.source === 'ENCOUNTER'">
+                来自相遇
+              </template>
+              <template v-else-if="invitation.previousPassage">
                 续自：{{ invitation.previousPassage.topic }}
               </template>
               <template v-else>

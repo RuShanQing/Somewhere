@@ -5,6 +5,7 @@ import { JsonLogger } from './common/logging/json-logger';
 import { ConfigModule } from './config/config.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
+import { EncounterModule } from './modules/encounter/encounter.module';
 import { HealthModule } from './modules/health/health.module';
 import { LiteratureModule } from './modules/literature/literature.module';
 import { MemoryModule } from './modules/memory/memory.module';
@@ -26,6 +27,7 @@ import { PrismaModule } from './prisma/prisma.module';
     PostcardModule,
     StoryModule,
     DiscoveryModule,
+    EncounterModule,
     LiteratureModule,
     SafetyModule,
     PassageModule,

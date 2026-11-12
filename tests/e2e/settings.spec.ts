@@ -12,9 +12,9 @@ test('PROFILE-06 设置页保存昵称/城市/接信状态并在刷新后保持'
   // 键盘顺序：昵称 → 城市
   await page.getByLabel('昵称').focus();
   await page.keyboard.press('Tab');
-  await expect(page.getByLabel('城市')).toBeFocused();
+  await expect(page.getByLabel('城市', { exact: true })).toBeFocused();
 
-  const citySelect = page.getByLabel('城市');
+  const citySelect = page.getByLabel('城市', { exact: true });
   const cityOption = citySelect.locator('option').nth(1);
   const cityValue = await cityOption.getAttribute('value');
   expect(cityValue).toBeTruthy();
@@ -41,7 +41,7 @@ test('PROFILE-06 设置页保存昵称/城市/接信状态并在刷新后保持'
   // 刷新后仍显示已保存值
   await page.reload();
   await expect(page.getByLabel('昵称')).toHaveValue('新的设置昵称');
-  await expect(page.getByLabel('城市')).toHaveValue(cityValue ?? '');
+  await expect(page.getByLabel('城市', { exact: true })).toHaveValue(cityValue ?? '');
   await expect(page.getByRole('radio', { name: /休息中/ })).toBeChecked();
   await expect(page.locator('.account-name')).toContainText('新的设置昵称');
   await capture(page, 'settings-saved');
@@ -60,7 +60,7 @@ test('PROFILE-06 设置页在 390px 宽度可用且不横向溢出', async ({ pa
   await page.getByRole('link', { name: '设置' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('让别人知道怎样找到你');
   await expect(page.getByLabel('昵称')).toBeVisible();
-  await expect(page.getByLabel('城市')).toBeVisible();
+  await expect(page.getByLabel('城市', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '保存设置' })).toBeVisible();
 
   const layout = await page.evaluate(() => ({

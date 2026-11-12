@@ -22,6 +22,11 @@ interface ProfileBody {
   city: CityBody | null;
   receptionMode: string;
   avatar?: unknown;
+  languages: string[];
+  topicTags: string[];
+  gender: string | null;
+  ageBand: string | null;
+  encounterPreferences: { participate: boolean; excludedCityIds: string[]; genderRange: string[]; ageBandRange: string[] };
   email?: unknown;
   passwordHash?: unknown;
 }
@@ -34,7 +39,7 @@ interface ApiErrorBody {
 }
 
 const CITY_KEYS = ['countryCode', 'id', 'name'];
-const PROFILE_KEYS = ['avatar', 'city', 'nickname', 'receptionMode', 'userId'];
+const PROFILE_KEYS = ['ageBand', 'avatar', 'city', 'encounterPreferences', 'gender', 'languages', 'nickname', 'receptionMode', 'topicTags', 'userId'];
 
 let sequence = 0;
 
@@ -120,6 +125,9 @@ describe('PROFILE · 城市目录与本人资料（真实 PostgreSQL）', () => 
     expect(profile.city).toBeNull();
     expect(profile.receptionMode).toBe('OPEN');
     expect(profile.avatar).toBeNull();
+    expect(profile.languages).toEqual([]);
+    expect(profile.gender).toBeNull();
+    expect(profile.encounterPreferences.participate).toBe(false);
     expect(profile).not.toHaveProperty('email');
     expect(profile).not.toHaveProperty('passwordHash');
   });

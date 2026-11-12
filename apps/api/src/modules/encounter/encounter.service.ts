@@ -1,0 +1,138 @@
+import { Injectable } from '@nestjs/common';
+import { AppError } from '../../common/errors/app-error';
+import type { AuthenticatedUser } from '../../common/http/request.types';
+import {
+  ENCOUNTER_COOLDOWN_DAYS,
+  ENCOUNTER_DAILY_COUNT,
+} from '../../common/identity/encounter-options';
+import { ProfileReader, type EncounterCandidate } from '../profile/profile-reader.service';
+import { PassageInvitationService } from '../passage/passage-invitation.service';
+import { PassageReader } from '../passage/passage-reader.service';
+import { BlockPolicy } from '../safety/block-policy.service';
+import {
+  encounterActiveReason,
+  encounterDateKey,
+  isEncounterCandidate,
+  selectDailyEncounters,
+  type EncounterRelations,
+} from './domain/encounter-pool';
+import type {
+  CreateEncounterInvitationDto,
+  DailyEncountersDto,
+  EncounterCardDto,
+  EncounterInvitationResultDto,
+} from './dto/encounter.dto';
+import { EncounterRepository } from './repositories/encounter.repository';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function utcDate(dateKey: string): Date {
+  return new Date(`${dateKey}T00:00:00.000Z`);
+}
+
+/**
+ * 相遇推荐（发现域）。只读 ProfileReader / BlockPolicy / PassageReader，
+ * 不直读他人表；邀请创建调用 PassageModule 导出的服务（避免模块循环）。
+ */
+@Injectable()
+export class EncounterService {
+  constructor(
+    private readonly profiles: ProfileReader,
+    private readonly blocks: BlockPolicy,
+    private readonly passages: PassageReader,
+    private readonly invitations: PassageInvitationService,
+    private readonly views: EncounterRepository,
+  ) {}
+
+  async getDaily(user: AuthenticatedUser): Promise<DailyEncountersDto> {
+    const viewer = await this.profiles.findEncounterProfile(user.id);
+    if (!viewer) {
+      throw AppError.resourceNotAccessible();
+    }
+    const reason = encounterActiveReason(viewer);
+    if (reason) {
+      return { active: false, reason, cards: [] };
+    }
+
+    const now = new Date();
+    const dateKey = encounterDateKey(now);
+    const shownOn = utcDate(dateKey);
+    const [todayViews, candidates, relations] = await Promise.all([
+      this.views.listShownOn(user.id, shownOn),
+      this.profiles.listEncounterCandidates(),
+      this.buildRelations(user.id, now, shownOn),
+    ]);
+    const candidateById = new Map(candidates.map((candidate) => [candidate.userId, candidate]));
+
+    let selectedIds: string[];
+    if (todayViews.length > 0) {
+      // 当日已选：实时复核资格，失格移除、不补选。
+      selectedIds = todayViews
+        .map((view) => view.counterpartId)
+        .filter((id) => {
+          const candidate = candidateById.get(id);
+          return candidate ? isEncounterCandidate(viewer, candidate, relations) : false;
+        });
+    } else {
+      const pool = candidates.filter((candidate) =>
+        isEncounterCandidate(viewer, candidate, relations),
+      );
+      selectedIds = selectDailyEncounters(
+        user.id,
+        dateKey,
+        pool.map((candidate) => candidate.userId),
+        ENCOUNTER_DAILY_COUNT,
+      );
+      await this.views.recordViews(user.id, selectedIds, shownOn);
+    }
+
+    const cards = selectedIds
+      .map((id) => candidateById.get(id))
+      .filter((candidate): candidate is EncounterCandidate => Boolean(candidate))
+      .map((candidate) => this.toCard(candidate));
+    return { active: true, reason: null, cards };
+  }
+
+  async createInvitation(
+    user: AuthenticatedUser,
+    input: CreateEncounterInvitationDto,
+  ): Promise<EncounterInvitationResultDto> {
+    // 防枚举：目标必须是当日推荐卡之一；休眠用户无推荐，同样拒绝。
+    const daily = await this.getDaily(user);
+    if (!daily.active || !daily.cards.some((card) => card.userId === input.counterpartId)) {
+      throw AppError.resourceNotAccessible();
+    }
+    const invitation = await this.invitations.createEncounter(user, input.counterpartId, {
+      topic: input.topic,
+    });
+    return { id: invitation.id, state: invitation.state, expiresAt: invitation.expiresAt };
+  }
+
+  private async buildRelations(
+    viewerId: string,
+    now: Date,
+    shownOn: Date,
+  ): Promise<EncounterRelations> {
+    const cooldownSince = new Date(shownOn.getTime() - ENCOUNTER_COOLDOWN_DAYS * DAY_MS);
+    const [blockedIds, unarchivedPassageIds, pendingInvitationIds, declinedIds, recentShownIds] =
+      await Promise.all([
+        this.blocks.listRelatedBlockedIds(viewerId),
+        this.passages.listUnarchivedCounterpartIds(viewerId),
+        this.passages.listPendingCounterpartIds(viewerId, now),
+        this.passages.listDeclinedCounterpartIds(viewerId),
+        this.views.listRecentCounterpartIds(viewerId, cooldownSince, shownOn),
+      ]);
+    return { blockedIds, unarchivedPassageIds, pendingInvitationIds, declinedIds, recentShownIds };
+  }
+
+  private toCard(candidate: EncounterCandidate): EncounterCardDto {
+    return {
+      userId: candidate.userId,
+      nickname: candidate.nickname,
+      avatar: candidate.avatar,
+      city: candidate.city,
+      languages: candidate.languages,
+      topicTags: candidate.topicTags,
+    };
+  }
+}

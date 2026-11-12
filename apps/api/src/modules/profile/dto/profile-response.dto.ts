@@ -1,7 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { AGE_BANDS, GENDERS, type AgeBandValue, type GenderValue } from '../../../common/identity/encounter-options';
 import { RECEPTION_MODES, type ReceptionModeValue } from '../domain/reception';
 import { AvatarCompositionDto } from './avatar-composition.dto';
 import { CitySummaryDto } from './city-summary.dto';
+import { EncounterPreferencesDto } from './encounter-preferences.dto';
 
 export class ProfileResponseDto {
   @ApiProperty({ description: '用户 ID（UUID）', example: '0b6a3b1e-2bd4-4a5f-9a2c-2a3f4c5d6e7f' })
@@ -30,4 +32,19 @@ export class ProfileResponseDto {
     nullable: true,
   })
   avatar!: AvatarCompositionDto | null;
+
+  @ApiProperty({ description: '语言（BCP 47）', type: [String] })
+  languages!: string[];
+
+  @ApiProperty({ description: '感兴趣话题', type: [String] })
+  topicTags!: string[];
+
+  @ApiProperty({ description: '性别（仅本人可见）', enum: GENDERS, nullable: true })
+  gender!: GenderValue | null;
+
+  @ApiProperty({ description: '年龄段（仅本人可见）', enum: AGE_BANDS, nullable: true })
+  ageBand!: AgeBandValue | null;
+
+  @ApiProperty({ description: '相遇偏好', type: () => EncounterPreferencesDto })
+  encounterPreferences!: EncounterPreferencesDto;
 }

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, type PassageInvitation } from '@prisma/client';
+import { Prisma, type InvitationSource, type PassageInvitation } from '@prisma/client';
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PASSAGE_RECORD_INCLUDE, type PassageRecord } from '../passage.types';
@@ -7,11 +7,23 @@ import type { PassageInvitationState } from '../domain/invitation';
 
 const LIST_LIMIT = 50;
 
+function counterpartIds(
+  rows: Array<{ initiatorId: string; receiverId: string }>,
+  userId: string,
+): Set<string> {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    ids.add(row.initiatorId === userId ? row.receiverId : row.initiatorId);
+  }
+  return ids;
+}
+
 export interface CreateInvitationInput {
   initiatorId: string;
   receiverId: string;
   storyId: string | null;
   previousPassageId?: string | null;
+  source: InvitationSource;
   topic: string;
   now: Date;
   expiresAt: Date;
@@ -48,6 +60,31 @@ export class PassageInvitationRepository {
     return this.prisma.passageInvitation.count({
       where: { initiatorId, createdAt: { gte: since } },
     });
+  }
+
+  /** 与指定用户有待回应（PENDING 且未过期）邀请的对方 ID 集合。 */
+  async listPendingCounterpartIds(userId: string, now: Date): Promise<Set<string>> {
+    const rows = await this.prisma.passageInvitation.findMany({
+      where: {
+        state: 'PENDING',
+        expiresAt: { gt: now },
+        OR: [{ initiatorId: userId }, { receiverId: userId }],
+      },
+      select: { initiatorId: true, receiverId: true },
+    });
+    return counterpartIds(rows, userId);
+  }
+
+  /** 任一方向曾拒绝（DECLINED）的对方 ID 集合（永久排除）。 */
+  async listDeclinedCounterpartIds(userId: string): Promise<Set<string>> {
+    const rows = await this.prisma.passageInvitation.findMany({
+      where: {
+        state: 'DECLINED',
+        OR: [{ initiatorId: userId }, { receiverId: userId }],
+      },
+      select: { initiatorId: true, receiverId: true },
+    });
+    return counterpartIds(rows, userId);
   }
 
   async createPending(input: CreateInvitationInput): Promise<PassageInvitation> {
@@ -98,6 +135,7 @@ export class PassageInvitationRepository {
             receiverId: input.receiverId,
             storyId: input.storyId,
             previousPassageId: input.previousPassageId ?? null,
+            source: input.source,
             topic: input.topic,
             expiresAt: input.expiresAt,
             pendingPairKey: input.pendingPairKey,

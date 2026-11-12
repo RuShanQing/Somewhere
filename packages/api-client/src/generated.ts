@@ -996,6 +996,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/encounters/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 每日相遇推荐
+         * @description 本人；每日最多 3 张，当日固定；休眠时 active=false。
+         */
+        get: operations["EncounterController_daily"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/encounters/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 从推荐卡发起共途邀请
+         * @description 目标须为当日推荐卡；复用邀请状态机与限额。
+         */
+        post: operations["EncounterController_createInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/literature": {
         parameters: {
             query?: never;
@@ -1511,6 +1551,16 @@ export interface components {
                 [key: string]: number;
             };
         };
+        EncounterPreferencesDto: {
+            /** @description 是否参与相遇推荐 */
+            participate: boolean;
+            /** @description 排除的城市 ID */
+            excludedCityIds: string[];
+            /** @description 性别范围 */
+            genderRange: string[];
+            /** @description 年龄段范围 */
+            ageBandRange: string[];
+        };
         ProfileResponseDto: {
             /**
              * @description 用户 ID（UUID）
@@ -1532,6 +1582,35 @@ export interface components {
             receptionMode: "OPEN" | "RESTING" | "CLOSED";
             /** @description 定制头像组合；null 表示未定制，前端用确定性默认头像 */
             avatar: components["schemas"]["AvatarCompositionDto"] | null;
+            /** @description 语言（BCP 47） */
+            languages: string[];
+            /** @description 感兴趣话题 */
+            topicTags: string[];
+            /**
+             * @description 性别（仅本人可见）
+             * @enum {string|null}
+             */
+            gender: "FEMALE" | "MALE" | "NON_BINARY" | "UNDISCLOSED" | null;
+            /**
+             * @description 年龄段（仅本人可见）
+             * @enum {string|null}
+             */
+            ageBand: "AGE_18_24" | "AGE_25_34" | "AGE_35_44" | "AGE_45_54" | "AGE_55_PLUS" | null;
+            /** @description 相遇偏好 */
+            encounterPreferences: components["schemas"]["EncounterPreferencesDto"];
+        };
+        EncounterPreferencesInputDto: {
+            /**
+             * @description 是否参与相遇推荐（双向：进池 + 浏览）
+             * @example true
+             */
+            participate?: boolean;
+            /** @description 排除的城市 ID（城市级，上限 10） */
+            excludedCityIds?: string[];
+            /** @description 性别范围（多选档位，空 = 不限） */
+            genderRange?: string[];
+            /** @description 年龄段范围（多选档位，空 = 不限） */
+            ageBandRange?: string[];
         };
         UpdateProfileDto: {
             /**
@@ -1552,6 +1631,22 @@ export interface components {
             receptionMode?: "OPEN" | "RESTING" | "CLOSED";
             /** @description 定制头像组合；传 null 表示恢复默认头像。部件 ID 与色板由服务端白名单校验 */
             avatar?: components["schemas"]["AvatarCompositionDto"] | null;
+            /** @description 语言（BCP 47，上限 5，空 = 不限） */
+            languages?: string[];
+            /** @description 感兴趣话题（固定词表，上限 5，空 = 不限） */
+            topicTags?: string[];
+            /**
+             * @description 性别（可选，只进不出）
+             * @enum {string|null}
+             */
+            gender?: "FEMALE" | "MALE" | "NON_BINARY" | "UNDISCLOSED" | null;
+            /**
+             * @description 年龄段（可选，只进不出）
+             * @enum {string|null}
+             */
+            ageBand?: "AGE_18_24" | "AGE_25_34" | "AGE_35_44" | "AGE_45_54" | "AGE_55_PLUS" | null;
+            /** @description 相遇偏好 */
+            encounterPreferences?: components["schemas"]["EncounterPreferencesInputDto"];
         };
         AvatarCatalogSlotDto: {
             /**
@@ -1889,6 +1984,11 @@ export interface components {
              * @enum {string}
              */
             state: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
+            /**
+             * @description 邀请来源：故事 / 续程（含信友）/ 相遇
+             * @enum {string}
+             */
+            source: "STORY" | "CONTINUE" | "ENCOUNTER";
             /** @description 共同主题；不包含信件正文 */
             topic: string;
             /** @description 来源故事；故事撤回/下架后为 null */
@@ -2371,6 +2471,56 @@ export interface components {
         CityMemoryListDto: {
             /** @description 有活跃公开故事的城市；按最近公开时间倒序，不按数量排序 */
             items: components["schemas"]["CityMemoryItemDto"][];
+        };
+        EncounterCityDto: {
+            /** @description 城市 ID */
+            id: string;
+            /** @description 城市名 */
+            name: string;
+            /** @description 国家代码 */
+            countryCode: string;
+        };
+        EncounterCardDto: {
+            /** @description 对方用户 ID */
+            userId: string;
+            /** @description 对方公开昵称 */
+            nickname: string;
+            /** @description 对方头像组合；null 用默认 */
+            avatar: components["schemas"]["AvatarCompositionDto"] | null;
+            /** @description 对方公开城市 */
+            city: components["schemas"]["EncounterCityDto"] | null;
+            /** @description 对方语言 */
+            languages: string[];
+            /** @description 对方话题 */
+            topicTags: string[];
+        };
+        DailyEncountersDto: {
+            /** @description 是否处于活跃可推荐状态 */
+            active: boolean;
+            /**
+             * @description 休眠原因：NOT_PARTICIPATING / NOT_OPEN / NO_CITY；活跃时为 null
+             * @enum {string|null}
+             */
+            reason?: "NOT_PARTICIPATING" | "NOT_OPEN" | "NO_CITY" | null;
+            /** @description 今日推荐卡（最多 3 张，当日固定） */
+            cards: components["schemas"]["EncounterCardDto"][];
+        };
+        CreateEncounterInvitationDto: {
+            /** @description 被邀请的当日推荐卡用户 ID */
+            counterpartId: string;
+            /** @description 共同主题，1–80 个 Unicode 字符 */
+            topic: string;
+        };
+        EncounterInvitationResultDto: {
+            /** @description 邀请 ID */
+            id: string;
+            /**
+             * @description 邀请状态
+             * @example PENDING
+             */
+            state: string;
+            /** @description 过期时间（UTC ISO 8601） */
+            expiresAt: string;
         };
         LiteratureCardDto: {
             /** @description 稳定作品 ID */
@@ -5074,6 +5224,68 @@ export interface operations {
             };
             /** @description 主题参数不合法 */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    EncounterController_daily: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 今日推荐 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyEncountersDto"];
+                };
+            };
+            /** @description 未登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    EncounterController_createInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateEncounterInvitationDto"];
+            };
+        };
+        responses: {
+            /** @description 创建的邀请 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncounterInvitationResultDto"];
+                };
+            };
+            /** @description 未登录 */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
