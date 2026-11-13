@@ -20,11 +20,12 @@ import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { SessionGuard } from '../auth/guards/session.guard';
-import { JourneyBatchQueryDto, JourneyTimelineQueryDto } from './dto/journey-query.dto';
+import { JourneyBatchQueryDto, JourneyCursorQueryDto } from './dto/journey-query.dto';
 import {
   JourneyTimelineDto,
   PassageJourneyDto,
   PassageJourneyListDto,
+  PassageLineageDto,
 } from './dto/journey-response.dto';
 import { JourneyService } from './journey.service';
 
@@ -69,13 +70,35 @@ export class JourneyController {
   async timeline(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', passageIdPipe) id: string,
-    @Query() query: JourneyTimelineQueryDto,
+    @Query() query: JourneyCursorQueryDto,
   ): Promise<JourneyTimelineDto> {
     const timeline = await this.journeys.readTimeline(id, user.id, query.cursor ?? null, query.limit);
     if (!timeline) {
       throw AppError.resourceNotAccessible();
     }
     return timeline;
+  }
+
+  @Get('passages/:id/lineage')
+  @ApiOperation({
+    summary: '一段共途的续程序列',
+    description:
+      '只读；沿真实续程关联双向展开。任一侧遇到无权访问的段落就截断，不返回该段任何字段。',
+  })
+  @ApiOkResponse({ type: PassageLineageDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })
+  async lineage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', passageIdPipe) id: string,
+    @Query() query: JourneyCursorQueryDto,
+  ): Promise<PassageLineageDto> {
+    const lineage = await this.journeys.readLineage(id, user.id, query.cursor ?? null, query.limit);
+    if (!lineage) {
+      throw AppError.resourceNotAccessible();
+    }
+    return lineage;
   }
 
   @Get('journeys')

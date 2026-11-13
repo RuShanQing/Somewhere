@@ -88,7 +88,7 @@ test('PAS-06 信友发起新共途：入口、邀请、接受与旧共途保留'
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.locator('.journey-grid .passage-card .passage-main').first().click();
   await expect(page).toHaveURL(/\/passages\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole('link', { name: '旧的一程' })).toBeVisible();
+  await expect(page.locator('dl').getByRole('link', { name: '旧的一程' })).toBeVisible();
   await expect(page.getByRole('link', { name: '写一张明信片' })).toBeVisible();
   const newPassageUrl = page.url();
   await capture(page, 'penpal-passage-accepted');
@@ -96,7 +96,7 @@ test('PAS-06 信友发起新共途：入口、邀请、接受与旧共途保留'
   // 旧共途仍保持原状态
   await page.goto(`/passages/${oldPassageId}`);
   await expect(page.locator('.passage-status-badge')).toContainText('已完成');
-  await expect(page.getByText('旧的一程')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '旧的一程', level: 1 })).toBeVisible();
 
   // 回到新共途，确认仍可寄信
   await page.goto(newPassageUrl);

@@ -61,7 +61,9 @@ test('PASSAGE-04 已完成共途续程 → 对方接受 → 新的 Passage ID', 
   await expect(page).toHaveURL(/\/passages\/[0-9a-f-]+$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(newTopic);
   await expect(page.getByText('续自', { exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: oldTopic })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '这一路是怎么走过来的' })).toBeVisible();
+  await expect(page.getByText('当前这一程')).toBeVisible();
+  await expect(page.locator('dl').getByRole('link', { name: oldTopic })).toBeVisible();
   await expect(page.getByText('你的状态：可以继续')).toBeVisible();
   await expect(page.getByRole('link', { name: '写一张明信片' })).toBeVisible();
   await capture(page, 'continuation-next-passage');
@@ -72,7 +74,7 @@ test('PASSAGE-04 已完成共途续程 → 对方接受 → 新的 Passage ID', 
   await page.goto('/passages');
   await page.getByRole('link', { name: new RegExp(newTopic) }).click();
   await expect(page.getByText('续自', { exact: true })).toBeVisible();
-  await page.getByRole('link', { name: oldTopic }).click();
+  await page.locator('dl').getByRole('link', { name: oldTopic }).click();
   await expect(page).toHaveURL(new RegExp(`/passages/${oldPassageId}$`));
   await expect(page.locator('.passage-status-badge')).toContainText('已完成');
 

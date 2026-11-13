@@ -105,6 +105,7 @@ try {
     '/api/v1/passages/{id}',
     '/api/v1/passages/{id}/journey',
     '/api/v1/passages/{id}/timeline',
+    '/api/v1/passages/{id}/lineage',
     '/api/v1/journeys',
     '/api/v1/passages/{id}/pause',
     '/api/v1/passages/{id}/resume',

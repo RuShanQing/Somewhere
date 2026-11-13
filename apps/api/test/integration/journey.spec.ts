@@ -122,6 +122,28 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
     return response.body as { items: Array<{ id: string; kind: string; occurredAt: string }>; nextCursor: string | null };
   }
 
+  async function lineage(
+    account: Account,
+    passageId: string,
+    query = '',
+  ): Promise<{
+    items: Array<{ passageId: string; topic: string; role: string }>;
+    currentPassageId: string;
+    truncated: boolean;
+    nextCursor: string | null;
+  }> {
+    const response = await server()
+      .get(`/api/v1/passages/${passageId}/lineage${query}`)
+      .set('Cookie', account.cookie)
+      .expect(200);
+    return response.body as {
+      items: Array<{ passageId: string; topic: string; role: string }>;
+      currentPassageId: string;
+      truncated: boolean;
+      nextCursor: string | null;
+    };
+  }
+
   it('匿名 401；非参与者与不存在的共途一律 404', async () => {
     const viewer = await register('viewer');
     const outsider = await register('outsider');
@@ -380,5 +402,93 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
       (item) => item.kind === 'SENT',
     );
     expect(senderSent?.relatedResource).toBeDefined();
+  });
+
+  it('续程序列按时间串起前后各程，并标出当前这一程', async () => {
+    const viewer = await register('ln');
+    const peer = await register('ln-peer');
+    const first = await seedPassage(app, {
+      topic: '第一程',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    const second = await seedPassage(app, {
+      topic: '第二程',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    const third = await seedPassage(app, {
+      topic: '第三程',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    await prisma.passage.update({
+      where: { id: second.id },
+      data: { previousPassageId: first.id },
+    });
+    await prisma.passage.update({
+      where: { id: third.id },
+      data: { previousPassageId: second.id },
+    });
+
+    const middle = await lineage(viewer, second.id);
+    expect(middle.items.map((item) => item.topic)).toEqual(['第一程', '第二程', '第三程']);
+    expect(middle.items.map((item) => item.role)).toEqual(['PREVIOUS', 'CURRENT', 'NEXT']);
+    expect(middle.currentPassageId).toBe(second.id);
+    expect(middle.truncated).toBe(false);
+
+    const latest = await lineage(viewer, third.id);
+    expect(latest.items.map((item) => item.role)).toEqual(['PREVIOUS', 'PREVIOUS', 'CURRENT']);
+  });
+
+  it('同一上一程的两段续程按真实分支返回，不伪造单线', async () => {
+    const viewer = await register('ln-branch');
+    const peer = await register('ln-branch-peer');
+    const root = await seedPassage(app, {
+      topic: '共同的第一程',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    const branchA = await seedPassage(app, {
+      topic: '分支甲',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    const branchB = await seedPassage(app, {
+      topic: '分支乙',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    for (const id of [branchA.id, branchB.id]) {
+      await prisma.passage.update({ where: { id }, data: { previousPassageId: root.id } });
+    }
+
+    const result = await lineage(viewer, root.id);
+    const topics = result.items.map((item) => item.topic);
+    expect(topics).toContain('分支甲');
+    expect(topics).toContain('分支乙');
+    expect(result.items.filter((item) => item.role === 'NEXT')).toHaveLength(2);
+  });
+
+  it('无权访问的历史段落截断且不泄露主题；非参与者 404', async () => {
+    const viewer = await register('ln-hidden');
+    const peer = await register('ln-hidden-peer');
+    const outsider = await register('ln-outsider');
+    const secret = await seedPassage(app, {
+      topic: '不该被看到的一程',
+      participants: [{ userId: peer.id }, { userId: outsider.id }],
+    });
+    const current = await seedPassage(app, {
+      topic: '当前这一程',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    await prisma.passage.update({
+      where: { id: current.id },
+      data: { previousPassageId: secret.id },
+    });
+
+    const result = await lineage(viewer, current.id);
+    expect(result.truncated).toBe(true);
+    expect(result.items.map((item) => item.topic)).toEqual(['当前这一程']);
+    expect(JSON.stringify(result)).not.toContain('不该被看到的一程');
+
+    await server()
+      .get(`/api/v1/passages/${current.id}/lineage`)
+      .set('Cookie', outsider.cookie)
+      .expect(404);
   });
 });

@@ -101,3 +101,44 @@ export class JourneyTimelineDto {
   })
   nextCursor!: string | null;
 }
+
+export const LINEAGE_ROLES = ['PREVIOUS', 'CURRENT', 'NEXT'] as const;
+
+export class PassageLineageItemDto {
+  @ApiProperty({ description: '共途 ID' })
+  passageId!: string;
+
+  @ApiProperty({ description: '主题；仅在本人是这一段参与者时返回' })
+  topic!: string;
+
+  @ApiProperty({ enum: PASSAGE_KINDS })
+  kind!: (typeof PASSAGE_KINDS)[number];
+
+  @ApiProperty({ enum: PASSAGE_PROGRESS_STATUSES })
+  progressStatus!: (typeof PASSAGE_PROGRESS_STATUSES)[number];
+
+  @ApiProperty({ type: String, nullable: true })
+  completedAt!: string | null;
+
+  @ApiProperty({ description: '创建时间（UTC ISO 8601），用于稳定排序与游标' })
+  createdAt!: string;
+
+  @ApiProperty({ enum: LINEAGE_ROLES })
+  role!: (typeof LINEAGE_ROLES)[number];
+}
+
+export class PassageLineageDto {
+  @ApiProperty({ type: [PassageLineageItemDto] })
+  items!: PassageLineageItemDto[];
+
+  @ApiProperty({ description: '当前查看的这一程' })
+  currentPassageId!: string;
+
+  @ApiProperty({
+    description: '某一侧遇到无权访问、缺失或超过深度上限；不透露具体原因',
+  })
+  truncated!: boolean;
+
+  @ApiProperty({ type: String, nullable: true })
+  nextCursor!: string | null;
+}

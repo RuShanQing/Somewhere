@@ -15,7 +15,7 @@ export class JourneyBatchQueryDto {
   passageIds!: string;
 }
 
-export class JourneyTimelineQueryDto {
+export class JourneyCursorQueryDto {
   @ApiPropertyOptional({ description: '上一页返回的 nextCursor；缺省从头开始' })
   @IsOptional()
   @IsString()

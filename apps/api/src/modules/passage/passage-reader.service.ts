@@ -25,6 +25,45 @@ export interface PassageTimelineFact {
   stateEvents: PassageStateEventRow[];
 }
 
+export interface PassageLineageNode {
+  id: string;
+  topic: string;
+  kind: PassageKind;
+  progressStatus: PassageProgressStatus;
+  completedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface PassageLineageResult {
+  current: PassageLineageNode;
+  /** 由早到晚，不含当前这一程。 */
+  ancestors: PassageLineageNode[];
+  /** 后续各程（可能有分支），按创建时间升序。 */
+  descendants: PassageLineageNode[];
+  /** 任一侧遇到无权访问、缺失或超过深度上限时为 true。 */
+  truncated: boolean;
+}
+
+const MAX_LINEAGE_DEPTH = 20;
+
+function toLineageNode(node: {
+  id: string;
+  topic: string;
+  kind: PassageKind;
+  progressStatus: PassageProgressStatus;
+  completedAt: Date | null;
+  createdAt: Date;
+}): PassageLineageNode {
+  return {
+    id: node.id,
+    topic: node.topic,
+    kind: node.kind,
+    progressStatus: node.progressStatus,
+    completedAt: node.completedAt,
+    createdAt: node.createdAt,
+  };
+}
+
 export interface PassageSendContext {
   passageId: string;
   senderId: string;
@@ -125,6 +164,74 @@ export class PassageReader {
         createdAt: event.createdAt,
       })),
     };
+  }
+
+  /**
+   * 续程序列：沿 `previousPassageId` 向上、沿反向关联向下，逐段校验参与者身份。
+   * 遇到无权访问的段落就在该方向截断，并且不返回它的任何字段。
+   */
+  async findLineage(passageId: string, viewerId: string): Promise<PassageLineageResult | null> {
+    const current = await this.passages.findLineageNode(passageId);
+    if (!current || !current.participantIds.includes(viewerId)) {
+      return null;
+    }
+
+    const visited = new Set<string>([current.id]);
+    const ancestors: PassageLineageNode[] = [];
+    let truncated = false;
+
+    let cursor = current.previousPassageId;
+    while (cursor) {
+      if (visited.has(cursor) || ancestors.length >= MAX_LINEAGE_DEPTH) {
+        truncated = true;
+        break;
+      }
+      const node = await this.passages.findLineageNode(cursor);
+      if (!node) {
+        truncated = true;
+        break;
+      }
+      visited.add(node.id);
+      if (!node.participantIds.includes(viewerId)) {
+        truncated = true;
+        break;
+      }
+      ancestors.unshift(toLineageNode(node));
+      cursor = node.previousPassageId;
+    }
+
+    const descendants: PassageLineageNode[] = [];
+    let frontier = [current.id];
+    while (frontier.length > 0) {
+      if (descendants.length >= MAX_LINEAGE_DEPTH) {
+        truncated = true;
+        break;
+      }
+      const children = await Promise.all(
+        frontier.map((id) => this.passages.listChildNodes(id)),
+      );
+      const next: string[] = [];
+      for (const child of children.flat()) {
+        if (visited.has(child.id)) {
+          truncated = true;
+          continue;
+        }
+        visited.add(child.id);
+        if (!child.participantIds.includes(viewerId)) {
+          truncated = true;
+          continue;
+        }
+        descendants.push(toLineageNode(child));
+        next.push(child.id);
+      }
+      frontier = next;
+    }
+
+    descendants.sort((a, b) =>
+      a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1,
+    );
+
+    return { current: toLineageNode(current), ancestors, descendants, truncated };
   }
 
   async findSendContext(

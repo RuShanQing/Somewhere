@@ -64,6 +64,7 @@ export type PassageJourney = components['schemas']['PassageJourneyDto'];
 export type PassageJourneyList = components['schemas']['PassageJourneyListDto'];
 export type JourneyTimeline = components['schemas']['JourneyTimelineDto'];
 export type JourneyEvent = components['schemas']['JourneyEventDto'];
+export type PassageLineage = components['schemas']['PassageLineageDto'];
 export type DeliveryProgress = components['schemas']['DeliveryProgressDto'];
 export type DeliveryDirectionState = DeliveryProgress['selfState'];
 /** 邀请列表范围：待处理，或最近 30 天已结束。 */
@@ -268,6 +269,7 @@ export interface ApiClient {
     id: string,
     options?: { cursor?: string | null; limit?: number },
   ): Promise<JourneyTimeline>;
+  passageLineage(id: string, options?: { cursor?: string | null }): Promise<PassageLineage>;
   createInvitation(input: CreateInvitationInput): Promise<Invitation>;
   acceptInvitation(id: string): Promise<PassageSummary>;
   declineInvitation(id: string): Promise<InvitationActionResponse>;
@@ -472,6 +474,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<PassageJourneyList>(
         `/api/v1/journeys?passageIds=${encodeURIComponent(ids.join(','))}`,
       ),
+    passageLineage: (id, options) => {
+      const suffix = options?.cursor ? `?cursor=${encodeURIComponent(options.cursor)}` : '';
+      return request<PassageLineage>(
+        `/api/v1/passages/${encodeURIComponent(id)}/lineage${suffix}`,
+      );
+    },
     passageTimeline: (id, options) => {
       const params = new URLSearchParams();
       if (options?.cursor) {

@@ -3,7 +3,11 @@ import type { PassageEventType, PassageKind, PassageProgressStatus } from '@pris
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { decidePassageAction } from '../domain/passage-state';
-import { PASSAGE_RECORD_INCLUDE, type PassageRecord } from '../passage.types';
+import {
+  PASSAGE_RECORD_INCLUDE,
+  type PassageLineageNodeRecord,
+  type PassageRecord,
+} from '../passage.types';
 
 export interface CreatePassageInput {
   topic: string;
@@ -52,6 +56,46 @@ export class PassageRepository {
       select: { id: true, eventType: true, actorId: true, createdAt: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
+  }
+
+  /** 续程序列只读：返回一程的最小事实与参与者，供上层做逐段鉴权。 */
+  async findLineageNode(passageId: string): Promise<PassageLineageNodeRecord | null> {
+    const record = await this.prisma.passage.findUnique({
+      where: { id: passageId },
+      select: {
+        id: true,
+        topic: true,
+        kind: true,
+        progressStatus: true,
+        completedAt: true,
+        createdAt: true,
+        previousPassageId: true,
+        participants: { select: { userId: true } },
+      },
+    });
+    return record ? { ...record, participantIds: record.participants.map((p) => p.userId) } : null;
+  }
+
+  /** 续程序列只读：某一段直接建立的后续共途（可能有多个分支）。 */
+  async listChildNodes(parentId: string): Promise<PassageLineageNodeRecord[]> {
+    const records = await this.prisma.passage.findMany({
+      where: { previousPassageId: parentId },
+      select: {
+        id: true,
+        topic: true,
+        kind: true,
+        progressStatus: true,
+        completedAt: true,
+        createdAt: true,
+        previousPassageId: true,
+        participants: { select: { userId: true } },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return records.map((record) => ({
+      ...record,
+      participantIds: record.participants.map((p) => p.userId),
+    }));
   }
 
   async findForUserMany(ids: string[], userId: string): Promise<PassageRecord[]> {

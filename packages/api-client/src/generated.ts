@@ -1184,6 +1184,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/passages/{id}/lineage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 一段共途的续程序列
+         * @description 只读；沿真实续程关联双向展开。任一侧遇到无权访问的段落就截断，不返回该段任何字段。
+         */
+        get: operations["JourneyController_lineage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/journeys": {
         parameters: {
             query?: never;
@@ -2722,6 +2742,29 @@ export interface components {
             items: components["schemas"]["JourneyEventDto"][];
             /** @description 下一页游标；没有更多时为 null */
             nextCursor?: string | null;
+        };
+        PassageLineageItemDto: {
+            /** @description 共途 ID */
+            passageId: string;
+            /** @description 主题；仅在本人是这一段参与者时返回 */
+            topic: string;
+            /** @enum {string} */
+            kind: "ONE_OFF" | "ONGOING" | "SEASONAL";
+            /** @enum {string} */
+            progressStatus: "ACTIVE" | "COMPLETED" | "ARCHIVED";
+            completedAt: string | null;
+            /** @description 创建时间（UTC ISO 8601），用于稳定排序与游标 */
+            createdAt: string;
+            /** @enum {string} */
+            role: "PREVIOUS" | "CURRENT" | "NEXT";
+        };
+        PassageLineageDto: {
+            items: components["schemas"]["PassageLineageItemDto"][];
+            /** @description 当前查看的这一程 */
+            currentPassageId: string;
+            /** @description 某一侧遇到无权访问、缺失或超过深度上限；不透露具体原因 */
+            truncated: boolean;
+            nextCursor: string | null;
         };
         PassageJourneyListDto: {
             /** @description 只包含本人参与且可读的共途；其余 ID 静默省略，不暴露存在性 */
@@ -5627,6 +5670,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JourneyTimelineDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    JourneyController_lineage: {
+        parameters: {
+            query?: {
+                /** @description 上一页返回的 nextCursor；缺省从头开始 */
+                cursor?: string;
+                /** @description 返回数量，1–50，默认 20 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassageLineageDto"];
                 };
             };
             401: {

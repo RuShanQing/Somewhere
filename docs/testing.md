@@ -1672,3 +1672,15 @@ CSS 预算由 30 KB 调到 48 KB：邮局视觉层与卡片/情境组件让 CSS 
 - 门禁首跑的两次失败：一是 `CROSS_MODULE_IMPORT`（Passage 反向引用 Journey 的领域类型），改为在 Passage 侧定义结构相同的行类型；二是 `notifications.spec.ts` 在集成步骤偶发失败，单跑与全量复跑均通过，未改断言。
 - 未执行：`pnpm test:visual`（基线不含共途页面）。
 - 覆盖边界：用例证明事件装配与视角过滤，不证明超长 `ONGOING` 共途的库内分页（当前在内存排序后切片）。
+
+## 61. PASS2-06 续程序列实测（2026-11-13）
+
+- 目标：把「这一路是怎么走过来的」做成真实序列，同一人的多段共途只有存在 `previous_passage_id` 时才串起来。
+- 接缝：纯函数（装配、角色、游标）+ HTTP 集成（链、分支、截断、非参与者）+ E2E（续程后详情页出现序列）。
+- 鉴权：逐段校验参与者；遇到无权段落在该方向截断，不返回任何字段，`truncated=true` 不区分原因。
+- 新增测试：API 单元 `journey-lineage.spec.ts` 3 例；集成 `journey.spec.ts` 增加 3 例；E2E `continuations.spec.ts` 增加序列标题与当前标记断言。
+- 实现取舍：深度上限 20 段，逐段一次查询；单段序列的代价与分支数量线性相关，可接受。
+- 实际执行：`pnpm verify` **11/11 PASS，exit 0**（API 单元 52/354、Web 单元 28/201、集成 32/332、E2E 61/61、契约 69 路径、架构 6 项、bundle entry 126.4/160、JS 378.2/400、CSS 71.9/80）。证据 `artifacts/verification/PASS2-06/verify/2026-11-13T04-02-55-498Z`。
+- 门禁首跑出现 `notifications.spec.ts` 既有偶发失败（同一用例第二次出现），单跑与 verify 复跑均通过，未改断言；建议单开一次排查。
+- 未执行：`pnpm test:visual`。
+- 覆盖边界：用例证明序列结构、分支与截断，不证明 20 段以上的续页体验。

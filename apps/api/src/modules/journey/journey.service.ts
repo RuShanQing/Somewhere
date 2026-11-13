@@ -3,8 +3,13 @@ import { AppError } from '../../common/errors/app-error';
 import { PassageReader } from '../passage/passage-reader.service';
 import { PostcardReader } from '../postcard/postcard-reader.service';
 import { summarizeDelivery } from './domain/delivery-progress';
+import { assembleLineage, decodeLineageCursor, paginateLineage } from './domain/lineage';
 import { buildTimeline, decodeCursor, paginateTimeline } from './domain/timeline';
-import type { JourneyTimelineDto, PassageJourneyDto } from './dto/journey-response.dto';
+import type {
+  JourneyTimelineDto,
+  PassageJourneyDto,
+  PassageLineageDto,
+} from './dto/journey-response.dto';
 
 /**
  * 旅程只读聚合：把共途的进度与明信片的投递事实拼成一份可展示的摘要。
@@ -87,6 +92,29 @@ export class JourneyService {
       postcards,
     });
     return paginateTimeline(events, cursor, Math.min(Math.max(limit, 1), 50));
+  }
+
+  /** 续程序列：先双向取齐，再按创建时间分页；截断标志与分页无关。 */
+  async readLineage(
+    passageId: string,
+    viewerId: string,
+    cursor: string | null,
+    limit = 20,
+  ): Promise<PassageLineageDto | null> {
+    if (cursor !== null && decodeLineageCursor(cursor) === null) {
+      throw AppError.validation(['cursor:invalid']);
+    }
+    const result = await this.passages.findLineage(passageId, viewerId);
+    if (!result) {
+      return null;
+    }
+    const page = paginateLineage(assembleLineage(result), cursor, Math.min(Math.max(limit, 1), 50));
+    return {
+      items: page.items,
+      currentPassageId: passageId,
+      truncated: result.truncated,
+      nextCursor: page.nextCursor,
+    };
   }
 
   async read(passageId: string, viewerId: string): Promise<PassageJourneyDto | null> {
