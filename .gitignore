@@ -30,3 +30,5 @@ apps/api/openapi.json
 # 本地工具产物（不提交）
 .archify/
 .codebuddy/
+.agents/
+.claude/
