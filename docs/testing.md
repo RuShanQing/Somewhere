@@ -1591,3 +1591,49 @@ CSS 预算由 30 KB 调到 48 KB：邮局视觉层与卡片/情境组件让 CSS 
 - 环境记录：`NODE_ENV=production` 会触发 test-db 生产保护并改变 Vue 测试行为，验证须保持 NODE_ENV 未设（Vite build 默认 production，不含 devtools）；高负载下文学日期单元用例曾偶发，单独/正常环境复跑均通过。
 - 未执行：`pnpm test:visual`（基线仅发现页空态/地图/登录/404，不受本次改动影响）。
 - 证据：`artifacts/verification/TASK-ENCOUNTER/verify/2026-11-12T03-52-06-313Z`；截图 `artifacts/verification/TASK-ENCOUNTER/e2e/`（encounters-cards、encounters-passage、encounters-dormant-390）。
+
+## 54. 相遇偏好表单交互调整实测（2026-11-12）
+
+- 目标：设置页「语言 / 想遇到的性别 / 想遇到的年龄段」改为下拉添加 + 可移除标签，「感兴趣的话题」改为可切换胶囊按钮；不改 API、DTO、词表、上限与匹配规则。
+- 新增测试：`apps/web/tests/encounter-preferences-form.spec.ts` 4 例（下拉添加后回位且已选项不再出现在下拉、标签移除、语言 5 项上限与下拉禁用、话题胶囊 `aria-pressed` 与 5 项上限、保存载荷仍为数组）。
+- 实际执行：Web 单元 27 文件 / 191 用例 PASS（原 187 + 4）；`pnpm lint` PASS；`pnpm --filter @somewhere/web typecheck` PASS；`pnpm check:web-css` PASS；`pnpm --filter @somewhere/web build` + `pnpm check:web-bundle` PASS（entry 125.7/160、JS 362.1/400、CSS 66.4/68 KB）。
+- 浏览器定向验证（临时 Playwright 配置跑 4302/5274，用后删除）：注册 → 设置页下拉添加性别/年龄段/语言 → 点选话题 → 保存 → 刷新后仍保留 → 点标签移除「女」 → 键盘 Space 切换话题，全部通过；1440/390 无横向溢出。
+- 截图：`artifacts/verification/TASK-000/e2e/pref-pills-1440.png`、`pref-pills-390.png`。
+- 未执行：`pnpm test:e2e` 全量（本次只跑定向临时用例）；`pnpm test:visual`（基线不含设置页）。
+
+## 55. 相遇话题词表替换为通用兴趣词实测（2026-11-12）
+
+- 目标：把「感兴趣的话题」固定词表由 16 个文学心境词替换为 27 个通用兴趣词；上限、精确匹配、写入校验与故事自由标签不变。
+- 词表一致性：`apps/api/src/common/identity/encounter-options.ts` 的 `TOPIC_VOCAB` 与 Web `TOPIC_OPTIONS` 手工保持同序；新增词须两处同改（无共享包，api-client 只承载生成的 DTO 类型）。
+- 兼容策略：Web 读取 `GET /profile/me` 时过滤不在新词表内的旧话题，避免「旧值不可见却随保存提交 → 422」；写入口对未知词仍严格 422，未做数据库清理迁移。
+- 新增/更新测试：API 单元新增「词表替换后旧文学心境词不再接受」；集成 `encounters.spec` 改用新词，并在 AC-11 增加 `topicTags: ['城市日常']` → 422；Web 单元新增「旧话题读取时被过滤，不显示也不回传」（5 例）；E2E `encounters.spec` 参与用户改用 `写作`。
+- 实际执行：API 单元 49 文件 / 338 用例 PASS；Web 单元 27 文件 / 192 用例 PASS；集成 31 文件 / 317 用例 PASS；`pnpm test:contract` 65 路径 PASS（DTO/OpenAPI 未变）；`pnpm test:architecture` PASS；`pnpm lint` / `pnpm typecheck` PASS；`pnpm build` + `check:web-bundle` PASS（entry 125.7/160、JS 362.2/400、CSS 66.4/68 KB）；`check:web-css` PASS。
+- 定向 E2E（临时配置 4302/5274，用后删除）：AC-22 设置偏好区块、AC-16/18/20 相遇闭环、新词表胶囊点选与保存刷新共 3/3 PASS；截图 `artifacts/verification/TASK-000/e2e/pref-pills-1440.png`、`pref-pills-390.png`。
+- 未执行：`pnpm test:e2e` 全量；`pnpm test:visual`。
+
+## 56. PASS2-03 共途详情状态收敛实测（2026-11-12）
+
+- 目标：把详情页的说明文案与操作按钮收敛到一个派生状态，六种业务状态各有唯一主行为；不改 API、DTO、数据库与权限。
+- 接缝：纯函数 `describePassageView(passage, { blockedBySelf })`（状态与动作集）+ `/passages/:id` 浏览器用例（证明状态真的驱动页面）。不为视图内部条件写断言。
+- 新增测试：`apps/web/tests/passage-view.spec.ts` 4 例 —— 七态分类、每态动作互斥、封锁后无下一程、停泊与通信停止措辞不同且不指认封锁。
+- 同步改动：`passages.spec.ts` 的 3 处断言由「续程」改为「恢复」，并把两处「现在不能开始新的共途通信。」替换为状态专属文案（本人停泊 / 对方停泊）。这是本轮有意的文案变更，不是放宽断言；行为断言（无发信入口、无他人代恢复）保持不变。
+- 实际执行：Web 单元 28 文件 / 195 用例 PASS；`pnpm typecheck` PASS；`pnpm lint` PASS；`pnpm --filter @somewhere/web build` PASS；`pnpm check:web-bundle` PASS（entry 125.7/160、JS 363.4/400、CSS 66.4/68）；`pnpm check:web-css` PASS。
+- 双轴评审后的修正：补 `BLOCKED_BY_SELF` 状态，使封锁后的说明与安全区一致；续程入口改为同时受本人 `CLOSED` 与本人封锁约束（`CLOSED` 不再允许新的联系）；操作失败提示增加「知道了」可关闭；删除 `passage-groups.ts` 中与新状态机重复的 `canPause` / `canResume` 及其 4 条断言，避免两套判定漂移。
+- 定向 E2E（临时端口 4302/5274，配置用后删除）：`passages.spec.ts`、`continuations.spec.ts`、`penpal-passages.spec.ts` 共 3/3 PASS。
+- 最终门禁（端口释放后）：`pnpm verify` **11/11 PASS，exit 0**，含全量 E2E 60/60、集成 31 文件 / 317 用例、API 单元 49 文件 / 338 用例；证据 `artifacts/verification/PASS2-03/verify/2026-11-12T11-16-18-078Z`。
+- 未执行：`pnpm test:visual`（视觉基线不含共途详情）。
+- 门禁首跑曾在集成步骤失败：`encounters.spec.ts` 的 AC-15 漏写 `await seedPassage`，插入未落库即查询候选池。属既有夹具调用缺陷，补 `await` 后通过，未改动任何断言。
+- 覆盖边界：用例证明「状态 → 文案与按钮」，不证明服务端在并发下仍拒绝旧页面提交；后者由既有集成用例与邀请/发送链路负责。
+
+## 57. PASS2-01 旅程首页实测（2026-11-13）
+
+- 目标：把 `/passages` 改成「那些一起走过的路」，按正在同行 / 走过的路分组，可实现者优先排序，4–9 段折叠、10 段起完整并出现状态筛选；卡片补双方城市与续自标记。不改 API。
+- 接缝：纯函数（`groupPassages` / `visibleActive` / `canExpandActive` / `needsStatusFilter` / `cityLabels`）+ 浏览器用例（多段共途的真实布局）。分组与阈值不进 DOM 断言，布局只在 E2E 里量。
+- 新增测试：`apps/web/tests/passages.spec.ts` 四例（分组与终态顺序、可执行优先、折叠阈值、双方城市）；E2E `passages-home.spec.ts` 一例，四个账号三段共途，1440 双列、768 与 390 单列、无横向溢出。
+- 布局断言的量法：比较两张卡片的 `getBoundingClientRect()`，同排要求纵向差 < 4px，换行要求第二张的顶部低于第一张的底部。视口切换后等两帧再量，避免 `vw` 自定义属性未落定。
+- 同步改动：`auth.spec.ts` 与 `navigation.spec.ts` 的首页标题期望改为「那些一起走过的路」；「查看我的信友」入口文案保留，因为 `penpals.spec.ts` 用它作为导航入口。
+- 预算：CSS 由 68 KB 上调至 80 KB（用户 2026-11-12 同意），实测 67.6 KB；同时删除无引用的 `PostcardSurface.vue` 与 `RouteTrack.vue`。
+- 实际执行：`pnpm verify` **11/11 PASS，exit 0**（API 单元 49/338、Web 单元 28/199、集成 31/317、E2E 61/61、契约 65 路径、架构 6 项、bundle entry 125.7/160、JS 366.5/400、CSS 67.9/80）。证据 `artifacts/verification/PASS2-01/verify/2026-11-13T02-16-07-779Z`。
+- 截图：`artifacts/verification/PASS2-01/e2e/passages-home-1440.png`、`passages-home-768.png`、`passages-home-390.png`。
+- 未执行：`pnpm test:visual`（基线不含共途首页）。
+- 覆盖边界：10 段以上的筛选行为只有单测，没有 E2E；用例证明布局与分组，不证明服务端在并发下的许可判定。

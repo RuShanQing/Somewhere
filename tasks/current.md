@@ -953,3 +953,161 @@ Story `topicTags` 是自由文本，公开 API 按精确标签过滤；映射只
 - 未执行：`pnpm test:visual`（基线不受本次改动影响）。
 - 遗留：冷却窗口（30 天）与次日换新由纯函数单元锁定，未做跨日 E2E（需时间推进）；匿名作者头像属暂缓项；CSS 余量约 3.2 KB。
 - 环境记录：验证须保持 NODE_ENV 未设（production 会触发 test-db 保护并改变 Vue 测试行为）；E2E `getByLabel('城市')` 统一改 exact 匹配以避免偏好表单子串冲突。
+
+## 22. 后续变更：相遇偏好表单交互调整（2026-11-12，DONE）
+
+- 用户要求：设置页「语言、想遇到的性别、想遇到的年龄段」改为下拉菜单形式；「感兴趣的话题」改为参考图中的胶囊按钮样式。
+- 实现：`EncounterPreferencesForm.vue` 三个多选字段改为「下拉添加一项 + 已选可移除标签（整块标签即移除按钮）」，添加后下拉回到「不限」、已选项从下拉移除；语言选满 5 项后下拉禁用；话题改为自适应多列胶囊按钮（`aria-pressed`），选满 5 项后未选项禁用。
+- 未改：API/DTO、语言与话题词表、上限、匹配规则与保存载荷结构；「排除的地区」仍为复选。
+- 测试：新增 `apps/web/tests/encounter-preferences-form.spec.ts` 4 例；Web 单元 27 文件 / 191 用例 PASS；lint / typecheck / check:web-css / build + check:web-bundle PASS（entry 125.7/160、JS 362.1/400、CSS 66.4/68 KB）。
+- 浏览器定向验证（临时 Playwright 配置 4302/5274，用后删除）：下拉添加 → 保存 → 刷新保留 → 移除标签 → 键盘 Space 切换话题，全部通过；1440/390 无横向溢出。
+- 截图：`artifacts/verification/TASK-000/e2e/pref-pills-1440.png`、`pref-pills-390.png`。
+- 未执行：`pnpm test:e2e` 全量（仅跑临时定向用例）；`pnpm test:visual`（基线不含设置页）。
+- 文档同步：`specs/18-encounters.md` ENC-05 新增「设置页呈现」；`docs/testing.md` §54。
+- 遗留：话题词表仍为 16 项文学心境（与故事标签精确匹配）；若要换成参考图中的通用兴趣词（宠物 / 写作 / 编程…），需同步后端白名单与 specs 附录 A，等待确认。
+
+## 23. 后续变更：相遇话题词表换成通用兴趣词（2026-11-12，DONE）
+
+- 用户要求：把「感兴趣的话题」换成参考图那种通用兴趣词。
+- 实现：`apps/api/src/common/identity/encounter-options.ts` 的 `TOPIC_VOCAB` 与 Web `EncounterPreferencesForm.vue` 的 `TOPIC_OPTIONS` 由 16 个文学心境词替换为 27 个通用兴趣词（语言 / 宠物 / 大自然 / 诗 / 冒险 / 气候 / 手工艺 / 素食 / 写作 / 动漫 / 哲学 / 魔术 / 说故事 / 新闻 / 法律 / 可持续发展 / 美容 / 化妆 / 科幻 / 失聪 / 编程 / 幻想 / DIY / 棋盘游戏 / 环境 / 插图 / 设计）；上限仍为 5，匹配仍按精确词。
+- 兼容：Web 读取偏好时过滤不在新词表内的旧词（不显示、不回传），写入口对未知词继续 422；未做数据库清理迁移（需另行授权）。
+- 未改：API/DTO/OpenAPI、故事自由标签、语言词表与性别/年龄枚举；契约 65 条路径不变。
+- 测试：API 单元新增「旧词不再接受」1 例；集成 `encounters.spec` 改用新词并新增旧词 422 断言；Web 单元新增「旧话题读取时被过滤」1 例；E2E `encounters.spec` 改用新词。
+- 实际执行：API 单元 49 文件 / 338 用例 PASS；Web 单元 27 文件 / 192 用例 PASS；集成 31 文件 / 317 用例 PASS；契约 65 路径 PASS；架构 PASS；lint / typecheck PASS；build + bundle PASS（entry 125.7/160、JS 362.2/400、CSS 66.4/68 KB）；定向 E2E（临时配置 4302/5274，用后删除）3/3 PASS。
+- 截图：`artifacts/verification/TASK-000/e2e/pref-pills-1440.png`、`pref-pills-390.png`。
+- 未执行：`pnpm test:e2e` 全量；`pnpm test:visual`。
+- 文档同步：`specs/18-encounters.md` 附录 A 与 ENC-05；`docs/testing.md` §55。
+- 说明：参考图中的「失聪」按原样保留，如需换词须同时改后端与 Web 两处。
+
+## 24. 当前任务：PASS2-03 共途详情状态收敛（2026-11-12）
+
+状态：**REVIEW_REQUIRED**
+
+任务类型：P1 前端收敛（无 API、DTO、数据库与权限变更）
+
+变更授权：用户 2026-11-12 批准 `tasks/passages-2/03-passage-detail.md`；只改详情页的呈现状态与动作，不含首页、邀请入口、邮戳、时间轴与票根。
+
+### 24.1 实现
+
+- 新增 `apps/web/src/features/passages/passage-view.ts`：`describePassageView(passage, { blockedBySelf })` 把「进度 × 双方意愿 × canSend」收敛成唯一状态与唯一动作集；动作序固定 compose → pause → resume → continue → archive。
+- 七态：`CAN_SEND` / `SELF_PAUSED` / `PEER_PAUSED` / `CONTACT_STOPPED` / `SELF_CLOSED` / `COMPLETED` / `ARCHIVED`。`SELF_CLOSED` 为本轮新增，避免 `consentState=CLOSED` 被误呈现成停泊。
+- 详情页文案与按钮改由状态驱动；`canPause` / `canResume` 不再散落在视图里各自判断。
+- 「续程」按钮改名「恢复」：GLOSSARY 已定义「续程 = 从旧共途建立新共途」，恢复本人许可不该复用该词；「开启下一程」保持原样。
+- 封锁优先：`blockedBySelf` 时移除「开启下一程」；停泊与归档不受影响。
+- 文案边界：对方停泊明确写「对方暂时停泊」，通信停止只写「通信已经停止」，不指认封锁方向。
+
+### 24.2 验收映射
+
+| 验收（03） | 证据 |
+|---|---|
+| 六种业务状态各有唯一主行为 | `apps/web/tests/passage-view.spec.ts` 4 例 |
+| 停泊与封锁分开表述且不指认对方 | 同文件「对方停泊与通信停止使用不同措辞」 |
+| 封锁后没有下一程入口 | 同文件「本人封锁对方后不再提供下一程入口」 |
+| 页面真的按状态渲染 | E2E `passages.spec.ts`（停泊 → 恢复 → 归档闭环）、`continuations.spec.ts`、`penpal-passages.spec.ts` |
+| 失败不乐观改状态 | 既有 `actionError` 分支保留；受影响 E2E 全绿 |
+
+### 24.3 实际执行
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm --filter @somewhere/web exec vitest run` | PASS：28 文件 / 195 用例（新增 1 文件 4 例，删除 1 例重复断言） |
+| `pnpm typecheck` | PASS（api-client / api / web） |
+| `pnpm lint` | PASS |
+| `pnpm --filter @somewhere/web build` | PASS |
+| `pnpm check:web-bundle` | PASS：entry 125.7/160、JS 363.4/400、CSS 66.4/68 |
+| `pnpm check:web-css` | PASS：3 项 |
+| 定向 E2E（临时 4302/5274，用后删除） | PASS：3/3 |
+| `pnpm verify`（`VERIFY_TASK=E2E_TASK=PASS2-03`，端口释放后） | **PASS：11/11，exit 0** |
+| 全量 E2E（默认 4301/5273） | PASS：60/60 |
+| API 单元 / 集成 / 契约 / 架构（随 verify） | PASS：49 文件 / 338 用例；31 文件 / 317 用例；65 路径；6 项边界 |
+
+证据目录：`artifacts/verification/PASS2-03/verify/2026-11-12T11-16-18-078Z`。
+
+### 24.4 未执行
+
+- `pnpm test:visual`：视觉基线只含发现页空态、地图、登录与 404，不含共途详情。
+
+### 24.5 风险与遗留
+
+1. 「续程」→「恢复」是用户可见改名，`passages.spec.ts` 已同步 3 处断言；其他文档若提到该按钮需随后续任务同步。
+2. `CONTACT_STOPPED` 不区分「对方封锁你」与其他服务端原因，这是有意的隐私选择：状态可读，来源不指认。
+3. 呈现状态是前端派生，不是服务端事实；`canSend` 仍是唯一真相，前端不得据此放行任何请求。
+
+### 24.6 双轴评审修正
+
+- Standards 轴：文档注释改指向 PASSAGE2-10 的「详情主行为」而非页面通用态；删除 `passage-groups.ts` 中与新状态机并存的 `canPause` / `canResume` 及其实例；移除易被读成业务权限的 `canContinue` helper。
+- Spec 轴：补 `BLOCKED_BY_SELF`，封锁后的说明与安全区口径一致（原先落到「通信已经停止」）；续程入口改为同时受本人 `CLOSED` 与本人封锁约束，修复 `CLOSED` 用户仍能看到新共途入口的越权风险；操作失败提示补「知道了」可关闭。
+- 未采纳：把「开启下一程」改称「续程」。`GLOSSARY.md` 的 `_Avoid_` 未列该措辞，且会波及 `continuations.spec.ts` 等既有用例，收益不抵风险。
+- 记录在案的判断：`ARCHIVED` 仍允许「开启下一程」，与 `specs/09-shared-passage.md` PASSAGE-06 一致，但与 `tasks/passages-2/03-passage-detail.md` 第 13 行「ARCHIVED：只读」字面冲突。按「只读 = 不改动本段共途」解释，未回改需求。
+- 已知缺口：`UNAVAILABLE`（非参与者 404）没有组件级用例；`COMPLETED` 与 `ARCHIVED` 的页面渲染仅由纯函数保证，没有对应 E2E。
+
+### 24.7 门禁复跑时发现并修复的既有缺陷
+
+- `pnpm verify` 首跑 10/11，`test:integration` 在 `encounters.spec.ts` 的「AC-15 未归档共途排除」失败；单文件复跑同样失败，确认非偶发。
+- 根因：`seedPassage` 是 `async`，该用例漏写 `await`，插入尚未落库就查询候选池，因此「已有未归档共途」的对方仍然出现在推荐卡中。属既有隐患（`helpers.ts` 未改动），与本轮 Web 改动无关。
+- 修复：补 `await`，并检查全仓无其他同形调用（仅此一处）。未改动断言、未放宽条件。
+- 复跑：`encounters.spec.ts` 11/11 PASS；`pnpm verify` **11/11 PASS，exit 0**。
+
+## 25. 当前任务：PASS2-01 旅程首页（2026-11-13）
+
+状态：**REVIEW_REQUIRED**
+
+任务类型：P0 前端重构（无 API、DTO、数据库与权限变更）
+
+变更授权：用户 2026-11-13 批准 `tasks/passages-2/01-journey-home.md`；只改 `/passages` 首页的呈现与分组，不含邀请抽屉（02）、邮戳（04）与时间轴（05）。
+
+### 25.1 实现
+
+- `passage-groups.ts` 重写：`groupPassages` 拆成「正在同行（仅 `ACTIVE`）」与「走过的路（`COMPLETED` 在前、`ARCHIVED` 在后）」；新增 `visibleActive` / `canExpandActive` / `needsStatusFilter` / `cityLabels` / `PassageStatusFilter`。
+- 排序：`canSend === true` 或本人 `PAUSED` 的 `ACTIVE` 优先；组内 `updatedAt DESC, id DESC`，不使用本地时间。
+- 新增 `components/PassageCard.vue`：主题、对方头像昵称、双方城市、类型、续自标记、通信状态；无封面、无图片。
+- `PassagesView.vue` 重构为「标题区 / 正在同行 / 走过的路 / 还可以去」；4–9 段折叠为三张并就地展开，10 段起完整列表并出现状态筛选。
+- 本人城市经 `GET /profile/me` 读取，与对方城市合成 `cityLabels`（最多两项、缺失不补、同城去重）；该请求失败时只降级为显示对方城市，不阻断列表。
+- 删除已无引用的 `PostcardSurface.vue` 与 `RouteTrack.vue`。
+- CSS 预算按用户 2026-11-12 的明确同意由 68 KB 上调至 80 KB（`scripts/check-web-bundle.mjs`），实测 67.6 KB。
+
+### 25.2 验收映射（01）
+
+| 验收 | 证据 |
+|---|---|
+| 正在同行只含 `ACTIVE`，已完成/已归档进入走过的路且已完成在前 | `apps/web/tests/passages.spec.ts` |
+| 可执行优先、组内按更新时间倒序 | 同文件「可执行的进行中共途排在前面」 |
+| 4–9 折叠为三张，10 段起完整并出现筛选 | 同文件「4–9 段折叠为三张」 |
+| 双方城市最多两项、缺失不补、同城去重 | 同文件「双方城市最多两项」 |
+| 多段共途分组与双列/单列布局 | E2E `passages-home.spec.ts`（1440 双列、768 与 390 单列、无横向溢出） |
+| `canSend` 只读服务端结果 | 卡片状态直接读 `permissions.canSend`，无本地推断 |
+| 加载 / 空 / 错误 / 部分失败可区分 | 视图四态 + 城市读取失败降级提示 |
+
+### 25.3 实际执行
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm verify`（`VERIFY_TASK=E2E_TASK=PASS2-01`） | **PASS：11/11，exit 0** |
+| API 单元 / Web 单元 | PASS：49 文件 / 338 用例；28 文件 / 199 用例 |
+| 集成 / 契约 / 架构 | PASS：31 文件 / 317 用例；65 路径；6 项边界 |
+| 全量 E2E | PASS：61/61 |
+| `pnpm check:web-bundle` | PASS：entry 125.7/160、JS 366.5/400、CSS 67.9/80 |
+
+证据：`artifacts/verification/PASS2-01/verify/2026-11-13T02-16-07-779Z`；截图 `artifacts/verification/PASS2-01/e2e/passages-home-{1440,768,390}.png`。
+
+### 25.4 未执行
+
+- `pnpm test:visual`：视觉基线不含共途首页。
+
+### 25.5 风险与遗留
+
+1. 首页标题由「一起走过的路，可以停泊」改为「那些一起走过的路」，`auth.spec.ts` 与 `navigation.spec.ts` 已同步；`specs/01-navigation.md` 等文档若引用旧标题需随后续任务同步。
+2. 「信友」入口文案保留「查看我的信友」，因为 `penpals.spec.ts` 用它作为导航入口；若后续改为标题栏入口，需同改。
+3. 10 段以上的状态筛选只有单测锁定，没有 E2E（需要 10 个账号与共途，成本过高）。
+4. 首页仍一次返回全部共途；分页留给后续任务，与 ADR-0003 记录一致。
+
+### 25.6 双轴评审修正
+
+- Spec 轴（采纳）：筛选到「已完成 / 已归档」时，空组不再渲染成「还没有正在进行的共途」——筛选状态隐藏空组，两侧都空时给「没有符合这个状态的共途」；筛选出现条件改为按「进行中」数量判定，与规格 10+ 那一行一致。
+- Spec 轴（采纳）：卡片补「写一张明信片」入口。卡片改为 `<article>` + 主链接 + 次级写信链接，避免链接嵌套；`canSend` 仍只读服务端结果。
+- Spec 轴（采纳）：把卡片文案与类型名从组件里提到纯函数（`cardStatusHint` / `kindLabel`），由单测锁定，补上「纯 UI 文案应有可测层」的缺口。
+- Standards 轴（采纳）：`sortActive` / `sortHistory` 收为内部函数（无外部消费者）；同步 `docs/design.md`（删除组件说明、组件层清单、CSS 上限）与 `docs/architecture.md`（预算 80 KB）。
+- 未采纳：`cityLabels` 改按城市 ID 去重。用户看到的是地名，同一行出现两个同名城市没有意义；改为按名去重，并在函数注释里写明理由。
+- 未采纳：把 `GET /profile/me` 的城市读取抽成共享 composable 并改写邮局页。本轮只新增读取，不改既有页面；正确做法是 PASS2-04 的 journey 端点直接返回 `cityLabels`，届时删掉这次额外请求。
+- 未采纳：邀请入口移到标题栏。属 02 的范围，本轮提前搬一次会在 02 再搬一次；现在保留正文顶部区块，已知顺序偏差记在 §25.5。
+- 已知偏差：「还可以去」标题不在规格文案里，且它位于 `v-else` 内，加载与错误态下不显示；这是有意的——加载失败时先解决失败，不给导航噪音。
