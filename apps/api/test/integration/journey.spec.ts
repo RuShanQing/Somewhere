@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { MemoryService } from '../../src/modules/memory/memory.service';
 import { PostcardDeliveryService } from '../../src/modules/postcard/postcard-delivery.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import {
@@ -28,6 +29,15 @@ interface JourneyBody {
     bilateralDelivered: boolean;
     asOf: string;
   };
+  keepsake?: {
+    theme: string;
+    completedAt: string;
+    cityLabels: string[];
+    kind: 'ONE_OFF' | 'ONGOING' | 'SEASONAL';
+    bilateralDelivered: boolean;
+    diaryAvailability: 'READY' | 'PENDING' | 'NO_ACCESS';
+    diaryId: string | null;
+  } | null;
 }
 
 interface JourneyListBody {
@@ -83,13 +93,15 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
     receiverId: string;
     passageId: string;
     status: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
-  }): Promise<void> {
+    replyToPostcardId?: string;
+  }): Promise<string> {
     const deliverAt = new Date(Date.now() + 60 * 60 * 1000);
-    await prisma.postcard.create({
+    const created = await prisma.postcard.create({
       data: {
         senderId: input.senderId,
         receiverId: input.receiverId,
         passageId: input.passageId,
+        replyToPostcardId: input.replyToPostcardId ?? null,
         body: '双邮戳测试正文，不应出现在旅程响应里',
         status: input.status,
         originCityId: cityId,
@@ -100,6 +112,7 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
       },
       select: { id: true },
     });
+    return created.id;
   }
 
   async function journey(account: Account, passageId: string): Promise<JourneyBody> {
@@ -490,5 +503,73 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
       .get(`/api/v1/passages/${current.id}/lineage`)
       .set('Cookie', outsider.cookie)
       .expect(404);
+  });
+
+  it('完成票根只在有完成事实时出现，归档不撤销', async () => {
+    const viewer = await register('kp');
+    const peer = await register('kp-peer');
+    const completed = await seedPassage(app, {
+      topic: '已经完成的一程',
+      progressStatus: 'COMPLETED',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    const archivedOnly = await seedPassage(app, {
+      topic: '只归档没完成的一程',
+      progressStatus: 'ARCHIVED',
+      wasCompleted: false,
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+
+    const done = await journey(viewer, completed.id);
+    expect(done.keepsake?.theme).toBe('已经完成的一程');
+    expect(done.keepsake?.diaryAvailability).toBe('PENDING');
+    expect(done.keepsake?.diaryId).toBeNull();
+    expect(done.keepsake?.completedAt).toBeTruthy();
+
+    const archived = await journey(viewer, archivedOnly.id);
+    expect(archived.keepsake).toBeNull();
+
+    // 完成后归档：票根仍在，只是位置进了历史。
+    await prisma.passage.update({
+      where: { id: completed.id },
+      data: { progressStatus: 'ARCHIVED', archivedAt: new Date() },
+    });
+    const archivedAfterDone = await journey(viewer, completed.id);
+    expect(archivedAfterDone.keepsake?.theme).toBe('已经完成的一程');
+  });
+
+  it('日记生成后票根给出 READY 与日记 ID，可读性沿用纪念册判断', async () => {
+    const viewer = await register('kp-diary');
+    const peer = await register('kp-diary-peer');
+    const { id } = await seedPassage(app, {
+      topic: '有双城日记的一程',
+      progressStatus: 'COMPLETED',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    const original = await seedPostcard({
+      senderId: viewer.id,
+      receiverId: peer.id,
+      passageId: id,
+      status: 'DELIVERED',
+    });
+    await seedPostcard({
+      senderId: peer.id,
+      receiverId: viewer.id,
+      passageId: id,
+      status: 'DELIVERED',
+      replyToPostcardId: original,
+    });
+
+    await app.get(MemoryService).generateDueDiaries();
+
+    const result = await journey(viewer, id);
+    expect(result.keepsake?.diaryAvailability).toBe('READY');
+    expect(result.keepsake?.diaryId).toBeTruthy();
+
+    const detail = await server()
+      .get(`/api/v1/memories/diaries/${result.keepsake?.diaryId}`)
+      .set('Cookie', viewer.cookie)
+      .expect(200);
+    expect((detail.body as { id: string }).id).toBe(result.keepsake?.diaryId);
   });
 });

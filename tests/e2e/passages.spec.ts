@@ -95,6 +95,8 @@ test('PASSAGE AC-03～07 共途列表、停泊、续程与归档闭环', async (
 
   await page.getByRole('button', { name: '归档这段共途' }).click();
   await expect(page.locator('.passage-status-badge')).toContainText('已归档');
+  // 归档不等于完成：没有完成事实就不出现票根。
+  await expect(page.getByRole('heading', { name: '完成票根' })).toHaveCount(0);
   await capture(page, 'passage-archived');
 
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /共途/ }).click();

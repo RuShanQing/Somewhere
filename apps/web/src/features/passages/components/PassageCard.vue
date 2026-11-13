@@ -48,6 +48,9 @@ const statusHint = computed(() => cardStatusHint(props.passage));
           {{ progressLabel(passage.progressStatus) }}
         </span>
         <span class="passage-kind-badge">{{ kind }}</span>
+        <span v-if="compact && passage.completedAt" class="passage-keepsake-tag">
+          有完成票根
+        </span>
         <span v-if="passage.previousPassage" class="passage-continuation">
           续自 {{ passage.previousPassage.topic }}
         </span>
@@ -121,6 +124,14 @@ const statusHint = computed(() => cardStatusHint(props.passage));
 
 .passage-continuation {
   color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.passage-keepsake-tag {
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--ink-soft);
   font-size: 0.78rem;
 }
 

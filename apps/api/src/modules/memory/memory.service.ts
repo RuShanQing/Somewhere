@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { PersonalMemory } from '@prisma/client';
+import type { DiaryPage, PersonalMemory } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { PassageReader } from '../passage/passage-reader.service';
@@ -119,6 +119,23 @@ export class MemoryService {
       items.push(this.toDiarySummary(page.id, page.createdAt, page.passageId, topic, pair));
     }
     return { items };
+  }
+
+  /**
+   * 票根只读：这一页日记对当前用户是否可读。
+   * 与详情接口共用同一套判断，避免出现「票根说可读、点进去 404」。
+   */
+  async canReadDiary(viewerId: string, page: DiaryPage): Promise<boolean> {
+    const pair = await this.postcards.readDeliveredPair(
+      viewerId,
+      page.postcardLeftId,
+      page.postcardRightId,
+    );
+    if (!pair || !this.isReadablePair(pair)) {
+      return false;
+    }
+    const contexts = await this.passages.listParticipantContexts(viewerId);
+    return contexts.some((context) => context.id === page.passageId);
   }
 
   async getDiary(user: AuthenticatedUser, id: string): Promise<DiaryDetailDto> {

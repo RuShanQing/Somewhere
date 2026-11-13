@@ -13,6 +13,7 @@ import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import JourneyStamps from '../components/JourneyStamps.vue';
+import JourneyKeepsake from '../components/JourneyKeepsake.vue';
 import JourneyLineage from '../components/JourneyLineage.vue';
 import JourneyTimeline from '../components/JourneyTimeline.vue';
 import { consentLabel, progressLabel } from '../passage-groups';
@@ -312,6 +313,12 @@ onMounted(() => {
               去邮局看这段共途的信件
             </RouterLink>
           </div>
+
+          <JourneyKeepsake
+            v-if="journey?.keepsake"
+            :keepsake="journey.keepsake"
+            :archived="passage.progressStatus === 'ARCHIVED'"
+          />
 
           <JourneyLineage :passage-id="passage.id" />
           <JourneyTimeline :passage-id="passage.id" />

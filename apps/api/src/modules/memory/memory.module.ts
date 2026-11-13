@@ -4,13 +4,14 @@ import { PassageModule } from '../passage/passage.module';
 import { PostcardModule } from '../postcard/postcard.module';
 import { DiariesController } from './diaries.controller';
 import { MemoriesController } from './memories.controller';
+import { MemoryReader } from './memory-reader.service';
 import { MemoryService } from './memory.service';
 import { MemoryRepository } from './repositories/memory.repository';
 
 @Module({
   imports: [AuthModule, PostcardModule, PassageModule],
   controllers: [MemoriesController, DiariesController],
-  providers: [MemoryService, MemoryRepository],
-  exports: [MemoryService],
+  providers: [MemoryService, MemoryReader, MemoryRepository],
+  exports: [MemoryService, MemoryReader],
 })
 export class MemoryModule {}

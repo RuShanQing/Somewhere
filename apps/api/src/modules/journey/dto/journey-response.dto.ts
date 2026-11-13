@@ -30,6 +30,37 @@ export class DeliveryProgressDto {
   asOf!: string;
 }
 
+export const DIARY_AVAILABILITIES = ['READY', 'PENDING', 'NO_ACCESS'] as const;
+
+export class PassageKeepsakeDto {
+  @ApiProperty({ description: '共途主题' })
+  theme!: string;
+
+  @ApiProperty({ description: '实际完成时间（UTC ISO 8601）；只有存在完成事实时才返回票根' })
+  completedAt!: string;
+
+  @ApiProperty({
+    type: [String],
+    description: '双方允许展示的城市；缺失不补，同城只出现一次',
+  })
+  cityLabels!: string[];
+
+  @ApiProperty({ enum: PASSAGE_KINDS })
+  kind!: (typeof PASSAGE_KINDS)[number];
+
+  @ApiProperty({ description: '两个方向都已抵达；仅供展示' })
+  bilateralDelivered!: boolean;
+
+  @ApiProperty({
+    enum: DIARY_AVAILABILITIES,
+    description: 'READY 可读；PENDING 已完成但日记尚未生成；NO_ACCESS 存在但当前不可读',
+  })
+  diaryAvailability!: (typeof DIARY_AVAILABILITIES)[number];
+
+  @ApiProperty({ type: String, nullable: true, description: '可读时的日记 ID' })
+  diaryId!: string | null;
+}
+
 export class PassageJourneyDto {
   @ApiProperty({ description: '共途 ID' })
   passageId!: string;
@@ -42,6 +73,13 @@ export class PassageJourneyDto {
 
   @ApiProperty({ type: DeliveryProgressDto })
   deliveryProgress!: DeliveryProgressDto;
+
+  @ApiPropertyOptional({
+    type: PassageKeepsakeDto,
+    nullable: true,
+    description: '只有 completedAt 存在时返回；归档不撤销票根',
+  })
+  keepsake?: PassageKeepsakeDto | null;
 }
 
 export class PassageJourneyListDto {

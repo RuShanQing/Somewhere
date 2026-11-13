@@ -7,8 +7,11 @@ import { PassageRepository } from './repositories/passage.repository';
 
 export interface PassageJourneyFact {
   id: string;
+  topic: string;
   kind: PassageKind;
   progressStatus: PassageProgressStatus;
+  completedAt: Date | null;
+  archivedAt: Date | null;
   participantIds: string[];
 }
 
@@ -133,8 +136,11 @@ export class PassageReader {
     const records = await this.passages.findForUserMany(passageIds, viewerId);
     return records.map((record) => ({
       id: record.id,
+      topic: record.topic,
       kind: record.kind,
       progressStatus: record.progressStatus,
+      completedAt: record.completedAt,
+      archivedAt: record.archivedAt,
       participantIds: record.participants.map((participant) => participant.userId),
     }));
   }

@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { AppError } from '../../common/errors/app-error';
+import { MemoryReader } from '../memory/memory-reader.service';
 import { PassageReader } from '../passage/passage-reader.service';
 import { PostcardReader } from '../postcard/postcard-reader.service';
+import { ProfileReader } from '../profile/profile-reader.service';
 import { summarizeDelivery } from './domain/delivery-progress';
 import { assembleLineage, decodeLineageCursor, paginateLineage } from './domain/lineage';
 import { buildTimeline, decodeCursor, paginateTimeline } from './domain/timeline';
@@ -23,6 +25,8 @@ export class JourneyService {
   constructor(
     private readonly passages: PassageReader,
     private readonly postcards: PostcardReader,
+    private readonly profiles: ProfileReader,
+    private readonly memories: MemoryReader,
   ) {}
 
   /** 批量读取：不可读的 ID 直接丢弃，不返回占位，也不暴露其是否存在。 */
@@ -117,9 +121,60 @@ export class JourneyService {
     };
   }
 
+  /**
+   * 单段旅程：在投递事实之外补一张完成票根。
+   * 批量接口不返回票根——首屏卡片只关心进度与邮戳，逐张查日记只会制造 N+1。
+   */
   async read(passageId: string, viewerId: string): Promise<PassageJourneyDto | null> {
-    const [journey] = await this.readMany([passageId], viewerId);
-    return journey ?? null;
+    if (!isUuidV4(passageId)) {
+      return null;
+    }
+    const [fact] = await this.passages.findJourneyFacts([passageId], viewerId);
+    if (!fact || fact.participantIds.length !== 2) {
+      return null;
+    }
+    const counterpartId = fact.participantIds.find((id) => id !== viewerId);
+    if (!counterpartId) {
+      return null;
+    }
+
+    const [deliveryFacts, profiles, diary] = await Promise.all([
+      this.postcards.listPassageDeliveryFacts([passageId]),
+      this.profiles.findMailProfiles(fact.participantIds),
+      fact.completedAt ? this.memories.diaryAvailability(passageId, viewerId) : Promise.resolve(null),
+    ]);
+
+    const delivery = summarizeDelivery(
+      deliveryFacts.map((row) => ({ senderId: row.senderId, status: row.status })),
+      viewerId,
+      counterpartId,
+    );
+    const cityById = new Map(profiles.map((profile) => [profile.userId, profile.city?.name ?? null]));
+    const cityLabels = [
+      ...new Set(
+        [cityById.get(viewerId), cityById.get(counterpartId)].filter(
+          (name): name is string => Boolean(name && name.trim()),
+        ),
+      ),
+    ];
+
+    return {
+      passageId: fact.id,
+      kind: fact.kind,
+      progressStatus: fact.progressStatus,
+      deliveryProgress: { ...delivery, asOf: new Date().toISOString() },
+      keepsake: fact.completedAt
+        ? {
+            theme: fact.topic,
+            completedAt: fact.completedAt.toISOString(),
+            cityLabels,
+            kind: fact.kind,
+            bilateralDelivered: delivery.bilateralDelivered,
+            diaryAvailability: diary?.availability ?? 'PENDING',
+            diaryId: diary?.diaryId ?? null,
+          }
+        : null,
+    };
   }
 }
 

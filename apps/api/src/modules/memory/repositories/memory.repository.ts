@@ -66,6 +66,14 @@ export class MemoryRepository {
     });
   }
 
+  /** 票根用：某段共途最近生成的一页双城日记。 */
+  async findLatestDiaryByPassage(passageId: string): Promise<DiaryPage | null> {
+    return this.prisma.diaryPage.findFirst({
+      where: { passageId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
   async findDiaryPageById(id: string): Promise<DiaryPage | null> {
     return this.prisma.diaryPage.findUnique({ where: { id } });
   }

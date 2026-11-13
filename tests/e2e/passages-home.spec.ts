@@ -87,4 +87,10 @@ test('PASS2-01 多段共途分组、双列与单列布局', async ({ page }) => 
   }));
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth + 1);
   await capture(page, 'passages-home-390');
+
+  // 已完成的那一程有票根；归档但没完成的那一程不会有。
+  await expect(history.getByText('有完成票根')).toBeVisible();
+  await history.locator('.passage-card').first().click();
+  await expect(page.getByRole('heading', { name: '完成票根' })).toBeVisible();
+  await expect(page.getByText('双城日记还在准备中')).toBeVisible();
 });
