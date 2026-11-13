@@ -1382,3 +1382,72 @@ Story `topicTags` 是自由文本，公开 API 按精确标签过滤；映射只
 1. 票根只带最近一页双城日记；`ONGOING` 共途若生成多页，其余页仍从纪念册进入。
 2. `NO_ACCESS` 只在「日记已生成但当前不可读」时出现（例如信件事后受限），正常路径是 `READY` 或 `PENDING`。
 3. 城市标签依赖双方资料里已填城市；缺失时票根不显示城市行，不补占位。
+
+## 31. 当前任务：PASS2-08 综合验收（2026-11-13）
+
+状态：**DONE**
+
+任务类型：验收（不改业务代码，新增一条验收用例与两处样式修正）
+
+变更授权：用户 2026-11-13 批准 `tasks/passages-2/08-acceptance.md`。
+
+### 31.1 AT01–16 逐条证据
+
+| AT | 场景 | 通过条件 | 证据 | 结论 |
+|---|---|---|---|---|
+| AT01 | 无共途首页 | 明确、真实且不重复的空态 | E2E `navigation.spec.ts` 断言 `/passages` 空态文案；首页仅一个空态区 + 辅助入口 | PASS |
+| AT02 | 三段不同人的共途 | 分别展示独立卡片 | E2E `passages-home.spec.ts`：3 个对方、2 张进行中 + 1 张已完成 | PASS |
+| AT03 | 十段以上共途 | 可浏览全部，不依赖无限轮播 | E2E `passages-acceptance.spec.ts`：10 张全渲染、出现筛选、无「查看全部」、四档无横向溢出 | PASS |
+| AT04 | 同一人三段续程 | 真实关联可查看，单程数据不混合 | E2E `continuations.spec.ts`；集成 `journey.spec.ts`「续程序列按时间串起前后各程」 | PASS |
+| AT05 | 同一人独立共途 | 无续程关联时不强制合并 | E2E `passages-acceptance.spec.ts`：10 段同对人、无 `previousPassageId` → 详情无序列区 | PASS |
+| AT06 | 收到有效邀请 | 可接受或拒绝，结果与服务端一致 | E2E `invitations.spec.ts`（接受 → 正在同行）；`penpal-passages`、`encounters`、`continuations` 各自覆盖一条接受链路 | PASS |
+| AT07 | 邀请被撤回或过期 | 无法通过旧页面创建共途 | 集成 `invitations.spec.ts`「AC-03 拒绝/过期后接受 409」「AC-05 过期邀请不在列表出现，接受 409」；终态可回看 | PASS |
+| AT08 | 只有一方已送达 | 邮戳准确，不误判双向完成 | 集成 `journey.spec.ts`「只有一方送达时只点亮该方向」；单元 `journey-delivery.spec.ts` | PASS |
+| AT09 | 一方多封已送达 | 不计算成双方送达 | 集成「一方多封送达不折算成双方各一封」；单元同规则 | PASS |
+| AT10 | `ONGOING/SEASONAL` 双向送达 | 不错误完成共途 | 集成「ONGOING 双向送达也不自动完成」（调用真实 `deliverDue` 后仍 `ACTIVE`） | PASS |
+| AT11 | 非参与者访问时间轴 | 服务端拒绝私密数据 | 集成 `journey.spec.ts`「匿名 401；非参与者与不存在的共途一律 404」 | PASS |
+| AT12 | 时间轴分页与重试 | 顺序稳定、无重复 | 单元「分页按游标向后取」；集成「游标翻页不重复不漏项」「非法游标 422」 | PASS（重试仅有实现，见 31.3） |
+| AT13 | 完成但日记未生成 | 票根正常，日记入口不伪造 | 集成「完成票根只在有完成事实时出现」（`diaryAvailability=PENDING`）与「日记生成后 READY」；E2E `passages-home.spec.ts`「双城日记还在准备中」 | PASS |
+| AT14 | 归档但未完成 | 不错误显示完成票根 | 集成同用例（`wasCompleted:false` → `keepsake=null`）；E2E `passages.spec.ts` 归档后无票根标题 | PASS |
+| AT15 | 续程邀请尚未接受 | 不显示已成立的新共途 | E2E `continuations.spec.ts`：发出后「正在同行 0 卡、走过的路 1 卡、抽屉里只有发出的邀请」 | PASS |
+| AT16 | 封锁或暂停后旧页面仍打开 | 新操作依然受服务端限制 | 集成 `passages.spec.ts`「停泊只改本人；对方不能替其续程」「CLOSED 参与者 canSend=false 且不能续程」；集成 `invitations.spec.ts`「封锁后接受 403」 | PASS |
+
+### 31.2 非功能验收
+
+| 项 | 证据 | 结论 |
+|---|---|---|
+| 四档响应式 | `artifacts/verification/TASK-000/e2e/passages-acceptance-{home,detail}-{1440,1280,768,390}.png`，逐档断言 `scrollWidth ≤ innerWidth + 1` | PASS |
+| 键盘与焦点 | `passages-acceptance.spec.ts`：聚焦「邀请」→ Enter 打开 → 焦点进入面板 → Esc 关闭 → 焦点归还原按钮 | PASS |
+| 减少动画 | `responsive.css` 全局 `prefers-reduced-motion` 规则；用例实测 `transition-duration` 与 `animation-duration` ≤ 0.001s | PASS |
+| 文字 + 图形双表达 | 邮戳按形状区分：实线环 / 虚线环 / 实心内点 / 斜线，另带 `aria-label`；详情页同时给文字状态 | PASS |
+| 失败与重试 | 首页、详情、时间轴、邀请抽屉、终态列表各有独立重试；读不到城市时降级为只显示对方城市 | PASS（无故障注入用例） |
+| OpenAPI 与客户端一致 | `pnpm test:contract` 重新生成并逐字节比对，67 路径 | PASS |
+| Worker 与既有回归 | `pnpm verify` 内 `test:integration` 32 文件 / 334 用例、`test:e2e` 62/62 | PASS |
+| 体积与样式护栏 | entry 126.4/160、JS 380.1/400、CSS 72.8/80；`check:web-css` 3 项 | PASS |
+
+### 31.3 本次验收中修掉的两个真实问题
+
+1. **邀请入口位置偏离规格**：原本落在描述下方，规格要求标题栏右上角。改为在 `PassagesView` 内用 `:deep(.page-actions)` 绝对定位到右上角，不改 `PageHeader`（其余四个页面仍在用默认位置）。
+2. **时间轴文案被压成竖排**：圆点用绝对定位却仍占一个 12px 栅格列，正文只剩 12px 宽。改为圆点不参与栅格、正文独占整行。这个问题只有看截图才会暴露，单元测试与 DOM 断言都发现不了。
+
+### 31.4 实际执行
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm verify`（`VERIFY_TASK=E2E_TASK=PASS2-08`） | **PASS：11/11，exit 0** |
+| API 单元 / Web 单元 | PASS：52 文件 / 354 用例；28 文件 / 201 用例 |
+| 集成 / 契约 / 架构 | PASS：32 文件 / 334 用例；67 路径；6 项边界 |
+| 全量 E2E | PASS：62/62（新增 1 条验收用例） |
+| `check:web-bundle` / `check:web-css` | PASS：entry 126.4/160、JS 380.1/400、CSS 72.8/80；3 项 |
+| `skip` / `.only` 扫描 | 0 处 |
+
+证据：`artifacts/verification/PASS2-08/verify/2026-11-13T04-26-36-187Z`。
+
+### 31.5 未执行与偏差
+
+1. **无故障注入 E2E**：「接口失败 → 重试」只验证到实现与代码路径，没有用路由拦截制造 500 再点重试的用例。AT12 的「重试」因此只有部分证据。
+2. **`pnpm test:visual` 未执行**：视觉基线只覆盖发现页空态、地图、登录与 404，不含共途；四档截图是人工检查，不是像素回归。
+3. **AT03 的十段是布局夹具**：同一对参与者建了 10 段共途，用于验证 10+ 的布局与筛选；业务上同一对用户通常只有一段未归档共途。
+4. **规格外新增**：`GET /journeys?passageIds=` 批量端点与 `JourneyEventDto` 用 `kind/source` 而非 `label`，两处均已在 `specs/19` 与架构文档同步。
+5. **已知偶发**：`notifications.spec.ts` 单条用例在高负载下偶发失败（本轮 verify 未复现），未改断言。
+6. **邀请入口的定位方式**：用 `:deep(.page-actions)` 覆盖共享页头布局，若后续第二个页面也要右上角，应改成 `PageHeader` 的显式属性而不是再复制一次深度选择器。

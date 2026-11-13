@@ -1695,3 +1695,15 @@ CSS 预算由 30 KB 调到 48 KB：邮局视觉层与卡片/情境组件让 CSS 
 - 实际执行：`pnpm verify` **11/11 PASS，exit 0**（API 单元 52/354、Web 单元 28/201、集成 32/334、E2E 61/61、契约 69 路径、架构 6 项、bundle entry 126.4/160、JS 380.1/400、CSS 72.7/80）。证据 `artifacts/verification/PASS2-07/verify/2026-11-13T04-19-46-730Z`。
 - 未执行：`pnpm test:visual`。
 - 覆盖边界：用例证明票根出现条件与日记状态，不证明多页日记的排序（当前只取最近一页）。
+
+## 63. PASS2-08 共途 2.0 综合验收（2026-11-13）
+
+- 目标：从外部逐条验证 `specs/19` 的 AT01–16，并给出四档响应式、键盘、减少动画与全量回归证据。
+- 新增用例：`tests/e2e/passages-acceptance.spec.ts`，一条用例覆盖 AT03（10 段长列表 + 状态筛选）、AT05（同对人无续程关联不出现序列）、四档视口无横向溢出、键盘焦点往返、`prefers-reduced-motion` 生效。
+- 截图：`artifacts/verification/TASK-000/e2e/passages-acceptance-{home,detail}-{1440,1280,768,390}.png`，共 8 张；每档同时断言 `scrollWidth ≤ innerWidth + 1`。
+- 键盘断言：聚焦「邀请」→ Enter 打开抽屉 → 焦点进入 `role="dialog"` → Esc 关闭 → 焦点回到原按钮。焦点归还是抽屉 `onBeforeUnmount` 里恢复的，不是断言后才凑出来的。
+- 减少动画断言：`emulateMedia({ reducedMotion: 'reduce' })` 后取计算样式，`transition-duration` 与 `animation-duration` 都 ≤ 0.001s，对应 `shared/styles/responsive.css` 的全局 `!important` 规则。
+- 截图暴露并修掉的两个问题：邀请入口不在标题右上角（规格偏差）；时间轴圆点占栅格列导致正文被压成竖排（DOM 断言发现不了）。
+- 实际执行：`pnpm verify` **11/11 PASS，exit 0**（API 单元 52/354、Web 单元 28/201、集成 32/334、E2E 62/62、契约 67 路径、架构 6 项、bundle entry 126.4/160、JS 380.1/400、CSS 72.8/80）；`skip`/`.only` 扫描 0 处。证据 `artifacts/verification/PASS2-08/verify/2026-11-13T04-26-36-187Z`。
+- 未执行：`pnpm test:visual`（视觉基线不含共途）；无故障注入 E2E，「失败→重试」只有实现与代码路径证据。
+- 覆盖边界：AT03 的十段是布局夹具（同一对参与者）；截图是人工检查，不是像素回归基线。

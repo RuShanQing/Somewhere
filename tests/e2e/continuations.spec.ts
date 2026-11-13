@@ -48,6 +48,19 @@ test('PASSAGE-04 已完成共途续程 → 对方接受 → 新的 Passage ID', 
   await expect(page.getByText('下一程邀请已发出，等待对方回应。')).toBeVisible();
   await capture(page, 'continuation-sent');
 
+  // AT15：邀请只是邀请，未接受前不出现「已经成立的新一程」。
+  await page.goto('/passages');
+  await expect(page.getByRole('region', { name: '正在同行' }).locator('.passage-card')).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole('region', { name: '走过的路' }).locator('.passage-card')).toHaveCount(
+    1,
+  );
+  await page.getByRole('button', { name: /^邀请/ }).click();
+  await expect(page.getByRole('heading', { name: '我发出的邀请' })).toBeVisible();
+  await expect(page.getByText(newTopic)).toBeVisible();
+  await page.getByRole('button', { name: '关闭' }).click();
+
   await page.getByRole('button', { name: '退出' }).click();
   await loginViaUi(page, emailB);
   await expect(page).toHaveURL(/\/post-office$/);

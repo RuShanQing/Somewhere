@@ -133,22 +133,20 @@ onMounted(() => {
   display: grid;
   gap: 12px;
   margin: 0;
-  padding: 0 0 0 4px;
+  padding: 0 0 0 10px;
   list-style: none;
   border-left: 1px solid var(--line);
 }
 
+/* 圆点是绝对定位的装饰，不参与栅格；正文独占整行宽度。 */
 .journey-timeline-item {
   position: relative;
-  display: grid;
-  grid-template-columns: 12px 1fr;
-  gap: 8px;
-  padding-left: 8px;
+  padding-left: 18px;
 }
 
 .journey-timeline-dot {
   position: absolute;
-  left: -10px;
+  left: 0;
   top: 6px;
   width: 7px;
   height: 7px;
