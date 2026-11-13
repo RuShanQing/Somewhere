@@ -58,14 +58,18 @@
 
 ## 4. 两个实物
 
-### 4.1 明信片（`shared/ui/PostcardSurface.vue`）
+### 4.1 明信片（`shared/ui/PostcardSurface.vue`，已于 PASS2-01 删除）
+
+> 该组件长期无引用，2026-11-13 随 PASS2-01 删除；下列规格作为历史记录保留，当前明信片视觉由 `DeliveryRoute.vue` 与邮局详情页承担。
 
 520×347（3:2），容器查询单位 `cqw` 等比缩放，390 宽下不变形。
 正面：靛蓝雨夜窗（SVG 线稿）；背面：齿孔邮票、双环邮戳（`mix-blend-mode: multiply`）、两条地址线、收件人（**只到区/县**）、寄件人与里程。
 状态：`transit` 无邮戳、`arrived` 盖邮戳、`restricted` 正面褪色只盖「暂停投递」。
 可替换：`art`（画面）与 `stamp-art`（邮票面），不传时用内置线稿。
 
-### 4.2 行程线与送信人（`shared/ui/RouteTrack.vue`）
+### 4.2 行程线与送信人（`shared/ui/RouteTrack.vue`，已于 PASS2-01 删除）
+
+> 同上，无引用后删除；在途与抵达的视觉由 `DeliveryRoute.vue` 表达。
 
 虚线 + 已走过的实线段 + 进度；当前位置是 `assets/violet_mini_run_spritesheet_864x156.png`（8 帧 × 108×156，100ms/帧），显示 38×55，脚底压在线上。
 已抵达时不再显示送信人（`walking=false`）。
@@ -78,7 +82,7 @@
 | 次按钮 | 透明底、`--line-strong` 描边，hover 转墨 |
 | 输入 | 2px 圆角、`--line-strong` 描边、focus 转墨 |
 | 台账行 | `.record-row`：邮局、通知、后台共用同一行高与下线 |
-| 状态标签 | `.status-pill` 中性；在途/抵达靠 `RouteTrack` 与邮戳表达，不加彩色胶囊 |
+| 状态标签 | `.status-pill` 中性；在途/抵达靠 `DeliveryRoute` 与邮戳表达，不加彩色胶囊 |
 | 链接 | 1px 下划线（40% 靛），hover 加深 |
 
 ## 6. 动效
@@ -110,14 +114,14 @@
 |---|---|---|
 | 入口只 `@import`，分片 ≤300 行 | `scripts/check-web-css.mjs` | 通过 |
 | 单组件 class 不留全局层 | 同上 | 通过（`.empty-hint`、`.section-body`、`.passage-consent-badge` 已移回 SFC） |
-| CSS 总量 ≤48KB | `scripts/check-web-bundle.mjs` | 40.4KB（PO-UX-05 后；预算由 30KB 上调，见 §12） |
+| CSS 总量 ≤80KB | `scripts/check-web-bundle.mjs` | 67.6KB（PASS2-01 后；预算由 68KB 上调，见 §12） |
 | 禁止 localStorage | `tests/architecture/check-boundaries.mjs` | 未变 |
 | 视觉基线 8 张 | `tests/e2e/visual.spec.ts` | 本轮重建 |
 
 ## 10. 实施记录
 
 - 全局层：`tokens.css`（重写，保留 `--paper/--line/--accent` 等别名）、`layout.css`、`components/{form,status,record}.css`、`features/{post-office,discover,story,passage,moderation,auth}.css`、`responsive.css`。
-- 组件层：`App.vue`（顶栏骨架 + 认证页同一条左锚线）、`AppHeader.vue`（顶栏 + 工具链接 + `已登录` 状态）、`BrandMark.vue`、`PageHeader`（页边注 + 手画线 + `compact`）、`SectionCard`、`EmptyState`、`PostcardSurface`、`RouteTrack`。
+- 组件层：`App.vue`（顶栏骨架 + 认证页同一条左锚线）、`AppHeader.vue`（顶栏 + 工具链接 + `已登录` 状态）、`BrandMark.vue`、`PageHeader`（页边注 + 手画线 + `compact`）、`SectionCard`、`EmptyState`、`PassageCard`。
 - 视图层：邮局、拆信（接入明信片与行程线）、发现（页签改页签式）、地图（城市索引）、共途（左刻线行）、通知/后台三页（台账行）、设置（单选改记录行）。
 - 行为改动只有展示层：`PostcardDetailView` 新增 `transitProgress / transitDays / deliveredStamp / routeLabel / cardCaption` 计算；其余视图只换样式。
 - 未改：接口、DTO、权限、路由、文案（除移除重复的示例说明外）。

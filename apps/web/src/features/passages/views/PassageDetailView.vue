@@ -11,7 +11,8 @@ import {
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
-import { canPause, canResume, consentLabel, progressLabel } from '../passage-groups';
+import { consentLabel, progressLabel } from '../passage-groups';
+import { describePassageView } from '../passage-view';
 import {
   toFriendlyPassageMessage,
   toFriendlyPenpalActionMessage,
@@ -45,6 +46,11 @@ const isBlocked = computed(() =>
     counterpartId.value &&
       blockedUsers.value.some((item) => item.userId === counterpartId.value),
   ),
+);
+const view = computed(() =>
+  passage.value
+    ? describePassageView(passage.value, { blockedBySelf: isBlocked.value })
+    : null,
 );
 const penpalRelationship = computed<'ACTIVE' | 'INCOMING' | 'OUTGOING' | 'NONE'>(() => {
   const target = counterpartId.value;
@@ -95,9 +101,9 @@ async function runAction(action: 'pause' | 'resume' | 'archive'): Promise<void> 
     passage.value = updated;
     actionNotice.value =
       action === 'pause'
-        ? '已停泊。对方无法替你续程。'
+        ? '已停泊。只有你能恢复这段共途的通信。'
         : action === 'resume'
-          ? '已续程。是否继续通信仍由双方各自决定。'
+          ? '已恢复通信许可。是否继续通信仍由双方各自决定。'
           : '这段共途已归档，历史仍按原有权限保留。';
   } catch (error) {
     actionError.value = toFriendlyPassageMessage(error);
@@ -271,13 +277,7 @@ onMounted(() => {
             </div>
           </dl>
 
-          <p class="passage-hint">
-            {{
-              passage.permissions.canSend
-                ? '现在可以继续这段共途的通信。'
-                : '现在不能开始新的共途通信。'
-            }}
-          </p>
+          <p class="passage-hint" data-testid="passage-headline">{{ view?.headline }}</p>
 
           <p v-if="passage.progressStatus === 'ACTIVE'" class="passage-hint">
             双方各有一封明信片送达后，这段共途会自动完成；你也可以随时归档。
@@ -289,14 +289,14 @@ onMounted(() => {
 
           <div class="passage-actions">
             <RouterLink
-              v-if="passage.permissions.canSend"
+              v-if="view?.actions.includes('compose')"
               class="button"
               :to="{ name: 'compose', query: { passageId: passage.id } }"
             >
               写一张明信片
             </RouterLink>
             <button
-              v-if="canPause(passage)"
+              v-if="view?.actions.includes('pause')"
               class="button button-quiet"
               type="button"
               :disabled="actionPending"
@@ -305,23 +305,23 @@ onMounted(() => {
               停泊
             </button>
             <button
-              v-if="canResume(passage)"
+              v-if="view?.actions.includes('resume')"
               class="button button-quiet"
               type="button"
               :disabled="actionPending"
               @click="runAction('resume')"
             >
-              续程
+              恢复
             </button>
             <RouterLink
-              v-if="passage.progressStatus !== 'ACTIVE' && !isBlocked"
+              v-if="view?.actions.includes('continue')"
               class="button"
               :to="{ name: 'passage-continue', params: { id: passage.id } }"
             >
               开启下一程
             </RouterLink>
             <button
-              v-if="passage.progressStatus !== 'ARCHIVED'"
+              v-if="view?.actions.includes('archive')"
               class="button button-quiet"
               type="button"
               :disabled="actionPending"
@@ -333,6 +333,14 @@ onMounted(() => {
 
           <p v-if="actionNotice" class="form-status" role="status">{{ actionNotice }}</p>
           <p v-if="actionError" class="form-alert" role="alert">{{ actionError }}</p>
+          <button
+            v-if="actionError"
+            class="button button-quiet"
+            type="button"
+            @click="actionError = null"
+          >
+            知道了
+          </button>
         </section>
 
         <section

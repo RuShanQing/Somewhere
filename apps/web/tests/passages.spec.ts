@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { PassageList, PassageSummary } from '../src/shared/api/client';
 import {
-  canPause,
-  canResume,
+  canExpandActive,
+  cardStatusHint,
+  cityLabels,
   consentLabel,
   groupPassages,
+  kindLabel,
+  needsStatusFilter,
   progressLabel,
+  visibleActive,
 } from '../src/features/passages/passage-groups';
 import { usePassages } from '../src/features/passages/composables/usePassages';
 
@@ -40,15 +44,90 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   return { promise, resolve };
 }
 
-describe('共途分组与标签', () => {
-  it('已归档单独成组，进行中与已完成留在进行区域', () => {
+describe('共途首页分组与排序', () => {
+  it('正在进行只含 ACTIVE；已完成与已归档进入走过的路，且已完成在前', () => {
     const groups = groupPassages([
-      passage({ id: 'a' }),
-      passage({ id: 'b', progressStatus: 'COMPLETED' }),
-      passage({ id: 'c', progressStatus: 'ARCHIVED' }),
+      passage({ id: 'archived', progressStatus: 'ARCHIVED' }),
+      passage({ id: 'completed', progressStatus: 'COMPLETED' }),
+      passage({ id: 'active', progressStatus: 'ACTIVE' }),
     ]);
-    expect(groups.active.map((item: PassageSummary) => item.id)).toEqual(['a', 'b']);
-    expect(groups.archived.map((item: PassageSummary) => item.id)).toEqual(['c']);
+
+    expect(groups.active.map((item: PassageSummary) => item.id)).toEqual(['active']);
+    expect(groups.history.map((item: PassageSummary) => item.id)).toEqual(['completed', 'archived']);
+  });
+
+  it('可执行的进行中共途排在前面，组内按更新时间倒序', () => {
+    const groups = groupPassages([
+      passage({ id: 'older-actionable', updatedAt: '2026-10-01T00:00:00.000Z' }),
+      passage({
+        id: 'newer-but-waiting',
+        updatedAt: '2026-10-20T00:00:00.000Z',
+        permissions: { canSend: false },
+      }),
+      passage({
+        id: 'paused-by-me',
+        updatedAt: '2026-10-05T00:00:00.000Z',
+        me: { consentState: 'PAUSED', pausedAt: '2026-10-05T00:00:00.000Z' },
+        permissions: { canSend: false },
+      }),
+    ]);
+
+    expect(groups.active.map((item: PassageSummary) => item.id)).toEqual([
+      'paused-by-me',
+      'older-actionable',
+      'newer-but-waiting',
+    ]);
+  });
+
+  it('4–9 段折叠为三张，10 段起完整展示并出现筛选', () => {
+    const three = [1, 2, 3].map((n) => passage({ id: `p${n}` }));
+    expect(canExpandActive(three, false)).toBe(false);
+    expect(visibleActive(three, false)).toHaveLength(3);
+
+    const five = [1, 2, 3, 4, 5].map((n) => passage({ id: `p${n}` }));
+    expect(canExpandActive(five, false)).toBe(true);
+    expect(visibleActive(five, false)).toHaveLength(3);
+    expect(visibleActive(five, true)).toHaveLength(5);
+    expect(canExpandActive(five, true)).toBe(false);
+
+    const ten = Array.from({ length: 10 }, (_, index) => passage({ id: `p${index}` }));
+    expect(needsStatusFilter(9)).toBe(false);
+    expect(needsStatusFilter(10)).toBe(true);
+    expect(visibleActive(ten, false)).toHaveLength(10);
+    expect(canExpandActive(ten, false)).toBe(false);
+  });
+
+  it('双方城市最多两项，缺失不补占位，同城不重复', () => {
+    expect(cityLabels(passage(), '另一座城')).toEqual(['另一座城', '虚构城市']);
+    expect(cityLabels(passage(), '虚构城市')).toEqual(['虚构城市']);
+    expect(cityLabels(passage({ counterpart: { ...passage().counterpart, city: null } }), null)).toEqual(
+      [],
+    );
+  });
+
+  it('卡片状态与类型文案只陈述事实，不催促也不替对方表态', () => {
+    expect(kindLabel('ONE_OFF')).toBe('一次交换');
+    expect(kindLabel('ONGOING')).toBe('继续交换');
+    expect(kindLabel('SEASONAL')).toBe('季节性分享');
+
+    expect(cardStatusHint(passage())).toBe('可以继续写信');
+    // 本人停泊时服务端一定给出 canSend=false；夹具保持同一事实，不制造互相矛盾的状态。
+    expect(
+      cardStatusHint(
+        passage({ me: { consentState: 'PAUSED', pausedAt: null }, permissions: { canSend: false } }),
+      ),
+    ).toBe('你已暂时停泊');
+    expect(
+      cardStatusHint(
+        passage({
+          permissions: { canSend: false },
+          counterpart: { ...passage().counterpart, consentState: 'PAUSED' },
+        }),
+      ),
+    ).toBe('对方暂时停泊');
+    expect(cardStatusHint(passage({ permissions: { canSend: false } }))).toBe(
+      '这段共途的通信已停止',
+    );
   });
 
   it('进度与意愿标签不合并成布尔值', () => {
@@ -60,15 +139,7 @@ describe('共途分组与标签', () => {
     expect(consentLabel('CLOSED')).toBe('已关闭');
   });
 
-  it('只有 ACTIVE 且本人 ALLOW / PAUSED 时才显示对应动作', () => {
-    expect(canPause(passage())).toBe(true);
-    expect(canResume(passage())).toBe(false);
-    expect(
-      canResume(passage({ me: { consentState: 'PAUSED', pausedAt: '2026-10-29T00:00:00.000Z' } })),
-    ).toBe(true);
-    expect(canPause(passage({ progressStatus: 'COMPLETED' }))).toBe(false);
-    expect(canPause(passage({ me: { consentState: 'CLOSED', pausedAt: null } }))).toBe(false);
-  });
+
 });
 
 describe('usePassages', () => {

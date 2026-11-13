@@ -1,18 +1,70 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { ApiError, api } from '../../../shared/api/client';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
-import UserAvatar from '../../../shared/ui/UserAvatar.vue';
-import { usePassages } from '../composables/usePassages';
+import PassageCard from '../components/PassageCard.vue';
 import InvitationSection from '../components/InvitationSection.vue';
-import { consentLabel, groupPassages, progressLabel } from '../passage-groups';
+import { usePassages } from '../composables/usePassages';
+import {
+  canExpandActive,
+  groupPassages,
+  needsStatusFilter,
+  visibleActive,
+  type PassageStatusFilter,
+} from '../passage-groups';
 
 const { items, isLoading, loadError, load } = usePassages();
-const groups = computed(() => groupPassages(items.value));
+
+const selfCityName = ref<string | null>(null);
+const selfCityFailed = ref(false);
+const expanded = ref(false);
+const statusFilter = ref<PassageStatusFilter>('ALL');
+
+const filterOptions: { value: PassageStatusFilter; label: string }[] = [
+  { value: 'ALL', label: '全部' },
+  { value: 'ACTIVE', label: '进行中' },
+  { value: 'COMPLETED', label: '已完成' },
+  { value: 'ARCHIVED', label: '已归档' },
+];
+
+const filtered = computed(() =>
+  statusFilter.value === 'ALL'
+    ? items.value
+    : items.value.filter((item) => item.progressStatus === statusFilter.value),
+);
+const groups = computed(() => groupPassages(filtered.value));
+const shownActive = computed(() => visibleActive(groups.value.active, expanded.value));
+const showExpand = computed(() => canExpandActive(groups.value.active, expanded.value));
+
+/** 筛选按「进行中」的数量出现，与规格里 10+ 那一行一致。 */
+const showFilter = computed(() => needsStatusFilter(groupPassages(items.value).active.length));
+const filtering = computed(() => statusFilter.value !== 'ALL');
+/** 筛选时空组直接隐藏，避免把「筛选无结果」伪装成真实空态。 */
+const showActiveSection = computed(() => !filtering.value || groups.value.active.length > 0);
+const showHistorySection = computed(() => groups.value.history.length > 0);
+const noFilterResults = computed(
+  () => filtering.value && !groups.value.active.length && !groups.value.history.length,
+);
+
+/** 本人城市只用于卡片对照；读不到时降级为只显示对方城市，不影响共途列表。 */
+async function loadSelfCity(): Promise<void> {
+  selfCityFailed.value = false;
+  try {
+    const profile = await api.profileMe();
+    selfCityName.value = profile.city?.name ?? null;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      return;
+    }
+    selfCityFailed.value = true;
+  }
+}
 
 onMounted(() => {
   void load();
+  void loadSelfCity();
 });
 </script>
 
@@ -20,8 +72,8 @@ onMounted(() => {
   <div class="page">
     <PageHeader
       eyebrow="共途"
-      title="一起走过的路，可以停泊"
-      description="共途记录一段有始有终的共同经历，可以续程、停泊或归档；它不等于长期联系人。一段共途从双方同意的邀请开始。"
+      title="那些一起走过的路"
+      description="有些故事正在发生，有些已经成为回忆。"
     />
 
     <div class="section-stack">
@@ -35,46 +87,38 @@ onMounted(() => {
       </div>
 
       <template v-else>
-        <SectionCard
-          title="信友"
-          description="信友是双方同意的持续通信许可；完成共途不会自动成为信友，任一方都可以随时撤销。"
-        >
-          <RouterLink class="button button-quiet" :to="{ name: 'penpals' }">
-            查看我的信友
-          </RouterLink>
-        </SectionCard>
+        <div v-if="showFilter" class="journey-filter" role="group" aria-label="按状态筛选共途">
+          <button
+            v-for="option in filterOptions"
+            :key="option.value"
+            class="journey-filter-chip"
+            type="button"
+            :aria-pressed="statusFilter === option.value"
+            @click="statusFilter = option.value"
+          >
+            {{ option.label }}
+          </button>
+        </div>
 
-        <SectionCard
-          title="正在进行"
-          :badge="String(groups.active.length)"
-          description="每一段共途都保留自己的进度与许可；停泊只影响新的通信行为。"
+        <p v-if="selfCityFailed" class="journey-partial" role="status">
+          暂时读不到你的城市，卡片只显示对方城市。
+        </p>
+
+        <p v-if="noFilterResults" class="form-status" role="status">没有符合这个状态的共途。</p>
+
+        <section
+          v-if="showActiveSection"
+          class="section-card"
+          aria-labelledby="passages-active-title"
         >
-          <ul v-if="groups.active.length > 0" class="passage-grid">
-            <li v-for="passage in groups.active" :key="passage.id">
-              <RouterLink
-                class="passage-card"
-                :to="{ name: 'passage-detail', params: { id: passage.id } }"
-              >
-                <span class="passage-topic">{{ passage.topic }}</span>
-                <span class="passage-meta">
-                  <UserAvatar :user-id="passage.counterpart.id" :avatar="passage.counterpart.avatar" :size="24" label="对方头像" />
-                  与 {{ passage.counterpart.nickname }}
-                  <template v-if="passage.counterpart.city">
-                    · {{ passage.counterpart.city.name }}
-                  </template>
-                </span>
-                <span class="passage-badges">
-                  <span class="passage-status-badge">{{ progressLabel(passage.progressStatus) }}</span>
-                  <span class="passage-consent-badge">你的状态：{{ consentLabel(passage.me.consentState) }}</span>
-                </span>
-                <span class="passage-hint">
-                  {{
-                    passage.permissions.canSend
-                      ? '可以继续这段共途的通信。'
-                      : '现在不能开始新的共途通信。'
-                  }}
-                </span>
-              </RouterLink>
+          <header class="section-heading">
+            <h2 id="passages-active-title">正在同行</h2>
+            <span class="passage-status-badge">{{ groups.active.length }}</span>
+          </header>
+
+          <ul v-if="shownActive.length > 0" class="journey-grid">
+            <li v-for="passage in shownActive" :key="passage.id">
+              <PassageCard :passage="passage" :self-city-name="selfCityName" />
             </li>
           </ul>
 
@@ -84,34 +128,49 @@ onMounted(() => {
             description="从一篇已审核的城市故事发出邀请，对方接受后会出现在这里。"
             hint="完成共途不会自动成为信友；信友需要双方另行同意。"
           />
-        </SectionCard>
 
-        <SectionCard
-          title="已归档"
-          :badge="String(groups.archived.length)"
-          description="归档只让这段经历离开进行中列表，不会删除历史，也不会改变双方的通信意愿。"
+          <button
+            v-if="showExpand"
+            class="button button-quiet"
+            type="button"
+            @click="expanded = true"
+          >
+            查看全部 {{ groups.active.length }} 段共途
+          </button>
+        </section>
+
+        <section
+          v-if="showHistorySection"
+          class="section-card"
+          aria-labelledby="passages-history-title"
         >
-          <ul v-if="groups.archived.length > 0" class="passage-grid">
-            <li v-for="passage in groups.archived" :key="passage.id">
-              <RouterLink
-                class="passage-card"
-                :to="{ name: 'passage-detail', params: { id: passage.id } }"
-              >
-                <span class="passage-topic">{{ passage.topic }}</span>
-                <span class="passage-meta"><UserAvatar :user-id="passage.counterpart.id" :avatar="passage.counterpart.avatar" :size="24" label="对方头像" /> 与 {{ passage.counterpart.nickname }}</span>
-                <span class="passage-badges">
-                  <span class="passage-status-badge">已归档</span>
-                </span>
-                <span class="passage-hint">已授权的内容仍按原有权限保留。</span>
-              </RouterLink>
+          <header class="section-heading">
+            <h2 id="passages-history-title">走过的路</h2>
+            <span class="passage-status-badge">{{ groups.history.length }}</span>
+          </header>
+
+          <ul class="journey-grid">
+            <li v-for="passage in groups.history" :key="passage.id">
+              <PassageCard :passage="passage" :self-city-name="selfCityName" compact />
             </li>
           </ul>
+        </section>
 
-          <EmptyState
-            v-else
-            title="还没有已归档的共途"
-            description="归档后的经历会留在这里，仍可按原权限阅读。"
-          />
+        <SectionCard
+          title="还可以去"
+          description="共途负责一段经历；写信、认识新的人与长期通信分别由各自的地方管理。"
+        >
+          <div class="journey-links">
+            <RouterLink class="button button-quiet" :to="{ name: 'penpals' }">
+              查看我的信友
+            </RouterLink>
+            <RouterLink class="button button-quiet" :to="{ name: 'discover' }">
+              发现城市故事
+            </RouterLink>
+          </div>
+          <p class="passage-hint">
+            停泊只阻止新的通信，不会取消已经寄出的信，也不会删除已经发生的记录。
+          </p>
         </SectionCard>
       </template>
     </div>
@@ -119,18 +178,57 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.passage-badges {
+.journey-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journey-filter {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.passage-consent-badge {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 2px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 0.8rem;
+.journey-filter-chip {
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.journey-filter-chip[aria-pressed='true'] {
+  border-color: var(--indigo);
+  color: var(--indigo);
+}
+
+.journey-filter-chip:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+}
+
+.journey-partial {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.journey-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .journey-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

@@ -9,7 +9,7 @@
 - 最终门禁：`pnpm verify` 11/11、E2E 54/54、视觉 8/8、契约 62 条路径、Prisma 26 条迁移且无漂移；详见 `docs/testing.md` §51 与 `tasks/current.md` §19。
 - 文档位置：文学专题说明已从 `docs/literature-*.md` 归档到 `tasks/archive/literature-*.md`；当前权威状态以 `specs/17-world-literature.md`、`docs/architecture.md`、`docs/testing.md` 与 `tasks/current.md` 为准。
 - 发布状态：**NOT READY**。`content/literature/` 只有虚构示例与空 `review/`，没有真实 `approvals.json`、`approved/`、`rights/` 或人类正式批准记录；功能验收通过不等于真实文学内容已获授权。
-- 当前边界：单实例 Worker；CSS 预算 68 KB（TASK-ENCOUNTER 后实测 64.8 KB）；公开 API 未接 CDN；故事窗只消费公开 Story API，不复制故事可见性规则。
+- 当前边界：单实例 Worker；CSS 预算 80 KB（PASS2-01 后实测 67.6 KB）；公开 API 未接 CDN；故事窗只消费公开 Story API，不复制故事可见性规则。
 - 定制头像：`TASK-AVATAR` 已实现 specs/18-encounters.md 任务 A（程序化 SVG 部件拼装、`profiles.avatar` 组合存储、`GET /avatar/catalog`、共享 `UserAvatar` 组件、定制器 `/settings/avatar`、故事/共途/信友/明信片/档案展示点传播）。详见 §13.27。
 - 相遇推荐：`TASK-ENCOUNTER` 已实现 specs/18-encounters.md 任务 B（Profile 偏好扩展、`encounter_preferences`/`encounter_views`、EncounterModule 每日确定性推荐、邀请第四来源 ENCOUNTER、发现「相遇」子栏目与设置偏好区块）。详见 §13.28。
 

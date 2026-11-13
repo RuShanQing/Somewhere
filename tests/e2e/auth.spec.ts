@@ -55,7 +55,7 @@ test('SMOKE-01 注册 → 会话保持 → 四导航 → 退出闭环', async ({
   // 四个主导航逐一切换
   for (const [label, path, heading] of [
     ['发现', '/discover', '看看别人生活的城市'],
-    ['共途', '/passages', '一起走过的路，可以停泊'],
+    ['共途', '/passages', '那些一起走过的路'],
     ['纪念册', '/memories', '把共同的时间收好'],
     ['邮局', '/post-office', '你的信，会按距离慢慢抵达'],
   ] as const) {

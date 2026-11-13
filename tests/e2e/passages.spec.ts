@@ -27,7 +27,7 @@ test('PASSAGE AC-03～07 共途列表、停泊、续程与归档闭环', async (
   await expect(page).toHaveURL(/\/post-office$/);
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /共途/ }).click();
   await expect(page).toHaveURL(/\/passages$/);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('一起走过的路，可以停泊');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('那些一起走过的路');
 
   const card = page.getByRole('link', { name: new RegExp(TOPIC) });
   await expect(card).toBeVisible();
@@ -43,13 +43,15 @@ test('PASSAGE AC-03～07 共途列表、停泊、续程与归档闭环', async (
   await expect(pauseButton).toBeFocused();
   await pauseButton.click();
   await expect(page.getByText('你的状态：已停泊')).toBeVisible();
-  await expect(page.getByText('已停泊。对方无法替你续程。')).toBeVisible();
-  await expect(page.getByText('现在不能开始新的共途通信。')).toBeVisible();
+  await expect(page.getByText('已停泊。只有你能恢复这段共途的通信。')).toBeVisible();
+  await expect(
+    page.getByTestId('passage-headline').getByText('你已暂时停泊；恢复后可以继续这段共途的通信。'),
+  ).toBeVisible();
   await capture(page, 'passage-paused');
 
   await page.reload();
   await expect(page.getByText('你的状态：已停泊')).toBeVisible();
-  await expect(page.getByRole('button', { name: '续程' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '恢复' })).toBeVisible();
 
   await page.getByRole('button', { name: '退出' }).click();
   await loginViaUi(page, emailB);
@@ -58,8 +60,10 @@ test('PASSAGE AC-03～07 共途列表、停泊、续程与归档闭环', async (
   await expect(page.getByRole('link', { name: new RegExp(TOPIC) })).toBeVisible();
   await page.getByRole('link', { name: new RegExp(TOPIC) }).click();
   await expect(page.getByText('对方状态：已停泊')).toBeVisible();
-  await expect(page.getByText('现在不能开始新的共途通信。')).toBeVisible();
-  await expect(page.getByRole('button', { name: '续程' })).toHaveCount(0);
+  await expect(
+    page.getByTestId('passage-headline').getByText('对方暂时停泊，这段共途的通信暂停。'),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: '恢复' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: '写一张明信片' })).toHaveCount(0);
   await capture(page, 'passage-counterpart-paused');
 
@@ -68,7 +72,7 @@ test('PASSAGE AC-03～07 共途列表、停泊、续程与归档闭环', async (
   await expect(page).toHaveURL(/\/post-office$/);
   await page.goto('/passages');
   await page.getByRole('link', { name: new RegExp(TOPIC) }).click();
-  await page.getByRole('button', { name: '续程' }).click();
+  await page.getByRole('button', { name: '恢复' }).click();
   await expect(page.getByText('你的状态：可以继续')).toBeVisible();
 
   const composeLink = page.getByRole('link', { name: '写一张明信片' });
@@ -90,7 +94,7 @@ test('PASSAGE AC-03～07 共途列表、停泊、续程与归档闭环', async (
 
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /共途/ }).click();
   await expect(page.getByText('还没有正在进行的共途')).toBeVisible();
-  await expect(page.getByRole('heading', { name: '已归档' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '走过的路', level: 2 })).toBeVisible();
   await expect(page.getByRole('link', { name: new RegExp(TOPIC) })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
