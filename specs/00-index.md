@@ -25,7 +25,7 @@
 | [15-roles-and-permissions.md](15-roles-and-permissions.md) | TASK-020 R1 完成；TASK-021 R2 完成；2026-11-05 移除 `CURATOR` | `USER/MODERATOR/ADMIN`、权限蕴含、故事审核与举报处理开放给 `MODERATOR`、`role:grant` 脚本、Web 审核台可见性、`ADMIN` 用户/角色管理、`role_changes` 审计与后台页面 | 一人多角色、精选故事/城市专题 |
 
 **最近任务**：TASK-001 基础工程与认证；TASK-002 AUTH 收敛；TASK-003 城市与最小资料；TASK-004 邮局与距离延迟投递；TASK-005 城市故事站与最小审核闭环；TASK-006 世界记忆地图业务入口；TASK-007 共途状态与参与者许可；TASK-008 共途通信许可接入邮局；TASK-009 最小封锁；TASK-010 双向信友与邮局接入；TASK-011 个人记忆（DONE）；TASK-012 共途回信（DONE）；TASK-013 双城日记（DONE）；TASK-014 共途邀请与故事开关（DONE）；TASK-015 自动完成判定（DONE）；TASK-016 续程与新的 Passage ID（DONE）；TASK-017 信友发起新共途（DONE）；TASK-018 公开故事举报（DONE）；TASK-019 明信片送达通知（DONE）；TASK-020 `MODERATOR` 最小切片（DONE）；TASK-021 `ADMIN` 用户与角色管理（DONE）；TASK-022 审核结论通知（DONE）；TASK-023 账号安全通知（DONE）；TASK-024 Web 失败恢复与体积门禁（DONE）；TASK-025 私人明信片举报与受限处置（DONE）；TASK-026 样式分层与护栏（DONE，纯工程）；TASK-027 单组件样式 scoped 化（DONE，纯工程）。
-**下一任务**：样式技术债已收口，建议从共同手帐、双城日记/共途举报或用户级 `RESTRICT` 中选择一个剩余缺口，等待批准。私人明信片举报已闭环（收件人、300 字证据、30 天、读取审计、`RESTRICT_POSTCARD`），日记与共途 target、申诉与附件仍未实现；通知偏好与邮件仍属 P1。邀请专项测试已由 TASK-014 完成并限定范围；TASK-018 只做公开故事举报；TASK-019 只做 `POSTCARD_DELIVERED`；TASK-020 只做角色与授权；仍不进入二维/三维地图渲染。
+**下一任务**：共途 2.0 设计已定稿（[19-passages-2.md](19-passages-2.md)），待批准后按 PASS2 任务表实施；其余缺口（共同手帐、双城日记/共途举报、用户级 `RESTRICT`）仍等待批准。私人明信片举报已闭环（收件人、300 字证据、30 天、读取审计、`RESTRICT_POSTCARD`），日记与共途 target、申诉与附件仍未实现；通知偏好与邮件仍属 P1。邀请专项测试已由 TASK-014 完成并限定范围；TASK-018 只做公开故事举报；TASK-019 只做 `POSTCARD_DELIVERED`；TASK-020 只做角色与授权；仍不进入二维/三维地图渲染。
 **角色规划**：`USER | MODERATOR | ADMIN` 已于 TASK-020 落地，权限蕴含与 4 个审核端点已按 [15-roles-and-permissions.md](15-roles-and-permissions.md) 实现；`ADMIN` 用户与角色管理、`role_changes` 审计已于 TASK-021 完成；`CURATOR`（城市故事策展人）已于 2026-11-05 从角色模型移除，精选故事/城市专题不立项，当前不得新增该角色。`ADMIN` 与 `MODERATOR` 都不允许查看其他用户的邮箱，也不允许读取私人信件或私人记忆。
 
 ## 1. 四个主导航与规格映射
@@ -44,6 +44,7 @@
 | 发现：相遇推荐 + 设置：定制头像与相遇偏好 | [18-encounters.md](18-encounters.md) | P1（任务 A 定制头像 TASK-AVATAR、任务 B 相遇推荐 TASK-ENCOUNTER 均已实现） |
 | 发现：善意的接力 | [08-goodwill-relay.md](08-goodwill-relay.md) | P1 |
 | 共途：共同经历 / 停泊 / 续程 / 归档 | [09-shared-passage.md](09-shared-passage.md) | P0 |
+| 共途：旅程首页 / 双邮戳 / 时间轴 / 票根（2.0） | [19-passages-2.md](19-passages-2.md) | P0/P1（设计定稿，未实施） |
 | 共途：双向信友联系 | [10-penpals.md](10-penpals.md) | P0 |
 | 纪念册：双城日记 / 手帐 / 个人记忆 | [11-memories.md](11-memories.md) | P0/P1 |
 | 安全、审核、举报与封锁 | [12-safety-and-moderation.md](12-safety-and-moderation.md) | P0 |
