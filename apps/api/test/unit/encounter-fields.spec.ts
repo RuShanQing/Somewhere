@@ -11,7 +11,7 @@ import {
 describe('语言/话题词表校验', () => {
   it('接受词表内值并去重', () => {
     expect(validateLanguages(['zh', 'en', 'zh'])).toMatchObject({ ok: true, value: ['zh', 'en'] });
-    expect(validateTopics(['雨天', '记忆'])).toMatchObject({ ok: true, value: ['雨天', '记忆'] });
+    expect(validateTopics(['写作', '编程'])).toMatchObject({ ok: true, value: ['写作', '编程'] });
   });
 
   it('拒绝词表外值、非数组、超上限', () => {
@@ -19,7 +19,12 @@ describe('语言/话题词表校验', () => {
     expect(validateTopics(['不存在的词']).ok).toBe(false);
     expect(validateLanguages('zh').ok).toBe(false);
     expect(validateLanguages(['zh', 'en', 'ja', 'ko', 'es', 'fr']).ok).toBe(false); // 6 > 5
-    expect(validateTopics(['城市日常', '故乡', '独处', '相遇', '雨天', '记忆']).ok).toBe(false);
+    expect(validateTopics(['语言', '宠物', '大自然', '诗', '冒险', '气候']).ok).toBe(false); // 6 > 5
+  });
+
+  it('词表替换后，旧文学心境词不再接受', () => {
+    expect(validateTopics(['城市日常']).ok).toBe(false);
+    expect(validateTopics(['雨天', '老街']).ok).toBe(false);
   });
 
   it('空数组合法（不限）', () => {

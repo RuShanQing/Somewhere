@@ -8,7 +8,7 @@ async function makeParticipant(page: Page): Promise<void> {
     data: {
       cityId: cities[0]!.id,
       languages: ['zh'],
-      topicTags: ['城市日常'],
+      topicTags: ['写作'],
       encounterPreferences: { participate: true },
     },
   });

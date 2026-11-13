@@ -87,7 +87,7 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
     await patch(user.cookie, {
       cityId,
       languages: ['zh'],
-      topicTags: ['城市日常'],
+      topicTags: ['写作'],
       encounterPreferences: { participate: true },
       ...extra,
     }).expect(200);
@@ -103,7 +103,7 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
     const { cookie } = await registerUser('prefs');
     const saved = await patch(cookie, {
       languages: ['zh', 'en'],
-      topicTags: ['雨天', '记忆'],
+      topicTags: ['写作', '编程'],
       gender: 'FEMALE',
       ageBand: 'AGE_25_34',
       encounterPreferences: {
@@ -128,6 +128,8 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
 
     expect((await patch(cookie, { languages: ['xx'] })).status).toBe(422);
     expect((await patch(cookie, { topicTags: ['不存在'] })).status).toBe(422);
+    // 词表已从文学心境词换成通用兴趣词，旧词与未知词一样被拒绝
+    expect((await patch(cookie, { topicTags: ['城市日常'] })).status).toBe(422);
     expect((await patch(cookie, { gender: 'ALIEN' })).status).toBe(422);
     expect((await patch(cookie, { encounterPreferences: { genderRange: ['ALIEN'] } })).status).toBe(422);
     expect((await patch(cookie, { languages: ['zh', 'en', 'ja', 'ko', 'es', 'fr'] })).status).toBe(422);
@@ -201,11 +203,11 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
   it('AC-15 语言/话题/性别/年龄/排除地区过滤', async () => {
     const viewer = await participating('v', cityA, {
       languages: ['zh'],
-      topicTags: ['雨天'],
+      topicTags: ['写作'],
       encounterPreferences: { participate: true, genderRange: ['FEMALE'], ageBandRange: ['AGE_25_34'] },
     });
-    const base = { topicTags: ['雨天'] };
-    // 匹配：女，25–34，zh，雨天
+    const base = { topicTags: ['写作'] };
+    // 匹配：女，25–34，zh，写作
     const match = await participating('match', cityB, { ...base, gender: 'FEMALE', ageBand: 'AGE_25_34' });
     // 语言不符
     await participating('lang', cityB, { ...base, gender: 'FEMALE', ageBand: 'AGE_25_34', languages: ['en'] });
@@ -216,7 +218,7 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
     // 年龄不符
     await participating('age', cityB, { ...base, gender: 'FEMALE', ageBand: 'AGE_35_44' });
     // 话题不符
-    await participating('topic', cityB, { gender: 'FEMALE', ageBand: 'AGE_25_34', topicTags: ['记忆'] });
+    await participating('topic', cityB, { gender: 'FEMALE', ageBand: 'AGE_25_34', topicTags: ['编程'] });
 
     const body = await daily(viewer.cookie);
     const ids = body.cards.map((c) => c.userId);
@@ -225,7 +227,7 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
     // 排除地区单向：viewer2 排除 cityB → 看不到 match
     const viewer2 = await participating('v2', cityA, {
       languages: ['zh'],
-      topicTags: ['雨天'],
+      topicTags: ['写作'],
       encounterPreferences: { participate: true, excludedCityIds: [cityB] },
     });
     const body2 = await daily(viewer2.cookie);
@@ -251,7 +253,10 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
   it('AC-15 未归档共途排除', async () => {
     const viewer = await participating('pv', cityA);
     const other = await participating('po', cityB);
-    seedPassage(app, { topic: '已有共途', participants: [{ userId: viewer.userId }, { userId: other.userId }] });
+    await seedPassage(app, {
+      topic: '已有共途',
+      participants: [{ userId: viewer.userId }, { userId: other.userId }],
+    });
     expect((await daily(viewer.cookie)).cards.map((c) => c.userId)).not.toContain(other.userId);
   });
 
