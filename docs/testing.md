@@ -1637,3 +1637,14 @@ CSS 预算由 30 KB 调到 48 KB：邮局视觉层与卡片/情境组件让 CSS 
 - 截图：`artifacts/verification/PASS2-01/e2e/passages-home-1440.png`、`passages-home-768.png`、`passages-home-390.png`。
 - 未执行：`pnpm test:visual`（基线不含共途首页）。
 - 覆盖边界：10 段以上的筛选行为只有单测，没有 E2E；用例证明布局与分组，不证明服务端在并发下的许可判定。
+
+## 58. PASS2-02 邀请抽屉与终态可读实测（2026-11-13）
+
+- 目标：把邀请从正文区块搬进页头抽屉，并让「发出后被拒 / 过期」不再凭空消失。首个 API 契约变更：新增 `state` 查询参数与 `InvitationDto.passageId`。
+- 接缝：HTTP 集成（终态窗口、有效状态、字段边界）+ 纯 composable 单测（计数、两条读取互不污染）+ E2E（接受后不跳转、抽屉回看已结束）。
+- 关键事实：`GET` 仍不写库，过期但未清理的 `PENDING` 只在读取时呈现为 `EXPIRED`；数据库有 `expires_at > created_at` 检查约束，构造过期数据的夹具必须同时前移 `created_at`。
+- 新增测试：集成 `invitations.spec.ts` 一例（终态三态、非当事人不可见、30 天窗口、非法 state 422）；Web 单测 `invitations.spec.ts` 两例（计数只数收到、终态单独读取）；E2E `invitations.spec.ts` 增加「接受后回看已结束并进入共途」。
+- 同步改动：`penpal-passages`、`continuations`、`encounters` 三条 E2E 改为先打开抽屉再接受，接受后自行点卡片进入详情；`penpal-passages` 增加关闭抽屉后再退出。
+- 实际执行：`pnpm verify` **11/11 PASS，exit 0**（API 单元 49/338、Web 单元 28/201、集成 31/318、E2E 61/61、契约 65 路径、架构 6 项、bundle entry 125.7/160、JS 369.6/400、CSS 68.9/80）。证据 `artifacts/verification/PASS2-02/verify/2026-11-13T02-59-41-678Z`。
+- 未执行：`pnpm test:visual`（基线不含共途首页）。
+- 覆盖边界：用例证明终态可读与不混入待处理，不证明 30 天窗口在高频往来下的分页行为（当前沿用 50 条上限）。

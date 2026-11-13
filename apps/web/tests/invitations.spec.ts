@@ -23,6 +23,7 @@ function invitation(overrides: Partial<Invitation> = {}): Invitation {
     counterpart: { id: 'user-2', nickname: '虚构旅人' },
     createdAt: '2026-10-31T00:00:00.000Z',
     expiresAt: '2026-11-07T00:00:00.000Z',
+    passageId: null,
     ...overrides,
   };
 }
@@ -142,5 +143,43 @@ describe('续程提示文案', () => {
     expect(toFriendlyContinuationMessage(new ApiError('CONTACT_BLOCKED', 403, '封锁'))).toBe(
       '当前无法与这位用户联系。',
     );
+  });
+
+  it('待处理计数只数收到的邀请，不把发出的算成待办', async () => {
+    const feed = useInvitations({
+      fetchInvitations: async () => ({
+        incoming: [invitation(), invitation({ id: 'invitation-3' })],
+        outgoing: [invitation({ id: 'invitation-2', direction: 'OUTGOING' })],
+      }),
+    });
+
+    await feed.load();
+
+    expect(feed.pendingIncomingCount.value).toBe(2);
+  });
+
+  it('已结束的邀请单独按 CLOSED 读取，不混进待处理列表', async () => {
+    const states: (string | undefined)[] = [];
+    const feed = useInvitations({
+      fetchInvitations: async (state) => {
+        states.push(state);
+        return state === 'CLOSED'
+          ? {
+              incoming: [],
+              outgoing: [
+                invitation({ id: 'closed-1', direction: 'OUTGOING', state: 'DECLINED' }),
+              ],
+            }
+          : { incoming: [invitation()], outgoing: [] };
+      },
+    });
+
+    await feed.load();
+    await feed.loadClosed();
+
+    expect(states).toEqual(['PENDING', 'CLOSED']);
+    expect(feed.data.value.incoming).toHaveLength(1);
+    expect(feed.closed.value.outgoing[0]?.state).toBe('DECLINED');
+    expect(feed.pendingIncomingCount.value).toBe(1);
   });
 });

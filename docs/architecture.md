@@ -212,7 +212,7 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 - `GET /moderation/queue`、`POST /moderation/stories/:id/decision`（`MODERATOR`/`ADMIN`）
 - `GET /moderation/reports`、`POST /moderation/reports/:id/decision`（`MODERATOR`/`ADMIN`）
 - `GET /passages?status=`、`GET /passages/:id`、`POST /passages/:id/pause|resume|archive`、`POST /passages/:id/continue`（无直接创建端点；无手动完成端点，完成由 Worker 在双方各一封送达后自动判定；续程仍走邀请/接受）
-- `GET/POST /invitations`、`POST /invitations/:id/accept|decline|cancel`（邀请是唯一创建入口）
+- `GET /invitations?state=PENDING|CLOSED`、`POST /invitations`、`POST /invitations/:id/accept|decline|cancel`（邀请是唯一创建入口；`CLOSED` 供最近 30 天已结束邀请回看）
 - `PATCH /stories/:id/invite-opt-in`（作者故事级邀请开关）
 - `GET /memories/diaries`、`GET /memories/diaries/:id`、`GET/POST /memories/personal`、`PATCH/DELETE /memories/personal/:id`
 - `GET /penpals`、`POST /penpals/consent`、`DELETE /penpals/:counterpartId/consent`、`POST /penpals/:counterpartId/passage-invitations`
@@ -475,7 +475,7 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - 故事：`PATCH /stories/:id/invite-opt-in` 仅作者、仅 `APPROVED`；`OwnStoryDto` 与 `PublicStoryDetailDto` 增加 `acceptsPassageInvites`；开关不改变审核状态或发布时间。
 - 邀请：`GET/POST /invitations`、`POST /invitations/:id/accept|decline|cancel`；不接收 `receiverId`，接收者由故事作者解析；创建检查公开故事、开关、接收者 `OPEN`、双向封锁、既有未归档共途、同一对 PENDING 与滚动 24 小时 2 次限额；接受在事务内创建 `passages`、两条参与者与 `CREATED` 事件。
 - 过期：7 天，`GET` 只过滤不写库；创建/接受/拒绝/取消时懒过期并清空 key；不新增 Worker。
-- Web：故事详情邀请入口、`/passages/invite/:storyId`、`/passages` 收到/发出邀请区域、写作页与我方故事开关。
+- Web：故事详情邀请入口、`/passages/invite/:storyId`、`/passages` 页头邀请抽屉（收到的 / 发出的 / 已结束）、写作页与我方故事开关。
 - 仍未实现：通知、邀请附言、用户搜索、PAS-06 信友发起新共途、举报与角色扩展。
 
 ### 13.17 TASK-015 自动完成判定实现（2026-10-31）

@@ -59,6 +59,7 @@ interface InvitationBody {
   counterpart: { id: string; nickname: string };
   createdAt: string;
   expiresAt: string;
+  passageId: string | null;
 }
 
 interface InvitationListBody {
@@ -205,6 +206,17 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
   async function listInvitations(account: Account): Promise<InvitationListBody> {
     const response = await server()
       .get('/api/v1/invitations')
+      .set('Cookie', account.cookie)
+      .expect(200);
+    return response.body as InvitationListBody;
+  }
+
+  async function listInvitationsWithState(
+    account: Account,
+    state: string,
+  ): Promise<InvitationListBody> {
+    const response = await server()
+      .get(`/api/v1/invitations?state=${state}`)
       .set('Cookie', account.cookie)
       .expect(200);
     return response.body as InvitationListBody;
@@ -772,5 +784,88 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
       .set('Cookie', reader.cookie)
       .send({ counterpartId: author.id })
       .expect(404);
+  });
+
+  it('PASS2-02 已结束的邀请在 30 天窗口内可读，过期未清理的按 EXPIRED 呈现', async () => {
+    const author = await register('终态甲');
+    const reader = await register('终态乙');
+    const other = await register('终态丙');
+
+    const { story } = await publishStory(author, { inviteOptIn: true, title: '终态故事一' });
+    const declined = await invite(reader, story.id, '被拒绝的一程');
+    await server()
+      .post(`/api/v1/invitations/${declined.id}/decline`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+
+    const { story: otherStory } = await publishStory(other, {
+      inviteOptIn: true,
+      title: '终态故事二',
+    });
+    const accepted = await invite(reader, otherStory.id, '被接受的一程');
+    const acceptedBody = await server()
+      .post(`/api/v1/invitations/${accepted.id}/accept`)
+      .set('Cookie', other.cookie)
+      .expect(200);
+    const passage = acceptedBody.body as PassageBody;
+
+    const { story: readerStory } = await publishStory(reader, {
+      inviteOptIn: true,
+      title: '终态故事三',
+    });
+    const expiring = await invite(author, readerStory.id, '会过期的一程');
+    // 表上有 expires_at > created_at 的检查约束，要让一条邀请真的过期，两个时间都要往前挪。
+    await prisma.passageInvitation.update({
+      where: { id: expiring.id },
+      data: {
+        createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+        expiresAt: new Date(Date.now() - 60_000),
+      },
+    });
+
+    // 默认列表仍只给待处理；过期未清理的那条不算待处理。
+    const pending = await listInvitations(reader);
+    expect(pending.incoming).toHaveLength(0);
+    expect(pending.outgoing).toHaveLength(0);
+
+    const closed = await listInvitationsWithState(reader, 'CLOSED');
+    const byId = new Map(
+      [...closed.incoming, ...closed.outgoing].map((item) => [item.id, item]),
+    );
+    expect(byId.size).toBe(3);
+
+    const declinedItem = byId.get(declined.id);
+    expect(declinedItem?.state).toBe('DECLINED');
+    expect(declinedItem?.direction).toBe('OUTGOING');
+    expect(declinedItem?.passageId).toBeNull();
+
+    const acceptedItem = byId.get(accepted.id);
+    expect(acceptedItem?.state).toBe('ACCEPTED');
+    expect(acceptedItem?.passageId).toBe(passage.id);
+
+    const expiredItem = byId.get(expiring.id);
+    expect(expiredItem?.state).toBe('EXPIRED');
+    expect(expiredItem?.direction).toBe('INCOMING');
+
+    // 非当事人看不到别人的终态邀请。
+    const outsider = await listInvitationsWithState(other, 'CLOSED');
+    expect([...outsider.incoming, ...outsider.outgoing].every((item) => item.id !== expiring.id)).toBe(
+      true,
+    );
+
+    // 超过 30 天的终态不再返回。
+    await prisma.passageInvitation.update({
+      where: { id: accepted.id },
+      data: {
+        createdAt: new Date(Date.now() - 42 * 24 * 60 * 60 * 1000),
+        respondedAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000),
+      },
+    });
+    const narrowed = await listInvitationsWithState(reader, 'CLOSED');
+    const narrowedIds = [...narrowed.incoming, ...narrowed.outgoing].map((item) => item.id);
+    expect(narrowedIds).not.toContain(accepted.id);
+    expect(narrowedIds).toContain(declined.id);
+
+    await server().get('/api/v1/invitations?state=BOGUS').set('Cookie', reader.cookie).expect(422);
   });
 });

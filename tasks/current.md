@@ -1111,3 +1111,69 @@ Story `topicTags` 是自由文本，公开 API 按精确标签过滤；映射只
 - 未采纳：把 `GET /profile/me` 的城市读取抽成共享 composable 并改写邮局页。本轮只新增读取，不改既有页面；正确做法是 PASS2-04 的 journey 端点直接返回 `cityLabels`，届时删掉这次额外请求。
 - 未采纳：邀请入口移到标题栏。属 02 的范围，本轮提前搬一次会在 02 再搬一次；现在保留正文顶部区块，已知顺序偏差记在 §25.5。
 - 已知偏差：「还可以去」标题不在规格文案里，且它位于 `v-else` 内，加载与错误态下不显示；这是有意的——加载失败时先解决失败，不给导航噪音。
+
+## 26. 当前任务：PASS2-02 轻量邀请入口（2026-11-13）
+
+状态：**REVIEW_REQUIRED**
+
+任务类型：P0 前后端（首个 API 契约变更：查询参数 + DTO 字段）
+
+变更授权：用户 2026-11-13 批准 `tasks/passages-2/02-invitation-drawer.md`；只做邀请入口与终态可读，不含邮戳、时间轴与票根。
+
+### 26.1 实现
+
+- 契约：`GET /api/v1/invitations?state=PENDING|CLOSED`，`CLOSED` 返回最近 30 天已结束的邀请；`InvitationDto` 增加 `passageId`。OpenAPI 与 `packages/api-client` 已重新生成，路径总数不变（65）。
+- 终态判定：`CLOSED` 覆盖终态（按 `respondedAt` 计窗口）与「已过期但仍留在 PENDING」（按 `expiresAt` 计窗口）；后者对用户呈现为 `EXPIRED`。GET 仍不写库。
+- 前端：`useInvitations` 拆分待处理与终态两条读取；页头新增「邀请」入口，有待处理时显示数量；`InvitationDrawer` 提供收到的 / 发出的 / 已结束三段，桌面右侧抽屉、移动底部面板，Esc 关闭并恢复焦点。
+- 接受成功后关闭面板并刷新列表，**不自动跳转**；是否进入详情由用户决定。
+- 无进行中共途但有收到待处理邀请时，首页出现一张紧凑引导卡。
+- 删除 `InvitationSection.vue`（区块已并入抽屉）。
+
+### 26.2 验收映射（02）
+
+| 验收 | 证据 |
+|---|---|
+| 终态可读、窗口 30 天、过期呈现 EXPIRED | 集成 `invitations.spec.ts`「PASS2-02 已结束的邀请在 30 天窗口内可读」 |
+| `passageId` 仅在已接受时存在 | 同上（ACCEPTED 断言 passageId，DECLINED 为 null） |
+| 非法 state 422 | 同上末尾 |
+| 待处理列表行为不变 | 同文件全部既有用例 + `GET /invitations` 默认分支 |
+| 计数只数收到的待处理 | Web 单测 `invitations.spec.ts`「待处理计数只数收到的邀请」 |
+| 终态单独读取、不混入待处理 | 同文件「已结束的邀请单独按 CLOSED 读取」 |
+| 抽屉接受后关闭并可回看已结束 | E2E `invitations.spec.ts`（接受 → 正在同行 → 抽屉已结束 → 进入共途） |
+| 接受后不自动跳转 | 同 E2E 的 `dialog` 关闭 + 自行点卡片 |
+
+### 26.3 实际执行
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm verify`（`VERIFY_TASK=E2E_TASK=PASS2-02`） | **PASS：11/11，exit 0** |
+| API 单元 / Web 单元 | PASS：49 文件 / 338 用例；28 文件 / 201 用例 |
+| 集成 / 契约 / 架构 | PASS：31 文件 / 318 用例；65 路径；6 项边界 |
+| 全量 E2E | PASS：61/61 |
+| `pnpm check:web-bundle` | PASS：entry 125.7/160、JS 369.6/400、CSS 68.9/80 |
+
+证据：`artifacts/verification/PASS2-02/verify/2026-11-13T02-59-41-678Z`。
+
+### 26.4 未执行
+
+- `pnpm test:visual`：基线不含共途首页与抽屉。
+
+### 26.5 风险与遗留
+
+1. `CLOSED` 仍套用既有 `LIST_LIMIT = 50`，30 天内高频往来的用户可能被截断；需要时再补游标。
+2. 终态窗口按「回应时间」而非创建时间计；一条 40 天前创建、昨天才被拒的邀请仍会出现在已结束里，这是按事件时间而非创建时间的取舍。
+3. 抽屉是模态覆盖层，打开时会挡住页头与退出入口；这是模态的预期行为，E2E 已按「先关闭再退出」调整。
+4. 抽取 `InvitationSection` 后，故事页发起邀请的 `InviteView` 不受影响；但若后续新增其它入口，需复用 `useInvitations`，不要复制第三套。
+
+### 26.6 双轴评审修正
+
+- Spec 轴（采纳）：`InvitationDto.passageId` 缺 `type: String`，OpenAPI 退化成空对象、客户端类型变成 `Record<string, never>`。已补类型并重新生成，抽屉里去掉 `String()` 兜底。
+- Spec 轴（采纳）：首页邀请引导卡用了筛选后的分组，筛到「已完成」会误显示。改用未筛选的进行中数量，且仅在非筛选态出现。
+- Spec 轴（采纳）：「已结束」读取失败只有文字没有重试；补「重新读取已结束的邀请」。同时把终态列表按创建时间倒序合并，不再依赖后端两段拼接顺序。
+- Spec 轴（采纳）：`aria-modal` 与焦点管理不匹配。补 Tab 在面板内循环与 Esc 关闭，焦点归还到打开前的元素；滚动锁与 `inert` 仍未做，已记入遗留。
+- Standards 轴（采纳）：契约测试补 `InvitationDto.passageId` 必须为字符串、`GET /invitations` 必须声明 `state` 且限定两个取值——缺 `type` 这类退化正是靠它兜住。
+- Standards 轴（采纳）：同步 `specs/09-shared-passage.md` §10.6 与 `docs/architecture.md` 的接口清单与页面形态。
+- 未采纳：把抽屉 9 个 props 换成传整个 composable。传 ref 容器会让子组件到处 `.value`，比显式 props 更难读。
+- 未采纳：把四个 list 仓储方法合并成一个带列参数的私有方法。差异只有收发列，合并会把简单查询变成条件拼装，收益低于可读性损失。
+- 未采纳：`CLOSED` 不按 `listRelatedBlockedIds` 过滤。既有 AC-05 明确要求「列表过滤封锁」，把已封锁对象重新捞回历史反而违背契约；「拒绝与取消仍可用」指的是接口允许动作，不是列表可见。
+- 已知遗留：模态没有滚动锁与背景 `inert`；`CLOSED` 沿用 50 条上限；终态窗口按回应时间计。

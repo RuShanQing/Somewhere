@@ -16,6 +16,7 @@ import {
 import type {
   CreateContinuationInvitationDto,
   CreateInvitationDto,
+  InvitationListState,
 } from './dto/invitation.dto';
 import type {
   InvitationActionResponseDto,
@@ -24,6 +25,14 @@ import type {
 } from './dto/invitation-response.dto';
 import type { PassageSummaryDto } from './dto/passage-response.dto';
 import { PassageInvitationRepository } from './repositories/passage-invitation.repository';
+
+/** 已结束邀请的可读窗口；只影响读取，不改任何状态。 */
+const CLOSED_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 过期但未被写路径清理的 PENDING，对用户呈现为 EXPIRED。 */
+function effectiveState(row: { state: PassageInvitationState; expiresAt: Date }, now: Date): PassageInvitationState {
+  return row.state === 'PENDING' && row.expiresAt <= now ? 'EXPIRED' : row.state;
+}
 import { PassageRepository } from './repositories/passage.repository';
 import { PassageService } from './passage.service';
 
@@ -38,6 +47,7 @@ interface InvitationRow {
   source: InvitationSource;
   topic: string;
   state: PassageInvitationState;
+  passageId: string | null;
   createdAt: Date;
   expiresAt: Date;
 }
@@ -117,6 +127,7 @@ export class PassageInvitationService {
       new Map([[receiverProfile.userId, receiverProfile]]),
       new Map([[story.storyId, story.title]]),
       new Map(),
+      now,
     );
   }
 
@@ -194,6 +205,7 @@ export class PassageInvitationService {
       new Map([[counterpartProfile.userId, counterpartProfile]]),
       new Map(),
       new Map([[previous.id, previous.topic]]),
+      now,
     );
   }
 
@@ -257,14 +269,23 @@ export class PassageInvitationService {
       new Map<string, MailProfile>([[receiverProfile.userId, receiverProfile]]),
       new Map(),
       new Map(),
+      now,
     );
   }
 
-  async list(user: AuthenticatedUser): Promise<InvitationListDto> {
+  async list(
+    user: AuthenticatedUser,
+    state: InvitationListState = 'PENDING',
+  ): Promise<InvitationListDto> {
     const now = new Date();
+    const since = new Date(now.getTime() - CLOSED_WINDOW_MS);
     const [incoming, outgoing, blockedIds] = await Promise.all([
-      this.invitations.listPendingIncoming(user.id, now),
-      this.invitations.listPendingOutgoing(user.id, now),
+      state === 'CLOSED'
+        ? this.invitations.listClosedIncoming(user.id, now, since)
+        : this.invitations.listPendingIncoming(user.id, now),
+      state === 'CLOSED'
+        ? this.invitations.listClosedOutgoing(user.id, now, since)
+        : this.invitations.listPendingOutgoing(user.id, now),
       this.blocks.listRelatedBlockedIds(user.id),
     ]);
 
@@ -302,10 +323,10 @@ export class PassageInvitationService {
 
     return {
       incoming: visibleIncoming.map((row) =>
-        this.toDto(row, user.id, profileById, titleById, previousTopicById),
+        this.toDto(row, user.id, profileById, titleById, previousTopicById, now),
       ),
       outgoing: visibleOutgoing.map((row) =>
-        this.toDto(row, user.id, profileById, titleById, previousTopicById),
+        this.toDto(row, user.id, profileById, titleById, previousTopicById, now),
       ),
     };
   }
@@ -430,6 +451,7 @@ export class PassageInvitationService {
     profileById: Map<string, MailProfile>,
     titleById: Map<string, string>,
     previousTopicById: Map<string, string>,
+    now: Date,
   ): InvitationDto {
     const isIncoming = row.receiverId === viewerId;
     const counterpartId = isIncoming ? row.initiatorId : row.receiverId;
@@ -441,7 +463,7 @@ export class PassageInvitationService {
     return {
       id: row.id,
       direction: isIncoming ? 'INCOMING' : 'OUTGOING',
-      state: row.state,
+      state: effectiveState(row, now),
       source: row.source,
       topic: row.topic,
       story:
@@ -458,6 +480,7 @@ export class PassageInvitationService {
       },
       createdAt: row.createdAt.toISOString(),
       expiresAt: row.expiresAt.toISOString(),
+      passageId: row.passageId,
     };
   }
 }

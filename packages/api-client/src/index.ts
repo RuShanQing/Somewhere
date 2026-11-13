@@ -60,6 +60,8 @@ export type InvitationStory = components['schemas']['InvitationStoryDto'];
 export type InvitationPreviousPassage = components['schemas']['InvitationPreviousPassageDto'];
 export type InvitationCounterpart = components['schemas']['InvitationCounterpartDto'];
 export type Invitation = components['schemas']['InvitationDto'];
+/** 邀请列表范围：待处理，或最近 30 天已结束。 */
+export type InvitationListState = 'PENDING' | 'CLOSED';
 export type InvitationList = components['schemas']['InvitationListDto'];
 export type InvitationActionResponse = components['schemas']['InvitationActionResponseDto'];
 export type CreateInvitationInput = components['schemas']['CreateInvitationDto'];
@@ -253,7 +255,7 @@ export interface ApiClient {
     id: string,
     input: StoryInviteOptInInput,
   ): Promise<StoryInviteOptInResponse>;
-  invitations(): Promise<InvitationList>;
+  invitations(state?: InvitationListState): Promise<InvitationList>;
   createInvitation(input: CreateInvitationInput): Promise<Invitation>;
   acceptInvitation(id: string): Promise<PassageSummary>;
   declineInvitation(id: string): Promise<InvitationActionResponse>;
@@ -448,7 +450,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         `/api/v1/stories/${encodeURIComponent(id)}/invite-opt-in`,
         { method: 'PATCH', body: input },
       ),
-    invitations: () => request<InvitationList>('/api/v1/invitations'),
+    invitations: (state) =>
+      request<InvitationList>(
+        state ? `/api/v1/invitations?state=${state}` : '/api/v1/invitations',
+      ),
     createInvitation: (input) =>
       request<Invitation>('/api/v1/invitations', { method: 'POST', body: input }),
     acceptInvitation: (id) =>

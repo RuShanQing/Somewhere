@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -26,7 +27,7 @@ import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { SessionGuard } from '../auth/guards/session.guard';
 import { PassageSummaryDto } from './dto/passage-response.dto';
-import { CreateInvitationDto } from './dto/invitation.dto';
+import { CreateInvitationDto, InvitationListQueryDto } from './dto/invitation.dto';
 import {
   InvitationActionResponseDto,
   InvitationDto,
@@ -48,13 +49,18 @@ export class InvitationsController {
 
   @Get()
   @ApiOperation({
-    summary: '我的待回应共途邀请',
-    description: '只返回本人收到或发出的 PENDING 邀请；不返回 email、正文或作者 ID。',
+    summary: '我的共途邀请',
+    description:
+      '缺省只返回本人收到或发出的待处理邀请；state=CLOSED 返回最近 30 天已结束的邀请。不返回 email、正文或作者 ID。',
   })
   @ApiOkResponse({ type: InvitationListDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
-  list(@CurrentUser() user: AuthenticatedUser): Promise<InvitationListDto> {
-    return this.invitations.list(user);
+  @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })
+  list(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: InvitationListQueryDto,
+  ): Promise<InvitationListDto> {
+    return this.invitations.list(user, query.state);
   }
 
   @Post()

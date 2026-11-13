@@ -35,6 +35,7 @@ export type {
   EncounterInvitationResult,
   EncounterPreferences,
   Invitation,
+  InvitationListState,
   InvitationActionResponse,
   InvitationCounterpart,
   InvitationList,

@@ -184,14 +184,14 @@ A 寄出原信（DELIVERED）
 
 | Method | Path | 说明 |
 |---|---|---|
-| GET | `/api/v1/invitations` | 本人收到的与发出的待回应邀请 |
+| GET | `/api/v1/invitations?state=PENDING\|CLOSED` | 缺省返回本人收到的与发出的待回应邀请；`CLOSED` 返回最近 30 天已结束的邀请（终态按回应时间计，过期未清理的按过期时间计） |
 | POST | `/api/v1/invitations` | `{ storyId, topic }`；201 `PENDING` |
 | POST | `/api/v1/invitations/:id/accept` | 接收者接受；200 `PassageSummaryDto` |
 | POST | `/api/v1/invitations/:id/decline` | 接收者拒绝；200 `{ id, state }` |
 | POST | `/api/v1/invitations/:id/cancel` | 发起人取消；200 `{ id, state }` |
 | PATCH | `/api/v1/stories/:id/invite-opt-in` | 作者开关；200 `{ id, acceptsPassageInvites }` |
 
-响应字段白名单：邀请 ID、方向、主题、故事 `{ id, title } | null`、对方 `{ id, nickname }`、状态、创建/过期时间。不得返回 email、故事正文、作者 ID、坐标、明信片正文或会话字段。
+响应字段白名单：邀请 ID、方向、主题、故事 `{ id, title } | null`、对方 `{ id, nickname }`、状态、创建/过期时间、`passageId`（仅已接受时非空）。不得返回 email、故事正文、作者 ID、坐标、明信片正文或会话字段。
 
 ### 10.7 验收
 

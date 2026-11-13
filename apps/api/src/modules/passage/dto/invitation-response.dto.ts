@@ -72,6 +72,13 @@ export class InvitationDto {
 
   @ApiProperty({ description: '过期时间（UTC ISO 8601）' })
   expiresAt!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: '已接受时对应的共途 ID；其余状态为 null',
+  })
+  passageId!: string | null;
 }
 
 export class InvitationListDto {

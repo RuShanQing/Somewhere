@@ -76,9 +76,12 @@ test('AC-16/18/20 相遇推荐→邀请→接受→共途闭环', async ({ page 
   await loginViaUi(page, emailB);
   await expect(page).toHaveURL(/\/post-office$/);
   await page.goto('/passages');
+  await page.getByRole('button', { name: /^邀请/ }).click();
   await expect(page.getByText('交换一个城市日常')).toBeVisible();
   await expect(page.getByText('来自相遇')).toBeVisible();
   await page.getByRole('button', { name: '接受并开始' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.locator('.journey-grid .passage-card .passage-main').first().click();
   await expect(page).toHaveURL(/\/passages\/[0-9a-f-]+$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('交换一个城市日常');
   await capture(page, 'encounters-passage');

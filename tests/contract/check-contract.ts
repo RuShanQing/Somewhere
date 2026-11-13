@@ -795,6 +795,7 @@ try {
     '"story"',
     '"previousPassage"',
     '"counterpart"',
+    '"passageId"',
   ]) {
     if (!invitationSchema.includes(field)) {
       fail(`InvitationDto 缺少 ${field}`);
@@ -802,6 +803,24 @@ try {
   }
   if (!invitationListSchema.includes('"incoming"') || !invitationListSchema.includes('"outgoing"')) {
     fail('InvitationListDto 缺少 incoming/outgoing');
+  }
+  // 已结束邀请需要能跳回由此建立的共途；passageId 必须是字符串而非空对象。
+  const passageIdProp = (
+    document.components?.schemas?.InvitationDto as
+      | { properties?: Record<string, { type?: string }> }
+      | undefined
+  )?.properties?.passageId;
+  if (passageIdProp?.type !== 'string') {
+    fail('InvitationDto.passageId 必须是字符串类型（缺 type 会退化成空对象）');
+  }
+  const invitationListParams = JSON.stringify(
+    document.paths?.['/api/v1/invitations']?.get?.parameters ?? [],
+  );
+  if (!invitationListParams.includes('"name":"state"')) {
+    fail('GET /invitations 缺少 state 查询参数');
+  }
+  if (!invitationListParams.includes('"PENDING"') || !invitationListParams.includes('"CLOSED"')) {
+    fail('GET /invitations 的 state 必须限定为 PENDING | CLOSED');
   }
   if (!invitationStorySchema.includes('"title"') || !invitationCounterpartSchema.includes('"nickname"')) {
     fail('邀请故事或对方契约缺少标题/昵称');

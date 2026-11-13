@@ -1,5 +1,20 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsUUID } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+
+export const INVITATION_LIST_STATES = ['PENDING', 'CLOSED'] as const;
+export type InvitationListState = (typeof INVITATION_LIST_STATES)[number];
+
+/** 邀请列表范围：待处理（默认）或最近 30 天已结束。 */
+export class InvitationListQueryDto {
+  @ApiPropertyOptional({
+    description:
+      'PENDING（默认）只返回待处理邀请；CLOSED 返回最近 30 天内已接受、已拒绝、已取消或已过期的邀请',
+    enum: INVITATION_LIST_STATES,
+  })
+  @IsOptional()
+  @IsIn(INVITATION_LIST_STATES, { message: '邀请状态筛选不合法' })
+  state?: InvitationListState;
+}
 
 export class CreateInvitationDto {
   @ApiProperty({ description: '被邀请故事 ID；接收者由服务端解析为故事作者' })

@@ -74,9 +74,20 @@ test('INVITATION AC-02～07 故事邀请→接受→共途闭环', async ({ page
   await loginViaUi(page, authorEmail);
   await expect(page).toHaveURL(/\/post-office$/);
   await page.goto('/passages');
+  await page.getByRole('button', { name: /^邀请/ }).click();
   await expect(page.getByText(INVITATION_TOPIC)).toBeVisible();
   await expect(page.getByText('来自 想同行的人')).toBeVisible();
   await page.getByRole('button', { name: '接受并开始' }).click();
+  // 接受后不自动跳转：面板关闭，新共途进入「正在同行」，由用户自己进入。
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // 已结束的邀请仍可回看，并能进入由此建立的共途。
+  await page.getByRole('button', { name: /^邀请/ }).click();
+  const closedSection = page.getByRole('region', { name: '已结束' });
+  await expect(closedSection.getByText('已接受')).toBeVisible();
+  await expect(closedSection.getByRole('link', { name: '进入这段共途' })).toBeVisible();
+  await page.getByRole('button', { name: '关闭' }).click();
+  await page.locator('.journey-grid .passage-card .passage-main').first().click();
   await expect(page).toHaveURL(/\/passages\/[0-9a-f-]+$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(INVITATION_TOPIC);
   await expect(page.getByText('你的状态：可以继续')).toBeVisible();

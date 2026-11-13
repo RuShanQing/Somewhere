@@ -4,8 +4,9 @@ import { ApiError, api } from '../../../shared/api/client';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
+import InvitationDrawer from '../components/InvitationDrawer.vue';
 import PassageCard from '../components/PassageCard.vue';
-import InvitationSection from '../components/InvitationSection.vue';
+import { useInvitations } from '../composables/useInvitations';
 import { usePassages } from '../composables/usePassages';
 import {
   canExpandActive,
@@ -16,6 +17,46 @@ import {
 } from '../passage-groups';
 
 const { items, isLoading, loadError, load } = usePassages();
+const {
+  data: invitationData,
+  closed: closedInvitations,
+  isLoading: invitationsLoading,
+  isClosedLoading,
+  loadError: invitationsError,
+  closedError: closedInvitationsError,
+  actionError: invitationActionError,
+  busyId: invitationBusyId,
+  pendingIncomingCount,
+  load: loadInvitations,
+  loadClosed,
+  accept,
+  decline,
+  cancel,
+} = useInvitations();
+
+const drawerOpen = ref(false);
+
+function openDrawer(): void {
+  drawerOpen.value = true;
+  void loadClosed();
+}
+
+/** 接受成功后只关闭面板并刷新列表；是否进入详情由用户自己决定。 */
+async function acceptInvitation(id: string): Promise<void> {
+  const created = await accept(id);
+  if (created) {
+    drawerOpen.value = false;
+    await load();
+  }
+}
+
+async function declineInvitation(id: string): Promise<void> {
+  await decline(id);
+}
+
+async function cancelInvitation(id: string): Promise<void> {
+  await cancel(id);
+}
 
 const selfCityName = ref<string | null>(null);
 const selfCityFailed = ref(false);
@@ -38,12 +79,19 @@ const groups = computed(() => groupPassages(filtered.value));
 const shownActive = computed(() => visibleActive(groups.value.active, expanded.value));
 const showExpand = computed(() => canExpandActive(groups.value.active, expanded.value));
 
+/** 未经过筛选的原始分组：筛选阈值与邀请引导卡都按它判断，避免筛选态改变入口。 */
+const unfilteredGroups = computed(() => groupPassages(items.value));
 /** 筛选按「进行中」的数量出现，与规格里 10+ 那一行一致。 */
-const showFilter = computed(() => needsStatusFilter(groupPassages(items.value).active.length));
+const showFilter = computed(() => needsStatusFilter(unfilteredGroups.value.active.length));
 const filtering = computed(() => statusFilter.value !== 'ALL');
 /** 筛选时空组直接隐藏，避免把「筛选无结果」伪装成真实空态。 */
 const showActiveSection = computed(() => !filtering.value || groups.value.active.length > 0);
 const showHistorySection = computed(() => groups.value.history.length > 0);
+const closedInvitationList = computed(() =>
+  [...closedInvitations.value.incoming, ...closedInvitations.value.outgoing].sort((a, b) =>
+    a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0,
+  ),
+);
 const noFilterResults = computed(
   () => filtering.value && !groups.value.active.length && !groups.value.history.length,
 );
@@ -64,6 +112,7 @@ async function loadSelfCity(): Promise<void> {
 
 onMounted(() => {
   void load();
+  void loadInvitations();
   void loadSelfCity();
 });
 </script>
@@ -74,11 +123,15 @@ onMounted(() => {
       eyebrow="共途"
       title="那些一起走过的路"
       description="有些故事正在发生，有些已经成为回忆。"
-    />
+    >
+      <template #actions>
+        <button class="button button-quiet" type="button" @click="openDrawer">
+          邀请<template v-if="pendingIncomingCount > 0"> {{ pendingIncomingCount }}</template>
+        </button>
+      </template>
+    </PageHeader>
 
     <div class="section-stack">
-      <InvitationSection />
-
       <p v-if="isLoading" class="form-status" role="status">正在整理你的共途…</p>
 
       <div v-else-if="loadError" class="section-card">
@@ -103,6 +156,14 @@ onMounted(() => {
         <p v-if="selfCityFailed" class="journey-partial" role="status">
           暂时读不到你的城市，卡片只显示对方城市。
         </p>
+
+        <section
+          v-if="!filtering && unfilteredGroups.active.length === 0 && pendingIncomingCount > 0"
+          class="section-card journey-invite-hint"
+        >
+          <p class="passage-hint">有一份新的共途邀请，正在等待你的决定。</p>
+          <button class="button" type="button" @click="openDrawer">查看邀请</button>
+        </section>
 
         <p v-if="noFilterResults" class="form-status" role="status">没有符合这个状态的共途。</p>
 
@@ -174,6 +235,25 @@ onMounted(() => {
         </SectionCard>
       </template>
     </div>
+
+    <InvitationDrawer
+      v-if="drawerOpen"
+      :incoming="invitationData.incoming"
+      :outgoing="invitationData.outgoing"
+      :closed="closedInvitationList"
+      :is-loading="invitationsLoading"
+      :is-closed-loading="isClosedLoading"
+      :load-error="invitationsError"
+      :closed-error="closedInvitationsError"
+      :action-error="invitationActionError"
+      :busy-id="invitationBusyId"
+      @accept="acceptInvitation"
+      @decline="declineInvitation"
+      @cancel="cancelInvitation"
+      @retry="loadInvitations"
+      @retry-closed="loadClosed"
+      @close="drawerOpen = false"
+    />
   </div>
 </template>
 

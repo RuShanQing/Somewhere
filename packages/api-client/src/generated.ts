@@ -513,8 +513,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 我的待回应共途邀请
-         * @description 只返回本人收到或发出的 PENDING 邀请；不返回 email、正文或作者 ID。
+         * 我的共途邀请
+         * @description 缺省只返回本人收到或发出的待处理邀请；state=CLOSED 返回最近 30 天已结束的邀请。不返回 email、正文或作者 ID。
          */
         get: operations["InvitationsController_list"];
         put?: never;
@@ -2000,6 +2000,8 @@ export interface components {
             createdAt: string;
             /** @description 过期时间（UTC ISO 8601） */
             expiresAt: string;
+            /** @description 已接受时对应的共途 ID；其余状态为 null */
+            passageId?: string | null;
         };
         InvitationListDto: {
             /** @description 我收到的待回应邀请 */
@@ -3972,7 +3974,10 @@ export interface operations {
     };
     InvitationsController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description PENDING（默认）只返回待处理邀请；CLOSED 返回最近 30 天内已接受、已拒绝、已取消或已过期的邀请 */
+                state?: "PENDING" | "CLOSED";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3988,6 +3993,14 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

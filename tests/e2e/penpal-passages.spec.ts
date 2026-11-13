@@ -69,19 +69,24 @@ test('PAS-06 信友发起新共途：入口、邀请、接受与旧共途保留'
   await expect(page.getByText('邀请已发出，等待对方回应。')).toBeVisible();
   await capture(page, 'penpal-passage-invited');
 
-  // A 在共途页看到发出的邀请与「续自」
+  // A 在共途页打开邀请抽屉，看到发出的邀请与「续自」
   await page.goto('/passages');
+  await page.getByRole('button', { name: /^邀请/ }).click();
   await expect(page.getByRole('heading', { name: '我发出的邀请' })).toBeVisible();
   await expect(page.getByText('新的一程')).toBeVisible();
   await expect(page.getByText('续自：旧的一程')).toBeVisible();
+  await page.getByRole('button', { name: '关闭' }).click();
 
   // B 接受邀请，进入新共途详情
   await page.getByRole('button', { name: '退出' }).click();
   await loginViaUi(page, emailB);
   await expect(page).toHaveURL(/\/post-office$/);
   await page.goto('/passages');
+  await page.getByRole('button', { name: /^邀请/ }).click();
   await expect(page.getByRole('heading', { name: '收到的邀请' })).toBeVisible();
   await page.getByRole('button', { name: '接受并开始' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.locator('.journey-grid .passage-card .passage-main').first().click();
   await expect(page).toHaveURL(/\/passages\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('link', { name: '旧的一程' })).toBeVisible();
   await expect(page.getByRole('link', { name: '写一张明信片' })).toBeVisible();

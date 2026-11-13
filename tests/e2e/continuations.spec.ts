@@ -52,9 +52,12 @@ test('PASSAGE-04 已完成共途续程 → 对方接受 → 新的 Passage ID', 
   await loginViaUi(page, emailB);
   await expect(page).toHaveURL(/\/post-office$/);
   await page.goto('/passages');
+  await page.getByRole('button', { name: /^邀请/ }).click();
   await expect(page.getByText('续自：旧的一程')).toBeVisible();
   await expect(page.getByText(newTopic)).toBeVisible();
   await page.getByRole('button', { name: '接受并开始' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.locator('.journey-grid .passage-card .passage-main').first().click();
   await expect(page).toHaveURL(/\/passages\/[0-9a-f-]+$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(newTopic);
   await expect(page.getByText('续自', { exact: true })).toBeVisible();

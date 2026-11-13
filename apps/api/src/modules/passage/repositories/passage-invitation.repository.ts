@@ -7,6 +7,17 @@ import type { PassageInvitationState } from '../domain/invitation';
 
 const LIST_LIMIT = 50;
 
+const CLOSED_STATES = ['ACCEPTED', 'DECLINED', 'CANCELLED', 'EXPIRED'] as const;
+
+function closedWindow(now: Date, since: Date): Prisma.PassageInvitationWhereInput {
+  return {
+    OR: [
+      { state: { in: [...CLOSED_STATES] }, respondedAt: { gte: since } },
+      { state: 'PENDING', expiresAt: { gte: since, lte: now } },
+    ],
+  };
+}
+
 function counterpartIds(
   rows: Array<{ initiatorId: string; receiverId: string }>,
   userId: string,
@@ -172,6 +183,34 @@ export class PassageInvitationRepository {
         state: 'PENDING',
         expiresAt: { gt: now },
       },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: LIST_LIMIT,
+    });
+  }
+
+  /**
+   * 最近窗口内已结束的邀请：终态按回应时间计，过期但仍留在 PENDING 的按过期时间计。
+   * 只读，不写库——GET 不得把 PENDING 改成 EXPIRED。
+   */
+  async listClosedIncoming(
+    userId: string,
+    now: Date,
+    since: Date,
+  ): Promise<PassageInvitation[]> {
+    return this.prisma.passageInvitation.findMany({
+      where: { receiverId: userId, ...closedWindow(now, since) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: LIST_LIMIT,
+    });
+  }
+
+  async listClosedOutgoing(
+    userId: string,
+    now: Date,
+    since: Date,
+  ): Promise<PassageInvitation[]> {
+    return this.prisma.passageInvitation.findMany({
+      where: { initiatorId: userId, ...closedWindow(now, since) },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: LIST_LIMIT,
     });
