@@ -1706,5 +1706,6 @@ CSS 预算由 30 KB 调到 48 KB：邮局视觉层与卡片/情境组件让 CSS 
 - 截图暴露并修掉的两个问题：邀请入口不在标题右上角（规格偏差）；时间轴圆点占栅格列导致正文被压成竖排（DOM 断言发现不了）。
 - 实际执行：`pnpm verify` **11/11 PASS，exit 0**（API 单元 52/354、Web 单元 28/201、集成 32/334、E2E 65/65、契约 67 路径、架构 6 项、bundle entry 126.4/160、JS 380.1/400、CSS 72.8/80）；`skip`/`.only` 扫描 0 处。证据 `artifacts/verification/PASS2-08/verify/2026-11-13T04-26-36-187Z`。
 - 故障注入（2026-11-13 补）：`tests/e2e/passages-resilience.spec.ts` 3 例，用 `page.route().abort()` 分别打掉列表、`journey`、`timeline` 与邀请终态，断言「失败态不冒充空态」且各自的重试能把界面救回来。
-- 未执行：`pnpm test:visual`（视觉基线不含共途）。
+- 视觉基线（2026-11-13 补）：`tests/e2e/passages-visual.spec.ts` 覆盖 `/passages` 与详情在 390 / 1280 的像素比对，`maxDiffPixelRatio: 0.01`。**必须遮罩** `.user-avatar`（头像按随机 user id 派生）与 `.journey-timeline-time`（服务端时间戳），否则基线每次都变。基线只对本机与当前字体版本有效，故不进 `pnpm verify`。
+- 未执行：无（`pnpm test:visual` 已补并通过 9/9）。
 - 覆盖边界：AT03 的十段是布局夹具（同一对参与者）；截图是人工检查，不是像素回归基线。

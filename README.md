@@ -35,7 +35,7 @@ Somewhere 是一个 Web 优先的慢社交产品：用按距离延迟抵达的�
 | TASK-025 | DONE | SAFETY-11：收件人举报私人明信片、300 字证据快照（30 天、读取审计）、`RESTRICT_POSTCARD` 受限处置、发件人匿名通知、契约 55 条路径 |
 | TASK-026 | DONE | CSS-01：`main.css` 拆为 12 个分片 + 只 import 的入口（逐字节等价）、`check:web-css` 棘轮护栏、8 张视觉基线 |
 | TASK-027 | DONE | CSS-02：91 个单组件 class 迁入 SFC `<style scoped>`，allowlist 归零，全局 class 154→63、全局 CSS 1,519→约 680 行 |
-| PO-UX-01～12 | DONE | 邮局视觉层与页面重建：邮局 token、信封/邮票/邮戳/邮路组件、首页、写信页、信纸阅读页、在途视角、四档响应式与验收 |
+| PO-UX-01～12 | DONE | 邮局视觉层与页面重建：邮局 token、信封/邮票/邮戳/邮路组件、首页、写信页、信纸阅读页、在途视角、多档响应式与验收 |
 | PO-ARCH-01/02 | DONE | 通信档案：`GET /postcards/archive`（收到/寄出、月份、keyset 游标）、两条索引、`/post-office/archive` 页面 |
 | TASK-LIT-00～08 | DONE（发布 NOT READY） | 世界来信：领域契约、候选整理、人工审批/撤回、公开查询、半小时同步、UTC 每日轮换、前端与故事窗 |
 | TASK-AVATAR | DONE | 定制头像：白名单部件组合、`profiles.avatar` JSONB、`/settings/avatar`、全局展示点传播 |

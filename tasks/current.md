@@ -1446,8 +1446,44 @@ Story `topicTags` 是自由文本，公开 API 按精确标签过滤；映射只
 ### 31.5 未执行与偏差
 
 1. ~~无故障注入 E2E~~：已补 `tests/e2e/passages-resilience.spec.ts` 3 例（首页列表、送达状态、时间轴与邀请终态），确认失败态不等于空态、且各自可重试。
-2. **`pnpm test:visual` 未执行**：视觉基线只覆盖发现页空态、地图、登录与 404，不含共途；四档截图是人工检查，不是像素回归。
+2. ~~`pnpm test:visual` 未执行~~：已补 `tests/e2e/passages-visual.spec.ts`，覆盖 `/passages` 与详情在 390 / 1280 的像素基线（遮罩头像与时间戳），`pnpm test:visual` 9/9 PASS。四档验收截图仍是人工检查，两者并存。
 3. **AT03 的十段是布局夹具**：同一对参与者建了 10 段共途，用于验证 10+ 的布局与筛选；业务上同一对用户通常只有一段未归档共途。
 4. **规格外新增**：`GET /journeys?passageIds=` 批量端点与 `JourneyEventDto` 用 `kind/source` 而非 `label`，两处均已在 `specs/19` 与架构文档同步。
 5. **`notifications` 偶发（已排查，未复现）**：该用例在高负载下失败过两次。本轮实测数据库时钟与应用时钟偏差 0.0 ms，投递 SQL 用 `NOW()` 写 `delivered_at`，单文件连跑 3 次、全量集成连跑 3 次、verify 2 次均未复现。已在断言里带上 `synced / status / deliveredAt` 三项事实，下次失败可直接判断是「没送达」「没同步」还是「列表没返回」，不再需要猜；断言本身未放宽。
 6. **邀请入口的定位方式**：用 `:deep(.page-actions)` 覆盖共享页头布局，若后续第二个页面也要右上角，应改成 `PageHeader` 的显式属性而不是再复制一次深度选择器。
+7. **视觉基线只对本机有效**：`passages-visual.spec.ts-snapshots/` 带 `-darwin` 后缀，换机器或字体版本会整体偏移；它不进 `pnpm verify`，改样式后需 `pnpm test:visual -- --update-snapshots` 并人工看一眼差异。
+
+## 32. 后续变更：产品与架构文档同步（2026-11-13，DONE）
+
+任务类型：纯文档同步（不改业务代码、API、DTO、数据库与权限）。
+
+变更授权：用户 2026-11-13 要求「根据当前的项目实现更新 PRD.md 和 architecture.md 等相关文件」。
+
+### 32.1 变更文件
+
+| 文件 | 变更 |
+|---|---|
+| `docs/PRD.md` | 校正路由表、接口清单、技术选型（Prisma + 自有 CSS，非 TypeORM / Tailwind）、数据模型与状态机；新增世界来信、相遇推荐、旅程呈现、通信档案说明；新增 §12.4 实现进度对照，更新 §12.1 实测数据 |
+| `docs/architecture.md` | §0 更新到 2026-11-13；§3/§4 补 `JourneyModule`；§5 补档案索引说明并修正 `users` 表角色（`USER / MODERATOR / ADMIN`）；§7 补档案、旅程、文学端点与 69 条路径；§9 路由表对齐 `router.ts`；§10 P1 状态；新增 §13.29 邮局重建与档案、§13.30 共途 2.0 |
+| `specs/00-index.md` | 状态更新到 PASS2-08；补 16～19 四行状态；最近/下一任务与本轮缺口重写 |
+| `README.md` | 当前进度、API 一览（含 archive / journey / literature / encounters / invitations / 证据读取）、质量门禁说明与未实现边界 |
+| `GLOSSARY.md` | 新增「世界来信」「通信档案」术语 |
+
+### 32.2 核对方式与结果
+
+| 检查 | 结果 |
+|---|---|
+| 相对 Markdown 链接存在性 | 0 断链（PRD / architecture / README / 00-index / GLOSSARY） |
+| 表格列数一致性（排除 `\|` 转义） | 0 错列 |
+| 路径与实现核对 | `apps/api/src/modules/*`、`apps/web/src/app/router.ts`、`packages/api-client/src/generated.ts`（69 条路径）、`apps/api/prisma/migrations`（30 条）逐项比对 |
+
+### 32.3 未执行
+
+- 未运行 `pnpm verify` / lint / typecheck / E2E / 构建：本轮未改代码。
+- `docs/testing.md` 未改动：PASS2-08 实测已记录在 §63，无需重复。
+
+### 32.4 风险与遗留
+
+1. `apps/api/test/integration/notifications.spec.ts` 有非本轮产生的工作区改动（§31.5 第 5 条已记录），未纳入本次文档同步。
+2. 世界来信真实内容仍未获人工批准，发布状态保持 **NOT READY**；文档已按此标注。
+3. PRD 中仍未实现的 P0/P1 目标（共同手帐、日记/共途举报、用户级 `RESTRICT`、善意接力）保留为需求，不因文档同步视为已交付。
