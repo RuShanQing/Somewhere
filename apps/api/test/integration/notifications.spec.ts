@@ -231,10 +231,18 @@ describe('NOTICE · 明信片送达通知（真实 PostgreSQL）', () => {
 
     const sent = await sendPostcard(sender, receiver);
     await deliver(sent.postcardId);
-    await sync();
+    const synced = await sync();
 
     const target = (await list(receiver)).items[0];
-    expect(target).toBeTruthy();
+    // 失败时把「同步看到几条」「这封信到底送达没有」一并带出，省得下次还要猜。
+    const facts = await prisma.postcard.findUniqueOrThrow({
+      where: { id: sent.postcardId },
+      select: { status: true, deliveredAt: true },
+    });
+    expect(
+      target,
+      `synced=${synced} status=${facts.status} deliveredAt=${facts.deliveredAt?.toISOString() ?? 'null'}`,
+    ).toBeTruthy();
 
     const readOther = await server()
       .post(`/api/v1/notifications/${target?.id}/dismiss`)

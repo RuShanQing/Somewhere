@@ -5,14 +5,14 @@
 ### 产品体系优化与 Web 本科毕业设计 PRD 2.1
 
 **项目定位**：以城市故事发现、距离延迟明信片和有边界的「共途」为核心的慢社交 Web 系统  
-**版本**：V2.1 · 2026-10-28 · 产品需求基线  
+**版本**：V2.1 · 2026-10-28 · 产品需求基线（实现核对：2026-11-13）  
 **平台**：响应式 Web（桌面优先，兼容移动浏览器）  
 **建议技术路线**：Vue 3 + TypeScript + NestJS + PostgreSQL  
 **产品主张**：世界很大，我们慢慢通信。每段关系都有自己的长度。
 
 > 这份文档用于本科毕设的产品评审、界面设计、数据库设计、开发排期和验收。P0/P1/P2 是实现优先级，不代表所有内容必须在首次答辩演示中上线。各项用户体验指标是待验证假设，不是已证明的市场结论。
 
-> **实现状态补充（2026-11-11）**：本文仍保留 V2.1 产品需求基线，下面的早期路由表不是仓库现状。当前实际路由以 `apps/web/src/app/router.ts` 为准：`/discover` 仍是城市故事站，世界来信是 Discover 子栏目 `/discover/literature`，另有 `/discover/literature/archive`、`/discover/literature/:workId`、`/discover/map` 与 `/discover/stories/:id`。世界来信 V1.0 的功能开发与综合自动化验收已完成，但真实内容库尚无人工批准作品，正式公开发布状态为 **NOT READY**。权威规则与发布门槛见 `specs/17-world-literature.md`、`tasks/current.md` §19、`docs/architecture.md` §0 与 `docs/testing.md` §0/§51。
+> **实现状态补充（2026-11-13）**：本文保留 V2.1 产品需求基线，正文中的早期路由表、接口草案与技术选型已按仓库现状校正。当前实际路由以 `apps/web/src/app/router.ts` 为准，实际接口以 OpenAPI 与生成产物 `packages/api-client/src/generated.ts` 为准（69 条路径）。已实现的功能切片：认证与单活动会话、49 条城市目录与最小资料、定制头像、邮局（三栏首页、写信、阅读、在途视角、通信档案）、按城市距离延迟投递与 Worker 投递、城市故事站与最小审核、世界记忆地图业务入口、共途（邀请 / 续程 / 停泊 / 归档 / 自动完成）、共途 2.0 旅程视图（双邮戳、关键事件时间轴、续程序列、完成票根）、双向信友、双城日记、个人记忆、相遇推荐与偏好、世界来信（`/discover/literature` 系列）、站内通知、封锁与公开故事 / 私人明信片举报、`MODERATOR` / `ADMIN` 后台。世界来信 V1.0 的自动化验收已完成，但真实内容库尚无人工批准作品，正式公开发布状态为 **NOT READY**。仍未实现：共同手帐、日记 / 共途 / 个人记忆举报、用户级 `RESTRICT`、善意接力、二维 / 三维地图渲染。逐项状态见本文 §12.4，权威规则见 `specs/00-index.md`、`specs/17-world-literature.md`、`specs/18-encounters.md`、`specs/19-passages-2.md`、`docs/architecture.md` §0 与 `docs/testing.md`。
 
 ## 00. 执行摘要与 V1 → V2 变化
 
@@ -65,9 +65,9 @@ MVP 先运行于受控演示环境；成年人身份自我声明不等于可靠�
 
 | 顶级导航 | 核心问题 | 一级页面 | 归属边界 |
 |---|---|---|---|
-| 邮局 | 有什么信需要我处理？ | 新来信／在途／草稿与续写 | 以「信件」为中心，负责投递与收取 |
-| 发现 | 我想从哪段生活开始？ | 城市故事站／世界记忆地图／善意接力 | 以「公共发现」为中心，不负责私密往来 |
-| 共途 | 我和谁正在经历什么？ | 正在进行／已完成／写明信片／续程停泊／信友 | 以「有边界的经历与通信许可」为中心 |
+| 邮局 | 有什么信需要我处理？ | 新来信／在途／草稿与续写／通信档案 | 以「信件」为中心，负责投递与收取 |
+| 发现 | 我想从哪段生活开始？ | 城市故事站／世界来信／世界记忆地图／相遇／善意接力 | 以「公共发现」为中心，不负责私密往来 |
+| 共途 | 我和谁正在经历什么？ | 旅程首页／旅程详情／写明信片／续程停泊／信友 | 以「有边界的经历与通信许可」为中心 |
 | 纪念册 | 我们留下了什么？ | 双城日记／共同手帐／个人记忆 | 以「内容所有权、回顾、收藏」为中心 |
 
 **Web 导航适配**：桌面屏幕（≥1024px）保留相同四个顶级入口但用左侧固定导航栏；平板可折叠为窄侧栏；移动浏览器（<768px）使用四项底部导航。信息架构保持四项不变，并不要求 PC 界面机械地放一个底部 Tab Bar。
@@ -90,6 +90,8 @@ MVP 先运行于受控演示环境；成年人身份自我声明不等于可靠�
 
 **边界**：邀请等待匹配时不列入「在途信件」；邮递开始后的交付时间由服务端写入；截止时刻到达后仍需通过权限／审核判断正文是否可读。退信、隔离与异常要有用户可理解的状态，不制造虚假邮递轨迹。
 
+**通信档案（P2，已实现）**：`/post-office/archive` 让用户按「收到 / 寄出」与月份重新翻阅已完成的通信。它只收已送达信件，使用游标分页，列表不含正文、不在途、不含受限信；不替代首页三段摘要，也不改变任何投递与读取规则。规则见 `specs/16-post-office-archive.md`。
+
 ### 3.2 发现 A：城市故事站（P0）
 
 **定义**：一座容量有限、人工审核后展示的城市生活故事池，不是无限滚动的公开动态流。作者以主题和城市分享短片段（例如「雨夜书店」「清晨地铁」「一次温柔的偶遇」），其他用户可阅读与保存，但并不天然取得联系作者的权利。
@@ -103,6 +105,12 @@ MVP 先运行于受控演示环境；成年人身份自我声明不等于可靠�
 **从故事到共途**：如果作者允许邀请，读者看到「寄出一张共途邀请」。进入写卡片页后由对方自主接受；未同意不能直接写入私人收件箱。每人每日邀请限额建议 2 次，并禁止反复向同一作者发送未获回应邀请。
 
 **空状态**：故事池不足时展示官方明确标记的示例内容／主题提示和「写自己的第一段故事」，绝不伪造真实用户；地图标记只来自真实审核通过且授权展示的内容。
+
+#### 3.2.1 世界来信（P1，已实现）
+
+**定义**：由人工批准、可撤回的文学作品组成的独立发现栏目，不复用城市故事的审核队列，也不是用户生成内容。当期作品由 UTC 日期确定性轮换，提供当期封面、七日栏、月历、最近期刊与档案；正文与元数据来自不可变版本，撤回或过期后立即不可读。阅读页的「远方的一扇窗」只通过公开 Story API 读取同城市故事，不复制故事可见性规则。
+
+**边界**：不把审批材料、权利证据或内部备注返回给客户端；未批准、已撤回、已过期与不存在统一不可读；真实内容库尚无人工批准作品前，该栏目保持 **NOT READY**，不以示例内容冒充已发布期刊。详见 `specs/17-world-literature.md`。
 
 ### 3.3 发现 B：善意的接力（P1）
 
@@ -120,6 +128,14 @@ MVP 先运行于受控演示环境；成年人身份自我声明不等于可靠�
 
 **位置规则**：城市级预置地理数据，不收集 GPS 或住址；地图标记采用城市中心点或预设模糊坐标，禁止精确个人定位；对于样本极少、可能重新识别个人的地区，可隐藏计数、合并至更大地区或不显示。
 
+#### 3.4.1 相遇推荐（P1，已实现）
+
+**定义**：发现域的每日推荐。系统从符合双方偏好的候选池中按 `hash(viewerId + UTC 日期)` 确定性选出少量陌生人卡片（默认 3 张），作为共途邀请的第三种数据来源 `ENCOUNTER`（故事来源 `STORY`、续程来源 `CONTINUE` 之外；信友入口复用续程）。它不是搜索、不是用户目录，也没有排名、无限刷新或在线状态。
+
+**筛选**：硬过滤接信状态、双向封锁、既有未归档共途与同一对用户未处理的邀请；相遇偏好（参与开关、性别 / 年龄范围、语言、话题、排除城市）只约束新的相遇，不改变既有共途、信友与记忆。性别与年龄档位只参与过滤，不对外返回。
+
+**邀请**：推荐卡只发起 PENDING 邀请，对方接受后才成立共途；每日限额、重复邀请与封锁规则沿用共途邀请。详见 `specs/18-encounters.md`。
+
 ### 3.5 共途：把「一段经历」从「一个联系人」中分离（P0）
 
 **共途 Passage**：一次双方愿意参与、具有主题和完成条件的通信。MVP 完成条件统一为「双方各寄一张已成功送达的明信片」；完成后可以归档，或发起新一程，旧内容不重复编辑。
@@ -127,6 +143,8 @@ MVP 先运行于受控演示环境；成年人身份自我声明不等于可靠�
 **信友 PenpalLink**：双方完成至少一次共途之后，可发出「成为信友」邀请；必须分别同意，才建立可撤销的联系许可。信友不是自动生效的永久私信资格：开启新的共途或发送私人邀请仍受接信意愿、频率、停泊和封锁规则约束。**信友可以有多段共途，一段共途也可以结束而不成为信友。**
 
 **停泊与结束**：任一方可暂停接信或结束当前共途；停泊到期只允许本人重新选择是否恢复；结束后不得借旧链接继续发送新信。归档只影响通信与编辑权，不自动擦除所有双方已合法保存的内容。
+
+**旅程（只读呈现，已实现）**：一段共途在界面上表现为「旅程」：双邮戳（本人寄出 / 对方寄出）、关键事件时间轴、完成票根与续程序列。旅程不落库、不可单独寻址、不参与状态机；一个 Passage ID 对应一张卡片，同一对参与者可以有多段互不合并的共途。投递事实只驱动展示，不驱动状态迁移；`ONE_OFF` 共途仍由 Worker 在双方各一封送达后自动完成，`ONGOING / SEASONAL` 保持进行中直到归档。规则见 `specs/19-passages-2.md`。
 
 ### 3.6 纪念册：三个不同的内容容器
 
@@ -139,6 +157,8 @@ MVP 先运行于受控演示环境；成年人身份自我声明不等于可靠�
 **共同手帐的惊喜设计（P2）**：在对方允许的情况下添加图片、音乐链接或小插画。首版不上传音频文件，不自动播放第三方受版权保护的音乐；链接要进行安全校验，媒体展示和转存应获得单独授权。
 
 **强制边界**：纪念册不生成公开动态；双城日记不因为一方注销而默认为永久公开；个人记忆不能因为与对方曾经有关系就开放给对方。
+
+**当前实现**：双城日记（P0）与个人记忆（P0）已上线，入口在 `/memories`；完成票根只在 `completedAt` 非空时出现，日记尚未生成时返回 `PENDING` 而不是伪装成 `NO_ACCESS`。共同手帐仍为 P1 未实现，对应区域保持诚实空态。
 
 ## 04. 四条核心用户旅程
 
@@ -175,23 +195,28 @@ MVP 先运行于受控演示环境；成年人身份自我声明不等于可靠�
 
 | 页面 / 路由 | 主体内容 | 关键 CTA | 空状态或异常 |
 |---|---|---|---|
-| `/post-office` | 新来信、在途、草稿 | 打开信／继续写 | 无信时展示写信入口与真实状态 |
-| `/discover`、`/discover/stories/:id` | 当前实现的城市故事站与故事详情 | 阅读故事／发布故事／作者允许时发起共途邀请 | 审核池空或故事不可见时显示真实空态 |
+| `/post-office` | 新来信、正在路上、继续写信三段摘要与右侧情境栏 | 打开信／继续写／查看档案 | 无信时展示写信入口与真实状态 |
+| `/post-office/archive` | 通信档案：收到／寄出、月份筛选、游标分页 | 打开已送达信件 | 本月无信、受限信不入档、加载失败可重试 |
+| `/post-office/compose/:id?` | 写信双栏、明信片预览、发送确认 | 保存草稿／寄出 | 收件人不可用或共途已停泊时说明原因 |
+| `/postcards/:id` | 状态与邮路、信纸正文、回信、举报入口 | 回信／返回共途 | 在途或受限时不返回正文 |
+| `/discover`、`/discover/stories/:id` | 城市故事站与故事详情 | 阅读故事／发布故事／作者允许时发起共途邀请 | 审核池空或故事不可见时显示真实空态 |
+| `/discover/write/:id?`、`/discover/mine` | 故事写作与我的故事（含邀请开关） | 保存／提交审核／撤回 | 待审核与驳回不进入公开列表 |
 | `/discover/literature` | 世界来信当期封面、七日栏、完整月历、最近期刊 | 阅读当期／展开月历／进入档案 | 当日无刊、历史无刊、网络失败均显示明确空态 |
 | `/discover/literature/archive` | 文学档案、文体/心境筛选、游标分页 | 阅读作品／返回上下文 | 筛选无结果时不使用示例内容填充 |
 | `/discover/literature/:workId` | 文学正文、版本信息、远方的一扇窗 | 阅读完整城市故事／收起窗口 | 撤回、失权、不存在统一不可读 |
-| `/discover/map` | 世界记忆地图城市聚合与城市故事列表 | 阅读城市故事 | 无授权数据时显示空城市而非伪造点 |
-| `/discover/relay` | 接力规则、参与／退出（P1） | 自愿参与 | 不给用户呈现必须接力的压力 |
-| `/passages` | 进行中／已完成／已停泊 | 查看共途 | 没有共途时导向故事站 |
-| `/passages/:id` | 成员、主题、信件、状态 | 回信／归档／续程 | 无权访问返回通用不可用状态 |
-| `/compose` | 明信片模板、正文、预览 | 保存草稿／寄出 | 未匹配不能伪显示在途 |
-| `/postcards/:id` | 邮递状态或已送达正文 | 查看／回信 | 未送达仅显示状态，无正文元数据泄露 |
-| `/penpals` | 已互相同意的信友 | 发起新共途／暂停 | 单方请求不显示为已是信友 |
-| `/albums/diaries` | 已完成共途双页 | 阅读／收藏 | 未完成不伪生成双城日记 |
-| `/albums/personal` | 私人笔记与保存 | 写个人记忆 | 永远不默认为公开 |
-| `/albums/notebooks` | 共同手帐时间轴（P1） | 添加事件 | 无信友共识不可编辑 |
-| `/settings/privacy` | 接信意愿、地区展示、屏蔽 | 更新授权 | 默认隐私优先且可撤销 |
-| `/admin/moderation` | 审核、举报、封禁记录 | 审核／处理 | 普通用户不可进入 |
+| `/discover/map`、`/discover/map/:cityId` | 世界记忆地图城市聚合与单城市故事列表 | 阅读城市故事 | 无授权数据时显示空城市而非伪造点 |
+| `/discover/encounters` | 每日相遇推荐卡片与发起共途邀请 | 发起邀请／调整相遇偏好 | 候选不足时显示真实空态，不刷新凑数 |
+| `/discover/relay` | 接力规则、参与／退出（P1，未实现） | 自愿参与 | 不给用户呈现必须接力的压力 |
+| `/passages` | 旅程首页：正在同行／走过的路／邀请抽屉 | 进入旅程／邀请／查看全部 | 没有共途时导向故事站 |
+| `/passages/:id` | 旅程详情：双邮戳、时间轴、票根、续程 | 写明信片／归档／开启下一程 | 无权访问返回通用不可用状态 |
+| `/passages/:id/continue`、`/passages/invite/:storyId` | 续程邀请与故事来源邀请 | 发送邀请 | 已过期或已处理的邀请不可再次创建 |
+| `/penpals`、`/penpals/:counterpartId/passage` | 已互相同意的信友与信友发起新共途 | 发起新共途／暂停 | 单方请求不显示为已是信友 |
+| `/memories` | 双城日记列表与个人记忆 CRUD；共同手帐空态 | 阅读日记／写个人记忆 | 未完成不伪生成双城日记；手帐保持空态 |
+| `/memories/diaries/:id` | 只读双页（双方各一页） | 阅读／返回 | 第三人与受限页面统一不可访问 |
+| `/notifications` | 站内通知列表与未读数 | 标记已处理 | 无通知时显示真实空态 |
+| `/settings`、`/settings/avatar` | 资料、接信状态、相遇偏好、封锁列表、定制头像 | 更新授权／保存头像 | 默认隐私优先且可撤销 |
+| `/admin/moderation`、`/admin/moderation/reports` | 故事审核、举报处理与证据读取 | 审核／处理 | 普通用户不可进入 |
+| `/admin/users`、`/admin/role-changes` | `ADMIN` 用户与角色管理、角色变更审计 | 变更角色／查看审计 | 自改角色与最后管理员受保护 |
 
 **视觉关键词**：纸张暖白、鼠尾草绿、暖陶土、深墨绿；把图案和留白作为气质元素，但所有内容操作依旧要有清晰的可点击反馈。遵循键盘导航、可见焦点、图片替代文本及避免只用颜色区别状态。
 
@@ -203,22 +228,27 @@ MVP 先运行于受控演示环境；成年人身份自我声明不等于可靠�
 |---|---|---|---|
 | AUTH-01 | 注册、登录、退出 | P0 | 未登录请求私密 API 被拒绝；退出会话立即失效 |
 | AUTH-02 | 城市、语言、接信意愿 | P0 | 默认不采集精确 GPS；修改接信意愿即时影响匹配 |
+| PRF-01 | 定制头像（部件组合，禁止上传） | P1 | 仅白名单部件与色板可保存；未定制时使用确定性默认头像；公开故事不返回作者 ID |
 | OFF-01 | 邮局的新来信、在途、草稿 | P0 | 三类状态独立；在途无正文；草稿可继续编辑 |
 | OFF-02 | 明信片编辑与预览 | P0 | 文字长度校验；草稿与发送版本分离；发送不可无意重复 |
 | OFF-03 | 距离延迟投递 | P0 | 送达前收件人无法从任何 API 读取正文 |
 | OFF-04 | 投递异常及审核隔离 | P0 | 被隔离或封锁的内容即使时间已到也不可阅读 |
+| OFF-05 | 邮局通信档案 | P2 | 只返回已送达信件，按方向与月份游标分页；列表不含正文；受限信不入档 |
 | DIS-01 | 故事草稿与发布申请 | P0 | 只对作者显示待审核内容，公开端不可查询 |
 | DIS-02 | 有限审核故事池 | P0 | 仅 APPROVED 且有效的故事展示，额度限制生效 |
 | DIS-03 | 故事来源的共途邀请 | P0 | 只有作者允许接收共途请求时，读者才可发起联系 |
 | DIS-04 | 世界记忆地图 | P0 | 地图仅显示已授权且已审核的故事，详情 ID 与故事站一致 |
 | DIS-05 | 善意接力基础链路 | P1 | 仅在双方自愿情况下匹配，不自动转寄原文 |
 | DIS-06 | 接力节点匿名化与终止 | P1 | 退出或封锁后不可再匹配，不可获取接力者身份链 |
+| DIS-07 | 世界来信（人工批准、UTC 每日轮换） | P1 | 未批准、已撤回、已过期作品统一不可读；公开接口不返回审批材料 |
+| DIS-08 | 相遇推荐与相遇偏好 | P1 | 候选池硬过滤接信状态、封锁与既有共途；性别／年龄只进不出；邀请需对方接受 |
 | PAS-01 | 共途邀请和接受 | P0 | 共途启动需要双方同意，参与者可忽略或拒绝邀请 |
 | PAS-02 | 共途详情与单次双向交换 | P0 | 仅双方可查看共途私密内容；两封均已送达才完成 |
 | PAS-03 | 共途归档、暂停、结束 | P0 | 任一方可退出；权限实时生效；历史内容遵守保留规则 |
 | PAS-04 | 共途续程 | P0 | 创建新 Passage ID，旧共途内容不被改写 |
 | PAS-05 | 双向信友关系 | P0 | 一方请求不算信友；双方接受后可独立暂停与撤销 |
 | PAS-06 | 信友发起新共途 | P0 | 仍需满足接信、频率、屏蔽与双方同意规则 |
+| PAS-07 | 共途旅程视图（双邮戳、时间轴、票根、续程序列） | P1 | 只读呈现，不驱动状态迁移；非参与者统一 404；日记未生成时区分 `PENDING` |
 | MEM-01 | 自动双城日记 | P0 | 一次完整双向交换（两封均已送达）生成一份只读双页，不重复生成；共途进度状态不参与判定 |
 | MEM-02 | 个人记忆 | P0 | 仅本人可编辑、查询；不可被共同手帐接口读取 |
 | MEM-03 | 共同手帐（文本里程碑） | P1 | 需双方授权；添加记录关联作者与历史版本 |
@@ -240,29 +270,43 @@ MVP 先运行于受控演示环境；成年人身份自我声明不等于可靠�
 
 | 数据表 | 关键字段 | 约束或说明 |
 |---|---|---|
-| `users` | id, nickname, email, status, city_id, language | 邮箱不公开；账号状态和接信权限独立 |
-| `cities` | id, name, country, lat, lon, granularity | 预置城市中心点，支持降级为地区级 |
-| `stories` | id, author_id, city_id, title, body, review_status, visibility, map_opt_in, invite_opt_in, expires_at | 故事站与地图查询同一主键，不生成第二份正文 |
-| `invitations` | id, initiator_id, story_id?, receiver_id?, state, expires_at | 事务中只允许一次成功接受；限制重复请求 |
-| `passages` | id, theme_id, member_a, member_b, state, completed_at | 同一邀请生成一个共途；成员归一化存储 |
-| `passage_members` | passage_id, user_id, paused_until, can_receive, ended_at | 双方独立设置；权限不由单个全局 state 推断 |
-| `postcards` | id, passage_id, sender_id, receiver_id, body, sent_at, deliver_at, moderation_state | 送达前正文不向收件人返回 |
-| `penpal_links` | id, member_a, member_b, a_consented, b_consented, revoked_at | 同一无序用户对唯一；可撤销、可暂停 |
-| `memories` | id, owner_id, source_passage_id?, type, visibility, payload | DIARY / PERSONAL；按字段和来源授权 |
-| `shared_notebooks` | id, penpal_link_id, title, status | P1；长期共有但各方权限分离 |
-| `notebook_items` | id, notebook_id, author_id, milestone_at, body, version | P1；作者与版本不可丢失 |
-| `relay_chains / relay_hops` | chain_id, hop_index, sender_id, receiver_id, status | P1；对外仅暴露允许公开的匿名摘要 |
-| `reports / blocks / audit_events` | reporter_id, target_id, reason, state, occurred_at | 审核可追踪；封锁优先级高于好友和共途 |
+| `users` | id, email_normalized, password_hash, nickname, role, created_at | 邮箱唯一且不公开；角色 `USER / MODERATOR / ADMIN`；账号状态与接信权限独立 |
+| `cities` | id, name, country_code, centroid_lat, centroid_lon | 预置 49 条城市中心点，仅用于城市级信息 |
+| `profiles` | user_id, city_id, reception_mode, avatar, languages, topic_tags, gender, age_band | 公开资料不含邮箱／地址；`gender` / `age_band` 只进不出；头像为白名单部件组合 JSON |
+| `encounter_preferences` | user_id, participate, excluded_city_ids, gender_range, age_band_range | 与 `profiles` 一对一；参与开关默认关闭 |
+| `encounter_views` | id, viewer_id, counterpart_id, shown_on | 每日推荐展示记录；`(viewer_id, counterpart_id, shown_on)` 唯一 |
+| `stories` | id, author_id, city_id, title, body, topic_tags, review_status, invite_opt_in, public_consent_at, published_at, archived_at | 故事站与地图使用同一表；仅 `APPROVED` 且已发布未归档对外；邀请开关默认 false |
+| `story_review_actions` | id, story_id, moderator_id, action, reason_code, created_at | 只追加；不向公众展示 |
+| `postcard_drafts` | id, owner_id, recipient_id, passage_id, reply_to_postcard_id, body, sent_postcard_id | 仅作者读写；发送后标记已使用；`passage_id` / `reply_to_postcard_id` 创建后不可改绑 |
+| `postcards` | id, sender_id, receiver_id, passage_id, reply_to_postcard_id, origin_city_id, destination_city_id, body, status, sent_at, deliver_at, delivered_at | 状态 `IN_TRANSIT / DELIVERED / RESTRICTED`；送达前正文不返回；发送后内容与时间不可变 |
+| `passages` | id, topic, kind, progress_status, previous_passage_id, created_at, completed_at, archived_at | `kind` 为 `ONE_OFF / ONGOING / SEASONAL`；`progress_status` 为 `ACTIVE / COMPLETED / ARCHIVED`；续程创建新 ID，旧共途不被改写 |
+| `passage_participants` | passage_id, user_id, consent_state, paused_at | 双方独立；`consent_state` 为 `ALLOW / PAUSED / CLOSED`；主键 `(passage_id, user_id)` |
+| `passage_events` | id, passage_id, actor_id, event_type, metadata_redacted, created_at | 只记录 `CREATED / PAUSED / RESUMED / COMPLETED / ARCHIVED`，不保存信件或用户文本 |
+| `passage_invitations` | id, initiator_id, receiver_id, story_id, previous_passage_id, source, topic, state, expires_at, passage_id | 来源 `STORY / CONTINUE / ENCOUNTER`；`state` 为 `PENDING / ACCEPTED / DECLINED / CANCELLED / EXPIRED`；同一对用户最多一个 PENDING |
+| `penpal_consents` | owner_id, counterpart_id, consent_state, consented_at, revoked_at | 两条单方记录；`ALLOW / REVOKED`；长期联系必须双方同意 |
+| `diary_pages` | id, passage_id, postcard_left_id, postcard_right_id, created_at | 仅由已送达且有权可见的两封形成；`(left,right)` 唯一保证幂等 |
+| `personal_memories` | id, owner_id, title, body, created_at, updated_at | 仅本人读写；无 `visibility` / 公开字段 |
+| `shared_notebooks` / `notebook_items` | id, passage_id / notebook_id, author_id, milestone_at, body, version | P1，未实现；独立共享授权与版本 |
+| `user_blocks` | blocker_id, blocked_id, created_at | 单向记录；任一方封锁即阻止双方新的关系行为，不删除历史 |
+| `reports` | id, reporter_id, target_type, target_id, reason, details, status, open_key, resolution_action | `target_type` 含 `STORY / POSTCARD`；`resolution` 含 `DISMISS / REMOVE_STORY / RESTRICT_POSTCARD` |
+| `report_evidence` / `report_evidence_access` | report_id, excerpt（≤300 字）, metadata, expires_at, view_count / evidence_id, actor_id, action | 举报时冻结，30 天后不可读；读取审计只追加 |
+| `notifications` | id, user_id, kind, target_type, target_id, event_key, created_at, dismissed_at | `(user_id, kind, event_key)` 唯一；不含信件正文；四种 `NotificationKind` |
+| `role_changes` | id, actor_id, target_user_id, from_role, to_role, source, created_at | 只追加；`source=API / SCRIPT`；不含 email |
+| `literary_works` / `literary_versions` | work_id, title, author_name, form, mood, current_version_id / content_hash, content_body, source_path | 正文不可变、版本不可删除（触发器兜底）；哈希为原始文件字节 SHA-256 |
+| `literary_approvals` / `literary_public_grants` | version_id, scope, rights_type, evidence_key, approved_by / version_id, granted_at, revoked_at | 审批、公开资格与同步分离；证据路径不进公开 DTO；撤回立即失权 |
+| `literary_daily_issues` / `daily_issue_revisions` | issue_date, current_revision_id / revision_number, action, version_id | UTC 日期唯一；修订只追加；`WITHDRAW` 不带版本 |
+| `literature_sync_records` / `literature_audit_records` | source_path, status, scanned_at / version_sha256, action, actor, reason | 只追加；不保存正文片段 |
 
 **数据库强约束**：用户、信件、共途及信友关系应使用外键、唯一约束和事务保证一致性。完成共途与生成双城日记必须具备幂等性。故事站和世界记忆地图引用同一故事与授权结果，不得形成无法同步撤销的独立公开副本。
 
 ### 7.2 独立而不是混淆的状态
 
-- **故事**：DRAFT → PENDING → APPROVED / REJECTED → EXPIRED / WITHDRAWN。公开展示还受 `visibility`、`map_opt_in` 和审核结果共同限制。
-- **共途**：INVITED → ACTIVE → COMPLETED → ARCHIVED；任何时刻允许安全终止为 ENDED。暂停是用户级的投递权限，不是假装共途「倒退」到过去状态。
-- **信件**：DRAFT → SENT（在途）→ DELIVERED；审核可导致 QUARANTINED / REJECTED，封锁可覆盖读取权限。
-- **信友**：PENDING_CONSENT → ACTIVE（双方同意）→ PAUSED / REVOKED。旧共途是否已完成，不代表信友关系自动有效。
-- **善意接力**：OPTED_IN → MATCHING → IN_TRANSIT → RECEIVED → CLOSED / OPTED_OUT。收信人只有自己开始新的消息时才有下一跳。
+- **故事**：`DRAFT → PENDING → APPROVED / REJECTED`，用户撤回或管理员下架进入 `REMOVED`。公开展示条件是 `APPROVED + published_at 非空 + archived_at 为空 + public_consent_at 非空`；故事站与地图共用这一谓词。
+- **邀请**：`PENDING → ACCEPTED / DECLINED / CANCELLED / EXPIRED`；只有 `ACCEPTED` 在事务内创建共途，过期与封锁在服务端重新校验。
+- **共途**：`ACTIVE → COMPLETED → ARCHIVED`；完成只由 Worker 在 `ONE_OFF` 双方各一封送达后写入，`ONGOING / SEASONAL` 保持 `ACTIVE` 直到归档。停泊是参与者级 `consent_state = PAUSED`，不是把共途「倒退」到过去状态。
+- **信件**：草稿存于 `postcard_drafts`；正式发送后进入 `IN_TRANSIT → DELIVERED`，安全处置可写入 `RESTRICTED`（双方都读不到正文）。封锁与审核可覆盖读取权限，但不改写已送达事实。
+- **信友**：两条单方 `ALLOW` 记录派生为有效信友；任一方向撤销或拒绝即失效。旧共途是否完成，不代表信友关系自动有效。
+- **善意接力**：P1 未实现；设计状态为 `OPTED_IN → MATCHING → IN_TRANSIT → RECEIVED → CLOSED / OPTED_OUT`。
 
 ### 7.3 优先级最高的授权判定
 
@@ -274,40 +318,44 @@ MVP 先运行于受控演示环境；成年人身份自我声明不等于可靠�
 
 ### 8.1 地理距离和送达时间
 
-两座城市中心点使用 Haversine 计算球面最短距离 `D (km)`。沿用既有体验参数：`T_hours = min(120, 12 + D / 150)`；同城近似 12 小时，距离越长送达越慢，最多 120 小时。该规则属于**产品模拟邮递时间**，不得宣传为真实国际邮政时效。
+两座城市中心点使用 Haversine 计算球面最短距离 `D (km)`。实际实现为 `delay_minutes = min(7200, 720 + ceil(D * 60 / 150))`，即同城至少 12 小时、距离越长送达越慢、最多 120 小时；与早期文档的 `min(120, 12 + D / 150)` 小时等价。该规则属于**产品模拟邮递时间**，不得宣传为真实国际邮政时效。
 
 计算在服务端首次正式发信时执行，保存不可由客户端修改的 `sent_at` 和 `deliver_at`。页面仅通过 API 获取状态与估计时间。演示模式应通过专用测试数据或管理员工具展示，绝不对真实用户暗中改变交付承诺。
 
-### 8.2 REST API 草案（以资源为中心）
+### 8.2 REST API（已实现入口，以资源为中心）
 
 | 方法 / 路由 | 功能 | 核心权限 |
 |---|---|---|
-| `POST /auth/login` | 登录 | 限流与会话保护 |
-| `GET /post-office` | 邮局摘要 | 登录本人 |
-| `GET /stories` | 审核故事列表 | 仅公开有效记录 |
-| `POST /stories` | 新建故事草稿 | 登录本人、额度限制 |
-| `POST /stories/{id}/submit` | 申请审核 | 作者本人 |
-| `POST /stories/{id}/withdraw` | 取消公开展示 | 作者本人 |
-| `POST /invitations` | 创建共途邀请 | 作者邀请授权、反骚扰限流 |
-| `POST /invitations/{id}/accept` | 接受邀请 | 指定接收者，事务防并发 |
-| `GET /passages/{id}` | 共途详情 | 双方成员或有权限管理员 |
-| `POST /passages/{id}/postcards` | 发送卡片 | 可发送状态、内容审核、幂等 |
-| `GET /postcards/{id}` | 卡片详情 | 送达时刻及封锁审核校验 |
-| `POST /passages/{id}/complete` | 完成检查 | 服务端判断双向送达，不相信前端标记 |
-| `POST /passages/{id}/archive` | 自行归档 | 成员本人；不能改写对方副本 |
-| `POST /penpal-links` | 申请信友 | 完成共途及接信意愿校验 |
-| `POST /penpal-links/{id}/consent` | 信友同意 | 对方本人 |
-| `POST /penpal-links/{id}/revoke` | 撤回联系 | 任一成员 |
-| `GET /albums/diaries` | 双城日记 | 各自授权的双页 |
-| `POST /albums/personal` | 私人回忆 | 仅本人 |
-| `POST /reports` | 举报 | 登录本人，不向被举报者披露举报人 |
-| `POST /admin/stories/{id}/review` | 审核故事 | 仅管理员，操作留日志 |
+| `POST /auth/register`、`POST /auth/login`、`POST /auth/logout`、`GET /auth/me` | 注册、登录、退出、当前用户 | 限流、Origin、会话 Cookie；只有 `/auth/me` 返回本人 email |
+| `GET /cities`、`GET/PATCH /profile/me` | 城市目录与本人资料 | 城市公开且不含坐标；资料仅本人 |
+| `GET /avatar/catalog` | 头像部件目录 | 公开只读；保存仍走 `PATCH /profile/me` |
+| `GET /encounters/daily`、`POST /encounters/invitations` | 每日相遇推荐与发起邀请 | 登录本人；候选池过滤接信、封锁与既有共途 |
+| `GET /post-office/summary` | 邮局三段摘要 | 登录本人；不含正文 |
+| `GET /postcards/recipients` | 可发送收件人 | 演示白名单 ∪ 有效信友 ∪ 共途对方；不开放搜索 |
+| `GET/POST /postcards/drafts`、`GET/PATCH/DELETE /postcards/drafts/{id}`、`POST /postcards/drafts/{id}/send` | 草稿与发送 | 仅作者；发送事务校验、幂等键 |
+| `GET /postcards/inbox`、`GET /postcards/transit`、`GET /postcards/archive`、`GET /postcards/{id}` | 来信、在途、通信档案、详情 | 送达前不返回正文；档案只收已送达且不含正文 |
+| `GET /stories`、`GET /stories/{id}`、`GET /stories/mine`、`POST /stories`、`PATCH /stories/{id}`、`POST /stories/{id}/submit`、`POST /stories/{id}/withdraw`、`DELETE /stories/{id}` | 故事站与作者操作 | 公开仅有效记录；作者操作仅本人 |
+| `PATCH /stories/{id}/invite-opt-in` | 故事级邀请开关 | 作者本人、仅 `APPROVED` |
+| `GET /discovery/cities` | 世界记忆地图城市聚合 | 公开只读；不新增可见性条件 |
+| `GET /invitations?state=PENDING\|CLOSED`、`POST /invitations`、`POST /invitations/{id}/accept\|decline\|cancel` | 共途邀请 | 接受者由服务端解析；事务防并发 |
+| `GET /passages`、`GET /passages/{id}`、`POST /passages/{id}/pause\|resume\|archive`、`POST /passages/{id}/continue` | 共途状态与续程 | 仅参与者；无直接创建端点，无手动完成端点 |
+| `GET /passages/{id}/journey`、`GET /passages/{id}/timeline`、`GET /passages/{id}/lineage`、`GET /journeys?passageIds=` | 旅程只读呈现 | 参与者；非参与者统一 404；不返回正文 |
+| `GET /penpals`、`POST /penpals/consent`、`DELETE /penpals/{counterpartId}/consent`、`POST /penpals/{counterpartId}/passage-invitations` | 双向信友与信友新共途 | 双方各自同意；封锁优先 |
+| `GET/POST /memories/personal`、`PATCH/DELETE /memories/personal/{id}` | 个人记忆 | 仅本人；`ADMIN` 无直通权限 |
+| `GET /memories/diaries`、`GET /memories/diaries/{id}` | 双城日记 | 仅该页两封的收发者；第三人统一 404 |
+| `GET /literature`、`GET /literature/{workId}`、`GET /literature/issues/current\|recent\|calendar\|{date}` | 世界来信公开读取 | 仅有效公开资格；未批准、撤回、过期统一不可读 |
+| `POST /safety/reports`、`GET/POST /safety/blocks`、`DELETE /safety/blocks/{userId}` | 举报与封锁 | 登录本人；不向被举报者披露举报人 |
+| `GET /moderation/queue`、`POST /moderation/stories/{id}/decision`、`GET /moderation/reports`、`GET /moderation/reports/{id}/evidence`、`POST /moderation/reports/{id}/decision` | 审核与举报处理 | `MODERATOR / ADMIN`；不能处理自己参与的内容；证据读取受审计 |
+| `GET /notifications`、`GET /notifications/unread-count`、`POST /notifications/{id}/dismiss` | 站内通知 | 登录本人；不含正文或寄件人信息 |
+| `GET /admin/users`、`PATCH /admin/users/{id}/role`、`GET /admin/role-changes` | 用户与角色管理 | `ADMIN`；不含 email；自改 403、最后管理员 409 |
+
+截至 2026-11-13，OpenAPI 与生成客户端共 69 条路径；权威来源是 DTO + OpenAPI，本文只保留产品级摘录。
 
 可在 NestJS 使用 DTO 校验与守卫做认证，具体对象级权限校验必须置于服务层，并按照「默认拒绝、每次请求都验证」原则实施。[R4]
 
 ### 8.3 技术选型
 
-**P0 推荐**：Vue 3 + TypeScript + Vite + Pinia + Vue Router；Tailwind CSS + 自定义卡片组件；NestJS + PostgreSQL + TypeORM；Swagger/OpenAPI；Docker Compose + Nginx；Vitest/Jest/Playwright。开发与演示环境可复用成熟邮件服务和数据库备份方案。
+**实际实现（2026-11-13）**：Web 为 Vue 3 + TypeScript（strict）+ Vite + Vue Router + Pinia，样式使用自有 token / 分层 CSS 与 scoped 组件样式（未引入 Tailwind）；API 为 NestJS 11 + REST `/api/v1` + Swagger/OpenAPI；数据为 PostgreSQL 17 + Prisma 6（显式迁移，30 条业务迁移）；异步送达为同仓库独立 Worker 进程；测试为 Vitest（单元 / 集成）、Playwright（黑盒 E2E）与 Node smoke。客户端类型由 OpenAPI 生成到 `packages/api-client`，契约检查逐字节比对。本机开发使用独立数据库与端口（API 4301 / Web 5273），未引入 Docker Compose、Nginx 或消息队列。
 
 **暂不引入**：实时 WebSocket 聊天服务、Redis 复杂队列、Kubernetes、微服务、大模型自动代写和自动审核替代人工。首次提交的小规模场景可用数据库时间筛选来保证读取权限，后续再按投递量追加可靠通知队列。
 
@@ -345,6 +393,8 @@ MVP 先运行于受控演示环境；成年人身份自我声明不等于可靠�
 
 P1（完成毕设 P0 之后）：真实善意接力（匹配、匿名链、限额、退出）、共同手帐（文字里程碑、版本）和精选卡片模板。P2：图片与音乐媒体、长周期时间胶囊、跨语言翻译及实体明信片印制。
 
+**实际进展（2026-11-13）**：上表 P0 闭环（认证、邮局与距离投递、故事站与审核、地图业务入口、共途、信友、双城日记、个人记忆、安全与通知）均已实现并通过自动化验收；P1 中的世界来信、相遇推荐、定制头像与共途 2.0 旅程视图已提前落地。善意接力与共同手帐仍未开始；精选卡片模板、媒体与时间胶囊属于 P2，未排期。
+
 **压缩预案**：若单人时间不足，优先保留「邮局—城市故事—共途—双城日记」完整闭环，地图保留城市故事发现与跳转需求，信友采用双向授权基础版；不可牺牲投递与安全边界。
 
 ## 11. 留存机制、研究假设与指标
@@ -365,11 +415,20 @@ P1（完成毕设 P0 之后）：真实善意接力（匹配、匿名链、限�
 
 ## 12. 可执行验证、验收与本轮检查结果
 
-### 12.1 已运行的概念级自动化检查
+### 12.1 已运行的实际自动化检查（2026-11-13）
 
-此前独立的 Python 规则模型完成了 **19 项概念级用例检查**，其中包含 **100,000 组随机距离**的时间单调性与边界检查。本版重点保留与需求直接相关的验证结论：距离规则、未审核故事不可公开、公开内容撤回、信件未送达前不可读取、封锁优先于通信许可、个人与共享记忆的访问边界。
+设计阶段曾用独立 Python 规则模型完成 **19 项概念级用例检查**（含 100,000 组随机距离的时间单调性与边界检查），该结果只保留为设计证据。当前仓库已用真实 NestJS + PostgreSQL + Web 实现覆盖同等规则；最近一次共途 2.0 综合验收（PASS2-08，2026-11-13）的实际结果：
 
-**边界声明**：上述结果只验证设计规则模型，并不代表 NestJS、PostgreSQL 或 Web 应用已通过集成测试。正式系统仍需验证送达时间、内容权限和重要用户流程。
+| 门禁 | 结果 |
+|---|---|
+| `pnpm verify` | **11/11 PASS，exit 0** |
+| API 单元 / Web 单元 | 52 文件 / 354 用例；28 文件 / 201 用例 |
+| 集成（真实 PostgreSQL） | 32 文件 / 334 用例 |
+| 契约 / 架构 / CSS 护栏 | OpenAPI 与生成客户端 69 条路径一致；架构 6 项；CSS 3 项 |
+| E2E（Playwright 黑盒） | 62/62 |
+| Web 体积 | entry 126.4/160 KB、JS 380.1/400 KB、CSS 72.8/80 KB |
+
+**边界声明**：这些结果证明当前实现满足自动化验收，不等于真实用户可用性调研已完成，也不等于世界来信内容已获授权——真实内容库无人工批准作品前，该栏目发布状态仍为 **NOT READY**。
 
 ### 12.2 产品与开发阶段的验收测试
 
@@ -395,6 +454,30 @@ P1（完成毕设 P0 之后）：真实善意接力（匹配、匿名链、限�
 - **善意接力 vs 共途**：接力不需要回复，不触发笔友关系，数据可关联信件但不要复用双人完成规则。
 - **双城日记 vs 共同手帐**：前者来自一次完成的共途，默认只读；后者是持续可编辑空间且独立授予权限。
 - **个人记忆 vs 其他收藏**：个人记忆是私密实体，不是默认公开的二次转发。
+
+### 12.4 当前实现进度对照（2026-11-13 核对）
+
+| 能力 | 状态 | 规范与证据 |
+|---|---|---|
+| 注册 / 登录 / 会话 / 角色 | 已实现 | `specs/02-auth.md`、`specs/15-roles-and-permissions.md` |
+| 城市目录、最小资料、定制头像 | 已实现 | `specs/03-profiles.md`、`specs/18-encounters.md`（任务 A） |
+| 邮局三栏、写信、阅读、在途视角 | 已实现 | `specs/04-post-office.md`、`docs/design-post-office.md` |
+| 通信档案（收到 / 寄出、按月） | 已实现 | `specs/16-post-office-archive.md`（PO-ARCH-01/02） |
+| 草稿、发送、按距离延迟投递、自动完成 | 已实现 | `specs/05-postcards-delivery.md`、`specs/09-shared-passage.md` |
+| 城市故事、审核、故事级邀请开关 | 已实现 | `specs/06-city-stories.md`、`specs/14-story-deferred-scope.md` |
+| 世界记忆地图业务入口 | 已实现（不含渲染技术） | `specs/07-world-memory-map.md` |
+| 共途核心（邀请 / 续程 / 停泊 / 归档） | 已实现 | `specs/09-shared-passage.md` |
+| 共途 2.0 旅程（双邮戳 / 时间轴 / 票根 / 序列） | 已实现 | `specs/19-passages-2.md`、ADR-0003 |
+| 双向信友 | 已实现 | `specs/10-penpals.md` |
+| 双城日记 / 个人记忆 | 已实现 | `specs/11-memories.md` |
+| 共同手帐 | 未实现（P1） | `specs/11-memories.md` |
+| 世界来信 | 功能已实现，发布 **NOT READY** | `specs/17-world-literature.md` |
+| 相遇推荐与偏好 | 已实现 | `specs/18-encounters.md`（任务 B） |
+| 站内通知（4 类） | 已实现；偏好与邮件未实现 | `specs/13-notifications.md` |
+| 封锁、举报、证据审计、`RESTRICT_POSTCARD` | 已实现 | `specs/12-safety-and-moderation.md` |
+| 日记 / 共途 / 记忆举报、用户级 `RESTRICT` | 未实现 | `specs/12-safety-and-moderation.md` |
+| 善意接力 | 未实现（P1） | `specs/08-goodwill-relay.md` |
+| 二维 / 三维地图渲染 | 未实现（明确非目标） | `specs/07-world-memory-map.md` |
 
 ## 13. 风险事前推演（Pre-mortem）
 

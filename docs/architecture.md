@@ -1,15 +1,17 @@
 # Somewhere · 工程架构（当前架构）
 
-状态：**当前架构 + TASK-001～TASK-027 与 世界来信 V1.0 已落地并综合验收的功能切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`notifications`/`role_changes`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面、审核结论通知与 7 天补发、登录顶替旧会话后的账号安全通知、收件人举报私人明信片与 300 字证据快照（30 天、读取审计）及 `RESTRICT_POSTCARD` 处置已完成；共同手帐、日记/共途举报、用户级 `RESTRICT` 与完整安全处置仍是设计，仓库中不存在对应业务实现；原规划的 `CURATOR` 已于 2026-11-05 从角色模型移除。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）、TASK-020（`MODERATOR` 最小切片）、TASK-021（`ADMIN` 用户与角色管理）、TASK-022（审核结论通知）、TASK-023（账号安全通知）、TASK-024（Web 失败恢复与体积门禁）、TASK-025（私人明信片举报与受限处置）、TASK-026（样式分层与护栏）与 TASK-027（单组件样式 scoped 化）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。本文是架构约束，不是地图视觉实现说明。
+状态：**当前架构 + TASK-001～TASK-027、邮局重建与通信档案、世界来信 V1.0、定制头像、相遇推荐与共途 2.0 已落地并综合验收的功能切片**。`apps/web`、`apps/api`、`packages/api-client`、`users`/`sessions`/`cities`/`profiles`/`postcard_drafts`/`postcards`/`stories`/`story_review_actions`/`passages`/`passage_participants`/`passage_events`/`passage_invitations`/`user_blocks`/`penpal_consents`/`personal_memories`/`diary_pages`/`reports`/`report_evidence`/`evidence_access_log`/`notifications`/`role_changes`/`encounter_preferences`/`encounter_views`/`literary_*`、认证 API、城市目录、最小资料、邮局三栏、明信片草稿/发送/Worker 投递、城市故事草稿/提交/管理员审核/公开故事站、世界记忆地图业务入口、共途状态与邮局通信许可接入、最小封锁、双向信友、个人记忆、双城日记、故事来源共途邀请与接受、双方送达后的自动完成判定、从上一程续程并创建新 Passage ID、从有效信友发起新共途、公开故事举报与 ADMIN 驳回/下架、明信片送达站内通知与未读红点、`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面、审核结论通知与 7 天补发、登录顶替旧会话后的账号安全通知、收件人举报私人明信片与 300 字证据快照（30 天、读取审计）及 `RESTRICT_POSTCARD` 处置已完成；共同手帐、日记/共途举报、用户级 `RESTRICT` 与完整安全处置仍是设计，仓库中不存在对应业务实现；原规划的 `CURATOR` 已于 2026-11-05 从角色模型移除。TASK-012（共途回信）、TASK-013（双城日记）、TASK-014（共途邀请）、TASK-015（自动完成）、TASK-016（续程）、TASK-017（信友发起新共途）、TASK-018（公开故事举报）、TASK-019（送达通知）、TASK-020（`MODERATOR` 最小切片）、TASK-021（`ADMIN` 用户与角色管理）、TASK-022（审核结论通知）、TASK-023（账号安全通知）、TASK-024（Web 失败恢复与体积门禁）、TASK-025（私人明信片举报与受限处置）、TASK-026（样式分层与护栏）与 TASK-027（单组件样式 scoped 化）均已实现并验收。技术栈以本科毕设、Web 优先、单人可持续维护为原则。此后按任务时序追加：邮局体验重建与通信档案（PO-UX-01～12、PO-ARCH-01～02）、世界来信 V1.0（TASK-LIT-00～08）、定制头像（TASK-AVATAR）、相遇推荐（TASK-ENCOUNTER）与共途 2.0 只读旅程（PASS2-01～08）；新增 `JourneyModule`，未新增数据表。本文是架构约束，不是地图视觉实现说明。
 
-## 0. 当前实现与发布状态（2026-11-11）
+## 0. 当前实现与发布状态（2026-11-13）
 
 - 既有核心链路：认证、资料、邮局、故事、地图、共途、信友、记忆、通知、审核与安全处置的已实现切片维持原约束；本文后续章节按任务时序保留历史说明。
+- 邮局重建与通信档案：PO-UX-01～12 把邮局首页、写作页、阅读页、在途视角与视觉层重做，PO-ARCH-01/02 增加只读 `GET /postcards/archive`、两条 keyset 索引与 `/post-office/archive` 页面。详见 §13.29。
 - 世界来信：`TASK-LIT-00`、`TASK-LIT-SRC`、`TASK-LIT-01～08` 的代码与自动化验收已完成，包含领域契约、候选整理、人工审批/撤回、公开查询、半小时同步、每日轮换、文学前端与故事窗。
-- 最终门禁：`pnpm verify` 11/11、E2E 54/54、视觉 8/8、契约 62 条路径、Prisma 26 条迁移且无漂移；详见 `docs/testing.md` §51 与 `tasks/current.md` §19。
-- 文档位置：文学专题说明已从 `docs/literature-*.md` 归档到 `tasks/archive/literature-*.md`；当前权威状态以 `specs/17-world-literature.md`、`docs/architecture.md`、`docs/testing.md` 与 `tasks/current.md` 为准。
-- 发布状态：**NOT READY**。`content/literature/` 只有虚构示例与空 `review/`，没有真实 `approvals.json`、`approved/`、`rights/` 或人类正式批准记录；功能验收通过不等于真实文学内容已获授权。
-- 当前边界：单实例 Worker；CSS 预算 80 KB（PASS2-01 后实测 67.6 KB）；公开 API 未接 CDN；故事窗只消费公开 Story API，不复制故事可见性规则。
+- 共途 2.0：PASS2-01～08 新增只读 `JourneyModule`（`/passages/:id/journey|timeline|lineage` 与批量 `/journeys`）、旅程首页、双邮戳、时间轴、完成票根与续程序列；邀请读取新增 `state=PENDING|CLOSED` 与 `InvitationDto.passageId`。未新增数据表。详见 §13.30。
+- 最终门禁：PASS2-08（2026-11-13）`pnpm verify` 11/11、E2E 62/62、契约 69 条路径、集成 32 文件 / 334 用例、Prisma 30 条业务迁移且无漂移；`pnpm test:visual` 本轮未执行（视觉基线不含共途）。详见 `docs/testing.md` §63 与 `tasks/current.md` §31。
+- 文档位置：文学专题说明已从 `docs/literature-*.md` 归档到 `tasks/archive/literature-*.md`；当前权威状态以 `specs/17-world-literature.md`、`specs/19-passages-2.md`、`docs/architecture.md`、`docs/testing.md` 与 `tasks/current.md` 为准。
+- 发布状态：世界来信 **NOT READY**。`content/literature/` 只有虚构示例与空 `review/`，没有真实 `approvals.json`、`approved/`、`rights/` 或人类正式批准记录；功能验收通过不等于真实文学内容已获授权。
+- 当前边界：单实例 Worker；CSS 预算 80 KB（PASS2-08 实测 72.8 KB）；公开 API 未接 CDN；故事窗只消费公开 Story API，不复制故事可见性规则。
 - 定制头像：`TASK-AVATAR` 已实现 specs/18-encounters.md 任务 A（程序化 SVG 部件拼装、`profiles.avatar` 组合存储、`GET /avatar/catalog`、共享 `UserAvatar` 组件、定制器 `/settings/avatar`、故事/共途/信友/明信片/档案展示点传播）。详见 §13.27。
 - 相遇推荐：`TASK-ENCOUNTER` 已实现 specs/18-encounters.md 任务 B（Profile 偏好扩展、`encounter_preferences`/`encounter_views`、EncounterModule 每日确定性推荐、邀请第四来源 ENCOUNTER、发现「相遇」子栏目与设置偏好区块）。详见 §13.28。
 
@@ -71,9 +73,9 @@ somewhere/
 └── artifacts/verification/        # 忽略 Git 的实际检查证据
 ```
 
-**目录是未来目标**；TASK-001 已创建 `apps/web`、`apps/api`、`packages/api-client`、`tests/{e2e,contract,architecture,smoke}`、`infra/postgres` 与 `scripts/verify.mjs`；TASK-003 新增 `modules/profile`；TASK-004 新增 `modules/postcard`、`modules/delivery`、`src/worker` 与 `src/tools/run-delivery-once.ts`；TASK-005 新增 `modules/story` 与 Web `features/moderation`；TASK-006 新增 `modules/discovery`；TASK-007 新增 `modules/passage`；TASK-009 新增 `modules/safety`；TASK-010 新增 `modules/penpal` 与 Web `features/penpals`；TASK-011 新增 `modules/memory` 并启用 Web `features/memories` 的个人记忆区域；TASK-014 在既有 `modules/passage` 内新增邀请表、邀请 Controller / Repository / Service，并在 Web `features/passages` 增加邀请页与共途邀请区域，未新建模块。TASK-019 新增 `modules/notification`（送达通知）与 Web `features/notifications`。`src/modules` 中除 `auth`/`health`/`profile`/`postcard`/`delivery`/`story`/`discovery`/`literature`/`passage`/`safety`/`penpal`/`memory`/`notification` 之外的领域模块仍不存在，不得把目录图当成已实现功能。TASK-LIT-01 新增 `modules/literature`（仅领域契约与数据模型，无 Controller / Worker）；TASK-LIT-SRC 在 `modules/literature/source` 新增本地候选整理器与 `src/tools/curate-literature.ts`（只写 `content/literature/review/`，不接数据库）；TASK-LIT-02 在 `modules/literature/approval` 新增人工审批/撤回编排，并由 `src/tools/literature-admin.ts` 提供 `check / approve / withdraw`；TASK-LIT-03 新增公开只读 `LiteraturePublicController`、服务与仓储（`/api/v1/literature`），不提供写接口；TASK-LIT-04 新增 `modules/literature/sync` 与 `src/tools/sync-literature.ts`，由 Worker 每半小时触发；TASK-LIT-05 新增 `LiteratureRotationService` 与 `GET /literature/issues/*`，由 Worker 在同步后确保当日期刊；TASK-LIT-06 新增 Web `features/literature` 与 `/discover/literature` 系列路由，Discover 分栏移到 `shared/ui/DiscoverNav.vue`；TASK-LIT-07 在阅读页新增 `StoryWindow`，只通过公开 Story API 读取相关城市故事，无后端改动。
+**目录是未来目标**；TASK-001 已创建 `apps/web`、`apps/api`、`packages/api-client`、`tests/{e2e,contract,architecture,smoke}`、`infra/postgres` 与 `scripts/verify.mjs`；TASK-003 新增 `modules/profile`；TASK-004 新增 `modules/postcard`、`modules/delivery`、`src/worker` 与 `src/tools/run-delivery-once.ts`；TASK-005 新增 `modules/story` 与 Web `features/moderation`；TASK-006 新增 `modules/discovery`；TASK-007 新增 `modules/passage`；TASK-009 新增 `modules/safety`；TASK-010 新增 `modules/penpal` 与 Web `features/penpals`；TASK-011 新增 `modules/memory` 并启用 Web `features/memories` 的个人记忆区域；TASK-014 在既有 `modules/passage` 内新增邀请表、邀请 Controller / Repository / Service，并在 Web `features/passages` 增加邀请页与共途邀请区域，未新建模块。TASK-019 新增 `modules/notification`（送达通知）与 Web `features/notifications`。`src/modules` 中除 `auth`/`health`/`profile`/`encounter`/`postcard`/`delivery`/`story`/`discovery`/`literature`/`passage`/`journey`/`safety`/`penpal`/`memory`/`notification` 之外的领域模块仍不存在，不得把目录图当成已实现功能。TASK-LIT-01 新增 `modules/literature`（仅领域契约与数据模型，无 Controller / Worker）；TASK-LIT-SRC 在 `modules/literature/source` 新增本地候选整理器与 `src/tools/curate-literature.ts`（只写 `content/literature/review/`，不接数据库）；TASK-LIT-02 在 `modules/literature/approval` 新增人工审批/撤回编排，并由 `src/tools/literature-admin.ts` 提供 `check / approve / withdraw`；TASK-LIT-03 新增公开只读 `LiteraturePublicController`、服务与仓储（`/api/v1/literature`），不提供写接口；TASK-LIT-04 新增 `modules/literature/sync` 与 `src/tools/sync-literature.ts`，由 Worker 每半小时触发；TASK-LIT-05 新增 `LiteratureRotationService` 与 `GET /literature/issues/*`，由 Worker 在同步后确保当日期刊；TASK-LIT-06 新增 Web `features/literature` 与 `/discover/literature` 系列路由，Discover 分栏移到 `shared/ui/DiscoverNav.vue`；TASK-LIT-07 在阅读页新增 `StoryWindow`，只通过公开 Story API 读取相关城市故事，无后端改动。
 
-PASS2 的实际安排：邀请读取新增 `state=PENDING|CLOSED`（`CLOSED` 返回最近 30 天已结束的邀请）与 `InvitationDto.passageId`；新增只读 `modules/journey`，提供 `GET /passages/:id/journey`、`GET /passages/:id/timeline`、`GET /passages/:id/lineage` 与批量 `GET /journeys?passageIds=`，不新增数据表、不写任何状态。该模块只依赖 `PassageReader` 与 `PostcardReader`，投递四态判定放在 `journey/domain/delivery-progress.ts`；因为 Journey 只读别家、尚无别家读它，跨模块白名单新增 `memory-reader.service`：旅程只通过它询问「这一页双城日记对当前用户是否可读」，拿不到正文，避免把「尚未生成」和「无权」混成一个 404。
+PASS2 的实际安排：邀请读取新增 `state=PENDING|CLOSED`（`CLOSED` 返回最近 30 天已结束的邀请）与 `InvitationDto.passageId`；新增只读 `modules/journey`，提供 `GET /passages/:id/journey`、`GET /passages/:id/timeline`、`GET /passages/:id/lineage` 与批量 `GET /journeys?passageIds=`，不新增数据表、不写任何状态。该模块只依赖 `PassageReader`、`PostcardReader` 与 `MemoryReader`（日记可读性），投递四态判定放在 `journey/domain/delivery-progress.ts`；因为 Journey 只读别家、尚无别家读它，跨模块白名单新增 `memory-reader.service`：旅程只通过它询问「这一页双城日记对当前用户是否可读」，拿不到正文，避免把「尚未生成」和「无权」混成一个 404。PASS2-08 最终只读呈现为：`GET /passages/:id/journey`（双邮戳、`canSend`、`diaryAvailability`、票根）、`GET /passages/:id/timeline`、`GET /passages/:id/lineage`，以及为首页批量查询新增的 `GET /journeys?passageIds=`；`diaryAvailability` 取 `READY / PENDING / NO_ACCESS`，服务端给出 `asOf`，客户端不用本机时间推断进度。
 
 ## 4. 后端模块与依赖边界
 
@@ -82,12 +84,13 @@ PASS2 的实际安排：邀请读取新增 `state=PENDING|CLOSED`（`CLOSED` 返
 | AuthModule | 注册、登录、会话、身份和角色 | `SessionGuard`, `SessionService`, `AccountService`；`RoleService`（TASK-021）负责用户查找、角色变更与 `role_changes` 审计 |
 | ProfileModule | 昵称、城市、接信状态、定制头像组合与部件目录、相遇偏好 | `CityService`, `ProfileReader`（含 `findResolvedAvatars`、`listEncounterCandidates`、`findEncounterProfile`） |
 | EncounterModule | 相遇推荐（发现域）：候选池硬过滤 + 每日确定性选择 + 展示记录；相遇邀请入口 | 只读 `ProfileReader`/`BlockPolicy`/`PassageReader`；调用 `PassageInvitationService.createEncounter`；不反向被 Passage 依赖 |
-| PostcardModule | 草稿、发送、在途、收信、投递状态；回信引用；投递后触发共途完成对账 | `PostcardService`, `PostcardDeliveryService`, `PostcardReader`（只读窄接口，供 MemoryModule 读取已送达内容，不暴露正文给非参与者） |
+| PostcardModule | 草稿、发送、在途、收信、通信档案、投递状态；回信引用；投递后触发共途完成对账 | `PostcardService`, `PostcardDeliveryService`, `PostcardReader`（只读窄接口，供 Memory/Journey 读取已送达内容，不暴露正文给非参与者） |
 | DeliveryModule | 距离与延迟纯策略 | `DeliveryPolicy` |
 | StoryModule | 城市故事、审核状态与故事级邀请开关 | `ApprovedStoryReader`（公开故事与邀请目标窄读取）、`StoryReviewReader`（审核结论所需的最小字段） |
 | DiscoveryModule | 发现入口、主题筛选、世界记忆地图城市聚合 | 组合 `ApprovedStoryReader` + `CityService`；只读；不复制故事表、不新增可见性条件 |
 | LiteratureModule | 世界来信领域契约、不可变版本、人工审批、公开资格与 UTC 期刊模型；本地候选整理（TXT/HTML/EPUB → review/ 候选稿）；人类触发的批准/撤回；公开档案、详情、期刊与日历读取；每半小时增量同步；确定性每日轮换 | TASK-LIT-01 导出 `LiteraryWorkRepository`（只创建版本、切换当前指针）；TASK-LIT-SRC 的 `literature/source` 只读写本地文件；TASK-LIT-02 导出 `LiteratureAdminRepository`（版本/审批/公开资格/审计事务），CLI 只在人类 `--by + --confirm` 下调用；TASK-LIT-03 导出 `LiteraturePublicRepository` 并只挂 `GET /literature` 与 `GET /literature/{workId}`；TASK-LIT-04 导出 `LiteratureSyncService`（文件 → 不可变版本的增量事务）；TASK-LIT-05 导出 `LiteratureRotationService`（Worker 唯一写入口）与期刊只读 API |
 | PassageModule | 共途经历状态、参与者、停泊 / 恢复、故事来源邀请、续程与新 Passage ID、投递后自动完成 | `PassagePolicy`, `PassageReader`, `PassageCompletionService`, `PassageInvitationService`（供信友入口创建邀请）；邀请与续程 HTTP 由同模块 `InvitationsController` / `PassagesController` 提供 |
+| JourneyModule | 共途的只读旅程呈现：双邮戳投递进度、关键事件时间轴、续程 lineage 与完成票根（PASS2-01～08） | `JourneyService` 只依赖 `PassageReader` / `PostcardReader` / `MemoryReader`；不持有表、不写状态；HTTP 仅 `GET /passages/:id/{journey,timeline,lineage}` 与 `GET /journeys` |
 | PenpalModule | 双向信友授权；信友发起新共途入口 | `PenpalPolicy`, `PenpalReader`；PAS-06 HTTP 入口由同模块 `PenpalsController` 提供 |
 | MemoryModule | 个人记忆 CRUD；双城日记生成 / 读取（已实现）；共同手帐 P1 | 导出 `MemoryService`（Worker 生成用）；单向依赖 `PostcardModule.PostcardReader` 与 `PassageModule.PassageReader`；`MemoryReader` / `MemoryPolicy` 仍规划 |
 | RelayModule | 善意接力（P1） | 接力匿名聚合查询 |
@@ -129,7 +132,7 @@ TASK-004 的实际安排：`DeliveryModule` 只导出纯 `DeliveryPolicy`；`Pos
 
 | 实体 / 表 | 关键字段 | 约束 |
 |---|---|---|
-| `users` | id, email_normalized, password_hash, role, email_verified_at, created_at | 邮箱唯一、密码不可逆哈希；`role` 为 `USER | ADMIN` |
+| `users` | id, email_normalized, password_hash, nickname, role, adult_confirmed_at, email_verified_at, created_at | 邮箱唯一、密码不可逆哈希；`role` 为 `USER / MODERATOR / ADMIN` |
 | `sessions` | id, user_id, session_hash, expires_at, revoked_at | 不存明文 Cookie |
 | `cities` | id, name, country_code, centroid_lat, centroid_lon | 静态城市目录，仅用于城市级信息 |
 | `profiles` | user_id, nickname, city_id, reception_mode, avatar, languages, topic_tags, gender, age_band | 公开资料不含邮箱 / 详细地址；gender/age_band 只进不出 |
@@ -170,7 +173,7 @@ TASK-004 的 `postcard_drafts` 存 `owner_id`、可空 `recipient_id`、`body`�
 
 TASK-005 的 `stories` 存作者/城市、标题/正文/标签、五个审核状态、公开授权与提交/审核/发布/归档时间、`removed_by`；`story_review_actions` 存固定原因码审计。没有 `show_city`、`show_on_map`、`accept_passage_invites` 字段，暂缓项见 `specs/14-story-deferred-scope.md`。
 
-索引建议：`postcards(receiver_id,status,deliver_at)`、`postcards(status,deliver_at)`、`stories(review_status,city_id,published_at)`、`reports(status,created_at)`、`story_review_actions(created_at)`；按实际 EXPLAIN 再优化。
+索引建议：`postcards(receiver_id,status,deliver_at)`、`postcards(status,deliver_at)`、`stories(review_status,city_id,published_at)`、`reports(status,created_at)`、`story_review_actions(created_at)`；按实际 EXPLAIN 再优化。通信档案（PO-ARCH-01）另由迁移 `20261109130000_add_postcard_archive_indexes` 建立 `[receiver_id, status, delivered_at DESC, id DESC]` 与 `[sender_id, status, sent_at DESC, id DESC]`，支撑 `GET /postcards/archive` 的 keyset 分页；共途 2.0 未新增索引，`postcards(passage_id)` 与 `passage_events(passage_id, created_at)` 已足够，数据量证明不足时再单独申请。
 
 约束建议：
 - `receiver_id != sender_id`（邮寄给未来自己的产品扩展除外，当前不在 P0）。
@@ -208,13 +211,15 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 - `GET /post-office/summary`
 - `GET /postcards/recipients`（TASK-004 演示白名单）
 - `GET/POST /postcards/drafts`、`GET/PATCH/DELETE /postcards/drafts/:id`、`POST /postcards/drafts/:id/send`
-- `GET /postcards/inbox`、`GET /postcards/transit`、`GET /postcards/:id`
+- `GET /postcards/inbox`、`GET /postcards/transit`、`GET /postcards/archive?direction=&from=&to=&cursor=&limit=`、`GET /postcards/:id`
 - `GET /stories?cityId=&topic=&cursor=`、`GET /stories/:id`、`POST /stories`、`GET /stories/mine`、`PATCH /stories/:id`、`POST /stories/:id/submit`、`POST /stories/:id/withdraw`、`DELETE /stories/:id`
 - `GET /discovery/cities?topic=`（世界记忆地图城市聚合；匿名可读，只读）
+- `GET /literature`、`GET /literature/{workId}`、`GET /literature/issues/current|recent|calendar|{date}`（世界来信公开只读；未见撤销且未过期；详情与列表均不含审批材料）
 - `GET /moderation/queue`、`POST /moderation/stories/:id/decision`（`MODERATOR`/`ADMIN`）
 - `GET /moderation/reports`、`POST /moderation/reports/:id/decision`（`MODERATOR`/`ADMIN`）
 - `GET /passages?status=`、`GET /passages/:id`、`POST /passages/:id/pause|resume|archive`、`POST /passages/:id/continue`（无直接创建端点；无手动完成端点，完成由 Worker 在双方各一封送达后自动判定；续程仍走邀请/接受）
-- `GET /invitations?state=PENDING|CLOSED`、`POST /invitations`、`POST /invitations/:id/accept|decline|cancel`（邀请是唯一创建入口；`CLOSED` 供最近 30 天已结束邀请回看）
+- `GET /invitations?state=PENDING|CLOSED`、`POST /invitations`、`POST /invitations/:id/accept|decline|cancel`（邀请是唯一创建入口；`CLOSED` 供最近 30 天已结束邀请回看；`InvitationDto.passageId` 供已接受时跳转）
+- `GET /passages/:id/journey`、`GET /passages/:id/timeline?cursor=&limit=`、`GET /passages/:id/lineage?cursor=&limit=`、`GET /journeys?passageIds=`（PASS2；只读、非参与者 404、不返回正文）
 - `PATCH /stories/:id/invite-opt-in`（作者故事级邀请开关）
 - `GET /memories/diaries`、`GET /memories/diaries/:id`、`GET/POST /memories/personal`、`PATCH/DELETE /memories/personal/:id`
 - `GET /penpals`、`POST /penpals/consent`、`DELETE /penpals/:counterpartId/consent`、`POST /penpals/:counterpartId/passage-invitations`
@@ -222,6 +227,8 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 - `POST /safety/blocks`、`GET /safety/blocks`、`DELETE /safety/blocks/:userId`
 - `GET /notifications`、`GET /notifications/unread-count`、`POST /notifications/:id/dismiss`
 - `GET /admin/users?query=&cursor=&limit=`、`PATCH /admin/users/:id/role`、`GET /admin/role-changes?cursor=&limit=`（`ADMIN`）
+
+截至 PASS2-08（2026-11-13），OpenAPI 与 `packages/api-client/src/generated.ts` 共 69 条路径；DTO 与 OpenAPI 是唯一契约源，本文只列产品级入口。
 
 成功返回约定 DTO；错误统一 JSON：
 ```json
@@ -256,15 +263,15 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 
 | 导航 | 路由 | 子视图 |
 |---|---|---|
-| 邮局 | `/post-office` | 来信、在途、草稿 |
-| 发现 | `/discover`、`/discover/literature`、`/discover/literature/archive`、`/discover/literature/:workId`、`/discover/map`、`/discover/map/:cityId` | 城市故事站、世界来信首页/档案/阅读、世界记忆地图城市入口、单城市故事 |
-| 共途 | `/passages`、`/passages/:id` | 我的共途、明信片、续程 / 停泊；信友入口 `/penpals` |
-| 纪念册 | `/memories` | 双城日记（未开放）、共同手帐（P1）、个人记忆 CRUD |
-| 非主导航 | `/auth/*`, `/settings`, `/penpals`, `/notifications`, `/post-office/compose/:id?`, `/discover/stories/:id`, `/postcards/:id` | 登录、设置、信友、通知、写信、故事详情 |
+| 邮局 | `/post-office`、`/post-office/archive`、`/post-office/compose/:id?`、`/postcards/:id` | 来信、正在路上、草稿与续写、通信档案、写信、阅读与回信 |
+| 发现 | `/discover`、`/discover/stories/:id`、`/discover/write/:id?`、`/discover/mine`、`/discover/map`、`/discover/map/:cityId`、`/discover/literature`、`/discover/literature/archive`、`/discover/literature/:workId`、`/discover/encounters` | 城市故事站与写作、我的故事、世界记忆地图城市入口与单城市故事、世界来信首页/档案/阅读、相遇推荐 |
+| 共途 | `/passages`、`/passages/:id`、`/passages/:id/continue`、`/passages/invite/:storyId` | 旅程首页（正在同行 / 走过的路）、旅程详情（双邮戳 / 时间轴 / 票根）、邀请与续程；信友入口 `/penpals` |
+| 纪念册 | `/memories`、`/memories/diaries/:id` | 双城日记列表与只读双页、个人记忆 CRUD；共同手帐（P1）未实现，仅诚实空态 |
+| 非主导航 | `/auth/*`、`/settings`、`/settings/avatar`、`/penpals`、`/penpals/:counterpartId/passage`、`/notifications`、`/forbidden` | 登录注册、设置与定制头像、信友、通知、无权限说明 |
 
 后台路由：`/admin/moderation`（故事审核）、`/admin/moderation/reports`（举报处理，均为 `MODERATOR/ADMIN`）；TASK-021 新增 `/admin/users`（用户与角色管理，`ADMIN`）与 `/admin/role-changes`（角色变更审计，`ADMIN`）。暂不把 `/admin/moderation` 改名为 `/moderation`，避免无业务收益的路由迁移。
 
-产品规则：发现中的“城市故事站”是内容列表入口，“世界记忆地图”是同一故事集合的城市入口；不新增独立的“地图故事”实体，详情页路由统一为 `/discover/stories/:id`。本文**不规定地图渲染维度、引擎或组件**。TASK-LIT-06 保留 `/discover` 为城市故事站，不迁移旧路由；世界来信作为 `/discover/literature` 子栏目，档案静态路由先于 `:workId` 注册，避免被作品 ID 误匹配。四个主导航不变，只在本级 Discover 分栏新增“世界来信”。
+产品规则：发现中的“城市故事站”是内容列表入口，“世界记忆地图”是同一故事集合的城市入口；不新增独立的“地图故事”实体，详情页路由统一为 `/discover/stories/:id`。本文**不规定地图渲染维度、引擎或组件**。TASK-LIT-06 保留 `/discover` 为城市故事站，不迁移旧路由；世界来信作为 `/discover/literature` 子栏目，档案静态路由先于 `:workId` 注册，避免被作品 ID 误匹配。四个主导航不变，只在本级 Discover 分栏新增“世界来信”与“相遇”；共途首页改为旅程首页（PASS2-01），同样不新增顶级导航。
 
 前端必须包含：加载 / 空态 / 错误态、键盘可用、表单标签、屏幕阅读器说明、移动及桌面响应式布局、操作前权限提示。
 
@@ -288,7 +295,7 @@ Worker 停机、重启或重复扫描不能丢信或提前送达；数据库是�
 ## 10. 版本范围（防止一口气做完）
 
 - **P0 毕设核心**：项目基础、认证、个人设置、邮局、距离投递、已审核城市故事、世界记忆地图的业务入口、共途、双向信友、双城日记、个人记忆、安全审核。
-- **P1 特色增强**：善意接力、共同手帐、纪念时间标注、细化通知偏好；`MODERATOR` 与 `ADMIN` 后台角色管理已于 TASK-020/021 完成；`CURATOR` 已于 2026-11-05 移除，精选专题不再单独立项。
+- **P1 特色增强**：善意接力、共同手帐、纪念时间标注、细化通知偏好；`MODERATOR` 与 `ADMIN` 后台角色管理已于 TASK-020/021 完成；`CURATOR` 已于 2026-11-05 移除，精选专题不再单独立项。已提前落地的 P1：世界来信、相遇推荐、定制头像与共途 2.0 旅程视图；善意接力与共同手帐仍未实现。
 - **P2 未来功能**：多媒体手帐、音乐、时间胶囊、沉浸式地图视觉等。
 
 P1 / P2 应有 Spec 供未来阅读，但当前任务未授权时不得实现。
@@ -611,6 +618,26 @@ TASK-004 未实现回信、`passage_id`、`reply_to_postcard_id`、模板/多媒
 - Web：发现「相遇」子栏目（`/discover/encounters`，DiscoverNav 增项）+ 设置「相遇偏好」区块（`EncounterPreferencesForm`）；推荐卡复用 UserAvatar。
 - 门禁：`pnpm verify` 11/11；契约 65 路径；CSS 预算升至 68 KB（实测 64.8）。详见 `docs/testing.md` §53。
 - 测试隔离：E2E `getByLabel('城市')` 因偏好表单产生子串冲突，统一改 exact 匹配；相遇 E2E 自清理（归档共途）。
+
+### 13.29 邮局体验重建与通信档案（PO-UX-01～12、PO-ARCH-01～02，2026-11-09）
+
+- 范围：只做 Web 视觉与组件层，以及一个只读档案接口；不改投递算法、状态机、权限判定与四导航。
+- 视觉层：`docs/design-post-office.md` 定义邮局 token（鼠尾草绿）、字级、间距、纸张与邮戳规范；`tokens.css` 用 `[data-surface='post-office']` 做作用域，其他栏目不受影响。共享组件 `EnvelopeCard`、`PostageStamp`、`PostalMark`、`LetterStatusLabel`、`DeliveryRoute`（送信人位置按 `(now - sentAt) / (deliverAt - sentAt)` 百分比计算，`DELIVERED` 时用 sprite 动画终点；百分比只作装饰，不参与状态判断）。
+- 页面：`/post-office` 改为双栏（三段摘要 + 情境栏），`/post-office/compose/:id?` 改为编辑器 + 明信片预览 + 发送确认，`/postcards/:id` 改为信纸阅读区并区分寄件人 / 收件人在途视角；390px 单列，键盘与 reduced-motion 均有回归用例。
+- 档案 API：`GET /api/v1/postcards/archive` 只收 `DELIVERED`，方向 `received`（默认）/ `sent`，半开区间 `[from, to)` 且跨度 ≤32 天，keyset 游标（base64url，绑定方向），`limit` 1–50 默认 20；收到按 `deliveredAt DESC, id DESC`，寄出按 `sentAt DESC, id DESC`；列表只返回对方、两个城市、`passageId` 与时间，不含正文、邮箱、坐标，`RESTRICTED` 不入档。
+- 数据：第 24 次迁移 `20261109130000_add_postcard_archive_indexes` 只新增两条索引，无表/列变更。
+- 验收：PO-UX-12 `pnpm verify` 11/11、E2E 44/44、契约 56 条路径、CSS 46.5/48 KB；规则见 `specs/04-post-office.md`、`specs/16-post-office-archive.md`。
+
+### 13.30 共途 2.0 旅程只读呈现（PASS2-01～08，2026-11-13）
+
+- 领域边界：新增只读 `JourneyModule`，不持有表、不新增迁移（仍为 30 条业务迁移）。它只依赖 `PassageReader`、`PostcardReader` 与 `MemoryReader`；`MemoryReader` 只回答「这一页双城日记对当前用户是否可读」，不返回正文。
+- 旅程首页：`/passages` 按「正在同行 / 走过的路」组织，数量 0/1–3/4–9/10+ 四档；排序为「可执行 → 其他 ACTIVE → COMPLETED 未归档 → ARCHIVED」，组内 `updatedAt DESC, id DESC`，不按回复速度或在线状态排序。标题栏「邀请」入口只在有待处理邀请时显示数量，桌面抽屉 / 移动面板复用既有邀请接口，前端不自行判断邀请有效。
+- 双邮戳：`journey/domain/delivery-progress.ts` 按方向归并 `postcards`，方向内优先级 `DELIVERED > IN_TRANSIT > UNAVAILABLE > NONE`；`RESTRICTED` 不计入已抵达且不暴露原因；同一方多封不折算成双方各一封；`bilateralDelivered` 只用于展示，不驱动状态迁移。
+- 时间轴：合并 `passage_events` 与明信片 `sentAt/deliveredAt`，按 `occurredAt` 升序，游标同时编码 `(occurredAt, source, id)`；本人停泊 / 恢复只对本人生效，封锁完全不出现在时间轴。
+- 票根与日记：票根只在 `completedAt` 非空时出现，归档不撤销票根；归档但未完成不伪造票根。`diaryAvailability` 区分 `READY / PENDING / NO_ACCESS`，`PENDING` 时保留票根并允许稍后重试，不用 404 代替。
+- 续程序列：`lineage` 双向逐段鉴权，遇到无权段落即截断并返回 `truncated: true`，不插占位、不透露存在性；分支按真实结构展示，不伪造唯一线性顺序。
+- 邀请读取：`GET /invitations` 新增 `state=PENDING|CLOSED`（`CLOSED` 返回最近 30 天终态），`InvitationDto` 新增 `passageId`。
+- 验收：PASS2-08 `pnpm verify` 11/11（API 单元 52/354、Web 单元 28/201、集成 32/334、E2E 62/62、契约 69 条路径、架构 6 项、CSS 护栏 3 项），证据 `artifacts/verification/PASS2-08/verify/2026-11-13T04-26-36-187Z`。未执行 `pnpm test:visual`；无故障注入 E2E，失败→重试只有实现与代码路径证据。规则见 `specs/19-passages-2.md` 与 ADR-0003。
 
 ## 14. 角色与权限（TASK-020 实现 R1，TASK-021 实现 R2；`CURATOR` 已移除）
 
