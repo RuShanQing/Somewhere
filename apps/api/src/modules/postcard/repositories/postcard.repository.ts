@@ -121,6 +121,23 @@ export class PostcardRepository {
    * 旅程双邮戳：只取方向与状态，正文与正文相关字段不离开本模块。
    * 调用方按 senderId 自行聚合成「本人 / 对方」两个方向。
    */
+  /** 时间轴只读：只取寄出/送达时间与状态，正文不离开本模块。 */
+  async listTimelineFactsByPassage(passageId: string): Promise<
+    Array<{
+      id: string;
+      senderId: string;
+      sentAt: Date;
+      deliveredAt: Date | null;
+      status: PostcardStatus;
+    }>
+  > {
+    return this.prisma.postcard.findMany({
+      where: { passageId },
+      select: { id: true, senderId: true, sentAt: true, deliveredAt: true, status: true },
+      orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
   async listDeliveryFactsByPassages(
     passageIds: string[],
   ): Promise<Array<{ passageId: string | null; senderId: string; status: PostcardStatus }>> {

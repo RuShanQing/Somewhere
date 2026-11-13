@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export const DELIVERY_DIRECTION_STATES = [
   'NONE',
@@ -50,4 +50,54 @@ export class PassageJourneyListDto {
     description: '只包含本人参与且可读的共途；其余 ID 静默省略，不暴露存在性',
   })
   items!: PassageJourneyDto[];
+}
+
+export const TIMELINE_EVENT_KINDS = [
+  'CREATED',
+  'LINEAGE',
+  'SENT',
+  'DELIVERED',
+  'COMPLETED',
+  'PAUSED',
+  'RESUMED',
+  'ARCHIVED',
+] as const;
+
+export const TIMELINE_SOURCES = ['EVENT', 'PASSAGE', 'POSTCARD'] as const;
+
+export class JourneyEventResourceDto {
+  @ApiProperty({ enum: ['POSTCARD', 'PASSAGE'] })
+  type!: 'POSTCARD' | 'PASSAGE';
+
+  @ApiProperty({ description: '可访问资源的 ID；正文仍需另一次鉴权读取' })
+  id!: string;
+}
+
+export class JourneyEventDto {
+  @ApiProperty({ description: '稳定事件 ID；同一来源不会重复' })
+  id!: string;
+
+  @ApiProperty({ enum: TIMELINE_EVENT_KINDS })
+  kind!: (typeof TIMELINE_EVENT_KINDS)[number];
+
+  @ApiProperty({ description: '服务端发生时间（UTC ISO 8601）' })
+  occurredAt!: string;
+
+  @ApiProperty({ enum: TIMELINE_SOURCES, description: '事件来源，用于同一毫秒内的稳定排序' })
+  source!: (typeof TIMELINE_SOURCES)[number];
+
+  @ApiPropertyOptional({ type: JourneyEventResourceDto, nullable: true })
+  relatedResource?: JourneyEventResourceDto;
+}
+
+export class JourneyTimelineDto {
+  @ApiProperty({ type: [JourneyEventDto] })
+  items!: JourneyEventDto[];
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: '下一页游标；没有更多时为 null',
+  })
+  nextCursor!: string | null;
 }

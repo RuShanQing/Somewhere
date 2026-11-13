@@ -110,6 +110,18 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
     return response.body as JourneyBody;
   }
 
+  async function timeline(
+    account: Account,
+    passageId: string,
+    query = '',
+  ): Promise<{ items: Array<{ id: string; kind: string; occurredAt: string }>; nextCursor: string | null }> {
+    const response = await server()
+      .get(`/api/v1/passages/${passageId}/timeline${query}`)
+      .set('Cookie', account.cookie)
+      .expect(200);
+    return response.body as { items: Array<{ id: string; kind: string; occurredAt: string }>; nextCursor: string | null };
+  }
+
   it('匿名 401；非参与者与不存在的共途一律 404', async () => {
     const viewer = await register('viewer');
     const outsider = await register('outsider');
@@ -257,5 +269,116 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
       .expect(200);
 
     expect((response.body as JourneyListBody).items.map((item) => item.passageId)).toEqual([id]);
+  });
+
+  it('时间轴合并共途状态与信件事实，停泊只出现在本人视角', async () => {
+    const viewer = await register('tl');
+    const peer = await register('tl-peer');
+    const { id } = await seedPassage(app, {
+      topic: '有时间轴的一段',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    await seedPostcard({ senderId: viewer.id, receiverId: peer.id, passageId: id, status: 'DELIVERED' });
+    await server()
+      .post(`/api/v1/passages/${id}/pause`)
+      .set('Cookie', viewer.cookie)
+      .expect(200);
+
+    const mine = await timeline(viewer, id);
+    const mineKinds = mine.items.map((item) => item.kind);
+    expect(mineKinds).toContain('CREATED');
+    expect(mineKinds).toContain('SENT');
+    expect(mineKinds).toContain('DELIVERED');
+    expect(mineKinds).toContain('PAUSED');
+
+    const theirs = await timeline(peer, id);
+    const theirKinds = theirs.items.map((item) => item.kind);
+    expect(theirKinds).toContain('CREATED');
+    expect(theirKinds).toContain('DELIVERED');
+    expect(theirKinds).not.toContain('PAUSED');
+
+    expect(JSON.stringify(mine.items)).not.toContain('metadata');
+    expect(JSON.stringify(mine.items)).not.toContain('双邮戳测试正文');
+  });
+
+  it('时间轴游标翻页不重复不漏项', async () => {
+    const viewer = await register('tl-page');
+    const peer = await register('tl-page-peer');
+    const { id } = await seedPassage(app, {
+      topic: '很多足迹的一段',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    for (let index = 0; index < 3; index += 1) {
+      await seedPostcard({ senderId: viewer.id, receiverId: peer.id, passageId: id, status: 'DELIVERED' });
+    }
+
+    const all = await timeline(viewer, id);
+    expect(all.items.length).toBeGreaterThan(4);
+
+    const first = await timeline(viewer, id, '?limit=2');
+    expect(first.items).toHaveLength(2);
+    expect(first.nextCursor).toBeTruthy();
+
+    const second = await timeline(viewer, id, `?limit=2&cursor=${encodeURIComponent(first.nextCursor ?? '')}`);
+    const ids = [...first.items, ...second.items].map((item) => item.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('受限信件不产生时间轴事件；非参与者读取 404', async () => {
+    const viewer = await register('tl-restricted');
+    const peer = await register('tl-restricted-peer');
+    const stranger = await register('tl-stranger');
+    const { id } = await seedPassage(app, {
+      topic: '被拦下的一封',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    await seedPostcard({ senderId: viewer.id, receiverId: peer.id, passageId: id, status: 'RESTRICTED' });
+
+    const mine = await timeline(viewer, id);
+    // 共途建立本身仍是一条事件；受限信件不额外产生寄出或抵达。
+    expect(mine.items.map((item) => item.kind)).toEqual(['CREATED']);
+
+    await server()
+      .get(`/api/v1/passages/${id}/timeline`)
+      .set('Cookie', stranger.cookie)
+      .expect(404);
+
+    await server().get(`/api/v1/passages/${id}/timeline`).expect(401);
+  });
+
+  it('非法游标返回 422；在途信件不给收件人信件入口', async () => {
+    const viewer = await register('tl-cursor');
+    const peer = await register('tl-cursor-peer');
+    const { id } = await seedPassage(app, {
+      topic: '游标与入口',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    await seedPostcard({ senderId: peer.id, receiverId: viewer.id, passageId: id, status: 'IN_TRANSIT' });
+
+    await server()
+      .get(`/api/v1/passages/${id}/timeline?cursor=not-a-cursor`)
+      .set('Cookie', viewer.cookie)
+      .expect(422);
+
+    const response = await server()
+      .get(`/api/v1/passages/${id}/timeline`)
+      .set('Cookie', viewer.cookie)
+      .expect(200);
+    const body = response.body as {
+      items: Array<{ kind: string; relatedResource?: { type: string; id: string } }>;
+    };
+    const sent = body.items.find((item) => item.kind === 'SENT');
+    expect(sent).toBeDefined();
+    // 收件人此刻还打不开这封信，因此事件不带入口；寄件人自己能看到。
+    expect(sent?.relatedResource).toBeUndefined();
+
+    const senderView = await server()
+      .get(`/api/v1/passages/${id}/timeline`)
+      .set('Cookie', peer.cookie)
+      .expect(200);
+    const senderSent = (senderView.body as { items: Array<{ kind: string; relatedResource?: unknown }> }).items.find(
+      (item) => item.kind === 'SENT',
+    );
+    expect(senderSent?.relatedResource).toBeDefined();
   });
 });

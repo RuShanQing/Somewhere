@@ -20,8 +20,12 @@ import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { SessionGuard } from '../auth/guards/session.guard';
-import { JourneyBatchQueryDto } from './dto/journey-query.dto';
-import { PassageJourneyDto, PassageJourneyListDto } from './dto/journey-response.dto';
+import { JourneyBatchQueryDto, JourneyTimelineQueryDto } from './dto/journey-query.dto';
+import {
+  JourneyTimelineDto,
+  PassageJourneyDto,
+  PassageJourneyListDto,
+} from './dto/journey-response.dto';
 import { JourneyService } from './journey.service';
 
 const passageIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
@@ -50,6 +54,28 @@ export class JourneyController {
       throw AppError.resourceNotAccessible();
     }
     return journey;
+  }
+
+  @Get('passages/:id/timeline')
+  @ApiOperation({
+    summary: '一段共途的关键事件时间轴',
+    description:
+      '只读；仅参与者可读。停泊与恢复只出现在本人视角，受限信件不产生事件，事件内部元数据不返回。',
+  })
+  @ApiOkResponse({ type: JourneyTimelineDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })
+  async timeline(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', passageIdPipe) id: string,
+    @Query() query: JourneyTimelineQueryDto,
+  ): Promise<JourneyTimelineDto> {
+    const timeline = await this.journeys.readTimeline(id, user.id, query.cursor ?? null, query.limit);
+    if (!timeline) {
+      throw AppError.resourceNotAccessible();
+    }
+    return timeline;
   }
 
   @Get('journeys')

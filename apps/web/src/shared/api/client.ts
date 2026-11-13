@@ -38,6 +38,8 @@ export type {
   InvitationListState,
   PassageJourney,
   PassageJourneyList,
+  JourneyTimeline,
+  JourneyEvent,
   DeliveryProgress,
   DeliveryDirectionState,
   InvitationActionResponse,

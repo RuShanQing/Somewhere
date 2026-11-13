@@ -13,6 +13,7 @@ import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import JourneyStamps from '../components/JourneyStamps.vue';
+import JourneyTimeline from '../components/JourneyTimeline.vue';
 import { consentLabel, progressLabel } from '../passage-groups';
 import { describePassageView } from '../passage-view';
 import {
@@ -310,6 +311,8 @@ onMounted(() => {
               去邮局看这段共途的信件
             </RouterLink>
           </div>
+
+          <JourneyTimeline :passage-id="passage.id" />
 
           <p class="passage-hint" data-testid="passage-headline">{{ view?.headline }}</p>
 

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { PassageKind, PassageProgressStatus } from '@prisma/client';
+import type { PassageEventType, PassageKind, PassageProgressStatus } from '@prisma/client';
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { decidePassageAction } from '../domain/passage-state';
@@ -40,6 +40,17 @@ export class PassageRepository {
       },
       include: PASSAGE_RECORD_INCLUDE,
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
+  /** 时间轴只读：按发生时间升序返回状态迁移，不返回 metadata。 */
+  async listEventsByPassage(passageId: string): Promise<
+    Array<{ id: string; eventType: PassageEventType; actorId: string; createdAt: Date }>
+  > {
+    return this.prisma.passageEvent.findMany({
+      where: { passageId },
+      select: { id: true, eventType: true, actorId: true, createdAt: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
   }
 

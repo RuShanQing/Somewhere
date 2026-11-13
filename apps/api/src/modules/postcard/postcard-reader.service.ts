@@ -100,6 +100,19 @@ export class PostcardReader {
     );
   }
 
+  /** 时间轴的寄出与送达事实；受限信件由调用方排除，正文不出现。 */
+  async listPassageTimelineFacts(passageId: string): Promise<
+    Array<{
+      id: string;
+      senderId: string;
+      sentAt: Date;
+      deliveredAt: Date | null;
+      status: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+    }>
+  > {
+    return this.postcards.listTimelineFactsByPassage(passageId);
+  }
+
   async listDiaryCandidates(limit: number): Promise<DiaryPairCandidate[]> {
     const replies = await this.postcards.listDeliveredReplies(limit);
     if (replies.length === 0) {

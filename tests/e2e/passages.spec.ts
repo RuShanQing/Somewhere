@@ -40,6 +40,8 @@ test('PASSAGE AC-03～07 共途列表、停泊、续程与归档闭环', async (
   await expect(page.getByRole('heading', { name: '明信片到哪了' })).toBeVisible();
   await expect(page.getByLabel('本人寄出：尚未寄出')).toBeVisible();
   await expect(page.getByLabel('对方寄出：尚未寄出')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '一路上的足迹' })).toBeVisible();
+  await expect(page.getByText('我们开始同行')).toBeVisible();
 
   const pauseButton = page.getByRole('button', { name: '停泊' });
   await pauseButton.focus();

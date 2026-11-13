@@ -1164,6 +1164,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/passages/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 一段共途的关键事件时间轴
+         * @description 只读；仅参与者可读。停泊与恢复只出现在本人视角，受限信件不产生事件，事件内部元数据不返回。
+         */
+        get: operations["JourneyController_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/journeys": {
         parameters: {
             query?: never;
@@ -2677,6 +2697,31 @@ export interface components {
             /** @enum {string} */
             progressStatus: "ACTIVE" | "COMPLETED" | "ARCHIVED";
             deliveryProgress: components["schemas"]["DeliveryProgressDto"];
+        };
+        JourneyEventResourceDto: {
+            /** @enum {string} */
+            type: "POSTCARD" | "PASSAGE";
+            /** @description 可访问资源的 ID；正文仍需另一次鉴权读取 */
+            id: string;
+        };
+        JourneyEventDto: {
+            /** @description 稳定事件 ID；同一来源不会重复 */
+            id: string;
+            /** @enum {string} */
+            kind: "CREATED" | "LINEAGE" | "SENT" | "DELIVERED" | "COMPLETED" | "PAUSED" | "RESUMED" | "ARCHIVED";
+            /** @description 服务端发生时间（UTC ISO 8601） */
+            occurredAt: string;
+            /**
+             * @description 事件来源，用于同一毫秒内的稳定排序
+             * @enum {string}
+             */
+            source: "EVENT" | "PASSAGE" | "POSTCARD";
+            relatedResource?: components["schemas"]["JourneyEventResourceDto"] | null;
+        };
+        JourneyTimelineDto: {
+            items: components["schemas"]["JourneyEventDto"][];
+            /** @description 下一页游标；没有更多时为 null */
+            nextCursor?: string | null;
         };
         PassageJourneyListDto: {
             /** @description 只包含本人参与且可读的共途；其余 ID 静默省略，不暴露存在性 */
@@ -5551,6 +5596,56 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    JourneyController_timeline: {
+        parameters: {
+            query?: {
+                /** @description 上一页返回的 nextCursor；缺省从头开始 */
+                cursor?: string;
+                /** @description 返回数量，1–50，默认 20 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyTimelineDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

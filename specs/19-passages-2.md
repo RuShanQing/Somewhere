@@ -217,7 +217,7 @@ DTO 目标契约：
 |---|---|
 | `PassageJourneyDto` | `passageId`, `kind`, `progressStatus`, `deliveryProgress`, `keepsake`, `lineagePreview` |
 | `DeliveryProgressDto` | `selfState`, `counterpartState`, `bilateralDelivered`, `asOf` |
-| `JourneyEventDto` | `id`, `kind`, `occurredAt`, `label`, `relatedResource?` |
+| `JourneyEventDto` | `id`, `kind`, `occurredAt`, `source`, `relatedResource?`（文案由 Web 层映射，服务端保持语言中立） |
 | `PassageLineageDto` | `items`, `currentPassageId`, `truncated`, `nextCursor` |
 | `PassageKeepsakeDto` | `theme`, `completedAt`, `cityLabels`, `kind`, `bilateralDelivered`, `diaryAvailability`, `diaryId?` |
 

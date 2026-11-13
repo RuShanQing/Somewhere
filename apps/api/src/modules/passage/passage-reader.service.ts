@@ -12,6 +12,19 @@ export interface PassageJourneyFact {
   participantIds: string[];
 }
 
+export interface PassageStateEventRow {
+  id: string;
+  eventType: 'CREATED' | 'PAUSED' | 'RESUMED' | 'COMPLETED' | 'ARCHIVED';
+  actorId: string;
+  createdAt: Date;
+}
+
+export interface PassageTimelineFact {
+  createdAt: Date;
+  previousPassage: { id: string; topic: string } | null;
+  stateEvents: PassageStateEventRow[];
+}
+
 export interface PassageSendContext {
   passageId: string;
   senderId: string;
@@ -85,6 +98,33 @@ export class PassageReader {
       progressStatus: record.progressStatus,
       participantIds: record.participants.map((participant) => participant.userId),
     }));
+  }
+
+  /**
+   * 时间轴只读：返回本条共途的创建时间、上一程与状态迁移。
+   * 不做任何权限过滤之外的加工，停泊/恢复的可见性由调用方按视角处理。
+   */
+  async findTimelineFact(
+    passageId: string,
+    viewerId: string,
+  ): Promise<PassageTimelineFact | null> {
+    const record = await this.passages.findForUser(passageId, viewerId);
+    if (!record) {
+      return null;
+    }
+    const events = await this.passages.listEventsByPassage(passageId);
+    return {
+      createdAt: record.createdAt,
+      previousPassage: record.previousPassage
+        ? { id: record.previousPassage.id, topic: record.previousPassage.topic }
+        : null,
+      stateEvents: events.map((event) => ({
+        id: event.id,
+        eventType: event.eventType as PassageStateEventRow['eventType'],
+        actorId: event.actorId,
+        createdAt: event.createdAt,
+      })),
+    };
   }
 
   async findSendContext(

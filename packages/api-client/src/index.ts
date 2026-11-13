@@ -62,6 +62,8 @@ export type InvitationCounterpart = components['schemas']['InvitationCounterpart
 export type Invitation = components['schemas']['InvitationDto'];
 export type PassageJourney = components['schemas']['PassageJourneyDto'];
 export type PassageJourneyList = components['schemas']['PassageJourneyListDto'];
+export type JourneyTimeline = components['schemas']['JourneyTimelineDto'];
+export type JourneyEvent = components['schemas']['JourneyEventDto'];
 export type DeliveryProgress = components['schemas']['DeliveryProgressDto'];
 export type DeliveryDirectionState = DeliveryProgress['selfState'];
 /** 邀请列表范围：待处理，或最近 30 天已结束。 */
@@ -262,6 +264,10 @@ export interface ApiClient {
   invitations(state?: InvitationListState): Promise<InvitationList>;
   passageJourney(id: string): Promise<PassageJourney>;
   passageJourneys(ids: string[]): Promise<PassageJourneyList>;
+  passageTimeline(
+    id: string,
+    options?: { cursor?: string | null; limit?: number },
+  ): Promise<JourneyTimeline>;
   createInvitation(input: CreateInvitationInput): Promise<Invitation>;
   acceptInvitation(id: string): Promise<PassageSummary>;
   declineInvitation(id: string): Promise<InvitationActionResponse>;
@@ -466,6 +472,19 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<PassageJourneyList>(
         `/api/v1/journeys?passageIds=${encodeURIComponent(ids.join(','))}`,
       ),
+    passageTimeline: (id, options) => {
+      const params = new URLSearchParams();
+      if (options?.cursor) {
+        params.set('cursor', options.cursor);
+      }
+      if (options?.limit) {
+        params.set('limit', String(options.limit));
+      }
+      const suffix = params.toString() ? `?${params.toString()}` : '';
+      return request<JourneyTimeline>(
+        `/api/v1/passages/${encodeURIComponent(id)}/timeline${suffix}`,
+      );
+    },
     createInvitation: (input) =>
       request<Invitation>('/api/v1/invitations', { method: 'POST', body: input }),
     acceptInvitation: (id) =>

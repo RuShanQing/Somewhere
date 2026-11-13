@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { AppError } from '../../common/errors/app-error';
 import { PassageReader } from '../passage/passage-reader.service';
 import { PostcardReader } from '../postcard/postcard-reader.service';
 import { summarizeDelivery } from './domain/delivery-progress';
-import type { PassageJourneyDto } from './dto/journey-response.dto';
+import { buildTimeline, decodeCursor, paginateTimeline } from './domain/timeline';
+import type { JourneyTimelineDto, PassageJourneyDto } from './dto/journey-response.dto';
 
 /**
  * 旅程只读聚合：把共途的进度与明信片的投递事实拼成一份可展示的摘要。
@@ -56,6 +58,35 @@ export class JourneyService {
         },
       ];
     });
+  }
+
+  /**
+   * 时间轴：先合并两个来源，再按游标切片。
+   * 单段共途的事件量受其自身信件数约束，读取一次后在内存里排序分页。
+   */
+  async readTimeline(
+    passageId: string,
+    viewerId: string,
+    cursor: string | null,
+    limit = 20,
+  ): Promise<JourneyTimelineDto | null> {
+    if (cursor !== null && decodeCursor(cursor) === null) {
+      throw AppError.validation(['cursor:invalid']);
+    }
+    const fact = await this.passages.findTimelineFact(passageId, viewerId);
+    if (!fact) {
+      return null;
+    }
+    const postcards = await this.postcards.listPassageTimelineFacts(passageId);
+    const events = buildTimeline({
+      passageId,
+      viewerId,
+      createdAt: fact.createdAt,
+      previousPassage: fact.previousPassage,
+      stateEvents: fact.stateEvents,
+      postcards,
+    });
+    return paginateTimeline(events, cursor, Math.min(Math.max(limit, 1), 50));
   }
 
   async read(passageId: string, viewerId: string): Promise<PassageJourneyDto | null> {
