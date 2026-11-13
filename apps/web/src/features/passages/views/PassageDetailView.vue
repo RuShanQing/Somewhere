@@ -5,12 +5,14 @@ import {
   api,
   ApiError,
   type BlockedUser,
+  type PassageJourney,
   type PassageSummary,
   type PenpalOverview,
 } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
+import JourneyStamps from '../components/JourneyStamps.vue';
 import { consentLabel, progressLabel } from '../passage-groups';
 import { describePassageView } from '../passage-view';
 import {
@@ -20,6 +22,8 @@ import {
 
 const route = useRoute();
 const passage = ref<PassageSummary | null>(null);
+const journey = ref<PassageJourney | null>(null);
+const journeyError = ref(false);
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
 const unavailable = ref(false);
@@ -81,6 +85,17 @@ async function load(): Promise<void> {
     unavailable.value = error instanceof ApiError && error.code === 'RESOURCE_NOT_ACCESSIBLE';
   } finally {
     isLoading.value = false;
+  }
+}
+
+/** 双邮戳只读；失败时明确显示「暂时无法确认」，不回落成「尚未寄出」。 */
+async function loadJourney(): Promise<void> {
+  journeyError.value = false;
+  try {
+    journey.value = await api.passageJourney(passageId.value);
+  } catch {
+    journey.value = null;
+    journeyError.value = true;
   }
 }
 
@@ -203,10 +218,12 @@ async function confirmBlock(): Promise<void> {
 
 watch(passageId, () => {
   void load();
+  void loadJourney();
 });
 
 onMounted(() => {
   void load();
+  void loadJourney();
   void loadBlockState();
   void loadPenpalState();
 });
@@ -276,6 +293,23 @@ onMounted(() => {
               <dd>对方状态：{{ consentLabel(passage.counterpart.consentState) }}</dd>
             </div>
           </dl>
+
+          <div class="journey-delivery">
+            <h3>明信片到哪了</h3>
+            <JourneyStamps v-if="journey" :progress="journey.deliveryProgress" show-text />
+            <template v-else-if="journeyError">
+              <p class="form-alert" role="alert">
+                暂时无法确认双方的送达状态，请稍后重新读取。
+              </p>
+              <button class="button button-quiet" type="button" @click="loadJourney">
+                重新读取送达状态
+              </button>
+            </template>
+            <p v-else class="form-status" role="status">正在读取送达状态…</p>
+            <RouterLink class="delivery-link" :to="{ name: 'post-office' }">
+              去邮局看这段共途的信件
+            </RouterLink>
+          </div>
 
           <p class="passage-hint" data-testid="passage-headline">{{ view?.headline }}</p>
 
@@ -549,6 +583,19 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.journey-delivery {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.journey-delivery h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
 }
 
 @media (max-width: 560px) {

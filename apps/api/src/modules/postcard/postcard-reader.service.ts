@@ -87,6 +87,19 @@ export class PostcardReader {
       }));
   }
 
+  /**
+   * 双邮戳的原始事实：只返回方向与状态，正文、回信关系与城市不离开本模块。
+   * 四态判定属于旅程呈现规则，放在 JourneyModule 的 domain 里。
+   */
+  async listPassageDeliveryFacts(passageIds: string[]): Promise<
+    Array<{ passageId: string; senderId: string; status: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED' }>
+  > {
+    const rows = await this.postcards.listDeliveryFactsByPassages(passageIds);
+    return rows.flatMap((row) =>
+      row.passageId ? [{ passageId: row.passageId, senderId: row.senderId, status: row.status }] : [],
+    );
+  }
+
   async listDiaryCandidates(limit: number): Promise<DiaryPairCandidate[]> {
     const replies = await this.postcards.listDeliveredReplies(limit);
     if (replies.length === 0) {

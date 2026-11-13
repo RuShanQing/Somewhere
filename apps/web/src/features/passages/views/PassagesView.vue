@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { ApiError, api } from '../../../shared/api/client';
+import { ApiError, api, type DeliveryProgress } from '../../../shared/api/client';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
@@ -35,6 +35,35 @@ const {
 } = useInvitations();
 
 const drawerOpen = ref(false);
+/** 卡片上的双邮戳：一次批量读取，失败时不显示，也不回落成「尚未寄出」。 */
+const journeyByPassage = ref<Record<string, DeliveryProgress>>({});
+
+async function loadJourneys(ids: string[]): Promise<void> {
+  if (ids.length === 0) {
+    journeyByPassage.value = {};
+    return;
+  }
+  try {
+    const result = await api.passageJourneys(ids.slice(0, 20));
+    const next: Record<string, DeliveryProgress> = {};
+    for (const item of result.items) {
+      next[item.passageId] = item.deliveryProgress;
+    }
+    journeyByPassage.value = next;
+  } catch {
+    // 读取失败不能回落成「尚未寄出」：整批标记为暂时无法确认，由邮戳组件明确表达。
+    const fallback: Record<string, DeliveryProgress> = {};
+    for (const id of ids) {
+      fallback[id] = {
+        selfState: 'UNAVAILABLE',
+        counterpartState: 'UNAVAILABLE',
+        bilateralDelivered: false,
+        asOf: '',
+      };
+    }
+    journeyByPassage.value = fallback;
+  }
+}
 
 function openDrawer(): void {
   drawerOpen.value = true;
@@ -47,6 +76,7 @@ async function acceptInvitation(id: string): Promise<void> {
   if (created) {
     drawerOpen.value = false;
     await load();
+    await loadJourneys(groupPassages(items.value).active.map((item) => item.id));
   }
 }
 
@@ -110,10 +140,11 @@ async function loadSelfCity(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void load();
+onMounted(async () => {
+  await load();
   void loadInvitations();
   void loadSelfCity();
+  await loadJourneys(groupPassages(items.value).active.map((item) => item.id));
 });
 </script>
 
@@ -179,7 +210,11 @@ onMounted(() => {
 
           <ul v-if="shownActive.length > 0" class="journey-grid">
             <li v-for="passage in shownActive" :key="passage.id">
-              <PassageCard :passage="passage" :self-city-name="selfCityName" />
+              <PassageCard
+                :passage="passage"
+                :self-city-name="selfCityName"
+                :progress="journeyByPassage[passage.id] ?? null"
+              />
             </li>
           </ul>
 
@@ -212,7 +247,12 @@ onMounted(() => {
 
           <ul class="journey-grid">
             <li v-for="passage in groups.history" :key="passage.id">
-              <PassageCard :passage="passage" :self-city-name="selfCityName" compact />
+              <PassageCard
+                :passage="passage"
+                :self-city-name="selfCityName"
+                :progress="journeyByPassage[passage.id] ?? null"
+                compact
+              />
             </li>
           </ul>
         </section>

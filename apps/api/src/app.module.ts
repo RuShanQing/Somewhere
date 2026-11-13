@@ -10,6 +10,7 @@ import { HealthModule } from './modules/health/health.module';
 import { LiteratureModule } from './modules/literature/literature.module';
 import { MemoryModule } from './modules/memory/memory.module';
 import { NotificationModule } from './modules/notification/notification.module';
+import { JourneyModule } from './modules/journey/journey.module';
 import { PassageModule } from './modules/passage/passage.module';
 import { PenpalModule } from './modules/penpal/penpal.module';
 import { PostcardModule } from './modules/postcard/postcard.module';
@@ -31,6 +32,7 @@ import { PrismaModule } from './prisma/prisma.module';
     LiteratureModule,
     SafetyModule,
     PassageModule,
+    JourneyModule,
     PenpalModule,
     MemoryModule,
     NotificationModule,

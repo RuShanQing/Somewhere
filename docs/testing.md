@@ -1648,3 +1648,15 @@ CSS 预算由 30 KB 调到 48 KB：邮局视觉层与卡片/情境组件让 CSS 
 - 实际执行：`pnpm verify` **11/11 PASS，exit 0**（API 单元 49/338、Web 单元 28/201、集成 31/318、E2E 61/61、契约 65 路径、架构 6 项、bundle entry 125.7/160、JS 369.6/400、CSS 68.9/80）。证据 `artifacts/verification/PASS2-02/verify/2026-11-13T02-59-41-678Z`。
 - 未执行：`pnpm test:visual`（基线不含共途首页）。
 - 覆盖边界：用例证明终态可读与不混入待处理，不证明 30 天窗口在高频往来下的分页行为（当前沿用 50 条上限）。
+
+## 59. PASS2-04 双邮戳实测（2026-11-13）
+
+- 目标：用「本人寄出 / 对方寄出」两枚邮戳表达投递事实，不表达亲密、及时或回信义务。
+- 接缝：纯函数（四态与优先级）+ HTTP 集成（方向、多封、受限、非参与者、批量）+ E2E（卡片与详情真的渲染）。
+- 关键设计：四态判定放在 `journey/domain/delivery-progress.ts`，`PostcardReader` 只返回 `{passageId, senderId, status}`，正文、回信关系与城市不离开 PostcardModule；`JourneyModule` 无写方法、无数据表。
+- 新增测试：API 单元 `journey-delivery.spec.ts` 6 例；集成 `journey.spec.ts` 7 例（含「非法 ID 静默忽略」与「ONGOING 双向送达仍 ACTIVE」）；E2E 在首页与详情各加两枚邮戳断言。
+- 批量端点：`GET /journeys?passageIds=`（最多 20 个）供首屏一次取齐；非法 ID 在进库前过滤，未知或不参与静默省略。同一批共用一个 `asOf`。
+- 失败语义：整批读取失败时前端把两枚邮戳标为「暂时无法确认」，不回落成「尚未寄出」；详情页另有重试按钮。
+- 实际执行：`pnpm verify` **11/11 PASS，exit 0**（API 单元 50/344、Web 单元 28/201、集成 32/325、E2E 61/61、契约 67 路径、架构 6 项、bundle entry 126/160、JS 373.5/400、CSS 70/80）。证据 `artifacts/verification/PASS2-04/verify/2026-11-13T03-25-07-918Z`。
+- 未执行：`pnpm test:visual`（基线不含共途页面）。
+- 覆盖边界：用例证明四态与权限，不证明真实 Worker 长周期投递（既有投递用例仍独立运行）。

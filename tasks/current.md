@@ -1177,3 +1177,55 @@ Story `topicTags` 是自由文本，公开 API 按精确标签过滤；映射只
 - 未采纳：把四个 list 仓储方法合并成一个带列参数的私有方法。差异只有收发列，合并会把简单查询变成条件拼装，收益低于可读性损失。
 - 未采纳：`CLOSED` 不按 `listRelatedBlockedIds` 过滤。既有 AC-05 明确要求「列表过滤封锁」，把已封锁对象重新捞回历史反而违背契约；「拒绝与取消仍可用」指的是接口允许动作，不是列表可见。
 - 已知遗留：模态没有滚动锁与背景 `inert`；`CLOSED` 沿用 50 条上限；终态窗口按回应时间计。
+
+## 27. 当前任务：PASS2-04 双邮戳（2026-11-13）
+
+状态：**REVIEW_REQUIRED**
+
+任务类型：P1 新只读模块 + 前端组件（无数据库变更）
+
+变更授权：用户 2026-11-13 批准 `tasks/passages-2/04-double-postmarks.md`；只做投递事实，不含时间轴（05）、续程序列（06）与票根（07）。
+
+### 27.1 实现
+
+- 新增只读 `modules/journey`：`GET /passages/:id/journey`（单段）与 `GET /journeys?passageIds=`（首屏批量，最多 20 个），均只读、无写方法、无数据表。
+- 四态判定下沉到 `journey/domain/delivery-progress.ts`：`DELIVERED > IN_TRANSIT > UNAVAILABLE > NONE`；一方多封只点亮一次；受限信件单列 `UNAVAILABLE`；`bilateralDelivered` 仅供展示。
+- `PassageReader.findJourneyFacts` 与 `PostcardReader.listPassageDeliveryFacts` 均为批量、只取方向与状态，正文不离开 PostcardModule。
+- 批量读取共用同一个 `asOf`；非法 ID 在进入数据库前被过滤，静默省略。
+- 前端 `JourneyStamps`：卡片两枚小邮戳，详情显示文字状态 + 「去邮局看这段共途的信件」；读取失败时整批标记为「暂时无法确认」，不回落成「尚未寄出」。
+
+### 27.2 验收映射（04）
+
+| 验收 | 证据 |
+|---|---|
+| 四态与优先级 | 单元 `journey-delivery.spec.ts` 6 例 |
+| 只有一方送达不判双向 | 集成 `journey.spec.ts`「只有一方送达时只点亮该方向」 |
+| 一方多封不折算 | 同文件「一方多封送达不折算成双方各一封」 |
+| 受限不计入抵达且不报尚未寄出 | 同文件 + 单元「受限信件单列为暂时无法确认」 |
+| `ONGOING` 双向送达也不自动完成 | 同文件（调用真实 `deliverDue` 后仍 `ACTIVE`） |
+| 非参与者与匿名 | 同文件「匿名 401；非参与者与不存在的共途一律 404」 |
+| 不含正文 / 批量只返回本人参与 | 同文件最后两条 |
+| 卡片与详情渲染 | E2E `passages-home.spec.ts`（每卡两枚）与 `passages.spec.ts`（详情标题与两枚邮戳） |
+
+### 27.3 实际执行
+
+| 命令 | 结果 |
+|---|---|
+| `pnpm verify`（`VERIFY_TASK=E2E_TASK=PASS2-04`） | **PASS：11/11，exit 0** |
+| API 单元 / Web 单元 | PASS：50 文件 / 344 用例；28 文件 / 201 用例 |
+| 集成 / 契约 / 架构 | PASS：32 文件 / 325 用例；67 路径；6 项边界 |
+| 全量 E2E | PASS：61/61 |
+| `pnpm check:web-bundle` | PASS：entry 126/160、JS 373.5/400、CSS 70/80 |
+
+证据：`artifacts/verification/PASS2-04/verify/2026-11-13T03-25-07-918Z`。
+
+### 27.4 未执行
+
+- `pnpm test:visual`：基线不含共途页面。
+
+### 27.5 风险与遗留
+
+1. `GET /journeys` 是规格外的批量端点。详情页与卡片都需要同样的数据，逐个请求会产生 N 次往返，因此新增；已同步进架构文档与契约清单，但 `specs/19` PASSAGE2-11 的端点表尚未列出它。
+2. `PassageJourneyDto` 目前只有 `passageId/kind/progressStatus/deliveryProgress`；`keepsake` 与 `lineagePreview` 留给 06/07，避免先塞空值。
+3. 架构白名单未新增 `journey.service`：该模块只读别家，尚无别家读它；出现消费者时再登记。
+4. 卡片在批量失败时把整批标成「暂时无法确认」，没有任何一枚邮戳会显示成「尚未寄出」；代价是网络异常时一排灰章。

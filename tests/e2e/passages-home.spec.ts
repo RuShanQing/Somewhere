@@ -41,6 +41,11 @@ test('PASS2-01 多段共途分组、双列与单列布局', async ({ page }) => 
   await expect(active.getByText('旧书店的午后')).toHaveCount(0);
   await expect(history.getByText('旧书店的午后')).toBeVisible();
 
+  // 每张卡片两枚邮戳；还没有寄过信，所以两个方向都是「尚未寄出」。
+  await expect(active.locator('.journey-stamp')).toHaveCount(4);
+  await expect(active.getByLabel('本人寄出：尚未寄出').first()).toBeVisible();
+  await expect(active.getByLabel('对方寄出：尚未寄出').first()).toBeVisible();
+
   const boxes = () =>
     active.locator('.passage-card').evaluateAll((nodes) =>
       nodes.map((node) => {

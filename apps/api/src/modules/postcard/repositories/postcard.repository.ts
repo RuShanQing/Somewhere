@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, type Postcard } from '@prisma/client';
+import { Prisma, type Postcard, type PostcardStatus } from '@prisma/client';
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { ArchiveCursor, ArchiveDirection } from '../domain/archive';
@@ -117,6 +117,22 @@ export class PostcardRepository {
    * TASK-019：窗口内已送达的明信片，只供通知派生使用。
    * 只返回 ID、收件人与送达时间；正文与寄件人不得离开 PostcardModule。
    */
+  /**
+   * 旅程双邮戳：只取方向与状态，正文与正文相关字段不离开本模块。
+   * 调用方按 senderId 自行聚合成「本人 / 对方」两个方向。
+   */
+  async listDeliveryFactsByPassages(
+    passageIds: string[],
+  ): Promise<Array<{ passageId: string | null; senderId: string; status: PostcardStatus }>> {
+    if (passageIds.length === 0) {
+      return [];
+    }
+    return this.prisma.postcard.findMany({
+      where: { passageId: { in: passageIds } },
+      select: { passageId: true, senderId: true, status: true },
+    });
+  }
+
   async listDeliveredBetween(
     from: Date,
     to: Date,

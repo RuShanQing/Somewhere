@@ -103,6 +103,8 @@ try {
     '/api/v1/literature/issues/{date}',
     '/api/v1/passages',
     '/api/v1/passages/{id}',
+    '/api/v1/passages/{id}/journey',
+    '/api/v1/journeys',
     '/api/v1/passages/{id}/pause',
     '/api/v1/passages/{id}/resume',
     '/api/v1/passages/{id}/continue',

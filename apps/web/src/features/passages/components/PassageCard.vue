@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { PassageSummary } from '../../../shared/api/client';
+import type { DeliveryProgress, PassageSummary } from '../../../shared/api/client';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
+import JourneyStamps from './JourneyStamps.vue';
 import { cardStatusHint, cityLabels, kindLabel, progressLabel } from '../passage-groups';
 
 const props = withDefaults(
@@ -11,8 +12,10 @@ const props = withDefaults(
     selfCityName?: string | null;
     /** 走过的路用紧凑样式：只标注终态。 */
     compact?: boolean;
+    /** 双邮戳；尚未加载或读取失败时为 null，卡片不假装「尚未寄出」。 */
+    progress?: DeliveryProgress | null;
   }>(),
-  { selfCityName: null, compact: false },
+  { selfCityName: null, compact: false, progress: null },
 );
 
 const cities = computed(() => cityLabels(props.passage, props.selfCityName));
@@ -49,6 +52,8 @@ const statusHint = computed(() => cardStatusHint(props.passage));
           续自 {{ passage.previousPassage.topic }}
         </span>
       </span>
+
+      <JourneyStamps v-if="progress" :progress="progress" />
 
       <span class="passage-hint">{{ statusHint }}</span>
     </RouterLink>

@@ -1,8 +1,16 @@
 import { Injectable } from '@nestjs/common';
+import type { PassageKind, PassageProgressStatus } from '@prisma/client';
 import { selectLatestEndedPassage } from './domain/passage-continuation';
 import { canSendPassage } from './domain/passage-policy';
 import { PassageInvitationRepository } from './repositories/passage-invitation.repository';
 import { PassageRepository } from './repositories/passage.repository';
+
+export interface PassageJourneyFact {
+  id: string;
+  kind: PassageKind;
+  progressStatus: PassageProgressStatus;
+  participantIds: string[];
+}
 
 export interface PassageSendContext {
   passageId: string;
@@ -60,6 +68,23 @@ export class PassageReader {
     const rows = await this.passages.listEndedBetween(userId, counterpartId);
     const latest = selectLatestEndedPassage(rows);
     return latest ? { id: latest.id, topic: latest.topic } : null;
+  }
+
+  /**
+   * 旅程只读：返回展示所需的进度与参与者意愿，不暴露事件、记忆或许可原因。
+   * 非参与者与不存在的共途都返回 null，由调用方统一成 404。
+   */
+  async findJourneyFacts(
+    passageIds: string[],
+    viewerId: string,
+  ): Promise<PassageJourneyFact[]> {
+    const records = await this.passages.findForUserMany(passageIds, viewerId);
+    return records.map((record) => ({
+      id: record.id,
+      kind: record.kind,
+      progressStatus: record.progressStatus,
+      participantIds: record.participants.map((participant) => participant.userId),
+    }));
   }
 
   async findSendContext(

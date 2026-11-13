@@ -43,6 +43,16 @@ export class PassageRepository {
     });
   }
 
+  async findForUserMany(ids: string[], userId: string): Promise<PassageRecord[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return this.prisma.passage.findMany({
+      where: { id: { in: ids }, participants: { some: { userId } } },
+      include: PASSAGE_RECORD_INCLUDE,
+    });
+  }
+
   async findForUser(id: string, userId: string): Promise<PassageRecord | null> {
     return this.prisma.passage.findFirst({
       where: { id, participants: { some: { userId } } },

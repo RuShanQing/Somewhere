@@ -1144,6 +1144,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/passages/{id}/journey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 一段共途的旅程摘要
+         * @description 只读；仅参与者可读，非参与者与不存在的共途都返回 404。不返回信件正文。
+         */
+        get: operations["JourneyController_one"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/journeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 批量读取旅程摘要
+         * @description 首屏卡片用；只返回本人参与的共途，其余 ID 静默省略。
+         */
+        get: operations["JourneyController_many"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/memories/personal": {
         parameters: {
             query?: never;
@@ -2612,6 +2652,35 @@ export interface components {
             /** @description YYYY-MM */
             month: string;
             days: components["schemas"]["LiteratureCalendarDayDto"][];
+        };
+        DeliveryProgressDto: {
+            /**
+             * @description 本人寄出的方向：已抵达优先于在途，安全受限单列为暂时无法确认
+             * @enum {string}
+             */
+            selfState: "NONE" | "IN_TRANSIT" | "DELIVERED" | "UNAVAILABLE";
+            /**
+             * @description 对方寄出的方向；判定规则与本人方向一致
+             * @enum {string}
+             */
+            counterpartState: "NONE" | "IN_TRANSIT" | "DELIVERED" | "UNAVAILABLE";
+            /** @description 两个方向都已抵达；仅供展示，不驱动任何状态迁移 */
+            bilateralDelivered: boolean;
+            /** @description 服务端计算时间（UTC ISO 8601） */
+            asOf: string;
+        };
+        PassageJourneyDto: {
+            /** @description 共途 ID */
+            passageId: string;
+            /** @enum {string} */
+            kind: "ONE_OFF" | "ONGOING" | "SEASONAL";
+            /** @enum {string} */
+            progressStatus: "ACTIVE" | "COMPLETED" | "ARCHIVED";
+            deliveryProgress: components["schemas"]["DeliveryProgressDto"];
+        };
+        PassageJourneyListDto: {
+            /** @description 只包含本人参与且可读的共途；其余 ID 静默省略，不暴露存在性 */
+            items: components["schemas"]["PassageJourneyDto"][];
         };
         PersonalMemoryDto: {
             /** @description 个人记忆 ID */
@@ -5445,6 +5514,81 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    JourneyController_one: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassageJourneyDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    JourneyController_many: {
+        parameters: {
+            query: {
+                /** @description 逗号分隔的共途 ID，最多 20 个；不可读的 ID 会被静默省略 */
+                passageIds: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassageJourneyListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
