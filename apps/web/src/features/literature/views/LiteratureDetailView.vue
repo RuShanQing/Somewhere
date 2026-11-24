@@ -188,7 +188,7 @@ onMounted(load);
 
 .work-title {
   margin-top: 12px;
-  font-family: var(--font-kai);
+  font-family: var(--heading-font, var(--font-kai));
   font-size: clamp(30px, 5vw, 50px);
   font-weight: 500;
   line-height: 1.22;
@@ -294,7 +294,7 @@ onMounted(load);
 
 .reading-error h1 {
   margin-top: 12px;
-  font-family: var(--font-kai);
+  font-family: var(--heading-font, var(--font-kai));
   font-size: clamp(26px, 4vw, 36px);
   font-weight: 500;
 }

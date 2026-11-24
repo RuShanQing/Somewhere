@@ -6,7 +6,7 @@
 
 任务类型：P0 页面重构
 
-变更授权：用户 2026-11-09 指定；PO-UX-04 归档到 `tasks/archive/PO-UX-04.md`，PO-UX-05 记录在 `tasks/archive/PO-UX-05.md`。
+变更授权：用户 2026-11-09 指定；前置 PO-UX-04 已完成（其归档记录为空文件，已在文档巡检中清理），PO-UX-05 记录在 `tasks/archive/PO-UX-05.md`。
 
 ## 1. 目标
 

@@ -151,6 +151,7 @@ onMounted(async () => {
 <template>
   <div class="page">
     <PageHeader
+      cover="passages"
       eyebrow="共途"
       title="那些一起走过的路"
       description="有些故事正在发生，有些已经成为回忆。"
@@ -298,14 +299,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-/* 邀请入口固定在标题栏右上角；PageHeader 默认把 actions 排在描述下方。 */
-:deep(.page-actions) {
-  position: absolute;
-  top: 0;
-  right: 0;
-  margin-top: 0;
-}
-
 .journey-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { afterAll, expect, test } from '@playwright/test';
-import { capture } from './support';
+import { capture, captureViewport, registerViaUi, uniqueEmail } from './support';
 
 const apiRoot = resolve(__dirname, '../../apps/api');
 
@@ -35,6 +35,7 @@ test('LIT-06 发现进入世界来信并阅读当期', async ({ page }) => {
 
   await expect(page).toHaveURL(/\/discover\/literature$/);
   await expect(page.getByRole('heading', { level: 1, name: '世界来信' })).toBeVisible();
+  await expect(page.locator('.page-header')).toHaveCSS('background-image', /literary-desk/);
   await expect(page.locator('.cover').getByRole('heading', { name: 'E2E 今日散文' })).toBeVisible();
   await expect(page.locator('.date-button')).toHaveCount(7);
 
@@ -143,6 +144,7 @@ test('LIT-06 键盘操作与 reduced-motion', async ({ page }) => {
 });
 
 test('LIT-06 桌面与手机布局、截图与无横向溢出', async ({ page }) => {
+  await registerViaUi(page, { email: uniqueEmail('lit-layout'), nickname: '期刊读者' });
   const viewports = [
     { width: 1440, height: 1000, name: 'lit-home-1440' },
     { width: 1280, height: 900, name: null },
@@ -162,7 +164,7 @@ test('LIT-06 桌面与手机布局、截图与无横向溢出', async ({ page })
     );
     expect(overflow).toBeLessThanOrEqual(1);
     if (viewport.name !== null) {
-      await capture(page, viewport.name);
+      await captureViewport(page, viewport.name);
     }
   }
 });

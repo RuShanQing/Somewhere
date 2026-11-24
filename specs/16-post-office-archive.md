@@ -1,7 +1,7 @@
 # 16. 邮局通信档案
 
 **状态：API、索引与页面均已实现（PO-ARCH-01 / PO-ARCH-02）。**
-实现口径见 §16.0；API 细节见 [../docs/post-office-archive-assessment.md](../docs/post-office-archive-assessment.md)。
+实现口径见 §16.0；当前代码见 `apps/api/src/modules/postcard/`（归档查询与 DTO）、`apps/api/prisma/migrations/20261109130000_add_postcard_archive_indexes`、`apps/web/src/features/post-office/views/ArchiveView.vue`，接口定义见 `apps/api/openapi.json` 的 `/postcards/archive`。
 
 ## 16.0 已落地的口径（PO-ARCH-01）
 
@@ -64,7 +64,7 @@
 | 月份 | 客户端按本地时区算出 `from`（含）与 `to`（不含）两个 ISO 时间，服务端校验 `from < to` 且跨度 ≤ 32 天 |
 | 收到排序 | `deliveredAt` 倒序，`id` 倒序作为并列键 |
 | 寄出排序 | `sentAt` 倒序，`id` 倒序作为并列键 |
-| 分页 | 游标（`occurredAt|id`，base64url），`limit` 1–50，默认 20；返回 `nextCursor` |
+| 分页 | 游标（`occurredAt\|id`，base64url），`limit` 1–50，默认 20；返回 `nextCursor` |
 | 月份含义 | 「收到」按实际送达月；「寄出」按寄出月；UI 注明「按本地时间」 |
 | 边界 | 只返回 `DELIVERED`，且收到的信仍要求 `deliverAt <= 现在` |
 

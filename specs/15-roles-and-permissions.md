@@ -1,6 +1,6 @@
 # ROLE · 账号角色与后台权限
 
-**状态：R1 已实现（TASK-020），R2 已实现（TASK-021）。** 2026-11-01 起仓库实际角色为 `USER | MODERATOR | ADMIN`：`RolesGuard` 支持权限蕴含，故事审核与举报处理要求 `MODERATOR`（`ADMIN` 通过蕴含自动满足）。2026-11-05 产品决定**移除规划中的 `CURATOR`（城市故事策展人）**，角色集固定为 `USER | MODERATOR | ADMIN`，不再保留策展人阶段。**仍未实现**：一人多角色。本文件其余内容仍是目标设计，不代表代码已具备。
+**状态：R1 已实现（TASK-020），R2 已实现（TASK-021）。** 2026-11-01 起仓库实际角色为 `USER | MODERATOR | ADMIN`：`RolesGuard` 支持权限蕴含，故事审核与举报处理要求 `MODERATOR`（`ADMIN` 通过蕴含自动满足）。2026-11-05 产品决定**移除规划中的 `CURATOR`（城市故事策展人）**，角色集固定为 `USER | MODERATOR | ADMIN`，不再保留策展人阶段。**仍未实现**：一人多角色、精选故事 / 城市专题。R1 / R2 之外的分阶段条目仍是后续设计，不代表代码已具备。
 
 **已确认实现状态（2026-11-01，TASK-020）：**
 
@@ -121,7 +121,7 @@ ADMIN      -> { USER, MODERATOR, ADMIN }
 
 ### ROLE-03.2 一人多角色
 
-本轮不支持同一账号同时持有多个后台角色。如果后续确认工作人员需要兼任：
+当前不支持同一账号同时持有多个后台角色。如果后续确认工作人员需要兼任：
 
 - 必须单独做架构变更；
 - 改为 `user_roles(user_id, role, granted_by, granted_at)`；
@@ -245,12 +245,9 @@ role_changes
 
 ## ROLE-07 分阶段实施
 
-### R0 · 现状与 GUEST 语义（现在）
+### R0 · 起点（历史，已被 R1 取代）
 
-- 保持 `USER | ADMIN`；
-- 保持 `ADMIN` 故事审核；
-- 补文档与测试：GUEST 不落库、匿名公开可读、私人接口 401；
-- 不改认证、邮箱、密码和会话。
+起点为 `USER | ADMIN`、`ADMIN` 审核故事；`GUEST` 不落库、匿名公开可读、私人接口 401。当前实现见本文开头与 `specs/02-auth.md` AUTH-08。
 
 ### R1 · MODERATOR 最小切片（TASK-020 已完成）
 
@@ -287,17 +284,18 @@ role_changes
 ### R3 · MODERATOR 举报处理（已并入 R1）
 
 > 2026-11-01 范围调整：举报功能已由 TASK-018 实现，TASK-020 直接把两个举报端点开放给 `MODERATOR`，R3 不再单列。
-> **仍未实现**的是私人内容举报的「证据读取」流程：任何后台角色都不得批量读取私人明信片、共同日记或个人记忆；该能力需要独立、最小、受审计的设计，另行立项。
 
 已实现：
 
 - 举报队列与处理权限（公开故事举报，字段最小化）；
-- MODERATOR 仍不能读取他人私人明信片或个人记忆。
+- 私人明信片举报（收件人发起）：举报时冻结 300 字证据快照、30 天时效、`GET /moderation/reports/:id/evidence` 的读取只追加审计、`RESTRICT_POSTCARD` 裁决（TASK-025）；
+- `MODERATOR` 仍不能读取他人私人明信片或个人记忆，也不能批量读取私人内容。
 
 未实现：
 
-- 私人内容举报 target、证据读取审计；
-- 批量查询或导出。
+- 日记 / 共途 / 个人记忆举报 target；
+- 用户级 `RESTRICT` 与通用安全处置；
+- 批量查询或导出、申诉与附件。
 
 ### R4 · 已移除：CURATOR（2026-11-05）
 
@@ -318,7 +316,7 @@ role_changes
 
 2. **私人内容边界**
    - ADMIN 和 MODERATOR 都不因角色获得私人明信片、共同日记、个人记忆的读取权；
-   - 现有 `PostcardService`、未来的 `MemoryReader` 不得增加“管理员直通”分支；
+   - 现有 `PostcardService`、`MemoryReader` 不得增加“管理员直通”分支；
    - 举报证据读取必须是独立、最小、受审计的流程。
 
 3. **审核与管理分离**
@@ -338,9 +336,9 @@ role_changes
    - 只通过“是否有有效会话”判断；
    - 公开资源匿名可读，私人资源 401。
 
-## ROLE-09 验收（未来任务使用）
+## ROLE-09 验收（供后续角色任务复用）
 
-> ROLE-AC-04/05 已由 TASK-021 执行；其余验收项仍为规划。
+> R1 / R2 的验收已随 TASK-020 / TASK-021 执行，实测见 `tasks/archive/TASK-020.md`、`tasks/archive/TASK-021.md`。下列清单供后续角色相关任务复用，未列出的通过结论不代表已经跑过。
 
 ### ROLE-AC-01 · GUEST 与 USER 边界
 
@@ -385,17 +383,12 @@ TASK-001～020 全部测试保持通过；`pnpm lint`、`typecheck`、`build`、
 ## ROLE-11 依赖与顺序
 
 ```text
-当前：USER | ADMIN
-  ↓
-TASK-009/010：最小封锁、双向信友
-  ↓
-R1：MODERATOR 最小切片
-  ↓
-R2：ADMIN 用户与角色管理（TASK-021 已完成）
-  ↓
-R3：MODERATOR 举报处理（已并入 R1）
-  ↓
-R4：CURATOR + 精选专题 —— 2026-11-05 取消，不再实施
+起点 USER | ADMIN
+  → R1 MODERATOR 最小切片（TASK-020）
+  → R2 ADMIN 用户与角色管理（TASK-021）
+  → R3 MODERATOR 举报处理（并入 R1；私人明信片举报见 TASK-025）
+  → R4 CURATOR + 精选专题（2026-11-05 取消，不再实施）
+当前：USER | MODERATOR | ADMIN
 ```
 
 角色扩展不得与信友、纪念册、举报功能混在同一个任务中；每个阶段必须有独立的任务卡、RED 测试和验收证据。

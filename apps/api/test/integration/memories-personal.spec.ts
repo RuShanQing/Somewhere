@@ -24,6 +24,7 @@ interface MemoryBody {
   id: string;
   title: string;
   body: string;
+  content: unknown;
   createdAt: string;
   updatedAt: string;
 }
@@ -39,7 +40,7 @@ function uniqueEmail(prefix: string): string {
   return `${prefix}.${Date.now()}.${sequence}@example.test`;
 }
 
-describe('MEMORY · 个人记忆 CRUD 与私有边界（真实 PostgreSQL）', () => {
+describe('MEMORY · 私人手记 CRUD 与私有边界（真实 PostgreSQL）', () => {
   let app: INestApplication;
   let prisma: PrismaService;
 
@@ -92,7 +93,7 @@ describe('MEMORY · 个人记忆 CRUD 与私有边界（真实 PostgreSQL）', (
     return (response.body as MemoryListBody).items;
   }
 
-  it('AC-01 匿名访问四个个人记忆接口全部 401', async () => {
+  it('AC-01 匿名访问四个私人手记接口全部 401', async () => {
     const id = randomUUID();
     await server().get('/api/v1/memories/personal').expect(401);
     await server()
@@ -113,8 +114,9 @@ describe('MEMORY · 个人记忆 CRUD 与私有边界（真实 PostgreSQL）', (
     expect(created.title).toBe('港口的风');
     expect(created.body).toBe('傍晚的港口有一点咸味。');
     expect(Object.keys(created).sort()).toEqual(
-      ['body', 'createdAt', 'id', 'title', 'updatedAt'].sort(),
+      ['body', 'content', 'createdAt', 'id', 'title', 'updatedAt'].sort(),
     );
+    expect(created.content).toBeNull();
 
     const items = await listMemories(account);
     expect(items).toHaveLength(1);
@@ -267,7 +269,7 @@ describe('MEMORY · 个人记忆 CRUD 与私有边界（真实 PostgreSQL）', (
       .expect(404);
   });
 
-  it('AC-04 共途与信友关系不会让渡个人记忆读取权', async () => {
+  it('AC-04 共途与信友关系不会让渡私人手记读取权', async () => {
     const owner = await register('memory-relation-owner');
     const friend = await register('memory-relation-friend');
     const passage = await seedPassage(app, {

@@ -111,23 +111,16 @@ async function toggleCalendar(): Promise<void> {
   }
 }
 
-async function selectCalendarDate(date: string): Promise<void> {
-  await selectDate(date);
-}
-
-function detailTarget(workId: string) {
-  return { name: 'literature-detail', params: { workId } };
-}
-
 onMounted(loadInitial);
 </script>
 
 <template>
-  <div class="literature-page">
+  <div class="page">
     <PageHeader
-      eyebrow="发现 / 世界来信"
+      cover="literature"
+      eyebrow="发现 / 文学期刊"
       title="世界来信"
-      description="从可信材料里选出的一页文学。每天至多一封，人工批准，按 UTC 日期轮换；没有新刊时就让它空着。"
+      description="每天至多一封，经人工审定的文学来信。期刊按 UTC 日期编排。"
     >
       <template #actions>
         <RouterLink class="button button-quiet" :to="{ name: 'literature-archive' }">
@@ -144,33 +137,35 @@ onMounted(loadInitial);
     </div>
 
     <template v-else>
-      <LiteratureCover
-        :issue="issue"
-        :date="selectedDate"
-        :is-today="isToday"
-        :loading="loading || previewLoading"
-      />
-
-      <p v-if="previewError" class="form-alert state-inline" role="alert">
-        {{ previewError }}
-      </p>
-
-      <div class="date-row">
-        <LiteratureDateStrip
-          :days="stripDays"
-          :selected="selectedDate"
-          :today="today"
-          @select="selectDate"
+      <div class="issue-folio">
+        <LiteratureCover
+          :issue="issue"
+          :date="selectedDate"
+          :is-today="isToday"
+          :loading="loading || previewLoading"
         />
-        <button
-          class="calendar-toggle"
-          type="button"
-          :aria-expanded="showCalendar"
-          aria-controls="literature-calendar"
-          @click="toggleCalendar"
-        >
-          {{ toggleLabel }}
-        </button>
+
+        <p v-if="previewError" class="form-alert state-inline" role="alert">
+          {{ previewError }}
+        </p>
+
+        <div class="date-row">
+          <LiteratureDateStrip
+            :days="stripDays"
+            :selected="selectedDate"
+            :today="today"
+            @select="selectDate"
+          />
+          <button
+            class="calendar-toggle"
+            type="button"
+            :aria-expanded="showCalendar"
+            :aria-controls="showCalendar ? 'literature-calendar' : undefined"
+            @click="toggleCalendar"
+          >
+            {{ toggleLabel }}
+          </button>
+        </div>
       </div>
 
       <div v-if="showCalendar" id="literature-calendar">
@@ -183,17 +178,14 @@ onMounted(loadInitial);
           :max-month="monthOf(today)"
           :selected="selectedDate"
           :today="today"
-          @select="selectCalendarDate"
+          @select="selectDate"
           @change-month="loadCalendar"
         />
       </div>
 
       <section class="recent-section" aria-labelledby="recent-heading">
         <div class="section-row">
-          <div>
-            <p class="section-kicker">Recently</p>
-            <h2 id="recent-heading">最近几页</h2>
-          </div>
+          <h2 id="recent-heading">最近几页</h2>
           <RouterLink class="text-link" :to="{ name: 'literature-archive' }">
             全部档案
           </RouterLink>
@@ -205,7 +197,7 @@ onMounted(loadInitial);
             <LiteratureCard
               v-if="item.version"
               :item="item.version"
-              :to="detailTarget(item.version.workId)"
+              :to="{ name: 'literature-detail', params: { workId: item.version.workId } }"
             />
           </li>
         </ul>
@@ -222,8 +214,10 @@ onMounted(loadInitial);
 </template>
 
 <style scoped>
-.literature-page {
-  max-width: 1120px;
+.issue-folio {
+  padding: 12px;
+  border: 1px solid var(--post-gold);
+  background: var(--post-parchment);
 }
 
 .date-row {
@@ -272,20 +266,7 @@ onMounted(loadInitial);
   gap: 12px;
 }
 
-.section-kicker {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
-
-.section-row h2 {
-  margin-top: 4px;
-  font-family: var(--font-kai);
-  font-size: 24px;
-  font-weight: 500;
-}
+.section-row h2 { font: 700 24px var(--post-serif); }
 
 .text-link {
   color: var(--muted);
@@ -333,8 +314,5 @@ onMounted(loadInitial);
     grid-template-columns: 1fr;
   }
 
-  .recent-section {
-    margin-top: 40px;
-  }
 }
 </style>

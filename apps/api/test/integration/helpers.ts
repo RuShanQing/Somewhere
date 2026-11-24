@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import request from 'supertest';
 import { createApp } from '../../src/app.factory';
 import { PrismaService } from '../../src/prisma/prisma.service';
 
@@ -41,15 +42,45 @@ export async function closeTestApp(app: INestApplication): Promise<void> {
   await app.close();
 }
 
+export interface UploadOverrides {
+  fileName?: string;
+  requestKey?: string;
+  contentType?: string;
+}
+
+/**
+ * 上传私有媒体：请求体是文件字节本身（不是 JSON base64），与浏览器 `fetch(body: File)` 一致。
+ * 默认 Content-Type 用 `application/octet-stream`；需要验证媒体类型时显式传入。
+ */
+export function uploadMedia(
+  app: INestApplication,
+  cookie: string,
+  bytes: Uint8Array | Buffer,
+  overrides: UploadOverrides = {},
+): request.Test {
+  const query = new URLSearchParams({
+    fileName: overrides.fileName ?? 'sample',
+    copyrightConfirmed: 'true',
+  });
+  if (overrides.requestKey !== undefined) {
+    query.set('requestKey', overrides.requestKey);
+  }
+  return request(app.getHttpServer())
+    .post(`/api/v1/media/uploads/stream?${query.toString()}`)
+    .set('Cookie', cookie)
+    .set('Content-Type', overrides.contentType ?? 'application/octet-stream')
+    .send(Buffer.from(bytes));
+}
+
 export async function resetDatabase(app: INestApplication): Promise<void> {
   const databaseUrl = process.env.DATABASE_URL ?? '';
   if (!databaseUrl.toLowerCase().includes('test')) {
     throw new Error('拒绝清空非测试数据库');
   }
   const prisma = app.get(PrismaService);
-  // cities 是静态目录，跨测试保留；只清空用户、故事、邮局、共途与信友相关数据
+  // cities 是静态目录，跨测试保留；只清空用户、故事、邮局、共途、信友与书房相关数据
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "literature_audit_records", "literature_sync_records", "literary_daily_issue_revisions", "literary_daily_issues", "literary_public_grants", "literary_approvals", "literary_versions", "literary_works", "role_changes", "notifications", "reports", "diary_pages", "passage_invitations", "personal_memories", "penpal_consents", "user_blocks", "passage_events", "passage_participants", "passages", "story_review_actions", "stories", "postcard_drafts", "postcards", "profiles", "sessions", "users" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "literature_audit_records", "literature_sync_records", "literary_daily_issue_revisions", "literary_daily_issues", "literary_public_grants", "literary_approvals", "literary_versions", "literary_works", "role_changes", "notifications", "reports", "diary_pages", "passage_invitations", "personal_memories", "penpal_consents", "user_blocks", "passage_events", "passage_participants", "passages", "story_review_actions", "stories", "postcard_drafts", "postcards", "media_contexts", "media_reservations", "media_usage", "media_assets", "postcard_references", "notebook_surprises", "notebook_entries", "volume_seal_confirmations", "volume_chapters", "annual_volumes", "shared_space_invitations", "shared_space_memberships", "shared_spaces", "profiles", "sessions", "users" RESTART IDENTITY CASCADE',
   );
 }
 

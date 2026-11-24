@@ -8,6 +8,7 @@ import { APP_CONFIG, type AppConfig } from '../config/app-config';
 import { LiteratureRotationService } from '../modules/literature/literature-rotation.service';
 import { LiteratureScanScheduler } from '../modules/literature/sync/literature-scan-scheduler';
 import { LiteratureSyncService } from '../modules/literature/sync/literature-sync.service';
+import { MediaCleanupService } from '../modules/media/media-cleanup.service';
 import { MemoryService } from '../modules/memory/memory.service';
 import { NotificationService } from '../modules/notification/notification.service';
 import { PostcardDeliveryService } from '../modules/postcard/postcard-delivery.service';
@@ -18,6 +19,7 @@ async function bootstrap(): Promise<void> {
   const config = app.get<AppConfig>(APP_CONFIG);
   const delivery = app.get(PostcardDeliveryService);
   const memories = app.get(MemoryService);
+  const mediaCleanup = app.get(MediaCleanupService);
   const notifications = app.get(NotificationService);
   const literatureSync = app.get(LiteratureSyncService);
   const literatureRotation = app.get(LiteratureRotationService);
@@ -71,6 +73,17 @@ async function bootstrap(): Promise<void> {
           error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
         logger.record({ level: 'error', msg: 'diary_generation_failed', detail: message });
       }
+      try {
+        // 同一单进程扫描节拍：超时的 PENDING 预留诚实释放，配置缺省 OPEN 时直接跳过。
+        const released = await mediaCleanup.releaseExpired();
+        if (released > 0) {
+          logger.record({ level: 'info', msg: 'media_expired_released', count: released });
+        }
+      } catch (error) {
+        const message =
+          error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
+        logger.record({ level: 'error', msg: 'media_cleanup_failed', detail: message });
+      }
     } catch (error) {
       const message = error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
       logger.record({ level: 'error', msg: 'postcard_delivery_failed', detail: message });
@@ -80,6 +93,12 @@ async function bootstrap(): Promise<void> {
   };
 
   await scan();
+  // 进程级验证 / 一次性运维模式：只执行一轮扫描后立即退出，不启动定时器或文学调度器。
+  if (process.env.WORKER_RUN_ONCE === '1') {
+    logger.record({ level: 'info', msg: 'worker_run_once_completed' });
+    await app.close();
+    return;
+  }
   logger.record({
     level: 'info',
     msg: 'delivery_worker_started',

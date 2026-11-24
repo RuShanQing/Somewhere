@@ -1312,6 +1312,466 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/uploads/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 上传私有媒体资产（原始二进制流）
+         * @description 请求体是文件字节本身，元信息走 query；超过 MEDIA_MAX_UPLOAD_BYTES（未配置时为技术内存上限）返回 413。服务端重新探测类型、扫描、剥离图片元数据并生成私有封面副本；只有 READY 可发布或播放。
+         */
+        post: operations["MediaController_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/media/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 申请短时媒体票据
+         * @description 每次读取重新校验归属、条目发布状态、隐藏附页时间锁与封锁；无权一律 404。
+         */
+        post: operations["MediaController_createTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/quota": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取本人媒体配额账本
+         * @description 上限未批准时 open=true，只记账不限制。
+         */
+        get: operations["MediaController_quota"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/assets/{id}/bytes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取私有媒体字节
+         * @description 每次读取重新校验归属、发布状态、附页时间锁与封锁；无权一律 404，响应不含私有坐标。
+         */
+        get: operations["MediaController_bytes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 我的书房
+         * @description 只返回当前仍是正式成员且未被封锁的书房；待邀请态只有发起者可见。
+         */
+        get: operations["NotebookSpacesController_list"];
+        put?: never;
+        /**
+         * 发起双人书房
+         * @description 只接受受邀者 ID；服务端写入待邀请态、一次性邀请与到期时间。不由共途、信友或相遇推荐自动产生。
+         */
+        post: operations["NotebookSpacesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 书房详情
+         * @description 对象级 ACL 每次读取重新判定；非成员、猜 ID 与后台角色统一 404。
+         */
+        get: operations["NotebookSpacesController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 结束共同书写
+         * @description 任一方即可结束双方共同书写，不需要另一方批准；结束后不再产生新内容或新合册确认，历史保持只读。重复结束幂等，保留原 endedAt。
+         */
+        post: operations["NotebookSpacesController_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 书房邀请
+         * @description 只返回发给本人或本人发出的邀请；第三方猜 ID 一律不可见。
+         */
+        get: operations["NotebookInvitationsController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/invitations/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 明确接受书房邀请
+         * @description 事务内单次消费邀请并激活书房；重复接受幂等，第三人、过期与撤回均被拒。
+         */
+        post: operations["NotebookInvitationsController_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/invitations/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 撤回书房邀请
+         * @description 仅发起者可撤回；撤回后邀请不能被接受，重复撤回幂等。
+         */
+        post: operations["NotebookInvitationsController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 书架
+         * @description 只返回当前书房成员可见的年册；统计不含草稿、隐藏内容或对方私有字段。
+         */
+        get: operations["NotebookVolumesController_shelf"];
+        put?: never;
+        /**
+         * 开启本年度书册
+         * @description 年份与四个季度章节只由服务端决定；同一书房同一年重复创建被拒。
+         */
+        post: operations["NotebookVolumesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 年册目录
+         * @description 四个章节以稳定 ID 定位；跨书房、猜 ID 与非成员统一 404。
+         */
+        get: operations["NotebookVolumesController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/seal-confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 确认合册版本
+         * @description 只接受服务端下发的 manifestHash；两位成员对同一版本分别确认后才写入 sealedAt。单票不封存，旧版本 409。
+         */
+        post: operations["NotebookVolumesController_confirmSeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/chapters/{chapterId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 章节框架
+         * @description 空章返回已发布可见条目数 0；无权时不返回章节内容。
+         */
+        get: operations["NotebookVolumesController_chapter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 书页列表
+         * @description 按 (placedAt, placementKey) 升序；另一成员的草稿从列表、详情与搜索都不可察。
+         */
+        get: operations["NotebookEntriesController_list"];
+        put?: never;
+        /**
+         * 写书页草稿
+         * @description 草稿仅作者可见；DIARY / NOTE / ECHO 是书内发布，不走邮局寄送。
+         */
+        post: operations["NotebookEntriesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/entries/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 书页详情
+         * @description 草稿仅作者可读；他人一律 404。
+         */
+        get: operations["NotebookEntriesController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 编辑书页
+         * @description expectedRevision 与服务端不一致返回 409；编辑时间不改变放置顺序。
+         */
+        patch: operations["NotebookEntriesController_update"];
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/entries/{entryId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发布书页
+         * @description placedAt / placementKey 与归章只由服务端写入；重复发布返回 409。
+         */
+        post: operations["NotebookEntriesController_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/entries/{entryId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 作者撤回已发布书页
+         * @description 只有作者本人可以撤回；撤回不删除行、不清除 sealedAt，作者仍可读自己的原文，对方只得到安全占位。撤回不受冻结 / 合册 / 已结束限制，重复撤回幂等。
+         */
+        post: operations["NotebookEntriesController_withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/postcard-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 可珍藏的明信片
+         * @description 两人之间已送达且当前可读、且本册尚未珍藏的信；正文只给开头摘录。
+         */
+        get: operations["NotebookPostcardReferencesController_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/postcard-references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 珍藏一封邮局明信片
+         * @description 只存引用，不复制正文；未送达、第三人、跨书房、源信受限一律 404；同册同信只留一条有效引用。
+         */
+        post: operations["NotebookPostcardReferencesController_treasure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/entries/{entryId}/surprises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 为书页创建隐藏附页
+         * @description 接收人由服务端从书房成员推导，客户端不能提交；载荷独立存储，普通条目 JSON 只保存受控 surpriseRef。创建后需用书页 PATCH 绑定引用。
+         */
+        post: operations["NotebookSurprisesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/surprises/{surpriseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取隐藏附页载荷
+         * @description 作者可随时预览；指定接收人仅在到期且当前授权合法后可读。未解锁、已撤回、引用已移除或非成员统一 404。
+         */
+        get: operations["NotebookSurprisesController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 修改隐藏附页载荷或解锁计划
+         * @description 仅作者本人、到期前、且年册未冻结 / 合册 / 结束时可改；expectedVersion 不一致返回 409。到期后一律 409，不再接受载荷、媒体或解锁计划修改。
+         */
+        patch: operations["NotebookSurprisesController_update"];
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -2804,6 +3264,10 @@ export interface components {
              * @example 傍晚的港口有一点咸味。
              */
             body: string;
+            /** @description 受控结构化正文；升级前的纯文本记录为 null */
+            content: {
+                [key: string]: unknown;
+            } | null;
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;
             /** @description 最后更新时间（UTC ISO 8601） */
@@ -2823,6 +3287,10 @@ export interface components {
              * @example 傍晚的港口有一点咸味。
              */
             body: string;
+            /** @description 受控结构化正文（版本化 JSON，schemaVersion=1）；不传则保持纯文本 */
+            content?: {
+                [key: string]: unknown;
+            };
         };
         UpdatePersonalMemoryDto: {
             /**
@@ -2835,6 +3303,10 @@ export interface components {
              * @example 重新整理后的片段。
              */
             body?: string;
+            /** @description 新结构化正文（版本化 JSON，schemaVersion=1）；不传表示不修改 */
+            content?: {
+                [key: string]: unknown;
+            };
         };
         DiaryCityDto: {
             /** @description 城市 ID */
@@ -2904,6 +3376,453 @@ export interface components {
             left: components["schemas"]["DiaryPostcardDto"];
             /** @description 右页：回信 */
             right: components["schemas"]["DiaryPostcardDto"];
+        };
+        MediaUploadResponseDto: {
+            /**
+             * Format: uuid
+             * @description 稳定媒体 ID；内容 JSON 只保存它
+             */
+            mediaId: string;
+            /**
+             * @description PENDING / READY / QUARANTINED / FAILED
+             * @enum {string}
+             */
+            state: "PENDING" | "READY" | "QUARANTINED" | "FAILED";
+            /**
+             * @description IMAGE / AUDIO，由服务端从字节探测
+             * @enum {string}
+             */
+            kind: "IMAGE" | "AUDIO";
+            /** @description 服务端探测出的 MIME */
+            mimeType: string;
+            /** @description 去元数据后的字节数 */
+            byteSize: number;
+            /** @description 可核对的时长（毫秒）；无法可靠推导时为 null */
+            durationMs?: Record<string, never> | null;
+            /** @description 真实像素缩放宽度；O-04 未批准留空时为 null，此时不生成缩略图，thumbnail 变体读取返回 404 */
+            thumbnailWidth: number | null;
+            /** @description 是否经过真实音频转码（ffprobe 重新核对时长） */
+            transcoded: boolean;
+            /**
+             * @description 本地处理模式：FFMPEG / LOCAL_PASSTHROUGH / FAILED
+             * @enum {string}
+             */
+            processing: "FFMPEG" | "LOCAL_PASSTHROUGH" | "FAILED";
+            /** @description 本地替身与扫描状态披露；不代表生产级安全扫描 */
+            disclosure: string;
+        };
+        CreateMediaTicketDto: {
+            /**
+             * Format: uuid
+             * @description 媒体资产 ID
+             */
+            mediaId: string;
+            /**
+             * Format: uuid
+             * @description 书页上下文 ID（必须为已发布条目）
+             */
+            entryId?: string;
+            /**
+             * Format: uuid
+             * @description 隐藏附页 ID（必须已解锁且是指定接收人）
+             */
+            surpriseId?: string;
+        };
+        MediaTicketResponseDto: {
+            /**
+             * Format: uuid
+             * @description 稳定媒体 ID
+             */
+            mediaId: string;
+            /** @description 当前资产状态 */
+            state: string;
+            /** @description 访问决策；只有 ALLOWED 才可能签发短时票据 */
+            decision: string;
+            /** @description 短时票据；TTL 未批准时为 null */
+            ticket: string | null;
+            /** @description 本地替身与扫描状态披露 */
+            disclosure: string;
+        };
+        MediaQuotaDto: {
+            /** @description 已结算字节数 */
+            usedBytes: number;
+            /** @description 已结算资产数 */
+            assetCount: number;
+            /** @description 每账号上限；O-04 未批准为 null */
+            limitBytes: number | null;
+            /** @description 上限是否保持 OPEN（未批准） */
+            open: boolean;
+        };
+        SharedSpaceInvitationDto: {
+            /** @description 一次性邀请 ID */
+            id: string;
+            /** @description 所属书房 ID */
+            spaceId: string;
+            /**
+             * @description 过期呈现为 EXPIRED
+             * @enum {string}
+             */
+            state: "PENDING" | "ACCEPTED" | "CANCELLED" | "EXPIRED";
+            /** @description 服务端创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 服务端计算的失效时间（UTC ISO 8601） */
+            expiresAt: string;
+            /** @description 接受或撤回时间 */
+            respondedAt?: Record<string, never> | null;
+        };
+        SharedSpaceDto: {
+            /** @description 书房 ID */
+            id: string;
+            /**
+             * @description 第二人接受前为 PENDING_PARTNER
+             * @enum {string}
+             */
+            state: "PENDING_PARTNER" | "ACTIVE" | "PAUSED" | "ENDED";
+            /**
+             * @description 书房内对象属性，不是平台角色
+             * @enum {string}
+             */
+            role: "OWNER" | "PARTNER";
+            /** @description 正式成员数量，最多 2 */
+            memberCount: number;
+            /** @description 第二位成员的账号 ID；待邀请态为 null */
+            partnerId?: Record<string, never> | null;
+            /** @description 书房最近一条邀请；只向发起者与受邀者呈现 */
+            invitation: components["schemas"]["SharedSpaceInvitationDto"] | null;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 第二人接受时间 */
+            acceptedAt?: Record<string, never> | null;
+            /** @description 共同书写结束时间（UTC ISO 8601）；未结束为 null，重复结束不会改写 */
+            endedAt?: string | null;
+        };
+        SharedSpaceListDto: {
+            items: components["schemas"]["SharedSpaceDto"][];
+        };
+        CreateSharedSpaceDto: {
+            /**
+             * Format: uuid
+             * @description 受邀者的账号 ID（UUID）；书房不会由共途、信友或相遇推荐自动产生
+             */
+            partnerId: string;
+        };
+        SharedSpaceInvitationListDto: {
+            /** @description 发给本人的邀请 */
+            incoming: components["schemas"]["SharedSpaceInvitationDto"][];
+            /** @description 本人发出的邀请 */
+            outgoing: components["schemas"]["SharedSpaceInvitationDto"][];
+        };
+        AnnualVolumeCoverDto: {
+            /** @description 封面预设 */
+            preset: string;
+            /** @description 封面标题 */
+            title: string;
+        };
+        AnnualVolumeStatsDto: {
+            /** @description 已落库的季度章节数 */
+            chapterCount: number;
+            /** @description 已发布且当前可读的书内条目数；只统计已发布行 */
+            publishedEntryCount: number;
+        };
+        AnnualVolumeDto: {
+            /** @description 年册稳定 ID */
+            id: string;
+            /** @description 所属书房 ID */
+            spaceId: string;
+            /** @description 服务端时钟决定的年份 */
+            year: number;
+            /**
+             * @description 由服务端时钟派生的阶段，不落库
+             * @enum {string}
+             */
+            stage: "OPEN" | "GRACE" | "LOCKED";
+            cover: components["schemas"]["AnnualVolumeCoverDto"];
+            stats: components["schemas"]["AnnualVolumeStatsDto"];
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+        };
+        NotebookShelfDto: {
+            /** @description 书房 ID */
+            spaceId: string;
+            /** @description 服务端时钟的当前年份 */
+            currentYear: number;
+            /** @description 按年份倒序的年册 */
+            items: components["schemas"]["AnnualVolumeDto"][];
+        };
+        NotebookChapterDto: {
+            /** @description 章节稳定 ID */
+            id: string;
+            /** @description 所属年册 ID */
+            volumeId: string;
+            /** @description 日历季度 1–4 */
+            quarter: number;
+            /** @description 章节标题 */
+            title: string;
+            /**
+             * @description 所属年册当前阶段
+             * @enum {string}
+             */
+            stage: "OPEN" | "GRACE" | "LOCKED";
+            /** @description 本章已发布且当前可读的条目数；只统计已发布行 */
+            entryCount: number;
+        };
+        AnnualVolumeSealDto: {
+            /** @description 服务端 manifest 哈希（64 位小写十六进制） */
+            manifestHash: string;
+            /** @description 当前是否允许发起 / 更新本人确认 */
+            canConfirm: boolean;
+            /** @description 当前读者是否已确认这一份 manifest */
+            confirmedByMe: boolean;
+            /** @description 另一位成员是否已确认这一份 manifest */
+            counterpartConfirmed: boolean;
+            /** @description 合册时间（UTC ISO 8601）；未合册为 null */
+            sealedAt?: string | null;
+        };
+        AnnualVolumeDetailDto: {
+            /** @description 年册稳定 ID */
+            id: string;
+            /** @description 所属书房 ID */
+            spaceId: string;
+            /** @description 服务端时钟决定的年份 */
+            year: number;
+            /** @enum {string} */
+            stage: "OPEN" | "GRACE" | "LOCKED";
+            cover: components["schemas"]["AnnualVolumeCoverDto"];
+            stats: components["schemas"]["AnnualVolumeStatsDto"];
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 四个按稳定 ID 定位的季度章节 */
+            chapters: components["schemas"]["NotebookChapterDto"][];
+            /** @description 合册状态；OPEN 阶段为 null，未合册时 sealedAt 必为 null */
+            seal?: components["schemas"]["AnnualVolumeSealDto"] | null;
+        };
+        ConfirmVolumeSealDto: {
+            /**
+             * @description 服务端 detail 返回的 manifestHash（64 位小写十六进制）
+             * @example 9f2c1d0e7a4b3c5d6e8f9012a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d
+             */
+            manifestHash: string;
+        };
+        CreateNotebookEntryDto: {
+            /**
+             * @description 书内发布类型；不产生邮局寄送
+             * @enum {string}
+             */
+            kind: "DIARY" | "NOTE" | "ECHO";
+            /** @description 标题，去首尾空白后 1–120 字符 */
+            title: string;
+            /** @description 受控结构化正文（schemaVersion=1）；服务端白名单校验并派生纯文本 */
+            content: {
+                [key: string]: unknown;
+            };
+            /** @description 可选事件日期（UTC ISO 8601），只作展示，不参与归章与排序 */
+            eventDate?: string;
+            /** @description ECHO 的来源条目 ID；DIARY / NOTE 不得携带 */
+            parentEntryId?: string;
+        };
+        NotebookSurpriseSummaryDto: {
+            /** @description 附页稳定 ID */
+            id: string;
+            /** @description 服务端按注入时钟判定的到期状态 */
+            unlocked: boolean;
+            /** @description 解锁时间（UTC ISO 8601）；仅作者或 showUnlockDate=true 时返回 */
+            unlockAt?: string | null;
+        };
+        NotebookEntryDto: {
+            /** @description 书页稳定 ID */
+            id: string;
+            /** @description 所属书房 ID */
+            spaceId: string;
+            /** @description 所属年册 ID */
+            volumeId: string;
+            /** @description 归章 ID；草稿为 null */
+            chapterId?: string | null;
+            /** @enum {string} */
+            kind: "DIARY" | "NOTE" | "ECHO";
+            /** @enum {string} */
+            state: "DRAFT" | "PUBLISHED";
+            /** @description 标题 */
+            title: string;
+            /** @description 受控结构化正文（schemaVersion=1） */
+            content: {
+                [key: string]: unknown;
+            };
+            /** @description 由结构化正文派生的纯文本，用于列表摘要与搜索 */
+            body: string;
+            /** @description 事件日期，仅作展示 */
+            eventDate?: string | null;
+            /** @description ECHO 来源条目 ID */
+            parentEntryId?: string | null;
+            /** @description 行版本号；每次编辑递增，用于并发 409 */
+            revision: number;
+            /** @description 是否为当前读者所写 */
+            isMine: boolean;
+            /** @description 服务端发布时写入的放置时间；草稿为 null */
+            placedAt?: string | null;
+            /** @description 服务端发布时写入的稳定 tie-break；草稿为 null */
+            placementKey?: string | null;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 最后编辑时间（UTC ISO 8601）；不参与排序 */
+            updatedAt: string;
+            /** @description 发布时间；草稿为 null */
+            publishedAt?: string | null;
+            /** @description 作者是否已撤回这一页。占位不把既有必填字段改成 nullable：对方读到的 title / body 为空串、content 为空文档，靠本字段区分「撤回」与「确实很短的正文」 */
+            withdrawn: boolean;
+            /** @description 撤回时间（UTC ISO 8601）；未撤回为 null */
+            withdrawnAt?: string | null;
+            /** @description 隐藏附页摘要；没有附页或引用已移除时为 null，载荷与秘密媒体永不在此出现 */
+            surprise?: components["schemas"]["NotebookSurpriseSummaryDto"] | null;
+        };
+        NotebookPostcardReferenceDto: {
+            /**
+             * Format: uuid
+             * @description 珍藏引用 ID
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description 书房 ID
+             */
+            spaceId: string;
+            /**
+             * Format: uuid
+             * @description 年册 ID
+             */
+            volumeId: string;
+            /** @description 所属章节 ID */
+            chapterId: string | null;
+            /** @description 源信 ID；不可读时为 null */
+            postcardId: string | null;
+            /** @description 入册时间（UTC ISO 8601，服务端写入） */
+            placedAt: string;
+            /** @description 同册稳定序键（服务端写入） */
+            placementKey: string;
+            /** @description 当前读者是否仍可阅读源信正文 */
+            available: boolean;
+            /** @description 寄出时间；不可读时为 null */
+            sentAt: string | null;
+            /** @description 送达时间；不可读时为 null */
+            deliveredAt: string | null;
+            /** @description 源信正文；不可读时为 null */
+            body: string | null;
+        };
+        NotebookPageOrderItemDto: {
+            /**
+             * @description ENTRY 或 POSTCARD_REF
+             * @enum {string}
+             */
+            kind: "ENTRY" | "POSTCARD_REF";
+            /**
+             * Format: uuid
+             * @description 条目 ID 或珍藏引用 ID
+             */
+            id: string;
+        };
+        NotebookEntryListDto: {
+            /** @description 按 (placedAt, placementKey) 升序；草稿排在末尾 */
+            items: components["schemas"]["NotebookEntryDto"][];
+            /** @description 本册的邮局珍藏引用；源信当前不可读时只返回安全占位字段 */
+            postcardReferences: components["schemas"]["NotebookPostcardReferenceDto"][];
+            /** @description 阅读顺序（已发布条目 + 珍藏引用）；草稿不进入阅读流，前端按此顺序渲染 */
+            pageOrder: components["schemas"]["NotebookPageOrderItemDto"][];
+        };
+        UpdateNotebookEntryDto: {
+            /** @description 期望的行版本号；与服务端不一致返回 409 */
+            expectedRevision: number;
+            /** @description 新标题；不传表示不修改 */
+            title?: string;
+            /** @description 新受控结构化正文；不传表示不修改 */
+            content?: {
+                [key: string]: unknown;
+            };
+        };
+        NotebookPostcardCandidateDto: {
+            /**
+             * Format: uuid
+             * @description 源信 ID
+             */
+            postcardId: string;
+            /** @description 寄出时间（UTC ISO 8601） */
+            sentAt: string;
+            /** @description 送达时间（UTC ISO 8601） */
+            deliveredAt: string | null;
+            /** @description 这封信是不是当前读者寄出的 */
+            fromMe: boolean;
+            /** @description 开头摘录，仅用于挑选；不落库 */
+            excerpt: string;
+        };
+        NotebookPostcardCandidateListDto: {
+            items: components["schemas"]["NotebookPostcardCandidateDto"][];
+        };
+        CreatePostcardReferenceDto: {
+            /**
+             * Format: uuid
+             * @description 要珍藏的邮局明信片 ID
+             */
+            postcardId: string;
+        };
+        CreateNotebookSurpriseDto: {
+            /** @description 本地日期时间（YYYY-MM-DDTHH:mm 或带秒），由服务端按 IANA 时区换算成 UTC */
+            localDateTime: string;
+            /** @description IANA 时区；服务端校验并保存创建时快照 */
+            timezone: string;
+            /** @description 秘密载荷（schemaVersion=1 的受控内容）；不得包含 surpriseRef / 任意 HTML */
+            content: {
+                [key: string]: unknown;
+            };
+        };
+        NotebookSurpriseDto: {
+            /** @description 附页稳定 ID */
+            id: string;
+            /** @description 所属书房 ID */
+            spaceId: string;
+            /** @description 所属年册 ID */
+            volumeId: string;
+            /** @description 父书页 ID */
+            entryId: string;
+            /**
+             * @description 本次响应的可见性来源
+             * @enum {string}
+             */
+            state: "AUTHOR" | "UNLOCKED";
+            /**
+             * @description 来自父条目 surpriseRef 的展示样式
+             * @enum {string}
+             */
+            style: "ENVELOPE" | "FOLD";
+            /** @description 来自父条目 surpriseRef 的通用标签；不含秘密载荷 */
+            genericLabel: string;
+            /** @description 是否向接收人展示解锁日期（来自 surpriseRef） */
+            showUnlockDate: boolean;
+            /** @description 解锁时间（UTC ISO 8601）；仅作者或 showUnlockDate=true 时返回 */
+            unlockAt?: string | null;
+            /** @description 秘密载荷（schemaVersion=1 的受控内容）；仅作者或已解锁接收人返回 */
+            payload: {
+                [key: string]: unknown;
+            };
+            /** @description 附页版本；载荷 / 解锁计划 / 媒体变化时递增 */
+            version: number;
+            /** @description 创建时的 IANA 时区快照；仅作者可见，用于编辑表单回显 */
+            timezone?: string | null;
+            /** @description 按创建时时区回显的本地日期时间；仅作者或允许展示日期时返回 */
+            localDateTime?: string | null;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 最后修改时间（UTC ISO 8601） */
+            updatedAt: string;
+        };
+        UpdateNotebookSurpriseDto: {
+            /** @description 期望的附页版本号；不一致返回 409 */
+            expectedVersion: number;
+            /** @description 新的本地日期时间；与 timezone 必须同时提交 */
+            localDateTime?: string;
+            /** @description 新的 IANA 时区；与 localDateTime 必须同时提交 */
+            timezone?: string;
+            /** @description 新的秘密载荷；不传表示不修改 */
+            content?: {
+                [key: string]: unknown;
+            };
         };
         NotificationTargetDto: {
             /**
@@ -6039,6 +6958,1172 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    MediaController_upload: {
+        parameters: {
+            query: {
+                /** @description 展示用文件名；不参与存储路径 */
+                fileName: string;
+                /** @description 必须先确认版权提示才可上传 */
+                copyrightConfirmed: boolean;
+                /** @description 幂等请求键；重复提交只结算一次 */
+                requestKey?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUploadResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 超过显式上传上限 */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    MediaController_createTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMediaTicketDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaTicketResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    MediaController_quota: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaQuotaDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    MediaController_bytes: {
+        parameters: {
+            query?: {
+                /** @description 书页上下文 ID（必须为已发布条目） */
+                entryId?: string;
+                /** @description 隐藏附页 ID（必须已解锁且是指定接收人） */
+                surpriseId?: string;
+                /** @description 读取变体：original / thumbnail */
+                variant?: "original" | "thumbnail";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 私有媒体字节流（不缓存） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookSpacesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSpaceListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookSpacesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSharedSpaceDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSpaceDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookSpacesController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSpaceDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookSpacesController_end: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSpaceDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 书房还没有成立或状态不允许 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookInvitationsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSpaceInvitationListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookInvitationsController_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSpaceDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookInvitationsController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSpaceInvitationDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookVolumesController_shelf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookShelfDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookVolumesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnualVolumeDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 这一年已经有一本年册 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookVolumesController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnualVolumeDetailDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookVolumesController_confirmSeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmVolumeSealDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnualVolumeDetailDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 版本已变化或阶段不允许合册 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookVolumesController_chapter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+                chapterId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookChapterDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookEntriesController_list: {
+        parameters: {
+            query?: {
+                /** @description 默认 ALL；他人草稿始终不可见 */
+                state?: "ALL" | "DRAFT" | "PUBLISHED";
+                /** @description 按派生的纯文本正文过滤，最多 80 字；不匹配他人草稿 */
+                query?: string;
+                /** @description 按章节稳定 ID 过滤 */
+                chapterId?: string;
+            };
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookEntryListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookEntriesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNotebookEntryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookEntryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookEntriesController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookEntryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookEntriesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNotebookEntryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookEntryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 版本冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookEntriesController_publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookEntryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 已发布或状态已变化 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookEntriesController_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookEntryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 草稿不需要撤回 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookPostcardReferencesController_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookPostcardCandidateListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookPostcardReferencesController_treasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePostcardReferenceDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookPostcardReferenceDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookSurprisesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNotebookSurpriseDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookSurpriseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 这一页已有附页 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookSurprisesController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+                surpriseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookSurpriseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookSurprisesController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+                surpriseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNotebookSurpriseDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookSurpriseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 版本冲突或附页已到期 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

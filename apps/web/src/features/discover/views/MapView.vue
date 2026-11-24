@@ -51,14 +51,15 @@ onMounted(loadCityMemories);
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="发现"
+      cover="map"
+      eyebrow="发现 / 城市索引"
       title="世界记忆地图"
-      description="按城市读取作者主动公开、管理员审核通过的生活片段。这里只显示城市级信息，不显示实时位置、住址或邮件轨迹。"
+      description="循着城市名，读一段经作者授权、审核后公开的生活片段。"
     />
 
     <DiscoverNav active="map" />
 
-    <form class="filter-row" @submit.prevent="applyFilter">
+    <form class="filter-row city-filter" @submit.prevent="applyFilter">
       <div class="form-field">
         <label for="map-topic-filter">主题</label>
         <input
@@ -68,7 +69,7 @@ onMounted(loadCityMemories);
           placeholder="例如：雨天、书店"
         />
       </div>
-      <button class="button button-quiet" type="submit">筛选</button>
+      <button class="button" type="submit">筛选</button>
     </form>
 
     <p v-if="isLoading" class="form-status" role="status">正在整理地图上的城市…</p>
@@ -103,81 +104,34 @@ onMounted(loadCityMemories);
       <EmptyState
         v-else
         title="地图上还没有亮起的城市"
-        description="这里只显示有已审核公开故事的城市；不会用示例内容或未授权故事填充。"
-        hint="你可以先去城市故事站，写下自己的第一段故事。"
+        description="有故事通过审核并公开后，它所在的城市会出现在这里。"
       />
 
       <p class="field-hint">
-        地图与城市故事站读取同一批故事；作者撤回或管理员下架后，两边会同时消失。
+        城市索引与城市故事站共享公开故事，只展示城市级信息。
       </p>
     </SectionCard>
   </div>
 </template>
 
 <style scoped>
+.city-filter {
+  padding: 14px;
+  background: var(--post-parchment);
+}
 .city-memory-grid {
-  display: flex;
-  flex-direction: column;
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 12px;
+  margin-block: 12px;
 }
-
-.city-memory-card {
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-  transition: background-color var(--dur-1) var(--ease-out);
-}
-
-.city-memory-card:last-child {
-  border-bottom: 0;
-}
-
-.city-memory-card:hover {
+.city-memory-link {
+  display: grid;
+  padding: 14px 18px;
+  border: 1px solid var(--post-gold);
   background: var(--surface);
 }
-
-.city-memory-link {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 13px 4px;
-  overflow-wrap: anywhere;
-}
-
-.city-memory-name {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.city-memory-name::before {
-  content: '';
-  width: 4px;
-  height: 4px;
-  flex: none;
-  border: 1px solid var(--ink);
-  transform: translateY(-2px);
-}
-
-.city-memory-meta {
-  color: var(--muted);
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-
-@media (max-width: 600px) {
-  .city-memory-link {
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .city-memory-meta {
-    white-space: normal;
-  }
-}
+.city-memory-link:hover { background: var(--post-parchment); }
+.city-memory-name { font: 700 20px var(--post-serif); }
+.city-memory-meta { color: var(--muted); font-size: 13px; }
 </style>

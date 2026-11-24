@@ -201,6 +201,20 @@ model User {
   encounterPreference        EncounterPreference?
   encounterViewsAsViewer     EncounterView[]        @relation("EncounterViewer")
   encounterViewsAsCounterpart EncounterView[]       @relation("EncounterCounterpart")
+  sharedSpacesOwned              SharedSpace[]           @relation("SharedSpaceOwner")
+  sharedSpacesJoined             SharedSpace[]           @relation("SharedSpacePartner")
+  sharedSpaceMemberships         SharedSpaceMembership[] @relation("SharedSpaceMember")
+  sharedSpaceInvitationsSent     SharedSpaceInvitation[] @relation("SharedSpaceInvitationInviter")
+  sharedSpaceInvitationsReceived SharedSpaceInvitation[] @relation("SharedSpaceInvitationInvitee")
+  notebookEntries                 NotebookEntry[]         @relation("NotebookEntryAuthor")
+  notebookSurprisesAuthored       NotebookSurprise[]      @relation("NotebookSurpriseAuthor")
+  notebookSurprisesReceived       NotebookSurprise[]      @relation("NotebookSurpriseRecipient")
+  postcardReferencesCreated       PostcardReference[]     @relation("PostcardReferenceCreator")
+  volumeSealConfirmations         VolumeSealConfirmation[] @relation("VolumeSealConfirmer")
+  mediaAssets                     MediaAsset[]
+  mediaUsages                     MediaUsage[]
+  mediaReservations               MediaReservation[]
+  mediaContexts                   MediaContext[]
 
   @@map("users")
 }
@@ -466,12 +480,13 @@ model UserBlock {
 
 /// 个人记忆：只归本人所有；本任务不提供公开、共享或来源引用字段。
 model PersonalMemory {
-  id        String   @id @default(uuid()) @db.Uuid
-  ownerId   String   @map("owner_id") @db.Uuid
-  title     String   @db.VarChar(80)
-  body      String   @db.VarChar(3000)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerId     String   @map("owner_id") @db.Uuid
+  title       String   @db.VarChar(80)
+  body        String   @db.VarChar(3000)
+  contentJson Json?    @map("content_json") @db.JsonB
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
@@ -632,6 +647,343 @@ model RoleChange {
   @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@index([targetUserId, createdAt(sort: Desc)])
   @@map("role_changes")
+}
+
+// ---------------------------------------------------------------------------
+// MEM2-02 · 双人书房：独立的共同创作授权（ADR 0004），不由共途 / 信友自动产生。
+// OWNER / PARTNER 是书房内对象属性；邀请定向、限时、单次消费，第三方一律不可见。
+// 书册内容一律私人，本阶段不建公开审核或举报通道。
+// ---------------------------------------------------------------------------
+
+enum SharedSpaceState {
+  PENDING_PARTNER
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum SharedSpaceRole {
+  OWNER
+  PARTNER
+}
+
+enum SharedSpaceInvitationState {
+  PENDING
+  ACCEPTED
+  CANCELLED
+  EXPIRED
+}
+
+model SharedSpace {
+  id         String           @id @default(uuid()) @db.Uuid
+  ownerId    String           @map("owner_id") @db.Uuid
+  partnerId  String?          @map("partner_id") @db.Uuid
+  state      SharedSpaceState @default(PENDING_PARTNER)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  acceptedAt DateTime?        @map("accepted_at") @db.Timestamptz(3)
+  endedAt    DateTime?        @map("ended_at") @db.Timestamptz(3)
+
+  owner       User                     @relation("SharedSpaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  partner     User?                    @relation("SharedSpacePartner", fields: [partnerId], references: [id], onDelete: SetNull)
+  memberships SharedSpaceMembership[]
+  invitations SharedSpaceInvitation[]
+  volumes     AnnualVolume[]
+  entries     NotebookEntry[]
+  surprises   NotebookSurprise[]
+  postcardReferences PostcardReference[]
+
+  @@index([ownerId, createdAt])
+  @@index([partnerId, createdAt])
+  @@map("shared_spaces")
+}
+
+model SharedSpaceMembership {
+  spaceId    String           @map("space_id") @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  role       SharedSpaceRole
+  acceptedAt DateTime         @default(now()) @map("accepted_at") @db.Timestamptz(3)
+
+  space SharedSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  user  User        @relation("SharedSpaceMember", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([spaceId, userId])
+  @@map("shared_space_memberships")
+}
+
+model SharedSpaceInvitation {
+  id          String                     @id @default(uuid()) @db.Uuid
+  spaceId     String                     @map("space_id") @db.Uuid
+  inviterId   String                     @map("inviter_id") @db.Uuid
+  inviteeId   String                     @map("invitee_id") @db.Uuid
+  state       SharedSpaceInvitationState @default(PENDING)
+  createdAt   DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime                   @map("expires_at") @db.Timestamptz(3)
+  respondedAt DateTime?                  @map("responded_at") @db.Timestamptz(3)
+
+  space   SharedSpace @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  inviter User        @relation("SharedSpaceInvitationInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  invitee User        @relation("SharedSpaceInvitationInvitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+
+  @@index([inviteeId, state, createdAt])
+  @@index([inviterId, state, createdAt])
+  @@index([spaceId, state])
+  @@map("shared_space_invitations")
+}
+
+// ---------------------------------------------------------------------------
+// MEM2-03 · 年度书册与四个日历季度章节。
+// 阶段 OPEN / GRACE / LOCKED 由注入的服务端时钟派生，不落库状态；
+// 30 天整理期的精确窗口与 IANA 时区协议（O-10）仍未批准，只保留可配置项。
+// 统计只聚合已落库且对当前读者可见的数据，草稿 / 隐藏内容没有对外字段。
+// ---------------------------------------------------------------------------
+
+model AnnualVolume {
+  id          String   @id @default(uuid()) @db.Uuid
+  spaceId     String   @map("space_id") @db.Uuid
+  year        Int
+  coverPreset String   @default("ivory") @map("cover_preset") @db.VarChar(40)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  // MEM2-09：合册是独立记录，不是第四种阶段；两列只在双人同版本确认后写入。
+  sealedAt            DateTime? @map("sealed_at") @db.Timestamptz(3)
+  sealedManifestHash  String?   @map("sealed_manifest_hash") @db.VarChar(64)
+
+  space    SharedSpace         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  chapters VolumeChapter[]
+  entries  NotebookEntry[]
+  surprises NotebookSurprise[]
+  postcardReferences PostcardReference[]
+  sealConfirmations VolumeSealConfirmation[]
+
+  @@unique([spaceId, year])
+  @@map("annual_volumes")
+}
+
+// ---------------------------------------------------------------------------
+// MEM2-09 · 双人同版本合册：每位成员只保留一张待确认票；
+// 双方对同一 manifestHash 确认后才由服务端写 annual_volumes.sealed_at。
+// 影响 manifest 的更改会让旧票自动失效（哈希不再匹配），无需额外的撤销流程。
+// ---------------------------------------------------------------------------
+
+model VolumeSealConfirmation {
+  id           String   @id @default(uuid()) @db.Uuid
+  volumeId     String   @map("volume_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  manifestHash String   @map("manifest_hash") @db.VarChar(64)
+  confirmedAt  DateTime @map("confirmed_at") @db.Timestamptz(3)
+
+  volume AnnualVolume @relation(fields: [volumeId], references: [id], onDelete: Cascade)
+  user   User         @relation("VolumeSealConfirmer", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([volumeId, userId])
+  @@index([volumeId, manifestHash])
+  @@map("volume_seal_confirmations")
+}
+
+model VolumeChapter {
+  id        String   @id @default(uuid()) @db.Uuid
+  volumeId  String   @map("volume_id") @db.Uuid
+  quarter   Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  volume  AnnualVolume       @relation(fields: [volumeId], references: [id], onDelete: Cascade)
+  entries NotebookEntry[]
+  postcardReferences PostcardReference[]
+
+  @@unique([volumeId, quarter])
+  @@map("volume_chapters")
+}
+
+// ---------------------------------------------------------------------------
+// MEM2-04 · 原创书页：DRAFT → PUBLISHED，草稿仅作者可见。
+// placedAt / placementKey 与归章只由服务端发布事务写入；eventDate 与编辑时间不改序。
+// ECHO 一层回音指向同册已发布的非 ECHO 条目；revision 是行版本，不是内容协议版本。
+// ---------------------------------------------------------------------------
+
+enum NotebookEntryKind {
+  DIARY
+  NOTE
+  ECHO
+}
+
+enum NotebookEntryState {
+  DRAFT
+  PUBLISHED
+}
+
+model NotebookEntry {
+  id            String             @id @default(uuid()) @db.Uuid
+  spaceId       String             @map("space_id") @db.Uuid
+  volumeId      String             @map("volume_id") @db.Uuid
+  chapterId     String?            @map("chapter_id") @db.Uuid
+  authorId      String             @map("author_id") @db.Uuid
+  kind          NotebookEntryKind
+  state         NotebookEntryState @default(DRAFT)
+  title         String             @db.VarChar(120)
+  contentJson   Json               @map("content_json")
+  body          String             @db.Text
+  eventDate     DateTime?          @map("event_date") @db.Timestamptz(3)
+  parentEntryId String?            @map("parent_entry_id") @db.Uuid
+  revision      Int                @default(1)
+  placedAt      DateTime?          @map("placed_at") @db.Timestamptz(3)
+  placementKey  String?            @map("placement_key") @db.VarChar(36)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @default(now()) @map("updated_at") @db.Timestamptz(3)
+  publishedAt   DateTime?          @map("published_at") @db.Timestamptz(3)
+  // MEM2-10 作者撤回：访问覆盖层。行保留、state 不变；作者仍可读，对方只见安全占位。
+  withdrawnAt   DateTime?          @map("withdrawn_at") @db.Timestamptz(3)
+
+  space   SharedSpace     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  volume  AnnualVolume    @relation(fields: [volumeId], references: [id], onDelete: Cascade)
+  chapter VolumeChapter?  @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  author  User            @relation("NotebookEntryAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  parent  NotebookEntry?  @relation("NotebookEntryEcho", fields: [parentEntryId], references: [id], onDelete: SetNull)
+  echoes  NotebookEntry[] @relation("NotebookEntryEcho")
+  surprises NotebookSurprise[]
+
+  @@unique([volumeId, placementKey])
+  @@index([volumeId, state, placedAt, placementKey])
+  @@index([authorId, state])
+  @@index([chapterId, state])
+  @@map("notebook_entries")
+}
+
+// ---------------------------------------------------------------------------
+// MEM2-11 · 隐藏附页：秘密载荷独立存储，普通条目 JSON 只存受控 surpriseRef。
+// unlock_at 是服务端 UTC 事实；timezone 保存创建时的 IANA 快照，用于解释本地输入，
+// 到期判定只比较 UTC 与服务端注入时钟，绝不复用 O-10 的年度冻结规则。
+// payload_version 是参与 manifest 的不透明版本事实：载荷 / 解锁计划 / 媒体变化都递增，
+// 使旧合册确认失效；manifest 只含 id + version，绝不含秘密正文或可猜测的裸摘要。
+// revoked_at 是逻辑撤销：移除 surpriseRef 时置位并撤销秘密媒体上下文，不物理删除。
+// 每个 entry 最多一个 active 行，由手写 partial unique index 保证（Prisma 不表达）。
+// ---------------------------------------------------------------------------
+
+model NotebookSurprise {
+  id             String    @id @default(uuid()) @db.Uuid
+  spaceId        String    @map("space_id") @db.Uuid
+  volumeId       String    @map("volume_id") @db.Uuid
+  entryId        String    @map("entry_id") @db.Uuid
+  authorId       String    @map("author_id") @db.Uuid
+  recipientId    String    @map("recipient_id") @db.Uuid
+  unlockAt       DateTime  @map("unlock_at") @db.Timestamptz(3)
+  timezone       String    @db.VarChar(64)
+  payloadJson    Json      @map("payload_json")
+  payloadVersion Int       @default(1) @map("payload_version")
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  space     SharedSpace  @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  volume    AnnualVolume @relation(fields: [volumeId], references: [id], onDelete: Cascade)
+  entry     NotebookEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  author    User         @relation("NotebookSurpriseAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  recipient User         @relation("NotebookSurpriseRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([volumeId, revokedAt])
+  @@index([recipientId, unlockAt])
+  @@index([entryId, revokedAt])
+  @@map("notebook_surprises")
+}
+
+// ---------------------------------------------------------------------------
+// MEM2-08 · 邮局明信片单方珍藏：书页只存引用，正文每次读取重新向邮局求证。
+// postcard_id 故意不建外键：邮局是另一个模块的边界，源信不可用时按「来源不可用」占位，
+// 而不是让邮局的存档 / 清理动作被书册的外键束缚（与 media_contexts 的取舍一致）。
+// @@unique([volumeId, postcardId]) 是「同册同信只有一个有效引用」的唯一保证，
+// 重复 / 并发珍藏靠它收敛到同一行，而不是靠先查后写。
+// ---------------------------------------------------------------------------
+
+model PostcardReference {
+  id           String   @id @default(uuid()) @db.Uuid
+  spaceId      String   @map("space_id") @db.Uuid
+  volumeId     String   @map("volume_id") @db.Uuid
+  chapterId    String?  @map("chapter_id") @db.Uuid
+  postcardId   String   @map("postcard_id") @db.Uuid
+  createdById  String   @map("created_by_id") @db.Uuid
+  placedAt     DateTime @map("placed_at") @db.Timestamptz(3)
+  placementKey String   @map("placement_key") @db.VarChar(36)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  space     SharedSpace    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  volume    AnnualVolume   @relation(fields: [volumeId], references: [id], onDelete: Cascade)
+  chapter   VolumeChapter? @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  createdBy User           @relation("PostcardReferenceCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@unique([volumeId, postcardId])
+  @@unique([volumeId, placementKey])
+  @@index([volumeId, placedAt, placementKey])
+  @@index([postcardId])
+  @@map("postcard_references")
+}
+
+// MEM2-07 · 私有媒体资产（本地可审计替身，不接对象存储）
+model MediaAsset {
+  id           String    @id @default(uuid()) @db.Uuid
+  ownerId      String    @map("owner_id") @db.Uuid
+  kind         String    @db.VarChar(16)
+  mimeType     String    @map("mime_type") @db.VarChar(64)
+  byteSize     Int       @map("byte_size")
+  durationMs   Int?      @map("duration_ms")
+  state        String    @db.VarChar(16)
+  scanVerdict  String    @map("scan_verdict") @db.VarChar(16)
+  storageKey   String    @map("storage_key") @db.VarChar(64)
+  thumbnailKey String?   @map("thumbnail_key") @db.VarChar(64)
+  checksum     String    @db.VarChar(64)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  readyAt      DateTime? @map("ready_at") @db.Timestamptz(3)
+
+  owner    User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  contexts MediaContext[]
+
+  @@index([ownerId, state])
+  @@map("media_assets")
+}
+
+// MEM2-07 · 上传配额账本（并发预留 / 结算 / 释放）与幂等请求
+model MediaUsage {
+  ownerId    String   @id @map("owner_id") @db.Uuid
+  usedBytes  Int      @default(0) @map("used_bytes")
+  assetCount Int      @default(0) @map("asset_count")
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@map("media_usage")
+}
+
+model MediaReservation {
+  requestKey String   @id @map("request_key") @db.VarChar(64)
+  ownerId    String   @map("owner_id") @db.Uuid
+  storageKey String   @map("storage_key") @db.VarChar(64)
+  bytes      Int
+  state      String   @default("RESERVED") @db.VarChar(16)
+  mediaId    String?  @map("media_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([state, createdAt])
+  @@map("media_reservations")
+}
+
+// MEM2-07 · 媒体上下文授权：未发布书页 / 隐藏附页 / 书房成员边界
+model MediaContext {
+  id          String    @id @default(uuid()) @db.Uuid
+  mediaId     String    @map("media_id") @db.Uuid
+  ownerId     String    @map("owner_id") @db.Uuid
+  spaceId     String?   @map("space_id") @db.Uuid
+  entryId     String?   @map("entry_id") @db.Uuid
+  published   Boolean   @default(false)
+  surpriseId  String?   @map("surprise_id") @db.Uuid
+  unlockAt    DateTime? @map("unlock_at") @db.Timestamptz(3)
+  recipientId String?   @map("recipient_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  media MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  owner User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([mediaId])
+  @@index([entryId])
+  @@map("media_contexts")
 }
 
 // ---------------------------------------------------------------------------

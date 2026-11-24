@@ -42,7 +42,7 @@ function mark(status: string): string {
 <style scoped>
 .date-strip {
   display: grid;
-  grid-template-columns: repeat(7, minmax(44px, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
   margin: 18px 0 0;
   padding: 0;
@@ -76,8 +76,8 @@ function mark(status: string): string {
 }
 
 .date-button.is-selected {
-  border-color: var(--ink);
-  background: var(--surface);
+  border-color: var(--post-gold);
+  background: var(--post-cream);
   color: var(--ink);
 }
 

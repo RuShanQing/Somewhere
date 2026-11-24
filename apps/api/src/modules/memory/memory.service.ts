@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { DiaryPage, PersonalMemory } from '@prisma/client';
+import type { DiaryPage, PersonalMemory, Prisma } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { PassageReader } from '../passage/passage-reader.service';
@@ -9,6 +9,13 @@ import {
   type DiaryPostcardRecord,
 } from '../postcard/postcard-reader.service';
 import { diaryPairBlockReason } from './domain/diary';
+import { MediaReaderService } from '../media/media-reader.service';
+import {
+  collectMediaIds,
+  collectSurpriseIds,
+  memoryContentToPlainText,
+  validateMemoryContent,
+} from './domain/personal-memory-content';
 import {
   validatePersonalMemoryCreate,
   validatePersonalMemoryUpdate,
@@ -39,6 +46,7 @@ export class MemoryService {
     private readonly memories: MemoryRepository,
     private readonly postcards: PostcardReader,
     private readonly passages: PassageReader,
+    private readonly media: MediaReaderService,
   ) {}
 
   async list(
@@ -61,7 +69,11 @@ export class MemoryService {
     if (!result.ok) {
       throw AppError.validation(result.details);
     }
-    const row = await this.memories.create(user.id, result.value);
+    const parsedContent = await this.parseContent(input.content, user.id);
+    const row = await this.memories.create(user.id, {
+      ...result.value,
+      ...parsedContent,
+    });
     return this.toDto(row);
   }
 
@@ -74,11 +86,48 @@ export class MemoryService {
     if (!result.ok) {
       throw AppError.validation(result.details);
     }
-    const row = await this.memories.update(user.id, id, result.value);
+    const parsedContent = await this.parseContent(input.content, user.id);
+    const row = await this.memories.update(user.id, id, {
+      ...result.value,
+      ...parsedContent,
+    });
     if (!row) {
       throw AppError.resourceNotAccessible();
     }
     return this.toDto(row);
+  }
+
+  /**
+   * 结构化正文是唯一事实源：写入 content 时同步派生 body，
+   * 避免只改 content 让旧客户端读到过期纯文本。
+   */
+  private async parseContent(
+    raw: unknown,
+    ownerId: string,
+  ): Promise<{ contentJson: Prisma.InputJsonValue; body: string } | Record<string, never>> {
+    if (raw === undefined) {
+      return {};
+    }
+    const result = validateMemoryContent(raw);
+    if (!result.ok) {
+      throw AppError.validation(result.details);
+    }
+    // 隐藏附页只属于共同手帐：私人手记不能携带 surpriseRef。
+    if (collectSurpriseIds(result.value).length > 0) {
+      throw AppError.validation(['content:surpriseNotAllowed']);
+    }
+    // 插入时重新校验引用归属与 READY；他人 / 不存在 / 未就绪统一 404。
+    const mediaIds = collectMediaIds(result.value);
+    await this.media.assertInsertable(mediaIds, ownerId);
+    await this.media.assertNotSurpriseMedia(mediaIds);
+    const body = memoryContentToPlainText(result.value);
+    if (body.length === 0) {
+      throw AppError.validation(['content:empty']);
+    }
+    return {
+      contentJson: result.value as unknown as Prisma.InputJsonValue,
+      body,
+    };
   }
 
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
@@ -255,6 +304,7 @@ export class MemoryService {
       id: row.id,
       title: row.title,
       body: row.body,
+      content: (row.contentJson as Record<string, unknown> | null) ?? null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };

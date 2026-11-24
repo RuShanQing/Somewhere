@@ -70,6 +70,8 @@ export default defineConfig({
         AUTH_LOGIN_MAX_PER_IDENTITY: '1000',
         POSTCARD_DEMO_RECIPIENT_EMAILS: demoRecipientEmail,
         POSTCARD_MAX_SENDS_PER_DAY: '10',
+        // RELEASE-01：上传闸门缺省关闭，E2E 必须显式开启才能覆盖真实上传链路。
+        MEDIA_UPLOAD_ENABLED: 'true',
         STORY_MAX_ACTIVE_PER_CITY: '50',
         STORY_MAX_SUBMISSIONS_PER_WINDOW: '3',
         STORY_SUBMISSION_WINDOW_DAYS: '7',

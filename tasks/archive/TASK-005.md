@@ -30,7 +30,7 @@ TASK-004 已完成邮局与距离延迟投递。按 PRD 的 P0 顺序，下一�
 | 故事合同 | 以 `specs/06-city-stories.md` 为准：标题 1–80、正文 20–3000、标签最多 3、每城市 50 条活跃、每账号每 7 天最多提交 3 条 |
 | 草稿 | 持久化 `DRAFT`；`POST /stories` 创建草稿，`POST /stories/:id/submit` 进入 `PENDING` |
 | 审核模块 | 审核状态、审核接口与审核审计放在 `StoryModule`，同一事务完成；通用 `SafetyModule` 后续再抽 |
-| 审核角色 | 新增 `USER | ADMIN`，审核接口仅 `ADMIN`；注册不可自选角色 |
+| 审核角色 | 新增 `USER \| ADMIN`，审核接口仅 `ADMIN`；注册不可自选角色 |
 | 自审 | 管理员不得审核自己创作的故事，返回 403 `FORBIDDEN`，不写审核动作 |
 | 暂缓能力 | 显示城市 / 上地图 / 接受共途邀请开关、匿名作者、30 天轮换、每日 24 张、每用户 2 条展示上限，见 `specs/14-story-deferred-scope.md` |
 | 公开作者 | 只显示昵称；不返回 email、城市坐标或审核备注 |

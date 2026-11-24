@@ -3,19 +3,9 @@
 **优先级：P0** · 跨模块约束 · 归属：SafetyModule  
 这是所有开发任务的安全基线，不可因“先实现效果”而跳过。
 
-> TASK-009 实现状态（2026-10-29）：已实现最小封锁：`user_blocks`、`GET/POST/DELETE /api/v1/safety/blocks`，并在邮局收件人 / 草稿 / 发送与共途 `canSend` 中拦截。**未实现**：举报、完整审核处置、`RESTRICT`、封锁后隐藏已送达历史。当前封锁只阻止新的通信行为，不删除历史。
+> 实现状态（2026-11-13）：`user_blocks` 封锁（邮局收件人 / 草稿 / 发送、共途 `canSend`、信友聚合均生效）、公开故事审核与举报队列 / 下架裁决、私人明信片举报（收件人发起、300 字证据快照 30 天、读取只追加审计、`RESTRICT_POSTCARD` 与发件人通知）、`MODERATOR` 权限蕴含、`ADMIN` 用户与角色管理及 `role_changes` 审计均已实现；角色集固定 `USER | MODERATOR | ADMIN`。代码见 `apps/api/src/modules/{safety,story,auth,notification}/`。
 >
-> TASK-010 实现状态（2026-10-30）：`PenpalPolicy` 消费 `BlockPolicy`。任一方向封锁时，信友不进入 `ACTIVE`、列表隐藏、新的同意返回 403 `CONTACT_BLOCKED`；撤销始终可用；同意行不被删除，解除封锁后按双方原 `ALLOW` 恢复。
->
-> TASK-018 实现状态（2026-11-01）：新增公开城市故事举报最小切片：`reports`、`POST /safety/reports`、ADMIN 举报队列与 `DISMISS/REMOVE_STORY` 裁决；下架复用故事审核事务。**未实现**：私人明信片/共途/日记举报、`RESTRICT`、通知与举报申诉。
->
-> TASK-020 实现状态（2026-11-01）：新增 `MODERATOR` 角色与权限蕴含；故事审核队列/裁决、举报队列/裁决 4 个端点改为要求 `MODERATOR`（`ADMIN` 自动满足）。
->
-> TASK-021 实现状态（2026-11-02）：`ADMIN` 用户与角色管理、`role_changes` 审计与后台页面已完成；`MODERATOR` 仍不能访问用户管理。**未实现**：私人内容举报与证据读取、`RESTRICT`。
->
-> 角色模型变更（2026-11-05）：移除规划中的 `CURATOR`，后台角色固定为 `USER | MODERATOR | ADMIN`。
->
-> TASK-025 实现状态（2026-11-05）：私人明信片举报最小切片：收件人举报、300 字证据快照（30 天）、`GET /moderation/reports/{id}/evidence`（读审计）、`RESTRICT_POSTCARD` 裁决与发件人通知。**未实现**：双城日记/共途/个人记忆举报、申诉、附件与用户级 `RESTRICT`。
+> **未实现**：双城日记 / 共途 / 个人记忆举报 target、用户级 `RESTRICT` 与通用安全处置、举报申诉与附件、封锁后隐藏已送达历史。当前封锁只阻止新的通信行为，不删除历史；`PenpalPolicy` 消费 `BlockPolicy`，任一方向封锁时信友不进入 `ACTIVE`，解除后按双方原 `ALLOW` 恢复。不得在界面或文档中宣称未实现能力已具备。
 
 ## SAFETY-01 风险边界
 
@@ -51,18 +41,18 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - `GET /api/v1/safety/blocks`：本人发起的封锁列表；不返回 email 或“谁封锁了我”。TASK-009 已实现。
 - `POST /api/v1/safety/blocks`：封锁用户；重复调用幂等；不能封锁自己；目标不存在 404。TASK-009 已实现。
 - `DELETE /api/v1/safety/blocks/:userId`：由封锁者本人解除；重复调用幂等。TASK-009 已实现。
-- `POST /api/v1/safety/reports`：提交公开故事举报；TASK-018 已实现，本阶段只接受 `targetType=STORY`。
+- `POST /api/v1/safety/reports`：提交举报；TASK-018 已实现公开故事举报（`targetType=STORY`），TASK-025 起收件人可举报私人明信片（`targetType=POSTCARD`，冻结 300 字证据快照）。
 - `GET /api/v1/moderation/reports?status=OPEN|ALL`：`MODERATOR` 与 `ADMIN` 查看举报队列；TASK-018 已实现，TASK-020 起允许 `MODERATOR`。
 - `POST /api/v1/moderation/reports/:id/decision`：`MODERATOR` 与 `ADMIN` 驳回或下架；TASK-018 已实现，TASK-020 起允许 `MODERATOR`。
 - `GET /api/v1/moderation/queue`：`MODERATOR` 与 `ADMIN` 访问；匿名 401，普通用户 403。TASK-005 已实现，TASK-020 起允许 `MODERATOR`。
 - `POST /api/v1/moderation/stories/:id/decision`：`MODERATOR` 与 `ADMIN` 执行故事审核；匿名 401，普通用户 403。TASK-005 已实现，TASK-020 起允许 `MODERATOR`。
 - `POST /api/v1/moderation/targets/:id/restrict`：安全操作必须审计；仅 `ADMIN`（未实现）。
 
-角色定义、授予方式和会话解析见 [02-auth.md](02-auth.md) 的 AUTH-08（当前实现）与 AUTH-09（规划）；完整四角色设计见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。前端隐藏入口不构成权限控制。
+角色定义、授予方式和会话解析见 [02-auth.md](02-auth.md) 的 AUTH-08 / AUTH-09；完整三角色设计见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。前端隐藏入口不构成权限控制。
 
-管理员不得审核自己创作的故事：即使拥有 `ADMIN` 角色，对本人故事执行 `APPROVE/REJECT/REMOVE` 返回 403 `FORBIDDEN`，且不写入审核动作。该限制用于最小化利益冲突，演示和 E2E 使用两个账号。
+后台角色不得审核自己创作的故事：即使拥有 `MODERATOR` / `ADMIN`，对本人故事执行 `APPROVE/REJECT/REMOVE` 返回 403 `FORBIDDEN`，且不写入审核动作。该限制用于最小化利益冲突，演示和 E2E 使用两个账号。
 
-TASK-005 已实现“城市故事审核最小闭环”：审核队列、通过 / 驳回 / 下架、自审拒绝与 `story_review_actions` 审计。TASK-009 已实现最小封锁与邮局/共途拦截；TASK-010 已把封锁叠加到信友授权与邮局信友来源；TASK-018 已实现公开故事举报、举报队列与驳回/下架裁决；TASK-020 新增 `MODERATOR` 并把上述 4 个后台端点从 `ADMIN` 调整为 `MODERATOR`（`ADMIN` 通过权限蕴含继续可用）。私人内容举报、通用安全处置和 `RESTRICT` 的实际执行仍未实现，不得在界面或文档中宣称已具备。
+已实现：城市故事审核闭环（队列、通过 / 驳回 / 下架、自审拒绝、`story_review_actions` 审计）、封锁与邮局 / 共途 / 信友拦截、公开故事举报与私人明信片举报（证据快照 + 读取审计 + `RESTRICT_POSTCARD`）、`MODERATOR` 权限蕴含（4 个后台端点，`ADMIN` 通过蕴含可用）。仍未实现：日记 / 共途 / 个人记忆举报、用户级 `RESTRICT` 与通用安全处置、申诉与附件；不得在界面或文档中宣称已具备。
 
 请求拒绝需要稳定错误码，不在 API 错误中透露举报人或内部证据。
 
@@ -126,9 +116,9 @@ TASK-005 已实现“城市故事审核最小闭环”：审核队列、通过 /
 
 | Method | Path | 权限 | 说明 |
 |---|---|---|---|
-| POST | `/api/v1/safety/reports` | 登录用户 | body `{ targetType:'STORY', targetId, reason, details? }`；201 `{ id, status, createdAt }` |
-| GET | `/api/v1/moderation/reports?status=OPEN\|ALL&limit=&offset=` | `ADMIN` | 举报队列；默认 `OPEN`，按创建时间升序 |
-| POST | `/api/v1/moderation/reports/:id/decision` | `ADMIN` | body `{ action:'DISMISS'\|'REMOVE_STORY' }`；200 `{ id, status, resolvedAt }` |
+| POST | `/api/v1/safety/reports` | 登录用户 | body `{ targetType:'STORY'\|'POSTCARD', targetId, reason, details? }`；201 `{ id, status, createdAt }` |
+| GET | `/api/v1/moderation/reports?status=OPEN\|ALL&limit=&offset=` | `MODERATOR`（`ADMIN` 蕴含） | 举报队列；默认 `OPEN`，按创建时间升序 |
+| POST | `/api/v1/moderation/reports/:id/decision` | `MODERATOR`（`ADMIN` 蕴含） | body `{ action:'DISMISS'\|'REMOVE_STORY'\|'RESTRICT_POSTCARD' }`；200 `{ id, status, resolvedAt }` |
 
 错误：
 

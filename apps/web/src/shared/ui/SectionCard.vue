@@ -20,16 +20,6 @@ defineProps<{
 </template>
 
 <style scoped>
-.section-heading {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.section-heading h2 {
-  font-size: 17px;
-}
-
 .badge {
   color: var(--muted);
   font-size: 11px;

@@ -6,7 +6,7 @@ import {
   validatePersonalMemoryUpdate,
 } from '../../src/modules/memory/domain/personal-memory';
 
-describe('MEMORY · 个人记忆标题与正文校验', () => {
+describe('MEMORY · 私人手记标题与正文校验', () => {
   it('接受最短标题与正文并去除首尾空白', () => {
     const result = validatePersonalMemoryCreate({ title: ' 海 ', body: ' 风 ' });
     expect(result).toEqual({ ok: true, value: { title: '海', body: '风' } });

@@ -14,12 +14,24 @@ export type ErrorCode =
   | 'INVITATION_NOT_ALLOWED'
   | 'INVITATION_ALREADY_PENDING'
   | 'INVITATION_STATE_CONFLICT'
+  | 'SHARED_SPACE_CONFLICT'
+  | 'SHARED_SPACE_ENDED'
+  | 'ANNUAL_VOLUME_CONFLICT'
+  | 'ANNUAL_VOLUME_LOCKED'
+  | 'ANNUAL_VOLUME_SEALED'
+  | 'SEAL_VERSION_CHANGED'
+  | 'NOTEBOOK_ENTRY_CONFLICT'
+  | 'NOTEBOOK_ENTRY_WITHDRAWN'
+  | 'NOTEBOOK_SURPRISE_CONFLICT'
+  | 'NOTEBOOK_SURPRISE_FROZEN'
   | 'REPORT_ALREADY_OPEN'
   | 'REPORT_STATE_CONFLICT'
   | 'EVIDENCE_EXPIRED'
   | 'POSTCARD_STATE_CONFLICT'
   | 'ROLE_CHANGE_CONFLICT'
   | 'CONTACT_BLOCKED'
+  | 'MEDIA_UPLOAD_DISABLED'
+  | 'PAYLOAD_TOO_LARGE'
   | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
 
@@ -97,6 +109,56 @@ export class AppError extends Error {
     return new AppError('INVITATION_STATE_CONFLICT', 409, message);
   }
 
+  /** 书房已有成员、邀请已消费 / 过期 / 撤回等状态冲突；文案不泄露书房内容。 */
+  static sharedSpaceConflict(message = '这间书房的状态不允许此操作'): AppError {
+    return new AppError('SHARED_SPACE_CONFLICT', 409, message);
+  }
+
+  /** 书房关系已结束：不再产生新内容或新合册确认；读取保留。 */
+  static sharedSpaceEnded(message = '共同书写已经结束，这里只保留只读历史'): AppError {
+    return new AppError('SHARED_SPACE_ENDED', 409, message);
+  }
+
+  /** 同一书房同一年已存在年册；并发创建由唯一约束兜底，文案不含书册内容。 */
+  static annualVolumeConflict(message = '这一年已经有一本年册'): AppError {
+    return new AppError('ANNUAL_VOLUME_CONFLICT', 409, message);
+  }
+
+  /** 年册已到时间边界：正文、标题、媒体与珍藏都不能再写；读取保留。 */
+  static annualVolumeLocked(message = '这一年册已经冻结，不能再修改'): AppError {
+    return new AppError('ANNUAL_VOLUME_LOCKED', 409, message);
+  }
+
+  /** 年册已完成双人合册：写关闭优先于时间阶段；读取与安全处置仍动态判定。 */
+  static annualVolumeSealed(message = '这本书已经合册，不能再修改'): AppError {
+    return new AppError('ANNUAL_VOLUME_SEALED', 409, message);
+  }
+
+  /** 客户端确认的是旧 manifest；不封存，要求重新读取当前版本。 */
+  static sealVersionChanged(message = '这一版内容已经变化，请重新读取后再确认'): AppError {
+    return new AppError('SEAL_VERSION_CHANGED', 409, message);
+  }
+
+  /** 作者已撤回这一页：不能再编辑、不能再发布；撤回本身是幂等的。 */
+  static notebookEntryWithdrawn(message = '这一页已被作者撤回，不能再修改或重新发布'): AppError {
+    return new AppError('NOTEBOOK_ENTRY_WITHDRAWN', 409, message);
+  }
+
+  /** 书页 revision 不匹配或重复发布；文案不回显正文，客户端可保留未提交文字。 */
+  static notebookEntryConflict(message = '这页已经在别处被修改'): AppError {
+    return new AppError('NOTEBOOK_ENTRY_CONFLICT', 409, message);
+  }
+
+  /** 同一书页已有 active 附页，或附页版本已经变化；文案不泄露载荷。 */
+  static notebookSurpriseConflict(message = '这一页的附页状态已经变化，请重新读取'): AppError {
+    return new AppError('NOTEBOOK_SURPRISE_CONFLICT', 409, message);
+  }
+
+  /** 服务端时间已到 unlockAt：载荷、媒体、接收人与解锁计划全部冻结。 */
+  static notebookSurpriseFrozen(message = '附页已经到期，秘密内容不能再修改'): AppError {
+    return new AppError('NOTEBOOK_SURPRISE_FROZEN', 409, message);
+  }
+
   static invitationLimitReached(): AppError {
     return new AppError(
       'RATE_LIMITED',
@@ -142,12 +204,31 @@ export class AppError extends Error {
     return new AppError('CONTACT_BLOCKED', 403, '当前无法与这位用户联系');
   }
 
+  /** RELEASE-01：服务端上传闸门关闭时的权威拒绝；读取历史媒体不受影响。 */
+  static mediaUploadDisabled(): AppError {
+    return new AppError(
+      'MEDIA_UPLOAD_DISABLED',
+      403,
+      '媒体上传当前未开放；已获授权的历史媒体仍可读取',
+    );
+  }
+
   static originNotAllowed(): AppError {
     return new AppError('ORIGIN_NOT_ALLOWED', 403, '请求来源不被允许');
   }
 
   static rateLimited(): AppError {
     return new AppError('RATE_LIMITED', 429, '请求过于频繁，请稍后再试');
+  }
+
+  /** 在途上传已满：与 429 同码，但提示「正在处理其它上传」，不暴露并发闸门的内部数值。 */
+  static uploadBusy(): AppError {
+    return new AppError('RATE_LIMITED', 429, '已有上传正在处理，请稍后再试');
+  }
+
+  /** 上传体超过显式上限：只返回安全文案，不回显字节数、配置名或文件路径。 */
+  static payloadTooLarge(): AppError {
+    return new AppError('PAYLOAD_TOO_LARGE', 413, '上传内容超过大小限制');
   }
 
   static notFound(): AppError {

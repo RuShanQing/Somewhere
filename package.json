@@ -27,6 +27,9 @@
     "openapi:export": "pnpm --filter @somewhere/api openapi:export",
     "api-client:generate": "node scripts/generate-api-client.mjs",
     "check:web-css": "node scripts/check-web-css.mjs",
+    "check:test-focus": "node scripts/check-test-focus.mjs",
+    "report:web-bundle": "node scripts/report-web-bundle.mjs",
+    "verify:migrations": "node scripts/mem212-migration-drill.mjs",
     "test:visual": "pnpm --filter @somewhere/api build && playwright test --config tests/e2e/playwright.config.ts --project=visual"
   },
   "devDependencies": {

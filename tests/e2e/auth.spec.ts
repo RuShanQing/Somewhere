@@ -14,7 +14,7 @@ test('SMOKE-01 注册 → 会话保持 → 四导航 → 退出闭环', async ({
   const nickname = '端到端旅人';
 
   await registerViaUi(page, { email, nickname });
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('你的信，会按距离慢慢抵达');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('邮局');
   await expect(page.getByText('还没有新来信')).toBeVisible();
   await expect(page.getByText('已登录')).toBeVisible();
   await capture(page, 'register-success-post-office');
@@ -40,7 +40,7 @@ test('SMOKE-01 注册 → 会话保持 → 四导航 → 退出闭环', async ({
 
   // 刷新后会话仍属于本人
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('你的信，会按距离慢慢抵达');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('邮局');
   await expect(page.getByText(nickname)).toBeVisible();
   const meAfterReload = await page.request.get(`${API_URL}/api/v1/auth/me`);
   expect(meAfterReload.status()).toBe(200);
@@ -57,7 +57,7 @@ test('SMOKE-01 注册 → 会话保持 → 四导航 → 退出闭环', async ({
     ['发现', '/discover', '看看别人生活的城市'],
     ['共途', '/passages', '那些一起走过的路'],
     ['纪念册', '/memories', '把共同的时间收好'],
-    ['邮局', '/post-office', '你的信，会按距离慢慢抵达'],
+    ['邮局', '/post-office', '邮局'],
   ] as const) {
     await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: new RegExp(label) }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));

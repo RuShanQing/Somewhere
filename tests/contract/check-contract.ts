@@ -132,12 +132,34 @@ try {
     '/api/v1/memories/personal/{id}',
     '/api/v1/memories/diaries',
     '/api/v1/memories/diaries/{id}',
+    '/api/v1/memories/notebooks/spaces',
+    '/api/v1/memories/notebooks/spaces/{id}',
+    '/api/v1/memories/notebooks/spaces/{id}/end',
+    '/api/v1/memories/notebooks/invitations',
+    '/api/v1/memories/notebooks/invitations/{id}/accept',
+    '/api/v1/memories/notebooks/invitations/{id}/cancel',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/seal-confirmations',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/chapters/{chapterId}',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/entries',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/entries/{entryId}',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/entries/{entryId}/publish',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/entries/{entryId}/withdraw',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/entries/{entryId}/surprises',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/surprises/{surpriseId}',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/postcard-references',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/postcard-candidates',
     '/api/v1/notifications',
     '/api/v1/notifications/unread-count',
     '/api/v1/notifications/{id}/dismiss',
     '/api/v1/admin/users',
     '/api/v1/admin/users/{id}/role',
     '/api/v1/admin/role-changes',
+    '/api/v1/media/uploads/stream',
+    '/api/v1/media/quota',
+    '/api/v1/media/assets/{id}/bytes',
+    '/api/v1/memories/notebooks/media/tickets',
   ];
   for (const path of expectedPaths) {
     if (!document.paths[path]) {
@@ -643,10 +665,20 @@ try {
   );
   const memorySchema = `${personalMemorySchema}${personalMemoryListSchema}${createMemorySchema}${updateMemorySchema}`;
 
-  for (const field of ['"id"', '"title"', '"body"', '"createdAt"', '"updatedAt"']) {
+  for (const field of [
+    '"id"',
+    '"title"',
+    '"body"',
+    '"content"',
+    '"createdAt"',
+    '"updatedAt"',
+  ]) {
     if (!personalMemorySchema.includes(field)) {
       fail(`PersonalMemoryDto 缺少 ${field}`);
     }
+  }
+  if (!createMemorySchema.includes('"content"') || !updateMemorySchema.includes('"content"')) {
+    fail('Create/UpdatePersonalMemoryDto 缺少 content');
   }
   if (!personalMemoryListSchema.includes('"items"')) {
     fail('PersonalMemoryListDto 缺少 items');
@@ -666,6 +698,316 @@ try {
     )
   ) {
     fail('个人记忆契约不能包含 email、ownerId、密码、会话、来源或公开字段');
+  }
+
+  const sharedSpaceSchema = JSON.stringify(
+    document.components?.schemas?.SharedSpaceDto ?? {},
+  );
+  const sharedSpaceListSchema = JSON.stringify(
+    document.components?.schemas?.SharedSpaceListDto ?? {},
+  );
+  const sharedSpaceInvitationSchema = JSON.stringify(
+    document.components?.schemas?.SharedSpaceInvitationDto ?? {},
+  );
+  const sharedSpaceInvitationListSchema = JSON.stringify(
+    document.components?.schemas?.SharedSpaceInvitationListDto ?? {},
+  );
+  const createSharedSpaceSchema = JSON.stringify(
+    document.components?.schemas?.CreateSharedSpaceDto ?? {},
+  );
+  // 逐个 DTO 判定，不用拼接串：书页 DTO 的 content / body 是合法字段，不应被书房断言误伤。
+  const sharedSpaceContracts = [
+    ['SharedSpaceDto', sharedSpaceSchema],
+    ['SharedSpaceListDto', sharedSpaceListSchema],
+    ['SharedSpaceInvitationDto', sharedSpaceInvitationSchema],
+    ['SharedSpaceInvitationListDto', sharedSpaceInvitationListSchema],
+    ['CreateSharedSpaceDto', createSharedSpaceSchema],
+  ] as const;
+  const forbiddenSharedSpaceFields =
+    /"email"\s*:|"body"\s*:|"content"\s*:|"token"\s*:|ownerId|password|session|isPublic|visibility/i;
+  for (const field of [
+    '"id"',
+    '"state"',
+    '"role"',
+    '"memberCount"',
+    '"invitation"',
+    '"createdAt"',
+  ]) {
+    if (!sharedSpaceSchema.includes(field)) {
+      fail(`SharedSpaceDto 缺少 ${field}`);
+    }
+  }
+  if (!createSharedSpaceSchema.includes('"partnerId"')) {
+    fail('CreateSharedSpaceDto 缺少 partnerId');
+  }
+  if (!sharedSpaceListSchema.includes('"items"')) {
+    fail('SharedSpaceListDto 缺少 items');
+  }
+  if (
+    !sharedSpaceInvitationListSchema.includes('"incoming"') ||
+    !sharedSpaceInvitationListSchema.includes('"outgoing"')
+  ) {
+    fail('SharedSpaceInvitationListDto 缺少 incoming 或 outgoing');
+  }
+  if (!sharedSpaceInvitationSchema.includes('"expiresAt"')) {
+    fail('SharedSpaceInvitationDto 缺少 expiresAt');
+  }
+  for (const [name, schema] of sharedSpaceContracts) {
+    if (forbiddenSharedSpaceFields.test(schema)) {
+      fail(`${name} 不能包含 email、正文、令牌、密码、会话或公开字段`);
+    }
+  }
+  const sharedSpaceListSchemaName = responseSchemaName(
+    document,
+    '/api/v1/memories/notebooks/spaces',
+    'get',
+    '200',
+  );
+  if (sharedSpaceListSchemaName !== 'SharedSpaceListDto') {
+    fail(`书房列表必须使用 SharedSpaceListDto，实际为 ${sharedSpaceListSchemaName}`);
+  }
+  const sharedSpaceCreateSchemaName = responseSchemaName(
+    document,
+    '/api/v1/memories/notebooks/spaces',
+    'post',
+    '201',
+  );
+  if (sharedSpaceCreateSchemaName !== 'SharedSpaceDto') {
+    fail(`书房创建响应必须使用 SharedSpaceDto，实际为 ${sharedSpaceCreateSchemaName}`);
+  }
+  const notebookInvitationListSchemaName = responseSchemaName(
+    document,
+    '/api/v1/memories/notebooks/invitations',
+    'get',
+    '200',
+  );
+  if (notebookInvitationListSchemaName !== 'SharedSpaceInvitationListDto') {
+    fail(
+      `书房邀请列表必须使用 SharedSpaceInvitationListDto，实际为 ${notebookInvitationListSchemaName}`,
+    );
+  }
+
+  const shelfDto = JSON.stringify(document.components?.schemas?.NotebookShelfDto ?? {});
+  const volumeDto = JSON.stringify(document.components?.schemas?.AnnualVolumeDto ?? {});
+  const volumeDetailDto = JSON.stringify(
+    document.components?.schemas?.AnnualVolumeDetailDto ?? {},
+  );
+  const chapterDto = JSON.stringify(document.components?.schemas?.NotebookChapterDto ?? {});
+  const coverDto = JSON.stringify(document.components?.schemas?.AnnualVolumeCoverDto ?? {});
+  const statsDto = JSON.stringify(document.components?.schemas?.AnnualVolumeStatsDto ?? {});
+  for (const field of ['"spaceId"', '"currentYear"', '"items"']) {
+    if (!shelfDto.includes(field)) {
+      fail(`NotebookShelfDto 缺少 ${field}`);
+    }
+  }
+  for (const field of ['"id"', '"year"', '"stage"', '"cover"', '"stats"', '"createdAt"']) {
+    if (!volumeDto.includes(field)) {
+      fail(`AnnualVolumeDto 缺少 ${field}`);
+    }
+  }
+  for (const field of ['"preset"', '"title"']) {
+    if (!coverDto.includes(field)) {
+      fail(`AnnualVolumeCoverDto 缺少 ${field}`);
+    }
+  }
+  for (const field of ['"chapterCount"', '"publishedEntryCount"']) {
+    if (!statsDto.includes(field)) {
+      fail(`AnnualVolumeStatsDto 缺少 ${field}`);
+    }
+  }
+  for (const field of ['"id"', '"volumeId"', '"quarter"', '"title"', '"entryCount"']) {
+    if (!chapterDto.includes(field)) {
+      fail(`NotebookChapterDto 缺少 ${field}`);
+    }
+  }
+  if (!volumeDetailDto.includes('"chapters"')) {
+    fail('AnnualVolumeDetailDto 缺少 chapters');
+  }
+  const sealDto = JSON.stringify(document.components?.schemas?.AnnualVolumeSealDto ?? {});
+  for (const field of [
+    '"manifestHash"',
+    '"canConfirm"',
+    '"confirmedByMe"',
+    '"counterpartConfirmed"',
+    '"sealedAt"',
+  ]) {
+    if (!sealDto.includes(field)) {
+      fail(`AnnualVolumeSealDto 缺少 ${field}`);
+    }
+  }
+  if (!volumeDetailDto.includes('"seal"')) {
+    fail('AnnualVolumeDetailDto 缺少 seal');
+  }
+  const sealPath =
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/seal-confirmations';
+  const sealResponse = responseSchemaName(document, sealPath, 'post', '200');
+  if (sealResponse !== 'AnnualVolumeDetailDto') {
+    fail(`合册确认响应必须使用 AnnualVolumeDetailDto，实际为 ${sealResponse}`);
+  }
+  // 同样逐个 DTO 判定：年册 / 章节只暴露封面、阶段与统计，不含正文或草稿计数。
+  const volumeContracts = [
+    ['NotebookShelfDto', shelfDto],
+    ['AnnualVolumeDto', volumeDto],
+    ['AnnualVolumeDetailDto', volumeDetailDto],
+    ['NotebookChapterDto', chapterDto],
+    ['AnnualVolumeCoverDto', coverDto],
+    ['AnnualVolumeStatsDto', statsDto],
+  ] as const;
+  const forbiddenVolumeFields =
+    /draft|hidden|secret|"body"\s*:|"content"\s*:|"email"\s*:|"token"\s*:|ownerId|password|session|isPublic|visibility/i;
+  for (const [name, schema] of volumeContracts) {
+    if (forbiddenVolumeFields.test(schema)) {
+      fail(`${name} 不能包含草稿、隐藏内容、正文、邮箱、令牌或公开字段`);
+    }
+  }
+  const volumesPath = '/api/v1/memories/notebooks/spaces/{spaceId}/volumes';
+  const shelfResponse = responseSchemaName(document, volumesPath, 'get', '200');
+  if (shelfResponse !== 'NotebookShelfDto') {
+    fail(`书架必须使用 NotebookShelfDto，实际为 ${shelfResponse}`);
+  }
+  const createVolumeResponse = responseSchemaName(document, volumesPath, 'post', '201');
+  if (createVolumeResponse !== 'AnnualVolumeDto') {
+    fail(`年册创建响应必须使用 AnnualVolumeDto，实际为 ${createVolumeResponse}`);
+  }
+  const volumeDetailResponse = responseSchemaName(
+    document,
+    `${volumesPath}/{volumeId}`,
+    'get',
+    '200',
+  );
+  if (volumeDetailResponse !== 'AnnualVolumeDetailDto') {
+    fail(`年册详情必须使用 AnnualVolumeDetailDto，实际为 ${volumeDetailResponse}`);
+  }
+  const chapterResponse = responseSchemaName(
+    document,
+    `${volumesPath}/{volumeId}/chapters/{chapterId}`,
+    'get',
+    '200',
+  );
+  if (chapterResponse !== 'NotebookChapterDto') {
+    fail(`章节框架必须使用 NotebookChapterDto，实际为 ${chapterResponse}`);
+  }
+
+  // 书页 DTO 允许 content / body（这是书内正文），但仍禁止凭据、公开字段与草稿计数。
+  const entryDto = JSON.stringify(document.components?.schemas?.NotebookEntryDto ?? {});
+  const entryListDto = JSON.stringify(
+    document.components?.schemas?.NotebookEntryListDto ?? {},
+  );
+  const createEntryDto = JSON.stringify(
+    document.components?.schemas?.CreateNotebookEntryDto ?? {},
+  );
+  const updateEntryDto = JSON.stringify(
+    document.components?.schemas?.UpdateNotebookEntryDto ?? {},
+  );
+  for (const field of [
+    '"id"',
+    '"kind"',
+    '"state"',
+    '"title"',
+    '"content"',
+    '"body"',
+    '"parentEntryId"',
+    '"revision"',
+    '"isMine"',
+    '"placedAt"',
+    '"placementKey"',
+    '"publishedAt"',
+  ]) {
+    if (!entryDto.includes(field)) {
+      fail(`NotebookEntryDto 缺少 ${field}`);
+    }
+  }
+  if (!entryListDto.includes('"items"')) {
+    fail('NotebookEntryListDto 缺少 items');
+  }
+  if (!createEntryDto.includes('"content"')) {
+    fail('CreateNotebookEntryDto 缺少 content');
+  }
+  if (!updateEntryDto.includes('"expectedRevision"')) {
+    fail('UpdateNotebookEntryDto 缺少 expectedRevision');
+  }
+  const entryContract = [entryDto, entryListDto, createEntryDto, updateEntryDto].join('');
+  if (
+    /"email"\s*:|"token"\s*:|"password"\s*:|ownerId|"session"\s*:|isPublic|visibility|draftCount|hiddenCount/i.test(
+      entryContract,
+    )
+  ) {
+    fail('书页契约不能包含邮箱、令牌、密码、会话、公开字段或草稿 / 隐藏内容计数');
+  }
+  const entriesPath = `${volumesPath}/{volumeId}/entries`;
+  const entryListResponse = responseSchemaName(document, entriesPath, 'get', '200');
+  if (entryListResponse !== 'NotebookEntryListDto') {
+    fail(`书页列表必须使用 NotebookEntryListDto，实际为 ${entryListResponse}`);
+  }
+  const createEntryResponse = responseSchemaName(document, entriesPath, 'post', '201');
+  if (createEntryResponse !== 'NotebookEntryDto') {
+    fail(`书页创建响应必须使用 NotebookEntryDto，实际为 ${createEntryResponse}`);
+  }
+  const entryDetailResponse = responseSchemaName(
+    document,
+    `${entriesPath}/{entryId}`,
+    'get',
+    '200',
+  );
+  if (entryDetailResponse !== 'NotebookEntryDto') {
+    fail(`书页详情必须使用 NotebookEntryDto，实际为 ${entryDetailResponse}`);
+  }
+  const updateEntryResponse = responseSchemaName(
+    document,
+    `${entriesPath}/{entryId}`,
+    'patch',
+    '200',
+  );
+  if (updateEntryResponse !== 'NotebookEntryDto') {
+    fail(`书页编辑响应必须使用 NotebookEntryDto，实际为 ${updateEntryResponse}`);
+  }
+  const publishEntryResponse = responseSchemaName(
+    document,
+    `${entriesPath}/{entryId}/publish`,
+    'post',
+    '200',
+  );
+  if (publishEntryResponse !== 'NotebookEntryDto') {
+    fail(`书页发布响应必须使用 NotebookEntryDto，实际为 ${publishEntryResponse}`);
+  }
+
+  // MEM2-11 隐藏附页：请求不得提交接收人 / UTC 解锁时间 / 载荷之外的授权事实；
+  // 普通条目摘要必须不含秘密载荷；附页读取端点必须走独立 DTO。
+  const createSurpriseDto = JSON.stringify(
+    document.components?.schemas?.CreateNotebookSurpriseDto ?? {},
+  );
+  const updateSurpriseDto = JSON.stringify(
+    document.components?.schemas?.UpdateNotebookSurpriseDto ?? {},
+  );
+  const surpriseRequests = [createSurpriseDto, updateSurpriseDto].join('');
+  if (/"recipientId"\s*:|"unlockAt"\s*:|"payload"\s*:/.test(surpriseRequests)) {
+    fail('附页请求不得提交接收人、UTC 解锁时间或秘密载荷字段');
+  }
+  if (!createSurpriseDto.includes('"localDateTime"') || !createSurpriseDto.includes('"timezone"')) {
+    fail('附页创建必须提交本地日期时间与 IANA 时区');
+  }
+  const surpriseSummary = JSON.stringify(
+    document.components?.schemas?.NotebookSurpriseSummaryDto ?? {},
+  );
+  if (!surpriseSummary.includes('"unlocked"') || /"payload"\s*:/.test(surpriseSummary)) {
+    fail('书页里的附页摘要只能含 id / unlocked / 有授权的解锁时间');
+  }
+  if (!entryDto.includes('"surprise"')) {
+    fail('NotebookEntryDto 缺少 surprise 摘要字段');
+  }
+  const surpriseCreatePath = `${entriesPath}/{entryId}/surprises`;
+  if (
+    responseSchemaName(document, surpriseCreatePath, 'post', '201') !== 'NotebookSurpriseDto'
+  ) {
+    fail('创建隐藏附页必须返回 NotebookSurpriseDto');
+  }
+  const surpriseDetailPath = `${volumesPath}/{volumeId}/surprises/{surpriseId}`;
+  for (const method of ['get', 'patch'] as const) {
+    if (
+      responseSchemaName(document, surpriseDetailPath, method, '200') !== 'NotebookSurpriseDto'
+    ) {
+      fail(`隐藏附页 ${method.toUpperCase()} 必须返回 NotebookSurpriseDto`);
+    }
   }
 
   const memoryListSchemaName = responseSchemaName(
@@ -1078,6 +1420,33 @@ try {
     if (!roleChangeParamNames.includes(name)) {
       fail(`角色审计列表缺少 ${name} 查询参数`);
     }
+  }
+
+  // MEM2-10：结束书房与作者撤回只增加两个动作端点；不得新增阶段或条目状态枚举。
+  const sharedSpaceEndedSchema = JSON.stringify(
+    document.components?.schemas?.SharedSpaceDto ?? {},
+  );
+  if (!sharedSpaceEndedSchema.includes('"endedAt"')) {
+    fail('SharedSpaceDto 缺少 endedAt（结束时间只由服务端写入）');
+  }
+  const entrySchemaObject = document.components?.schemas?.NotebookEntryDto as
+    | { required?: string[]; properties?: Record<string, { type?: string }> }
+    | undefined;
+  if (
+    entrySchemaObject?.properties?.withdrawn?.type !== 'boolean' ||
+    !Object.keys(entrySchemaObject.properties).includes('withdrawnAt')
+  ) {
+    fail('NotebookEntryDto 缺少 withdraw 覆盖层字段（withdrawn / withdrawnAt）');
+  }
+  // 撤回占位用空串 / 空文档表达，不把原本必填字段弱化成 nullable。
+  for (const field of ['title', 'body', 'content']) {
+    if (!(entrySchemaObject?.required ?? []).includes(field)) {
+      fail(`NotebookEntryDto 的 ${field} 必须保持必填，撤回占位不得弱化既有契约`);
+    }
+  }
+  const entrySchemaJson = JSON.stringify(entrySchemaObject ?? {});
+  if (entrySchemaJson.includes('WITHDRAWN')) {
+    fail('撤回不得新增条目状态枚举；它只是 withdrawnAt 访问覆盖层');
   }
 
   const committed = readFileSync(clientPath, 'utf8').replace(/\r\n/g, '\n');

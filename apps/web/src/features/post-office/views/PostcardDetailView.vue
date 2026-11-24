@@ -280,6 +280,7 @@ onMounted(() => {
         class="letter-sheet"
         :data-state="detail.status"
         :data-animate="readableBody !== null"
+        :data-unseal="(isDelivered && readableBody !== null) || undefined"
       >
         <div v-if="showLetterHead" class="letter-head" aria-hidden="true">
           <span v-if="postmark" class="letter-postmark">
@@ -501,6 +502,7 @@ onMounted(() => {
 /* 暖白信纸：邮戳与邮票只占页眉，不与正文抢位置 */
 .letter-sheet {
   position: relative;
+  overflow: hidden;
   margin-top: 24px;
   padding: 26px 26px 24px;
   border: 1px solid var(--line-strong);
@@ -516,7 +518,7 @@ onMounted(() => {
   box-shadow: none;
 }
 
-/* 只有服务端给了可读正文才播放拆信动画；正文始终在 DOM 里，且一开始就可见 */
+/* 只有服务端给了可读正文才播放纸件入场；动画不延迟渲染正文。 */
 .letter-sheet[data-animate='true'] {
   animation: letter-open 420ms var(--ease-out) both;
 }
@@ -610,7 +612,28 @@ onMounted(() => {
   }
 }
 
+.letter-sheet[data-unseal]::after {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: min(78%, 240px);
+  aspect-ratio: 28 / 25;
+  transform: translate(-50%, -50%);
+  background: var(--post-paper) url('../../../assets/post-office/unseal-strip.webp') 0 0 / 800% 100%;
+  box-shadow: 0 0 0 100vmax var(--post-paper);
+  content: '';
+  pointer-events: none;
+  animation: unseal 580ms var(--ease-out) both, peel 480ms steps(7) both;
+}
+
+@keyframes unseal {
+  72% { opacity: 1; }
+  to { opacity: 0; visibility: hidden; }
+}
+
+@keyframes peel { to { background-position-x: 100%; } }
+
 @media (prefers-reduced-motion: reduce) {
+  .letter-sheet[data-unseal]::after { display: none; }
   .letter-sheet[data-animate='true'] {
     animation: none;
   }

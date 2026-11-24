@@ -40,8 +40,7 @@
 }
 
 .story-card-title {
-  font-size: 17px;
-  line-height: 1.45;
+  font: 600 17px/1.45 var(--heading-font, var(--font-sans));
   overflow-wrap: anywhere;
 }
 

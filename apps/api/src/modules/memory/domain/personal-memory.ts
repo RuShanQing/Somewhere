@@ -64,6 +64,7 @@ export function validatePersonalMemoryCreate(input: {
 export function validatePersonalMemoryUpdate(input: {
   title?: string;
   body?: string;
+  content?: unknown;
 }): PersonalMemoryUpdateResult {
   const details: string[] = [];
   const value: { title?: string; body?: string } = {};
@@ -86,7 +87,11 @@ export function validatePersonalMemoryUpdate(input: {
     }
   }
 
-  if (input.title === undefined && input.body === undefined) {
+  if (
+    input.title === undefined &&
+    input.body === undefined &&
+    input.content === undefined
+  ) {
     return { ok: false, details: ['update:empty'] };
   }
   if (details.length > 0) {

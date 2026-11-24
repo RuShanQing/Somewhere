@@ -1,6 +1,6 @@
 # 17 · 世界来信（World Literature）
 
-> 状态：TASK-LIT-01～07、TASK-LIT-SRC 功能开发与 TASK-LIT-08 综合自动化验收已完成（2026-11-11，REVIEW_REQUIRED）。
+> 状态：功能开发与综合自动化验收已完成（2026-11-11，DONE），见 `tasks/archive/literature-*.md` 与 `tasks/current.md`。
 > 本规范只描述已批准的产品与技术约束。**真实文学作品尚未经人工批准，系统未达到正式公开发布条件。**
 
 ## 1. 目标
@@ -21,7 +21,7 @@
 | OpenAPI / API Client / 契约测试 | P1 | 已实现（TASK-LIT-03） |
 | Web 文学首页（封面 / 七日 / 月历）、档案与阅读页 | P1 | 已实现（TASK-LIT-06） |
 | 阅读页“远方的一扇窗”故事窗 | P1 | 已实现（TASK-LIT-07，按需加载公开故事） |
-| 端到端验收与视觉检查 | P1 | 未实现（TASK-LIT-08） |
+| 端到端验收与视觉检查 | P1 | 已实现（TASK-LIT-08；真实内容批准前发布 NOT READY） |
 
 V1.0 不做：评论点赞、阅读签到、自动版权判断、网页爬虫、云端原稿同步、多实例分布式同步、个性化推荐、私人收藏、文学后台、3D 翻页、强制跳转城市故事、新的社交关系。
 
@@ -44,7 +44,7 @@ V1.0 不做：评论点赞、阅读签到、自动版权判断、网页爬虫、
 
 ### 4.2 内容文件
 
-- 文件必须位于配置的文学根目录内，只允许相对路径；工具不得写入 `apps/web/public`。
+- 文件必须位于配置的文学根目录（默认 `content/literature/`）内，只允许相对路径；工具不得写入 Web 静态资源目录。
 - Markdown 只承载作品文本：不得出现 `approved` / `published` / `status` / `sha256` / `rights` 等业务字段。
 - 文件名必须等于 `workId`；同一批次重复 `workId` 一律拒绝。
 - 正文不允许原始 HTML；空正文、超长正文、非法 YAML、重复键都拒绝。
@@ -84,7 +84,7 @@ V1.0 不做：评论点赞、阅读签到、自动版权判断、网页爬虫、
 - 同一进程不允许重叠扫描；退出或休眠期间不产生成功日志，恢复后启动补扫。
 - 只枚举 `approved/*.md`，跳过临时文件、非法名称、符号链接与超过 1 MiB 的文件。
 - 读取前后比较 size/mtime/inode；文件不稳定时跳过。SHA-256 必须与 `approvals.json` 精确匹配。
-- 只同步“该作品最新正式批准哈希”；旧哈希标记 `SUPERSEDED`，不回退当前版本。
+- 只同步「该作品最新正式批准哈希」；旧哈希以同步错误码 `SUPERSEDED` 拒绝写入（不是落库状态，`LiterarySyncStatus` 只有 `PARSED / REJECTED / SYNCED / UNCHANGED / MISSING`），不回退当前版本。
 - 写入前重新读取审批清单；扫描期间被替换或撤回的条目跳过本轮写入。
 - 数据库事务内创建不可变版本、对齐审批与公开资格、更新当前版本指针；失败整体回滚。
 - 已存在版本时只补全审批/资格/指针，不重复建版本；同一文件重复扫描返回 `UNCHANGED`。
@@ -176,9 +176,9 @@ Front Matter 与审批/证据的字段、长度与错误码见 `apps/api/src/mod
 - 期刊响应不含正文；正文仍需经 `/literature/{workId}` 的公开资格校验。
 - 状态为 `PUBLISHED / UNAVAILABLE / EMPTY`，日历额外有 `FUTURE`。
 
-### 6.3 未实现
+### 6.3 边界
 
-- `GET /api/v1/literature/{workId}/window`（故事窗）。
+- 不提供 `GET /api/v1/literature/{workId}/window` 专用端点；「远方的一扇窗」是 Web 侧组合，只调用既有公开 Story API（TASK-LIT-07 已实现）。
 
 公开 DTO 永久不含：来源路径、版权证据、审批人、内部主键。
 

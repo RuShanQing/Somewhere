@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { IsObject, IsOptional, IsString } from 'class-validator';
 
 export class CreatePersonalMemoryDto {
   @ApiProperty({
@@ -15,6 +15,15 @@ export class CreatePersonalMemoryDto {
   })
   @IsString({ message: '正文必须是字符串' })
   body!: string;
+
+  @ApiPropertyOptional({
+    description: '受控结构化正文（版本化 JSON，schemaVersion=1）；不传则保持纯文本',
+    type: 'object',
+    additionalProperties: true,
+  })
+  @IsOptional()
+  @IsObject({ message: '结构化正文必须是对象' })
+  content?: Record<string, unknown>;
 }
 
 export class UpdatePersonalMemoryDto {
@@ -33,4 +42,13 @@ export class UpdatePersonalMemoryDto {
   @IsOptional()
   @IsString({ message: '正文必须是字符串' })
   body?: string;
+
+  @ApiPropertyOptional({
+    description: '新结构化正文（版本化 JSON，schemaVersion=1）；不传表示不修改',
+    type: 'object',
+    additionalProperties: true,
+  })
+  @IsOptional()
+  @IsObject({ message: '结构化正文必须是对象' })
+  content?: Record<string, unknown>;
 }

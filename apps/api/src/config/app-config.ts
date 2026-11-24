@@ -1,3 +1,5 @@
+import { readMediaReadinessConfig } from '../common/media-readiness';
+
 export interface RateLimitRule {
   max: number;
   windowMs: number;
@@ -35,6 +37,48 @@ export interface AppConfig {
   passageInvitationMaxPerDay: number;
   /** 共途邀请有效期天数。 */
   passageInvitationTtlDays: number;
+  /** 每账号滚动 24 小时最多创建的书房邀请数量（O-01～O-10 待批准，只做配置）。 */
+  notebookInvitationMaxPerDay: number;
+  /** 书房邀请有效期天数（O-01～O-10 待批准，只做配置）。 */
+  notebookInvitationTtlDays: number;
+  /**
+   * 年册整理期天数（O-10 待批准，只做配置，不宣称产品已批准）。
+   * 精确窗口与 IANA 时区协议仍未批准，阶段判定暂按 UTC 日历边界 + 本配置计算。
+   */
+  notebookVolumeGraceDays: number;
+  /**
+   * 服务端上传硬闸门（RELEASE-01）：缺省 false（fail-closed）。
+   * 只有显式 `MEDIA_UPLOAD_ENABLED=true` 才开启；测试 / 开发环境也必须显式配置。
+   */
+  mediaUploadEnabled: boolean;
+  /** 媒体保留期天数（O-04 / O-08 未批准；留空即 OPEN，不写死数值）。 */
+  mediaRetentionDays: number | null;
+  /** 媒体短时票据 TTL 秒数（未批准；留空即不签发）。 */
+  mediaTicketTtlSeconds: number | null;
+  /** 私有缩略图像素宽度（O-04 未批准；留空即 OPEN，不做像素缩放）。 */
+  mediaThumbnailWidth: number | null;
+  /** 音频转码目标采样率（O-04 未批准；留空即 OPEN，不转码）。 */
+  mediaAudioSampleRate: number | null;
+  /** 本地替身处理超时（实现细节，不是产品配额；缺省仍可覆盖）。 */
+  mediaProcessingTimeoutMs: number;
+  /**
+   * 私有媒体目录；开发 / 测试留空时回落到系统临时目录，**生产必须显式配置**，
+   * 否则 `loadConfig` 直接拒绝启动（不允许生产误用临时目录）。
+   */
+  mediaStorageDir: string | null;
+  /** PENDING 预留超时秒数（未批准；留空即 OPEN，不自动清理，不写死数值）。 */
+  mediaPendingTimeoutSeconds: number | null;
+  /** 每账号媒体字节上限（O-04 未批准；留空即 OPEN，只记账不限制）。 */
+  mediaMaxBytesPerOwner: number | null;
+  /**
+   * 单次上传的字节上限（产品数值未批准；留空即用 `TECHNICAL_UPLOAD_CEILING_BYTES`
+   * 这个「内存保护技术上限」，并在文档里明确它不是产品配额）。
+   */
+  mediaMaxUploadBytes: number | null;
+  /** 同时在途的媒体处理数量（资源保护闸门，不是产品配额；缺省 4，可用环境变量覆盖）。 */
+  mediaMaxInflightUploads: number;
+  /** 孤儿回收最小文件年龄秒数（未批准；留空即不回收，避免误删处理中上传）。 */
+  mediaOrphanMinAgeSeconds: number | null;
   /** 每账号滚动 24 小时最多提交的公开故事举报数量。 */
   reportMaxPerDay: number;
   /** 世界来信本地文学目录（含 approvals.json、approved/、rights/）。 */
@@ -71,6 +115,16 @@ function readInteger(env: NodeJS.ProcessEnv, key: string, fallback: number): num
   return parsed;
 }
 
+/** O-04 未批准项：留空即 OPEN，不写死任何画质 / 采样率 / 配额数值。 */
+function readOptionalPositiveInteger(env: NodeJS.ProcessEnv, key: string): number | null {
+  const raw = env[key];
+  if (raw === undefined || raw.trim() === '') {
+    return null;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
 function readBoolean(env: NodeJS.ProcessEnv, key: string, fallback: boolean): boolean {
   const raw = env[key];
   if (raw === undefined || raw.trim() === '') {
@@ -103,6 +157,13 @@ function parseNodeEnv(raw: string): AppConfig['nodeEnv'] {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const nodeEnv = parseNodeEnv(readString(env, 'NODE_ENV', 'development'));
+  const mediaReadiness = readMediaReadinessConfig(env);
+  const mediaStorageDir = env.MEDIA_STORAGE_DIR?.trim() || null;
+  if (nodeEnv === 'production' && mediaStorageDir === null) {
+    throw new Error(
+      '生产环境必须显式配置 MEDIA_STORAGE_DIR；拒绝在未配置时回落到系统临时目录',
+    );
+  }
   const databaseUrl = readString(env, 'DATABASE_URL');
   const webOrigins = readString(env, 'WEB_ORIGINS', 'http://localhost:5273,http://127.0.0.1:5273')
     .split(',')
@@ -140,6 +201,30 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     storySubmissionWindowDays: readInteger(env, 'STORY_SUBMISSION_WINDOW_DAYS', 7),
     passageInvitationMaxPerDay: readInteger(env, 'PASSAGE_INVITATION_MAX_PER_DAY', 2),
     passageInvitationTtlDays: readInteger(env, 'PASSAGE_INVITATION_TTL_DAYS', 7),
+    // 以下两项为 O-01～O-10 待批准的暂定值，只作为可配置项，不宣称产品已批准。
+    notebookInvitationMaxPerDay: readInteger(env, 'NOTEBOOK_INVITATION_MAX_PER_DAY', 2),
+    notebookInvitationTtlDays: readInteger(env, 'NOTEBOOK_INVITATION_TTL_DAYS', 7),
+    // O-10 未批准：30 天只是暂定可配置值；精确窗口与 IANA 时区协议待批准后再定。
+    notebookVolumeGraceDays: readInteger(env, 'NOTEBOOK_VOLUME_GRACE_DAYS', 30),
+    // 媒体保留期与票据 TTL 均未批准：缺配置为 null，保持 OPEN，不写死数值。
+    mediaUploadEnabled: mediaReadiness.uploadEnabled,
+    mediaRetentionDays: mediaReadiness.retentionDays,
+    mediaTicketTtlSeconds: mediaReadiness.ticketTtlSeconds,
+    // O-04 未批准：缺省 null 即 OPEN，不替产品选画质 / 采样率数值。
+    mediaThumbnailWidth: readOptionalPositiveInteger(env, 'MEDIA_THUMBNAIL_WIDTH'),
+    mediaAudioSampleRate: readOptionalPositiveInteger(env, 'MEDIA_AUDIO_SAMPLE_RATE'),
+    mediaProcessingTimeoutMs: readInteger(env, 'MEDIA_PROCESSING_TIMEOUT_MS', 15_000),
+    mediaStorageDir,
+    mediaPendingTimeoutSeconds: readOptionalPositiveInteger(
+      env,
+      'MEDIA_PENDING_TIMEOUT_SECONDS',
+    ),
+    mediaMaxBytesPerOwner: readOptionalPositiveInteger(env, 'MEDIA_MAX_BYTES_PER_OWNER'),
+    // 单文件上限：产品数值未批准，缺省留空交给技术上限；显式配置后它就是唯一判据。
+    mediaMaxUploadBytes: readOptionalPositiveInteger(env, 'MEDIA_MAX_UPLOAD_BYTES'),
+    // 资源保护闸门（非产品配额）：缺省 4，可覆盖；不写入用户可见的配额展示。
+    mediaMaxInflightUploads: readInteger(env, 'MEDIA_MAX_INFLIGHT_UPLOADS', 4),
+    mediaOrphanMinAgeSeconds: readOptionalPositiveInteger(env, 'MEDIA_ORPHAN_MIN_AGE_SECONDS'),
     reportMaxPerDay: readInteger(env, 'REPORT_MAX_PER_DAY', 5),
     literatureLibraryDir: readString(env, 'LITERATURE_LIBRARY_DIR', '../../content/literature'),
     literatureRotationCooldownDays: readInteger(env, 'LITERATURE_ROTATION_COOLDOWN_DAYS', 30),

@@ -2,7 +2,7 @@
 
 **优先级：P0** · 主导航：发现 · 归属：StoryModule / DiscoveryModule
 
-> 实现状态（2026-10-31）：TASK-005 已实现故事草稿、提交审核、管理员通过/驳回/下架、公开故事站与详情、城市容量与提交配额；TASK-014 补做故事级“接受共途邀请”开关（默认关闭，作者可对已通过故事开关，公开详情返回布尔值）。本文件的数值与状态规则仍是当前合同；显示城市 / 上地图、匿名作者、30 天轮换等暂缓项见 [14-story-deferred-scope.md](14-story-deferred-scope.md)，仍未实现。
+> 实现状态（2026-11-13）：故事草稿 / 提交 / 撤回、`MODERATOR` / `ADMIN` 审核（通过 / 驳回 / 下架）与 `story_review_actions` 审计、公开故事站与详情、城市容量与提交配额、故事级 `invite_opt_in` 邀请开关（默认关闭）均已实现。代码见 `apps/api/src/modules/story/` 与 `apps/web/src/features/discover/`。显示城市 / 上地图、匿名作者、30 天轮换仍是暂缓项，见 [14-story-deferred-scope.md](14-story-deferred-scope.md)。本文件的数值与状态规则仍是当前合同。
 
 ## STORY-01 目标与产品形态
 
@@ -53,7 +53,7 @@ ACTIVE ─→ ARCHIVED（容量轮换）/ REMOVED（作者撤回或安全下架�
 - `POST /api/v1/stories/:id/submit`：作者把 `DRAFT` / `REJECTED` 提交为 `PENDING`。
 - `DELETE /api/v1/stories/:id`：作者删除 `DRAFT`；已提交故事只能撤回。
 - `POST /api/v1/stories/:id/withdraw`：作者撤回公开授权；`PENDING` / `APPROVED → REMOVED`。
-- 审核端点属于 [12-safety-and-moderation.md](12-safety-and-moderation.md)，需管理员（`ADMIN`）身份；TASK-005 由 StoryModule 提供最小审核控制器，通用 SafetyModule 后续再抽。角色定义见 [02-auth.md](02-auth.md) 的 AUTH-08。
+- 审核端点属于 [12-safety-and-moderation.md](12-safety-and-moderation.md)，要求 `MODERATOR`（`ADMIN` 自动通过）；StoryModule 提供故事审核控制器，通用举报处理在 SafetyModule。角色定义见 [02-auth.md](02-auth.md) 的 AUTH-08。
 
 作者接口只允许操作本人故事；跨用户统一返回 404 `RESOURCE_NOT_ACCESSIBLE`。标题、正文、标签和状态转移在服务端重新校验；客户端不能提交 `authorId`、`reviewStatus`、`publishedAt` 等字段。
 

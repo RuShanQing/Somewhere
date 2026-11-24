@@ -141,6 +141,19 @@ async function handleLogout(): Promise<void> {
   border-bottom: 1px solid var(--line);
 }
 
+.app-header[data-postal] {
+  --ink: var(--post-cream);
+  --muted: var(--post-cream);
+  --line: var(--post-gold);
+  --ochre: var(--post-apricot);
+  --indigo: var(--post-apricot);
+  background: var(--post-navy);
+}
+
+[data-postal] .brand-word { font: 600 17px Baskerville, Georgia, serif; letter-spacing: .17em; }
+[data-postal] .main-nav { justify-self: center; }
+[data-postal] .nav-link[aria-current='page'] { color: var(--post-apricot); }
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -169,10 +182,7 @@ async function handleLogout(): Promise<void> {
   transition: color var(--dur-1) var(--ease-out);
 }
 
-.nav-link:hover {
-  color: var(--ink);
-}
-
+.nav-link:hover,
 .nav-link[aria-current='page'] {
   color: var(--ink);
 }
@@ -281,6 +291,11 @@ async function handleLogout(): Promise<void> {
     order: 3;
     overflow-x: auto;
   }
+
+  [data-postal] .account-name { max-width: clamp(0px, 16vw, 72px); }
+  [data-postal] .main-nav { justify-self: stretch; }
+  [data-postal] .main-nav ul { justify-content: space-between; }
+  [data-postal] .nav-link[aria-current='page']::after { bottom: 0; }
 
   .main-nav ul {
     gap: 22px;

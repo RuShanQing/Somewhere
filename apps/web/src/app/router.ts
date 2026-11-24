@@ -175,10 +175,22 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '纪念册', requiresAuth: true, mainNav: true },
   },
   {
+    path: '/memories/notes',
+    name: 'personal-notes',
+    component: () => import('../features/memories/views/PersonalNotesView.vue'),
+    meta: { title: '私人手记', requiresAuth: true, mainNav: true },
+  },
+  {
     path: '/memories/diaries/:id',
     name: 'diary-detail',
     component: () => import('../features/memories/views/DiaryDetailView.vue'),
     meta: { title: '双城日记', requiresAuth: true, mainNav: true },
+  },
+  {
+    path: '/memories/notebooks/:id',
+    name: 'notebook-space',
+    component: () => import('../features/memories/views/NotebookSpaceView.vue'),
+    meta: { title: '共同手帐', requiresAuth: true, mainNav: true },
   },
   {
     path: '/notifications',
@@ -221,7 +233,8 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior: () => ({ top: 0 }),
+  // 书册阅读器用 ?chapter= / ?entry= 作为唯一锚点；带锚点的导航不强制回顶。
+  scrollBehavior: (to) => (to.query.entry || to.query.chapter ? false : { top: 0 }),
 });
 
 router.beforeEach(async (to) => {

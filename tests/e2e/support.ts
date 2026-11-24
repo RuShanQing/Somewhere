@@ -18,12 +18,34 @@ export function uniqueEmail(prefix = 'e2e'): string {
   return `${prefix}.${Date.now()}.${sequence}.${Math.random().toString(36).slice(2, 8)}@example.test`;
 }
 
+/**
+ * 退出登录是异步动作（`AuthHeader` 先 await API 再跳转），而 `/auth/login` 与
+ * `/auth/register` 是 guestOnly：会话尚未清掉时会被安全重定向走，表单永远不出现。
+ * 这里先确认表单真的渲染，否则等 `/auth/me` 变 401 后重试一次导航，
+ * 让「退出后立刻登录 / 注册」的 26 处调用点不再依赖时序运气。
+ */
+async function gotoAuthPage(page: Page, path: string): Promise<void> {
+  await page.goto(path);
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    if (await page.getByLabel('邮箱').isVisible()) {
+      return;
+    }
+    const status = (await page.request.get(`${API_URL}/api/v1/auth/me`)).status();
+    if (status === 401) {
+      await page.goto(path);
+      break;
+    }
+    await page.waitForTimeout(100);
+  }
+  await expect(page.getByLabel('邮箱')).toBeVisible({ timeout: 10_000 });
+}
+
 export async function registerViaUi(
   page: Page,
   options: { email: string; nickname: string; password?: string },
 ): Promise<void> {
   const password = options.password ?? E2E_PASSWORD;
-  await page.goto('/auth/register');
+  await gotoAuthPage(page, '/auth/register');
   await page.getByLabel('邮箱').fill(options.email);
   await page.getByLabel('昵称').fill(options.nickname);
   await page.getByLabel('密码').fill(password);
@@ -33,7 +55,7 @@ export async function registerViaUi(
 }
 
 export async function loginViaUi(page: Page, email: string, password = E2E_PASSWORD): Promise<void> {
-  await page.goto('/auth/login');
+  await gotoAuthPage(page, '/auth/login');
   await page.getByLabel('邮箱').fill(email);
   await page.getByLabel('密码').fill(password);
   await page.getByRole('button', { name: '登录' }).click();
@@ -42,6 +64,15 @@ export async function loginViaUi(page: Page, email: string, password = E2E_PASSW
 export async function capture(page: Page, name: string): Promise<void> {
   mkdirSync(ARTIFACTS_DIR, { recursive: true });
   await page.screenshot({ path: resolve(ARTIFACTS_DIR, `${name}.png`), fullPage: true });
+}
+
+/**
+ * 只截当前视口。移动端长页在 fullPage 模式下会因视口被临时拉高而出现内容重复，
+ * 视觉证据需要一张「用户真实看到的一屏」，与 fullPage 全貌互补而不是互相替代。
+ */
+export async function captureViewport(page: Page, name: string): Promise<void> {
+  mkdirSync(ARTIFACTS_DIR, { recursive: true });
+  await page.screenshot({ path: resolve(ARTIFACTS_DIR, `${name}.png`), fullPage: false });
 }
 
 export function sessionCookieFrom(
@@ -137,6 +168,51 @@ export function seedPassageForEmails(options: {
     throw new Error('共途 seed 未返回 ID');
   }
   return match[1];
+}
+
+/**
+ * 测试专用：只允许测试库，把未合册年册退到两年前，让服务端时钟推导为 LOCKED。
+ * 不开放生产 HTTP 接口，也不修改阶段公式或合册记录。
+ */
+export function backdateAnnualVolume(volumeId: string): void {
+  const apiRoot = resolve(__dirname, '../../apps/api');
+  const testDatabaseUrl = process.env.E2E_TEST_DATABASE_URL;
+  if (!testDatabaseUrl) {
+    throw new Error('E2E 缺少 E2E_TEST_DATABASE_URL');
+  }
+  execFileSync('node', ['scripts/test-backdate-volume.mjs', volumeId], {
+    cwd: apiRoot,
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      DATABASE_URL: testDatabaseUrl,
+      TEST_DATABASE_URL: testDatabaseUrl,
+    },
+    stdio: 'pipe',
+  });
+}
+
+/**
+ * 测试专用时间推进：只允许测试库，把隐藏附页的 unlock_at 调整到过去。
+ * 不开放任何生产 HTTP 接口，也不修改产品时间协议。
+ */
+export function advanceSurpriseUnlock(surpriseId: string): void {
+  const apiRoot = resolve(__dirname, '../../apps/api');
+  const testDatabaseUrl = process.env.E2E_TEST_DATABASE_URL;
+  if (!testDatabaseUrl) {
+    throw new Error('E2E 缺少 E2E_TEST_DATABASE_URL');
+  }
+  execFileSync('node', ['scripts/test-advance-surprise.mjs', surpriseId], {
+    cwd: apiRoot,
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      DATABASE_URL: testDatabaseUrl,
+      TEST_DATABASE_URL: testDatabaseUrl,
+      E2E_TEST_DATABASE_URL: testDatabaseUrl,
+    },
+    stdio: 'pipe',
+  });
 }
 
 /**

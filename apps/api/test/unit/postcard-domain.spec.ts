@@ -7,6 +7,8 @@ import {
 import { normalizeIdempotencyKey } from '../../src/modules/postcard/domain/idempotency';
 import {
   canReadPostcardBody,
+  canTreasurePostcard,
+  isPostcardBetween,
   postcardRoleFor,
   type PostcardStatusValue,
 } from '../../src/modules/postcard/domain/visibility';
@@ -63,6 +65,32 @@ describe('明信片可见性', () => {
     expect(canReadPostcardBody('stranger', snapshot('DELIVERED'), NOW)).toBe(false);
     expect(canReadPostcardBody('sender', snapshot('RESTRICTED'), NOW)).toBe(false);
     expect(canReadPostcardBody('receiver', snapshot('RESTRICTED'), NOW)).toBe(false);
+  });
+});
+
+describe('明信片珍藏资格（MEM2-08）', () => {
+  it('只有这对收发者之间才算「双方参与」', () => {
+    expect(isPostcardBetween(snapshot('DELIVERED'), 'sender', 'receiver')).toBe(true);
+    expect(isPostcardBetween(snapshot('DELIVERED'), 'receiver', 'sender')).toBe(true);
+    expect(isPostcardBetween(snapshot('DELIVERED'), 'sender', 'stranger')).toBe(false);
+    expect(isPostcardBetween(snapshot('DELIVERED'), 'stranger', 'receiver')).toBe(false);
+  });
+
+  it('已送达且已到点才能珍藏；在途、未到点、受限都被拒', () => {
+    expect(canTreasurePostcard('sender', 'receiver', snapshot('DELIVERED'), NOW)).toBe(true);
+    expect(canTreasurePostcard('receiver', 'sender', snapshot('DELIVERED'), NOW)).toBe(true);
+
+    expect(canTreasurePostcard('sender', 'receiver', snapshot('IN_TRANSIT'), NOW)).toBe(false);
+    expect(
+      canTreasurePostcard('sender', 'receiver', snapshot('DELIVERED', FUTURE), NOW),
+    ).toBe(false);
+    expect(canTreasurePostcard('sender', 'receiver', snapshot('RESTRICTED'), NOW)).toBe(false);
+  });
+
+  it('第三人、跨书房与自我配对都不成立', () => {
+    expect(canTreasurePostcard('stranger', 'receiver', snapshot('DELIVERED'), NOW)).toBe(false);
+    expect(canTreasurePostcard('sender', 'stranger', snapshot('DELIVERED'), NOW)).toBe(false);
+    expect(canTreasurePostcard('sender', 'sender', snapshot('DELIVERED'), NOW)).toBe(false);
   });
 });
 

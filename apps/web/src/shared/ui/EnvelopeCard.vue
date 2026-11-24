@@ -27,6 +27,7 @@ const props = withDefaults(
     postmark?: { city: string; at: string | null } | null;
     /** 需要读屏读到的说明，例如受限原因；不传则只读状态与标题 */
     note?: string;
+    layout?: 'featured' | 'row';
     actionLabel?: string;
     ariaLabel?: string;
   }>(),
@@ -36,6 +37,7 @@ const props = withDefaults(
     stamp: null,
     postmark: null,
     note: '',
+    layout: undefined,
     actionLabel: '',
     ariaLabel: '',
   },
@@ -62,6 +64,7 @@ const postmarkView = computed(() =>
     class="envelope-card"
     :to="to"
     :data-status="status"
+    :data-layout="layout"
     :aria-label="ariaLabel || undefined"
   >
     <span class="envelope-card-inner">
@@ -324,5 +327,39 @@ const postmarkView = computed(() =>
 
 .envelope-card:hover .envelope-arrow {
   transform: translateX(2px);
+}
+
+.envelope-card[data-layout] { padding: 10px 14px; }
+[data-layout] .envelope-card-inner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+[data-layout] .envelope-topline,
+[data-layout='row'] .envelope-stamp { display: none; }
+[data-layout='row'] .envelope { width: 34px; background: var(--sage-soft); }
+[data-layout='row'] .envelope-copy { position: relative; padding-right: 64px; gap: 1px; }
+[data-layout='row'] .envelope-action { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
+
+.envelope-card[data-layout='featured'] {
+  padding-block: 17px;
+  background: linear-gradient(106deg, var(--post-lavender), var(--post-paper) 76%);
+}
+[data-layout='featured'] .envelope-card-inner { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); }
+[data-layout='featured'] .envelope {
+  aspect-ratio: 1.32;
+  border: 0;
+  background: url('../../assets/post-office/sealed-envelope.webp') center / contain no-repeat;
+}
+[data-layout='featured'] .envelope-art { display: none; }
+[data-layout='featured'] .envelope-title { font: 700 clamp(18px, 2.1vw, 32px)/1.18 var(--post-serif); }
+[data-layout='featured'] .envelope-action {
+  align-self: start;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  background: var(--post-navy);
+  color: var(--post-cream);
+  text-decoration: none;
 }
 </style>

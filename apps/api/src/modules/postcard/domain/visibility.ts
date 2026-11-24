@@ -36,3 +36,41 @@ export function canReadPostcardBody(
   }
   return postcard.status === 'DELIVERED' && postcard.deliverAt.getTime() <= now.getTime();
 }
+
+/** 这封信确实发生在这两位用户之间（方向不限）。 */
+export function isPostcardBetween(
+  postcard: PostcardAccessSnapshot,
+  firstUserId: string,
+  secondUserId: string,
+): boolean {
+  return (
+    (postcard.senderId === firstUserId && postcard.receiverId === secondUserId) ||
+    (postcard.senderId === secondUserId && postcard.receiverId === firstUserId)
+  );
+}
+
+/**
+ * MEM2-08 单方珍藏的资格：必须是这两位书房成员之间的信、已送达且已到点、
+ * 且当前读者仍能读到正文。未送达、第三人、跨书房、RESTRICTED 一律 false，
+ * 由调用方统一转成 404（不区分「不存在」与「无权」）。
+ */
+export function canTreasurePostcard(
+  viewerId: string,
+  counterpartId: string,
+  postcard: PostcardAccessSnapshot,
+  now: Date,
+): boolean {
+  if (viewerId === counterpartId) {
+    return false;
+  }
+  if (!isPostcardBetween(postcard, viewerId, counterpartId)) {
+    return false;
+  }
+  if (postcard.status !== 'DELIVERED') {
+    return false;
+  }
+  if (postcard.deliverAt.getTime() > now.getTime()) {
+    return false;
+  }
+  return canReadPostcardBody(viewerId, postcard, now);
+}

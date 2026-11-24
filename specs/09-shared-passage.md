@@ -2,7 +2,9 @@
 
 **优先级：P0** · 主导航：共途 · 归属：PassageModule
 
-> 实现状态（2026-11-01，TASK-017）：TASK-007 完成三组状态中的前两组（经历进度、每人通信意愿）、列表 / 详情、停泊 / 续程 / 完成 / 归档与 `PassagePolicy.canSend`；TASK-008/009/010/012/013 补齐邮局 `passage_id`、封锁、信友、回信与双城日记。TASK-014 新增故事来源的邀请、接受、拒绝、取消与创建共途；仍不提供 `POST /passages`，邀请是唯一创建入口。TASK-015 将完成改为投递链路自动判定，移除手动完成端点与按钮。TASK-016 增加从已完成/已归档共途发起的续程与新 Passage ID。TASK-017 增加信友发起新共途，复用续程链路且不新增迁移。纪念册共同手帐与通知仍未实现。邀请专项测试由 TASK-014 明确授权并限定在邀请/接受/拒绝/取消/开关范围；TASK-017 只补信友入口路径，不重复展开邀请专项矩阵。
+> 实现状态（2026-11-13）：共途状态机、参与者许可、列表 / 详情、停泊 / 恢复 / 归档、故事来源邀请与接受 / 拒绝 / 取消、`canSend` 与发送链路、共途内回信、双方各一封送达后的 `ONE_OFF` 自动完成、从已完成 / 已归档共途发起续程（新 Passage ID）、从有效信友发起新共途均已实现。只读旅程视图另见 [19-passages-2.md](19-passages-2.md)。代码见 `apps/api/src/modules/{passage,journey}/` 与 `apps/web/src/features/passages/`。
+>
+> **没有 `POST /passages`**：邀请接受是唯一创建入口（故事 / 续程 / 相遇 / 信友）；**没有手动完成端点**，完成由 Worker 判定。未实现：共途专属通知、共途举报。共同手帐是独立的书房授权（`modules/notebook/`），不由共途完成自动产生。邀请专项测试只在 TASK-014 授权范围内，不重复展开。
 
 ## PASSAGE-01 目标
 
@@ -10,7 +12,7 @@
 
 **本文件定义共途业务状态与权限，不包含邀请环节的专项测试方案。**
 
-> 实现状态（2026-10-30）：TASK-007 完成三表、6 个接口、停泊 / 续程 / 完成 / 归档与 `canSend`；TASK-008 把 `PassagePolicy.canSend` 接入邮局发送链路，并在草稿与明信片上保存可空 `passage_id`。TASK-009 让 `BlockPolicy` 叠加到 `canSend`，封锁优先于共途许可；`PassageSummaryDto.counterpart` 增加 `id` 供 Web 封锁入口使用。TASK-010 由 `PassageReader.hasCompletedPassageWith` 向信友模块提供“是否曾完成共途”的只读资格，不暴露主题或正文；共途 DTO 不携带信友状态。邀请 / 创建入口、信友发起新共途与纪念册仍未实现。
+> 边界：`PassagePolicy.canSend` 叠加 `BlockPolicy`，封锁优先于共途许可；共途 DTO 不携带信友状态；`PassageReader.hasCompletedPassageWith` 只向信友模块提供「是否曾完成共途」的只读资格，不暴露主题或正文。
 >
 > TASK-012 实现（2026-10-30）：回信能力补齐 PAS-02 的“两封均已送达”。回信必须显式引用被回应的信，一张原信最多一次回信；回信不创建共途、不改变任何一方许可，也不代表成为信友。详见 `specs/05-postcards-delivery.md` POSTCARD-09 与本文件 PASSAGE-09。
 

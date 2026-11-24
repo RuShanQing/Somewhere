@@ -164,6 +164,27 @@ export class PostcardRepository {
     });
   }
 
+  /** MEM2-08 候选：两人之间已送达且已到点的信；方向不限，正文由上层再判定。 */
+  async listDeliveredBetweenMembers(
+    firstUserId: string,
+    secondUserId: string,
+    now: Date,
+    limit: number,
+  ): Promise<Postcard[]> {
+    return this.prisma.postcard.findMany({
+      where: {
+        status: 'DELIVERED',
+        deliverAt: { lte: now },
+        OR: [
+          { senderId: firstUserId, receiverId: secondUserId },
+          { senderId: secondUserId, receiverId: firstUserId },
+        ],
+      },
+      orderBy: [{ deliveredAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
+  }
+
   async listIncoming(
     receiverId: string,
     limit: number,

@@ -112,7 +112,6 @@ const arrivalPrefix = computed(() => {
       <span class="route-line"></span>
       <span class="route-node route-node-origin"></span>
       <span v-if="status !== 'DELIVERED'" class="route-node route-node-destination"></span>
-      <span class="route-arrow"></span>
 
       <span
         v-if="status === 'IN_TRANSIT'"
@@ -137,7 +136,7 @@ const arrivalPrefix = computed(() => {
 
 <style scoped>
 .delivery-route {
-  --route-track-h: 38px;
+  --route-track-h: 100px;
   --route-node-size: 7px;
   display: flex;
   min-width: 0;
@@ -146,7 +145,7 @@ const arrivalPrefix = computed(() => {
 }
 
 .delivery-route[data-size='full'] {
-  --route-track-h: 58px;
+  --route-track-h: 110px;
   --route-node-size: 9px;
   gap: 10px;
 }
@@ -200,7 +199,8 @@ const arrivalPrefix = computed(() => {
 .route-track {
   position: relative;
   height: var(--route-track-h);
-  margin: 0 4px;
+  margin-inline: 27px;
+  background: url('../../assets/post-office/route-landscape.webp') center / 100% 100% no-repeat;
 }
 
 /* 虚线只表示「有一条邮路」，不表示进度 */
@@ -208,7 +208,7 @@ const arrivalPrefix = computed(() => {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(var(--route-track-h) * 0.75 - 0.5px);
+  top: 75%;
   height: 1px;
   background-image: repeating-linear-gradient(
     to right,
@@ -229,7 +229,7 @@ const arrivalPrefix = computed(() => {
 
 .route-node {
   position: absolute;
-  top: calc(var(--route-track-h) * 0.75);
+  top: 75%;
   width: var(--route-node-size);
   height: var(--route-node-size);
   border: 1px solid var(--ink-soft);
@@ -246,42 +246,31 @@ const arrivalPrefix = computed(() => {
   left: 100%;
 }
 
-.delivery-route[data-status='DELIVERED'] .route-node-destination {
-  border-color: var(--sage-ink);
-  background: var(--sage);
-}
-
 .delivery-route[data-status='RESTRICTED'] .route-node-destination {
   border-style: dashed;
   opacity: 0.5;
 }
 
-.route-arrow {
-  position: absolute;
-  right: 18px;
-  top: calc(var(--route-track-h) * 0.75);
-  width: 5px;
-  height: 5px;
-  border-top: 1px solid var(--muted);
-  border-right: 1px solid var(--muted);
-  opacity: 0.8;
-  transform: translateY(-50%) rotate(45deg);
-}
-
 /* 送信人：精灵图 108×156，脚底在 75% 处，正好落在线上；left 由内联百分比覆盖 */
-.route-walker {
+.route-walker,
+.route-arrival {
   position: absolute;
-  left: 50%;
-  top: 0;
-  width: calc(var(--route-track-h) * 0.6923);
-  height: var(--route-track-h);
   transform: translateX(-50%);
 }
 
-.route-walker-art {
-  display: block;
-  width: 100%;
+.route-walker {
+  top: 0;
+  width: calc(var(--route-track-h) * 0.6923);
   height: 100%;
+}
+
+.route-walker-art,
+.route-arrival-art {
+  display: block;
+  height: 100%;
+}
+
+.route-walker-art {
   background: url('../../assets/violet_mini_run_spritesheet_864x156.png') 0 0 /
     calc(var(--route-track-h) * 5.5385) var(--route-track-h) no-repeat;
   animation: delivery-route-run 0.8s steps(8) infinite;
@@ -295,18 +284,13 @@ const arrivalPrefix = computed(() => {
 
 /* 已抵达：终点不再是圆点，而是站在线上的正面薇尔莉特（8 帧 / 960ms） */
 .route-arrival {
-  position: absolute;
   left: 100%;
-  bottom: calc(var(--route-track-h) * 0.25);
+  bottom: 25%;
   width: calc(var(--route-track-h) * 0.5192);
-  height: calc(var(--route-track-h) * 0.75);
-  transform: translateX(-50%);
+  height: 75%;
 }
 
 .route-arrival-art {
-  display: block;
-  width: 100%;
-  height: 100%;
   background: url('../../assets/violet_front_happy_delivery_spritesheet_864x156.png') 0 0 /
     calc(var(--route-track-h) * 4.1538) calc(var(--route-track-h) * 0.75) no-repeat;
   animation: delivery-route-arrival 0.96s steps(8) infinite;
@@ -321,7 +305,7 @@ const arrivalPrefix = computed(() => {
 .route-hold {
   position: absolute;
   left: 50%;
-  top: calc(var(--route-track-h) * 0.75);
+  top: 75%;
   padding: 2px 7px;
   border: 1.5px solid var(--ink);
   background: var(--paper);

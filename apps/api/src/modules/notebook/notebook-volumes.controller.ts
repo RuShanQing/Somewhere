@@ -1,0 +1,131 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { CurrentUser } from '../../common/http/current-user.decorator';
+import { ErrorResponseDto } from '../../common/http/error-response.dto';
+import type { AuthenticatedUser } from '../../common/http/request.types';
+import { SessionGuard } from '../auth/guards/session.guard';
+import { AnnualVolumeService } from './annual-volume.service';
+import {
+  AnnualVolumeDetailDto,
+  AnnualVolumeDto,
+  NotebookChapterDto,
+  NotebookShelfDto,
+} from './dto/annual-volume-response.dto';
+import { ConfirmVolumeSealDto } from './dto/volume-seal.dto';
+import { VolumeSealService } from './volume-seal.service';
+
+const uuidPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
+
+@ApiTags('notebooks')
+@ApiCookieAuth()
+@Controller('memories/notebooks/spaces/:spaceId/volumes')
+@UseGuards(SessionGuard)
+export class NotebookVolumesController {
+  constructor(
+    private readonly volumes: AnnualVolumeService,
+    private readonly seals: VolumeSealService,
+  ) {}
+
+  @Get()
+  @ApiOperation({
+    summary: '书架',
+    description: '只返回当前书房成员可见的年册；统计不含草稿、隐藏内容或对方私有字段。',
+  })
+  @ApiOkResponse({ type: NotebookShelfDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  shelf(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('spaceId', uuidPipe) spaceId: string,
+  ): Promise<NotebookShelfDto> {
+    return this.volumes.shelf(user, spaceId);
+  }
+
+  @Post()
+  @ApiOperation({
+    summary: '开启本年度书册',
+    description: '年份与四个季度章节只由服务端决定；同一书房同一年重复创建被拒。',
+  })
+  @ApiCreatedResponse({ type: AnnualVolumeDto })
+  @ApiResponse({ status: 409, description: '这一年已经有一本年册', type: ErrorResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('spaceId', uuidPipe) spaceId: string,
+  ): Promise<AnnualVolumeDto> {
+    return this.volumes.create(user, spaceId);
+  }
+
+  @Get(':volumeId')
+  @ApiOperation({
+    summary: '年册目录',
+    description: '四个章节以稳定 ID 定位；跨书房、猜 ID 与非成员统一 404。',
+  })
+  @ApiOkResponse({ type: AnnualVolumeDetailDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  detail(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('spaceId', uuidPipe) spaceId: string,
+    @Param('volumeId', uuidPipe) volumeId: string,
+  ): Promise<AnnualVolumeDetailDto> {
+    return this.volumes.detail(user, spaceId, volumeId);
+  }
+
+  @Post(':volumeId/seal-confirmations')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: '确认合册版本',
+    description:
+      '只接受服务端下发的 manifestHash；两位成员对同一版本分别确认后才写入 sealedAt。单票不封存，旧版本 409。',
+  })
+  @ApiOkResponse({ type: AnnualVolumeDetailDto })
+  @ApiResponse({ status: 409, description: '版本已变化或阶段不允许合册', type: ErrorResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  async confirmSeal(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('spaceId', uuidPipe) spaceId: string,
+    @Param('volumeId', uuidPipe) volumeId: string,
+    @Body() dto: ConfirmVolumeSealDto,
+  ): Promise<AnnualVolumeDetailDto> {
+    await this.seals.confirm(user, spaceId, volumeId, dto);
+    return this.volumes.detail(user, spaceId, volumeId);
+  }
+
+  @Get(':volumeId/chapters/:chapterId')
+  @ApiOperation({
+    summary: '章节框架',
+    description: '空章返回已发布可见条目数 0；无权时不返回章节内容。',
+  })
+  @ApiOkResponse({ type: NotebookChapterDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  chapter(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('spaceId', uuidPipe) spaceId: string,
+    @Param('volumeId', uuidPipe) volumeId: string,
+    @Param('chapterId', uuidPipe) chapterId: string,
+  ): Promise<NotebookChapterDto> {
+    return this.volumes.chapter(user, spaceId, volumeId, chapterId);
+  }
+}

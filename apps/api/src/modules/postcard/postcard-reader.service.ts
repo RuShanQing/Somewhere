@@ -2,6 +2,11 @@ import { Injectable } from '@nestjs/common';
 import type { City, Postcard } from '@prisma/client';
 import { AccountService } from '../auth/account.service';
 import { CityService } from '../profile/city.service';
+import {
+  canReadPostcardBody,
+  canTreasurePostcard,
+  isPostcardBetween,
+} from './domain/visibility';
 import { PostcardRepository } from './repositories/postcard.repository';
 
 export type DiaryPostcardStatus = 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
@@ -36,6 +41,17 @@ export interface DeliveredPostcardNotice {
   postcardId: string;
   receiverId: string;
   deliveredAt: Date;
+}
+
+/** MEM2-08 珍藏引用能拿到的最小事实；正文只在当前读者仍可读时出现。 */
+export interface TreasurablePostcardRecord {
+  id: string;
+  senderId: string;
+  receiverId: string;
+  sentAt: Date;
+  deliverAt: Date;
+  deliveredAt: Date | null;
+  body: string;
 }
 
 export interface DiaryPairCandidate {
@@ -175,6 +191,87 @@ export class PostcardReader {
     return {
       left: this.toRecord(left, leftSender.nickname, leftCity),
       right: this.toRecord(right, rightSender.nickname, rightCity),
+    };
+  }
+
+  /**
+   * MEM2-08：单张明信片的珍藏资格。返回 null 表示「不可珍藏」——
+   * 不存在、第三人、未送达、未到点、RESTRICTED 全都收敛成同一个结果，调用方统一 404。
+   */
+  async readTreasurable(
+    viewerId: string,
+    counterpartId: string,
+    postcardId: string,
+    now: Date,
+  ): Promise<TreasurablePostcardRecord | null> {
+    const row = await this.postcards.findById(postcardId);
+    if (row === null || !canTreasurePostcard(viewerId, counterpartId, row, now)) {
+      return null;
+    }
+    return this.toTreasurable(row);
+  }
+
+  /** 书房里「还能珍藏」的候选：两人之间已送达、已到点且当前可读的信，按送达时间倒序。 */
+  async listTreasurableBetween(
+    viewerId: string,
+    counterpartId: string,
+    now: Date,
+    limit: number,
+  ): Promise<TreasurablePostcardRecord[]> {
+    const rows = await this.postcards.listDeliveredBetweenMembers(
+      viewerId,
+      counterpartId,
+      now,
+      limit,
+    );
+    return rows
+      .filter((row) => canTreasurePostcard(viewerId, counterpartId, row, now))
+      .map((row) => this.toTreasurable(row));
+  }
+
+  /**
+   * 读取已珍藏的引用：每条都重新判定一次当前权限。
+   *
+   * 两个条件必须同时成立，缺一即安全占位：
+   * 1. 这封信确实发生在此刻这间书房的两位成员之间（`isPostcardBetween`）；
+   * 2. 当前读者此刻仍能读它的正文（`canReadPostcardBody`：送达、到点、非 RESTRICTED、是收发者）。
+   *
+   * `counterpartId` 只能来自服务端已通过的 `NotebookVolumeAccess`，客户端无法提交；
+   * 它不重复写入侧的 `canTreasurePostcard`，只保证读取侧不依赖写入侧的唯一一道校验。
+   */
+  async resolveTreasured(
+    viewerId: string,
+    counterpartId: string,
+    postcardIds: string[],
+    now: Date,
+  ): Promise<Map<string, TreasurablePostcardRecord | null>> {
+    const resolved = new Map<string, TreasurablePostcardRecord | null>();
+    if (postcardIds.length === 0) {
+      return resolved;
+    }
+    const rows = await this.postcards.findByIds(postcardIds);
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    for (const id of postcardIds) {
+      const row = byId.get(id);
+      resolved.set(
+        id,
+        row && isPostcardBetween(row, viewerId, counterpartId) && canReadPostcardBody(viewerId, row, now)
+          ? this.toTreasurable(row)
+          : null,
+      );
+    }
+    return resolved;
+  }
+
+  private toTreasurable(row: Postcard): TreasurablePostcardRecord {
+    return {
+      id: row.id,
+      senderId: row.senderId,
+      receiverId: row.receiverId,
+      sentAt: row.sentAt,
+      deliverAt: row.deliverAt,
+      deliveredAt: row.deliveredAt,
+      body: row.body,
     };
   }
 

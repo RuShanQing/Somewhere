@@ -5,14 +5,18 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const assetsDir = resolve(root, 'apps/web/dist/assets');
 
-// 当前实测：entry 125.7 KB、JS 365.9 KB、CSS 67.6 KB。
+// 预算基线见下方 BUDGETS；当前实测由本脚本输出，最新记录见 tasks/current.md。
 // CSS 预算在 PO-UX-05 从 30 KB 调到 48 KB；TASK-LIT-06 新增完整文学首页/档案/阅读页
 // 后升到 64 KB；TASK-ENCOUNTER 新增相遇页与相遇偏好表单后升到 68 KB（scoped 样式仍按分片产出）。
 // PASS2 共途 2.0 经用户 2026-11-12 明确同意上调到 80 KB：旅程首页、双邮戳、时间轴与票根
 // 均落在 scoped 样式里，仍计入总量；已同时删除 PostcardSurface / RouteTrack 两个无引用组件。
+// MEM2-01 经用户 2026-11-14 按实测明确批准：私人手记引入 Tiptap/ProseMirror 受控富文本编辑器，
+// 落在 MemoriesView 的路由级懒加载 chunk（311.32 KB），实测 JS 总量 380.1 → 676.6 KB、
+// entry 126.4 → 126.7 KB、CSS 72.8 → 74.8 KB。首屏入口只 +0.3 KB，其他页面不加载该 chunk；
+// 因此仅上调 JS 总预算 400 → 720（实测 676.6 + 约 43 KB 余量），entry 160 与 CSS 80 保持不动。
 const BUDGETS = {
   entryKb: 160,
-  jsTotalKb: 400,
+  jsTotalKb: 720,
   cssTotalKb: 80,
 };
 

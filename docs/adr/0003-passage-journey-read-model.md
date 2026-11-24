@@ -1,6 +1,6 @@
 # 共途旅程：只读聚合层现算，不落表、不写事件
 
-共途 2.0 需要在一屏里同时回答「双方邮戳到哪了」「这一程发生过什么」「它接在哪一段之后」「能不能看一眼票根」。这四件事分别属于 Passage（状态与续程）、Postcard（投递事实）与 Memory（双城日记）三个模块，没有哪个模块单独拥有全部答案。决定：新增只读的 `journey` 模块，只依赖各领域已导出的 Reader / Service，对外提供 `/passages/:id/journey`、`/timeline`、`/lineage` 三个读端点；不新增数据表、不复制正文、不缓存、不写任何状态。
+共途 2.0 需要在一屏里同时回答「双方邮戳到哪了」「这一程发生过什么」「它接在哪一段之后」「能不能看一眼票根」。这四件事分别属于 Passage（状态与续程）、Postcard（投递事实）与 Memory（双城日记）三个模块，没有哪个模块单独拥有全部答案。决定：新增只读的 `journey` 模块，只依赖各领域已导出的 Reader / Service，对外提供 `/passages/:id/journey`、`/timeline`、`/lineage` 与列表批量摘要 `/journeys?passageIds=` 四个读端点；不新增数据表、不复制正文、不缓存、不写任何状态。
 
 ## Considered Options
 

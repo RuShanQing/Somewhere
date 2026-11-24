@@ -4,21 +4,14 @@ withDefaults(
     eyebrow?: string;
     title: string;
     description: string;
-    /** 左页边注：日期、距离、来源这类手写体小注 */
-    meta?: string[];
-    /** 工作台页头：标题收小，动作与标题同排 */
-    compact?: boolean;
+    cover?: 'post' | 'discover' | 'passages' | 'memories' | 'literature' | 'map';
   }>(),
-  { eyebrow: undefined, meta: undefined, compact: false },
+  { eyebrow: undefined, cover: undefined },
 );
 </script>
 
 <template>
-  <header class="page-header" :class="{ 'is-compact': compact }">
-    <ul v-if="meta && meta.length" class="page-meta" aria-hidden="true">
-      <li v-for="line in meta" :key="line" class="page-meta-line">{{ line }}</li>
-    </ul>
-
+  <header class="page-header" :data-cover="cover">
     <p v-if="eyebrow" class="page-eyebrow">
       <span class="eyebrow-rule" aria-hidden="true"></span>
       {{ eyebrow }}
@@ -30,6 +23,7 @@ withDefaults(
     <div v-if="$slots.actions" class="page-actions">
       <slot name="actions" />
     </div>
+    <slot name="caption" />
   </header>
 </template>
 
@@ -37,22 +31,6 @@ withDefaults(
 .page-header {
   position: relative;
   margin-bottom: 30px;
-}
-
-.page-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin-bottom: 26px;
-  color: var(--muted);
-  font-family: var(--font-kai);
-  font-size: 13.5px;
-  line-height: 1.5;
-}
-
-.page-meta-line {
-  transform: rotate(-1deg);
-  transform-origin: left center;
 }
 
 .page-eyebrow {
@@ -71,14 +49,15 @@ withDefaults(
   background: var(--line-strong);
 }
 
-.page-header h1 {
+h1 {
   margin: 16px 0 0 -1.5px;
   max-width: 24ch;
   text-wrap: balance;
+  font-family: var(--heading-font, var(--font-sans));
 }
 
 /* 标题下的一小截赭色手画线：全站固定记号 */
-.page-header h1::after {
+h1::after {
   content: '';
   display: block;
   width: 96px;
@@ -110,34 +89,46 @@ withDefaults(
   margin-top: 18px;
 }
 
-.is-compact h1 {
-  font-size: 24px;
+[data-cover='post'] { --art: url('../../assets/post-office/venezia.webp'); }
+[data-cover='discover'] { --art: url('../../assets/editorial/paris.webp'); }
+[data-cover='passages'] { --art: url('../../assets/editorial/valley.webp'); }
+[data-cover='memories'] { --art: url('../../assets/editorial/books.webp'); }
+[data-cover='literature'] { --art: url('../../assets/editorial/literary-desk.webp'); }
+[data-cover='map'] { --art: url('../../assets/editorial/rhine.webp'); }
+
+[data-cover] {
+  --veil: 90deg, var(--post-navy) 26%, var(--post-shade) 43%, transparent 89%;
+  padding: clamp(32px, 4.5vw, 62px) clamp(23px, 6vw, 90px);
+  --indigo: var(--post-apricot);
+  --heading-font: var(--post-serif);
+  background: linear-gradient(var(--veil)), var(--post-navy) var(--art) var(--crop, right 62% / 76% auto) no-repeat;
+  color: var(--post-cream);
+}
+[data-cover]::after {
+  position: absolute;
+  inset: clamp(7px, 1vw, 11px);
+  border: 1px solid var(--post-gold);
+  content: '';
+  pointer-events: none;
 }
 
-.is-compact h1::after {
-  width: 64px;
-  margin-top: 8px;
+[data-cover] h1 {
+  margin: 8px 0 0;
+  max-width: 12em;
+  font-size: clamp(32px, 4.1vw, 60px);
 }
+[data-cover='post'] h1 { font-size: clamp(56px, 6.1vw, 92px); }
+[data-cover] h1::after { display: none; }
+[data-cover] .page-eyebrow { color: var(--post-apricot); }
+[data-cover] .eyebrow-rule { background: var(--post-gold); }
+[data-cover] .page-description { max-width: 36em; color: var(--post-cream); }
+[data-cover] :slotted(.button) { background: var(--post-apricot); color: var(--post-navy); }
 
-.is-compact .page-description {
-  margin-top: 8px;
-  font-size: 12.5px;
-}
-
-/* 宽屏时页边注移到标题左侧的空白里 */
-@media (min-width: 1100px) {
-  .page-meta {
-    position: absolute;
-    left: -236px;
-    top: -2px;
-    width: 180px;
-    margin-bottom: 0;
-    text-align: right;
-    align-items: flex-end;
-  }
-
-  .page-meta-line {
-    transform-origin: right center;
+@media (max-width: 700px) {
+  [data-cover] {
+    --veil: 0deg, var(--post-navy) 5%, var(--post-shade) 49%, var(--post-haze) 95%;
+    --crop: center 65% / cover;
+    padding-top: 55px;
   }
 }
 </style>

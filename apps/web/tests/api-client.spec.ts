@@ -206,7 +206,7 @@ describe('API 客户端', () => {
     expect(captured[0]?.init.method).toBe('GET');
   });
 
-  it('个人记忆列表携带分页参数，写操作使用 JSON 与正确方法', async () => {
+  it('私人手记列表携带分页参数，写操作使用 JSON 与正确方法', async () => {
     const list = buildClient(200, { items: [] });
     await list.client.personalMemories({ limit: 5, offset: 10 });
 

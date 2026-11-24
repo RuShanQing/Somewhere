@@ -25,10 +25,26 @@ function buildConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     storySubmissionWindowDays: 7,
     passageInvitationMaxPerDay: 2,
     passageInvitationTtlDays: 7,
+    notebookInvitationMaxPerDay: 2,
+    notebookInvitationTtlDays: 7,
+    notebookVolumeGraceDays: 30,
     reportMaxPerDay: 5,
     literatureLibraryDir: '/tmp/somewhere-literature',
     literatureRotationCooldownDays: 30,
     ...overrides,
+    // Partial<AppConfig> 的展开会带上 undefined；显式收敛为配置契约的 number | null。
+    mediaUploadEnabled: overrides.mediaUploadEnabled ?? false,
+    mediaRetentionDays: overrides.mediaRetentionDays ?? null,
+    mediaTicketTtlSeconds: overrides.mediaTicketTtlSeconds ?? null,
+    mediaThumbnailWidth: overrides.mediaThumbnailWidth ?? null,
+    mediaAudioSampleRate: overrides.mediaAudioSampleRate ?? null,
+    mediaProcessingTimeoutMs: 15_000,
+    mediaStorageDir: null,
+    mediaPendingTimeoutSeconds: null,
+    mediaMaxBytesPerOwner: null,
+    mediaMaxUploadBytes: null,
+    mediaMaxInflightUploads: 4,
+    mediaOrphanMinAgeSeconds: null,
   };
 }
 

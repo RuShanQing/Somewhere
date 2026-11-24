@@ -109,6 +109,37 @@ export type DiarySummary = components['schemas']['DiarySummaryDto'];
 export type DiaryList = components['schemas']['DiaryListDto'];
 export type DiaryPostcard = components['schemas']['DiaryPostcardDto'];
 export type DiaryDetail = components['schemas']['DiaryDetailDto'];
+export type SharedSpace = components['schemas']['SharedSpaceDto'];
+export type SharedSpaceList = components['schemas']['SharedSpaceListDto'];
+export type SharedSpaceInvitation = components['schemas']['SharedSpaceInvitationDto'];
+export type SharedSpaceInvitationList = components['schemas']['SharedSpaceInvitationListDto'];
+export type CreateSharedSpaceInput = components['schemas']['CreateSharedSpaceDto'];
+export type NotebookShelf = components['schemas']['NotebookShelfDto'];
+export type AnnualVolume = components['schemas']['AnnualVolumeDto'];
+export type AnnualVolumeDetail = components['schemas']['AnnualVolumeDetailDto'];
+export type AnnualVolumeSeal = components['schemas']['AnnualVolumeSealDto'];
+export type ConfirmVolumeSealInput = components['schemas']['ConfirmVolumeSealDto'];
+export type NotebookChapter = components['schemas']['NotebookChapterDto'];
+export type NotebookEntry = components['schemas']['NotebookEntryDto'];
+export type NotebookEntryList = components['schemas']['NotebookEntryListDto'];
+export type NotebookPostcardReference = components['schemas']['NotebookPostcardReferenceDto'];
+export type NotebookPostcardCandidate = components['schemas']['NotebookPostcardCandidateDto'];
+export type NotebookPostcardCandidateList =
+  components['schemas']['NotebookPostcardCandidateListDto'];
+export type NotebookPageOrderItem = components['schemas']['NotebookPageOrderItemDto'];
+export type CreateNotebookEntryInput = components['schemas']['CreateNotebookEntryDto'];
+export type UpdateNotebookEntryInput = components['schemas']['UpdateNotebookEntryDto'];
+export type NotebookSurprise = components['schemas']['NotebookSurpriseDto'];
+export type NotebookSurpriseSummary = components['schemas']['NotebookSurpriseSummaryDto'];
+export type CreateNotebookSurpriseInput = components['schemas']['CreateNotebookSurpriseDto'];
+export type UpdateNotebookSurpriseInput = components['schemas']['UpdateNotebookSurpriseDto'];
+export type MediaUpload = components['schemas']['MediaUploadResponseDto'];
+
+export interface NotebookEntryListParams {
+  state?: 'ALL' | 'DRAFT' | 'PUBLISHED';
+  query?: string;
+  chapterId?: string;
+}
 export type NotificationTarget = components['schemas']['NotificationTargetDto'];
 export type Notification = components['schemas']['NotificationDto'];
 export type NotificationList = components['schemas']['NotificationListDto'];
@@ -308,6 +339,89 @@ export interface ApiClient {
   deletePersonalMemory(id: string): Promise<void>;
   diaries(query?: { limit?: number; offset?: number }): Promise<DiaryList>;
   diary(id: string): Promise<DiaryDetail>;
+  sharedSpaces(): Promise<SharedSpaceList>;
+  sharedSpace(id: string): Promise<SharedSpace>;
+  createSharedSpace(input: CreateSharedSpaceInput): Promise<SharedSpace>;
+  notebookInvitations(): Promise<SharedSpaceInvitationList>;
+  acceptNotebookInvitation(id: string): Promise<SharedSpace>;
+  cancelNotebookInvitation(id: string): Promise<SharedSpaceInvitation>;
+  /** 结束共同书写：任一方即可，幂等；结束后一切内容写入关闭、历史只读。 */
+  endSharedSpace(spaceId: string): Promise<SharedSpace>;
+  notebookShelf(spaceId: string): Promise<NotebookShelf>;
+  createAnnualVolume(spaceId: string): Promise<AnnualVolume>;
+  notebookVolume(spaceId: string, volumeId: string): Promise<AnnualVolumeDetail>;
+  /** 确认合册版本：只传服务端下发的 manifestHash；单票不会封存。 */
+  confirmVolumeSeal(
+    spaceId: string,
+    volumeId: string,
+    input: ConfirmVolumeSealInput,
+  ): Promise<AnnualVolumeDetail>;
+  notebookChapter(
+    spaceId: string,
+    volumeId: string,
+    chapterId: string,
+  ): Promise<NotebookChapter>;
+  listNotebookEntries(
+    spaceId: string,
+    volumeId: string,
+    params?: NotebookEntryListParams,
+  ): Promise<NotebookEntryList>;
+  createNotebookEntry(
+    spaceId: string,
+    volumeId: string,
+    input: CreateNotebookEntryInput,
+  ): Promise<NotebookEntry>;
+  notebookEntry(spaceId: string, volumeId: string, entryId: string): Promise<NotebookEntry>;
+  updateNotebookEntry(
+    spaceId: string,
+    volumeId: string,
+    entryId: string,
+    input: UpdateNotebookEntryInput,
+  ): Promise<NotebookEntry>;
+  publishNotebookEntry(
+    spaceId: string,
+    volumeId: string,
+    entryId: string,
+  ): Promise<NotebookEntry>;
+  /** 作者撤回自己已发布的书页：不删除行、不清除 sealedAt，重复撤回幂等。 */
+  withdrawNotebookEntry(
+    spaceId: string,
+    volumeId: string,
+    entryId: string,
+  ): Promise<NotebookEntry>;
+  /** 为书页创建隐藏附页：接收人由服务端推导，返回作者预览。 */
+  createNotebookSurprise(
+    spaceId: string,
+    volumeId: string,
+    entryId: string,
+    input: CreateNotebookSurpriseInput,
+  ): Promise<NotebookSurprise>;
+  /** 作者预览或接收人到期读取；未解锁 / 失权统一 404。 */
+  notebookSurprise(
+    spaceId: string,
+    volumeId: string,
+    surpriseId: string,
+  ): Promise<NotebookSurprise>;
+  /** 到期前修改载荷或解锁计划；expectedVersion 不一致返回 409。 */
+  updateNotebookSurprise(
+    spaceId: string,
+    volumeId: string,
+    surpriseId: string,
+    input: UpdateNotebookSurpriseInput,
+  ): Promise<NotebookSurprise>;
+  /** 可珍藏的邮局明信片：两人之间已送达且当前可读、且本册尚未珍藏。 */
+  listPostcardCandidates(
+    spaceId: string,
+    volumeId: string,
+  ): Promise<NotebookPostcardCandidateList>;
+  /** 单方珍藏一封明信片：只传源信 ID，入册时间与稳定序由服务端决定。 */
+  treasurePostcard(
+    spaceId: string,
+    volumeId: string,
+    postcardId: string,
+  ): Promise<NotebookPostcardReference>;
+  /** 上传私有媒体：文件字节按原始二进制流发送，fileName 走 query。 */
+  uploadMedia(file: Blob, fileName: string): Promise<MediaUpload>;
   notifications(params?: NotificationListParams): Promise<NotificationList>;
   notificationUnreadCount(): Promise<NotificationUnreadCount>;
   dismissNotification(id: string): Promise<NotificationDismissResult>;
@@ -319,8 +433,22 @@ export interface ApiClient {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
+  /** 原始字节请求体（媒体上传用），与 `body` 互斥。 */
+  rawBody?: Blob;
+  /** `rawBody` 的 Content-Type；缺省 application/octet-stream。 */
+  contentType?: string;
   headers?: Record<string, string>;
 }
+
+const NOTEBOOK_ROOT = '/api/v1/memories/notebooks';
+const spacesPath = (spaceId?: string): string =>
+  spaceId ? `${NOTEBOOK_ROOT}/spaces/${encodeURIComponent(spaceId)}` : `${NOTEBOOK_ROOT}/spaces`;
+const volumesPath = (spaceId: string, volumeId?: string): string =>
+  volumeId
+    ? `${spacesPath(spaceId)}/volumes/${encodeURIComponent(volumeId)}`
+    : `${spacesPath(spaceId)}/volumes`;
+const entriesPath = (spaceId: string, volumeId: string): string =>
+  `${volumesPath(spaceId, volumeId)}/entries`;
 
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const baseUrl = (options.baseUrl ?? '').replace(/\/$/, '');
@@ -331,7 +459,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       Accept: 'application/json',
       ...(init.headers ?? {}),
     };
-    if (init.body !== undefined) {
+    if (init.rawBody !== undefined) {
+      headers['Content-Type'] = init.contentType ?? 'application/octet-stream';
+    } else if (init.body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
 
@@ -339,7 +469,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       method: init.method ?? 'GET',
       headers,
       credentials: 'include',
-      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+      ...(init.rawBody !== undefined
+        ? { body: init.rawBody }
+        : init.body !== undefined
+          ? { body: JSON.stringify(init.body) }
+          : {}),
     });
 
     if (response.status === 204) {
@@ -600,6 +734,91 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     diaries: (query) => request<DiaryList>(withQuery('/api/v1/memories/diaries', query)),
     diary: (id) =>
       request<DiaryDetail>(`/api/v1/memories/diaries/${encodeURIComponent(id)}`),
+    sharedSpaces: () => request<SharedSpaceList>(spacesPath()),
+    sharedSpace: (id) => request<SharedSpace>(spacesPath(id)),
+    createSharedSpace: (input) =>
+      request<SharedSpace>(spacesPath(), { method: 'POST', body: input }),
+    notebookInvitations: () =>
+      request<SharedSpaceInvitationList>(`${NOTEBOOK_ROOT}/invitations`),
+    acceptNotebookInvitation: (id) =>
+      request<SharedSpace>(
+        `${NOTEBOOK_ROOT}/invitations/${encodeURIComponent(id)}/accept`,
+        { method: 'POST' },
+      ),
+    cancelNotebookInvitation: (id) =>
+      request<SharedSpaceInvitation>(
+        `${NOTEBOOK_ROOT}/invitations/${encodeURIComponent(id)}/cancel`,
+        { method: 'POST' },
+      ),
+    endSharedSpace: (spaceId) =>
+      request<SharedSpace>(`${spacesPath(spaceId)}/end`, { method: 'POST' }),
+    notebookShelf: (spaceId) => request<NotebookShelf>(volumesPath(spaceId)),
+    createAnnualVolume: (spaceId) =>
+      request<AnnualVolume>(volumesPath(spaceId), { method: 'POST' }),
+    notebookVolume: (spaceId, volumeId) =>
+      request<AnnualVolumeDetail>(volumesPath(spaceId, volumeId)),
+    confirmVolumeSeal: (spaceId, volumeId, input) =>
+      request<AnnualVolumeDetail>(`${volumesPath(spaceId, volumeId)}/seal-confirmations`, {
+        method: 'POST',
+        body: input,
+      }),
+    notebookChapter: (spaceId, volumeId, chapterId) =>
+      request<NotebookChapter>(
+        `${volumesPath(spaceId, volumeId)}/chapters/${encodeURIComponent(chapterId)}`,
+      ),
+    listNotebookEntries: (spaceId, volumeId, params) =>
+      request<NotebookEntryList>(withQuery(entriesPath(spaceId, volumeId), params)),
+    createNotebookEntry: (spaceId, volumeId, input) =>
+      request<NotebookEntry>(entriesPath(spaceId, volumeId), { method: 'POST', body: input }),
+    notebookEntry: (spaceId, volumeId, entryId) =>
+      request<NotebookEntry>(`${entriesPath(spaceId, volumeId)}/${encodeURIComponent(entryId)}`),
+    updateNotebookEntry: (spaceId, volumeId, entryId, input) =>
+      request<NotebookEntry>(
+        `${entriesPath(spaceId, volumeId)}/${encodeURIComponent(entryId)}`,
+        { method: 'PATCH', body: input },
+      ),
+    publishNotebookEntry: (spaceId, volumeId, entryId) =>
+      request<NotebookEntry>(
+        `${entriesPath(spaceId, volumeId)}/${encodeURIComponent(entryId)}/publish`,
+        { method: 'POST' },
+      ),
+    withdrawNotebookEntry: (spaceId, volumeId, entryId) =>
+      request<NotebookEntry>(
+        `${entriesPath(spaceId, volumeId)}/${encodeURIComponent(entryId)}/withdraw`,
+        { method: 'POST' },
+      ),
+    createNotebookSurprise: (spaceId, volumeId, entryId, input) =>
+      request<NotebookSurprise>(
+        `${entriesPath(spaceId, volumeId)}/${encodeURIComponent(entryId)}/surprises`,
+        { method: 'POST', body: input },
+      ),
+    notebookSurprise: (spaceId, volumeId, surpriseId) =>
+      request<NotebookSurprise>(
+        `${volumesPath(spaceId, volumeId)}/surprises/${encodeURIComponent(surpriseId)}`,
+      ),
+    updateNotebookSurprise: (spaceId, volumeId, surpriseId, input) =>
+      request<NotebookSurprise>(
+        `${volumesPath(spaceId, volumeId)}/surprises/${encodeURIComponent(surpriseId)}`,
+        { method: 'PATCH', body: input },
+      ),
+    listPostcardCandidates: (spaceId, volumeId) =>
+      request<NotebookPostcardCandidateList>(
+        `${volumesPath(spaceId, volumeId)}/postcard-candidates`,
+      ),
+    treasurePostcard: (spaceId, volumeId, postcardId) =>
+      request<NotebookPostcardReference>(
+        `${volumesPath(spaceId, volumeId)}/postcard-references`,
+        { method: 'POST', body: { postcardId } },
+      ),
+    uploadMedia: (file, fileName) =>
+      request<MediaUpload>(
+        `/api/v1/media/uploads/stream?fileName=${encodeURIComponent(fileName)}&copyrightConfirmed=true`,
+        {
+          method: 'POST',
+          rawBody: file,
+          contentType: file.type || 'application/octet-stream',
+        },
+      ),
     notifications: (params) => request<NotificationList>(withQuery('/api/v1/notifications', params)),
     notificationUnreadCount: () =>
       request<NotificationUnreadCount>('/api/v1/notifications/unread-count'),
@@ -617,6 +836,14 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     roleChanges: (params) =>
       request<RoleChangeList>(withQuery('/api/v1/admin/role-changes', params)),
   };
+}
+
+/** 私有媒体字节 URL：只拼稳定 mediaId 与可选上下文，绝不携带私有坐标或凭据。 */
+export function mediaAssetUrl(
+  mediaId: string,
+  context: { entryId?: string; surpriseId?: string; variant?: 'original' | 'thumbnail' } = {},
+): string {
+  return withQuery(`/api/v1/media/assets/${encodeURIComponent(mediaId)}/bytes`, context);
 }
 
 /** 只拼接字符串 / 数字查询参数；空字符串与 undefined 视为未提供。 */

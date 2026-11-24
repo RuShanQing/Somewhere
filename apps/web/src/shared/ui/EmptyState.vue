@@ -15,19 +15,6 @@ defineProps<{
 </template>
 
 <style scoped>
-.empty-title {
-  font-family: var(--font-kai);
-  font-size: 15px;
-  color: var(--ink);
-}
-
-.empty-description {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.8;
-}
-
 .empty-hint {
   margin-top: 6px;
   color: var(--muted);

@@ -6,7 +6,6 @@ defineProps<{ active: 'stories' | 'literature' | 'map' | 'encounters' }>();
   <nav class="discover-nav" aria-label="发现分栏">
     <RouterLink
       class="discover-nav-link"
-      :class="{ 'is-active': active === 'stories' }"
       :aria-current="active === 'stories' ? 'page' : undefined"
       :to="{ name: 'discover' }"
     >
@@ -14,7 +13,6 @@ defineProps<{ active: 'stories' | 'literature' | 'map' | 'encounters' }>();
     </RouterLink>
     <RouterLink
       class="discover-nav-link"
-      :class="{ 'is-active': active === 'literature' }"
       :aria-current="active === 'literature' ? 'page' : undefined"
       :to="{ name: 'literature' }"
     >
@@ -22,7 +20,6 @@ defineProps<{ active: 'stories' | 'literature' | 'map' | 'encounters' }>();
     </RouterLink>
     <RouterLink
       class="discover-nav-link"
-      :class="{ 'is-active': active === 'map' }"
       :aria-current="active === 'map' ? 'page' : undefined"
       :to="{ name: 'map' }"
     >
@@ -30,7 +27,6 @@ defineProps<{ active: 'stories' | 'literature' | 'map' | 'encounters' }>();
     </RouterLink>
     <RouterLink
       class="discover-nav-link"
-      :class="{ 'is-active': active === 'encounters' }"
       :aria-current="active === 'encounters' ? 'page' : undefined"
       :to="{ name: 'encounters' }"
     >
@@ -56,15 +52,12 @@ defineProps<{ active: 'stories' | 'literature' | 'map' | 'encounters' }>();
   transition: color var(--dur-1) var(--ease-out);
 }
 
-.discover-nav-link:hover {
+.discover-nav-link:hover,
+.discover-nav-link[aria-current] {
   color: var(--ink);
 }
 
-.discover-nav-link.is-active {
-  color: var(--ink);
-}
-
-.discover-nav-link.is-active::after {
+.discover-nav-link[aria-current]::after {
   content: '';
   position: absolute;
   left: 0;

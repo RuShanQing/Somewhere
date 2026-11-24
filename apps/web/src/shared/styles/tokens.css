@@ -39,6 +39,19 @@
   --font-kai: 'Kaiti SC', 'STKaiti', 'KaiTi', 'Songti SC', serif;
   --font-mono: 'SF Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, 'Roboto Mono', monospace;
 
+  /* 邮局首页与信纸的复古表面 */
+  --post-navy: #192a39;
+  --post-shade: #192a39e0;
+  --post-haze: #192a3940;
+  --post-cream: #fff4df;
+  --post-paper: #f5eddf;
+  --post-gold: #b99a61;
+  --post-parchment: #f1e4c9;
+  --post-lavender: #ebdce8;
+  --post-violet: #654967;
+  --post-apricot: #edc28d;
+  --post-serif: 'Songti SC', 'Noto Serif CJK SC', 'SimSun', Georgia, serif;
+
   /* 版式 */
   --gutter: clamp(20px, 4vw, 60px);
   --main-left: 300px;
@@ -60,9 +73,9 @@
 }
 
 /*
- * 邮局作用域：邮局视图根节点挂 data-surface="post-office" 后，子树里沿用赭色的
- * 记号（标题手画线、计数、链接下划线）统一换到鼠尾草绿。未挂载时全站取值不变。
- * 挂载点由 PO-UX-02 的邮局布局负责，本任务只定义钩子。
+ * 邮局可选作用域钩子：若某视图根节点挂 data-surface="post-office"，子树里沿用赭色的
+ * 记号（标题手画线、计数、链接下划线）会换到鼠尾草绿；未挂载时全站取值不变。
+ * 当前没有视图挂载该属性——邮局的绿色由组件 scoped 样式直接引用 --sage*。
  */
 [data-surface='post-office'] {
   --ochre: var(--sage);

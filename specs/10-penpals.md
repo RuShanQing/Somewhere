@@ -2,7 +2,7 @@
 
 **优先级：P0** · 主导航：共途 · 归属：PenpalModule
 
-> 实现状态（2026-11-01）：TASK-010 已实现双方分别同意、聚合状态、列表、撤销/拒绝、封锁优先、与邮局收件人的最小接入；TASK-014 已实现故事来源的共途邀请/创建；TASK-017 已实现信友发起新共途（复用续程链路）。**未实现**信友专属暂停、通知、纪念册。
+> 实现状态（2026-11-13）：双方分别同意、聚合状态、三组列表、撤销 / 拒绝、封锁优先、邮局收件人接入、从有效信友发起新共途（复用续程链路）均已实现。代码见 `apps/api/src/modules/penpal/` 与 `apps/web/src/features/penpals/`。**未实现**：信友专属暂停、信友专属通知、纪念册联动。
 
 ## PENPAL-01 定义
 
@@ -65,7 +65,7 @@
 - 任一方向封锁 403 `CONTACT_BLOCKED`；
 - 重复同意 200，不新增行、不改变 `consented_at`；
 - 撤销不存在的记录 204；
-- 响应只含 `counterpart{id,nickname,city}` 与分组，不含 email、角色、接信状态、对方同意状态或日期；
+- 响应只含 `counterpart{id,nickname,city,avatar}` 与分组，不含 email、角色、接信状态、对方同意状态或日期；
 - 其他领域只调用 `PenpalPolicy.canContinueContact`，不直接读同意表判断。
 
 ## PENPAL-05 邮局接入

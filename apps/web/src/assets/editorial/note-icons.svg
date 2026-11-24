@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+  <symbol id="heading" viewBox="0 0 24 24"><path d="M10 3 6 21m12-18-4 18M4 9h16M3 15h16"/></symbol>
+  <symbol id="attachment" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.5" fill="currentColor" stroke="none"/><path d="m3 17 5-5 4 4 3-3 6 5"/></symbol>
+  <symbol id="bold" viewBox="0 0 24 24"><path stroke-width="2.8" d="M7 20V4h6a4 4 0 0 1 0 8H7m6 0h1a4 4 0 0 1 0 8H7"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><path stroke-width="3" d="M6 12h.01M12 12h.01M18 12h.01"/></symbol>
+  <symbol id="voice" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3"/></symbol>
+  <symbol id="save" viewBox="0 0 24 24"><path fill="currentColor" d="m4 4 16 8-16 8 3-8z"/><path stroke="var(--post-navy)" d="M7 12h8"/></symbol>
+</svg>

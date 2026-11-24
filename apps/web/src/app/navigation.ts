@@ -35,11 +35,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'memories',
     label: '纪念册',
     to: '/memories',
-    description: '双城日记、共同手帐、个人记忆',
+    description: '双城日记、私人手记、共同手帐',
     requiresAuth: true,
   },
 ] as const;
 
 export function isActiveNavItem(item: NavItem, currentPath: string): boolean {
-  return currentPath === item.to || currentPath.startsWith(`${item.to}/`);
+  const section = currentPath.split('/')[1];
+  return section === item.key
+    || (item.key === 'post-office' && section === 'postcards')
+    || (item.key === 'passages' && section === 'penpals');
 }

@@ -92,11 +92,6 @@ const statusHint = computed(() => cardStatusHint(props.passage));
   text-decoration: none;
 }
 
-.passage-main:focus-visible {
-  outline: 2px solid var(--indigo);
-  outline-offset: 2px;
-}
-
 .passage-compose {
   margin-top: 10px;
 }
@@ -114,24 +109,16 @@ const statusHint = computed(() => cardStatusHint(props.passage));
   letter-spacing: 0.04em;
 }
 
-.passage-kind-badge {
+.passage-kind-badge,
+.passage-keepsake-tag {
   padding: 2px 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  color: var(--muted);
   font-size: 0.78rem;
 }
 
 .passage-continuation {
   color: var(--muted);
-  font-size: 0.78rem;
-}
-
-.passage-keepsake-tag {
-  padding: 2px 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  color: var(--ink-soft);
   font-size: 0.78rem;
 }
 

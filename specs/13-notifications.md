@@ -2,13 +2,7 @@
 
 **优先级：来信通知 P0；细化设置 P1** · 归属：NotificationModule
 
-> TASK-019 实现状态（2026-11-01）：已实现 `POSTCARD_DELIVERED` 最小切片——`notifications` 表、`GET /notifications`、`GET /notifications/unread-count`、`POST /notifications/:id/dismiss`、Worker 投递后派生同步、`/notifications` 页面与页头未读红点。**未实现**：`STORY_REVIEW_DECIDED`、`ACCOUNT_SECURITY`、通知偏好、邮件发送、批量已读、实时推送。详见 NOTICE-06。
->
-> TASK-022 实现（2026-11-02）：`STORY_REVIEW_DECIDED` 由独立 Writer 模块在审核事务提交后即时写入，Worker 按最近 7 天对账补发；第 20 次迁移只增加两个枚举值与一个索引。详见第 7 节。
->
-> TASK-023 实现（2026-11-05）：`ACCOUNT_SECURITY` 在「登录顶替旧会话」后即时写入，不补发；第 21 次迁移只增加两个枚举值。详见第 8 节。
->
-> TASK-025 实现（2026-11-05）：`POSTCARD_RESTRICTED` 在私人明信片被裁决受限后通知发件人，不补发；与举报证据流程配套。详见第 9 节。
+> 实现状态（2026-11-13）：四类通知均已实现——`POSTCARD_DELIVERED`（Worker 投递后派生同步）、`STORY_REVIEW_DECIDED`（独立 Writer 审核事务后即时写入 + 7 天补发）、`ACCOUNT_SECURITY`（登录顶替旧会话）、`POSTCARD_RESTRICTED`（私人明信片受限裁决）。含 `notifications` 表、列表 / 未读数 / 标记已处理、`/notifications` 页面与页头未读红点。代码见 `apps/api/src/modules/notification/` 与 `apps/web/src/features/notifications/`。**未实现**：通知偏好、邮件发送、批量已读、实时推送。各类型的写入与幂等细节见第 6–9 节。
 
 ## NOTICE-01 目标
 
@@ -113,7 +107,7 @@
 
 ## 7. TASK-022 审核结论通知（已实现）
 
-> 2026-11-02 完成实现与验收。范围仅限 `STORY_REVIEW_DECIDED`；`ACCOUNT_SECURITY` 与通知偏好仍未实现。
+> 2026-11-02 完成实现与验收。该次范围仅限 `STORY_REVIEW_DECIDED`；`ACCOUNT_SECURITY` 与 `POSTCARD_RESTRICTED` 已分别由 TASK-023 / TASK-025 补齐（见第 8、9 节）；通知偏好仍未实现。
 
 ### 7.1 触发与覆盖
 
@@ -151,7 +145,7 @@
 - 补发：`StoryReviewReader.listReviewActionsBetween` 只返回动作 ID、故事 ID、作者 ID、动作与时间；Worker 与 `run-delivery-once` 按 7 天窗口对账。
 - 读取：`NotificationService.syncStoryReviewDecisions()` 使用与即时写入相同的唯一键，重复扫描不产生第二条。
 - Web：`STORY_REVIEW_DECIDED` 文案为「你的城市故事有了结果」，`STORY` 目标统一链接 `/discover/mine`。
-- 契约：路径数仍 54；`NotificationKind` 与 `NotificationTargetType` 各增加一个值，客户端重新生成。
+- 契约：当时路径数 54（当前 91，见 `apps/api/openapi.json`）；`NotificationKind` 与 `NotificationTargetType` 各增加一个值，客户端重新生成。
 - 仍未实现：通知偏好、邮件、实时推送、批量已读、审核详情展示。
 
 ## 8. TASK-023 账号安全通知（已实现）
@@ -184,7 +178,7 @@
 - 首次登录、主动退出后再登录、旧会话已过期都不产生通知；
 - 通知写入失败时登录仍成功、旧会话仍被撤销；
 - 响应与数据库行不含 email、会话值、IP、UA、设备或城市；
-- 契约路径数仍 54，`NotificationKind` 含 `ACCOUNT_SECURITY`、`NotificationTargetType` 含 `ACCOUNT`；
+- 当时契约路径 54（当前 91），`NotificationKind` 含 `ACCOUNT_SECURITY`、`NotificationTargetType` 含 `ACCOUNT`；
 - 既有送达通知、审核结论通知、邮局、角色与认证测试全部保持通过。
 
 ### 8.5 实现记录（TASK-023）
@@ -201,7 +195,7 @@
 
 ### 9.1 触发与边界
 
-- 唯一触发源：私人明信片举报被裁决为 `RESTRICT_POSTCARD`（见 `specs/12` SAFETY-11）；
+- 唯一触发源：私人明信片举报被裁决为 `RESTRICT_POSTCARD`（见 [12-safety-and-moderation.md](12-safety-and-moderation.md) SAFETY-11）；
 - 只通知**被处置内容的发件人**；举报人、其他参与者与公众都不收到；
 - 只说明「一张明信片因安全处理已受限」，不包含举报人、举报原因、证据片段、正文或工作人员身份；
 - 不补发：一次处置只通知一次，失败只记日志。
@@ -217,4 +211,4 @@
 - 处置后发件人恰好一条，举报人零条；
 - 重复裁决 409 时不新增通知；
 - 通知与响应不含 email、举报人、原因、正文或会话；
-- 契约：`NotificationKind` 含 `POSTCARD_RESTRICTED`，路径数 55。
+- 契约：`NotificationKind` 含 `POSTCARD_RESTRICTED`；当时路径数 55（当前 91）。

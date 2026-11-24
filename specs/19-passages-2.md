@@ -2,7 +2,7 @@
 
 **优先级：P0 / P1 分项（见 PASSAGE2-02）** · 主导航：共途 · 归属：`PassageModule` + 新增只读 `JourneyModule` + Web `features/passages`
 
-> 实现状态（2026-11-13）：已按 PASS2-01…08 实施并验收（证据见 `tasks/current.md` §31）。本文件只定义共途 2.0 的只读呈现与入口组织；不改变 [09-shared-passage.md](09-shared-passage.md) 已实现的状态机、通信许可与投递规则。凡与本文件冲突之处，以 09 的业务状态定义为准。
+> 实现状态（2026-11-13）：已按 PASS2-01…08 实施并验收（证据见 `tasks/archive/PASS2-08.md` 与 `artifacts/verification/PASS2-08/`）。本文件只定义共途 2.0 的只读呈现与入口组织；不改变 [09-shared-passage.md](09-shared-passage.md) 已实现的状态机、通信许可与投递规则。凡与本文件冲突之处，以 09 的业务状态定义为准。
 
 ## PASSAGE2-01 术语边界
 
@@ -206,6 +206,7 @@
 | GET | `/api/v1/passages/:id/journey` | 双邮戳、`canSend`、`diaryAvailability`、票根与续程摘要 |
 | GET | `/api/v1/passages/:id/timeline?cursor=&limit=` | 权限过滤后的关键事件，游标分页 |
 | GET | `/api/v1/passages/:id/lineage?cursor=&limit=` | 真实续程关联，逐段鉴权 |
+| GET | `/api/v1/journeys?passageIds=` | 列表页卡片批量摘要（只读、逐段鉴权） |
 
 扩展：`GET /api/v1/invitations?state=PENDING|CLOSED`。
 

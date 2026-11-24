@@ -1,0 +1,183 @@
+<!doctype html>
+<!-- SOMEWHERE 邮局独立前端原型，使用虚构的本页状态。 -->
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#192a39">
+  <title>邮局 · SOMEWHERE</title>
+  <link rel="stylesheet" href="./post-office.css">
+  <script src="./post-office.js" defer></script>
+</head>
+<body id="top">
+  <a href="#main" class="skip-link">跳到邮局内容</a>
+  <header class="masthead">
+    <div class="masthead-inner wrap">
+      <a class="brand" href="#top" aria-label="SOMEWHERE 邮局首页">
+        <span class="brand-mark" aria-hidden="true"><i class="mini-envelope"></i></span>
+        <span>SOMEWHERE</span>
+      </a>
+      <nav class="main-nav" aria-label="主导航">
+        <a href="#top" aria-current="page">邮局</a>
+        <a href="/discover">发现</a>
+        <a href="/passages">共途</a>
+        <a href="/memories">纪念册</a>
+      </nav>
+      <div class="home-city" aria-label="我的城市：维也纳">
+        <span class="pin" aria-hidden="true"></span>
+        维也纳 <i lang="de">Wien</i>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="post-office-title">
+      <img class="hero-image" src="../../../assets/post-office/venezia.webp" alt="" fetchpriority="high" width="1138" height="808">
+      <span class="hero-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <div class="hero-content">
+        <div class="hero-eyebrow" lang="en"><span aria-hidden="true">✦</span> Post Office</div>
+        <h1 id="post-office-title">邮局</h1>
+        <p>有些话，值得慢慢抵达。</p>
+        <button class="button button-apricot" type="button" data-new-draft>
+          写明信片 <span aria-hidden="true">↗</span>
+        </button>
+      </div>
+      <div class="hero-credit" aria-hidden="true">
+        <span lang="it">Venezia</span><small>意大利 · 威尼斯</small>
+      </div>
+    </section>
+
+    <div class="desk">
+      <section class="inbox" id="inbox" aria-labelledby="inbox-title">
+        <div class="section-heading">
+          <h2 id="inbox-title">新来信</h2>
+          <span class="count count-violet" id="inbox-count" aria-live="polite">2 封未拆封</span>
+        </div>
+        <button type="button" class="incoming-feature" id="featured-letter" aria-label="拆开来信" aria-describedby="featured-title" data-letter="elise">
+          <span class="envelope-stage" aria-hidden="true">
+            <span class="envelope">
+              <span class="envelope-flap"></span>
+              <span class="envelope-bottom"></span>
+              <span class="envelope-ranking">PAR AVION</span>
+              <span class="seal"><span>✿</span></span>
+            </span>
+            <span class="postage"><img src="./art/viola.webp" alt="" width="136" height="105"><small>POSTE · 25</small></span>
+          </span>
+          <span class="featured-copy">
+            <span class="letter-date"><span class="ink-dot"></span> <time datetime="2026-11-23">11 月 23 日送达</time></span>
+            <span class="letter-title" id="featured-title">威尼斯来信</span>
+            <span class="letter-from">寄件人 · 艾琳</span>
+            <span class="button button-navy"><span id="featured-action">拆开来信</span> <span aria-hidden="true">→</span></span>
+          </span>
+        </button>
+        <button type="button" class="incoming-row" aria-label="拆开来自里昂的来信" data-letter="nora">
+          <span class="row-envelope" aria-hidden="true"><i class="mini-envelope"></i></span>
+          <span class="row-title">里昂来信<small>寄件人 · 诺拉</small></span>
+          <span class="row-status"><time datetime="2026-11-21">11 月 21 日</time><span id="second-letter-status">未拆封</span></span>
+          <span class="row-action" aria-hidden="true"><span id="second-letter-action">拆开</span> →</span>
+        </button>
+      </section>
+
+      <section class="transit" aria-labelledby="transit-title">
+        <div class="section-heading">
+          <h2 id="transit-title">正在路上</h2>
+          <span class="count count-sage">2 封在途</span>
+        </div>
+        <div class="route-board">
+          <div class="route-tabs" role="group" aria-label="选择在途信件">
+            <button type="button" data-route="paris" aria-pressed="true">寄往巴黎</button>
+            <button type="button" data-route="prague" aria-pressed="false">寄往布拉格</button>
+          </div>
+          <figure class="route-figure" aria-label="象征性邮路">
+            <canvas id="route-illustration" aria-hidden="true" width="500" height="166"></canvas>
+            <figcaption class="route-cities"><span>维也纳 <i lang="de">Wien</i></span><span><i id="destination-roman" lang="fr">Paris</i> <span id="destination">巴黎</span></span></figcaption>
+          </figure>
+          <div class="route-footer" aria-live="polite">
+            <div><span class="route-caption">预计送达</span> <time id="arrival" datetime="2026-11-26">11 月 26 日</time></div>
+            <span class="route-note">象征性邮路</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="drafts" id="drafts" aria-labelledby="drafts-title">
+      <div class="section-heading">
+        <h2 id="drafts-title">继续写信</h2>
+        <span class="count" id="draft-count">2 份草稿</span>
+        <button class="button button-outline" type="button" data-new-draft><span aria-hidden="true">＋</span> 新草稿</button>
+      </div>
+      <div class="draft-list" id="draft-list"></div>
+      <template id="draft-template">
+        <article class="draft">
+          <div class="draft-paper" aria-hidden="true"><span></span></div>
+          <div class="draft-copy">
+            <p class="draft-meta"><span class="draft-recipient"></span> <time></time></p>
+            <h3></h3>
+            <p class="draft-preview"></p>
+          </div>
+          <button type="button" class="draft-open"><span>续写</span> <span aria-hidden="true">↗</span></button>
+        </article>
+      </template>
+    </section>
+
+    <footer class="footer">
+      <span lang="en">SOMEWHERE</span><a href="#top">回到顶部 ↑</a>
+    </footer>
+  </main>
+
+  <dialog class="modal reader" id="reader" aria-labelledby="reader-title">
+    <div class="modal-bar">
+      <span class="modal-kicker"><i class="mini-envelope" aria-hidden="true"></i> 来信</span>
+      <button class="close" type="button" data-close aria-label="关闭来信" autofocus>×</button>
+    </div>
+    <div class="letter-scene" aria-hidden="true">
+      <div class="scene-envelope">
+        <div class="scene-flap"></div>
+        <div class="scene-sheet"></div>
+        <div class="scene-bottom"></div>
+        <div class="seal"><span>✿</span></div>
+      </div>
+    </div>
+    <article class="reader-paper">
+      <div class="reader-postage postage" aria-hidden="true"><img src="./art/viola.webp" alt="" width="136" height="105"><small>POSTE · 25</small></div>
+      <p class="reader-meta" id="reader-meta"></p>
+      <h2 id="reader-title"></h2>
+      <p class="reader-body" id="reader-body"></p>
+      <p class="reader-signature" id="reader-signature"></p>
+    </article>
+  </dialog>
+
+  <dialog class="modal composer" id="composer" aria-labelledby="composer-title">
+    <form id="draft-form">
+      <div class="modal-bar">
+        <span class="modal-kicker"><i class="mini-envelope" aria-hidden="true"></i> 草稿</span>
+        <button class="close" type="button" data-close aria-label="关闭编辑器">×</button>
+      </div>
+      <div class="composer-main">
+        <h2 id="composer-title">写明信片</h2>
+        <label for="recipient">收件人</label>
+        <select name="recipient" id="recipient">
+          <option value="">稍后填写</option>
+          <option value="艾琳">艾琳 · 威尼斯</option>
+          <option value="诺拉">诺拉 · 里昂</option>
+          <option value="露西">露西 · 巴黎</option>
+          <option value="米拉">米拉 · 布拉格</option>
+        </select>
+        <div class="body-label"><label for="draft-body">明信片正文</label><output for="draft-body" id="draft-length">0 / 2000</output></div>
+        <textarea name="body" id="draft-body" rows="6" maxlength="2000" placeholder="写下你想寄去远方的话…" aria-describedby="draft-error" required></textarea>
+        <p class="draft-error" id="draft-error" hidden>请写下一点内容，再保存草稿。</p>
+        <div class="composer-actions">
+          <button class="button button-navy" type="submit">保存草稿 <span aria-hidden="true">→</span></button>
+        </div>
+        <div class="discard-prompt" id="discard-prompt" hidden>
+          <p>草稿有未保存的修改。</p>
+          <button type="button" class="button button-outline" id="discard">放弃修改</button>
+          <button type="button" class="button button-navy" id="keep-editing">继续编辑</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

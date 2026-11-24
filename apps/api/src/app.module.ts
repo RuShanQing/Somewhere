@@ -8,8 +8,10 @@ import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { EncounterModule } from './modules/encounter/encounter.module';
 import { HealthModule } from './modules/health/health.module';
 import { LiteratureModule } from './modules/literature/literature.module';
+import { MediaModule } from './modules/media/media.module';
 import { MemoryModule } from './modules/memory/memory.module';
 import { NotificationModule } from './modules/notification/notification.module';
+import { NotebookModule } from './modules/notebook/notebook.module';
 import { JourneyModule } from './modules/journey/journey.module';
 import { PassageModule } from './modules/passage/passage.module';
 import { PenpalModule } from './modules/penpal/penpal.module';
@@ -34,7 +36,9 @@ import { PrismaModule } from './prisma/prisma.module';
     PassageModule,
     JourneyModule,
     PenpalModule,
+    MediaModule,
     MemoryModule,
+    NotebookModule,
     NotificationModule,
     HealthModule,
   ],

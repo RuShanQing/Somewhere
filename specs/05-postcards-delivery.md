@@ -3,17 +3,9 @@
 **优先级：P0** · 归属：PostcardModule + DeliveryModule  
 本规范是时间、权限、状态的**核心事实源**。
 
-> 实现状态（2026-10-28，TASK-004）：已实现文字草稿 CRUD、发送事务、Haversine + `min(7200, 720 + ceil(D*60/150))` 延迟、城市快照、`IN_TRANSIT → DELIVERED` Worker、草稿/幂等键防重复、在途正文保密与每日 10 张上限。
+> 实现状态（2026-11-13）：文字草稿 CRUD、发送事务、Haversine 距离延迟、城市快照、`IN_TRANSIT → DELIVERED` Worker、幂等键防重复、每日 10 张上限、在途正文保密均已实现；`postcard_drafts` 与 `postcards` 都带可空 `passage_id` / `reply_to_postcard_id`，共途内回信与引用、封锁拦截、送达通知、双城日记生成、`RESTRICT_POSTCARD` 受限写入也都已接入投递链路。
 >
-> TASK-004 的明确边界：收件人来自服务端环境变量白名单（`POSTCARD_DEMO_RECIPIENT_EMAILS`），不是正式共途/信友关系；未实现回信、`passage_id`、`reply_to_postcard_id`、模板、通知、审核/封锁处置。`RESTRICTED` 已保留为枚举并拒绝正文，但当前没有写入路径。Worker 只负责投递，不生成通知。上述边界中的 `passage_id`、回信与 `reply_to_postcard_id` 已分别由 TASK-008 / TASK-012 实现。
->
-> TASK-008 实现状态（2026-10-29）：`postcard_drafts` 与 `postcards` 增加可空 `passage_id`；带 `passageId` 的草稿由服务端把收件人解析为共途对方，发送时强制 `PassagePolicy.canSend`（停泊 / 关闭 / 非 ACTIVE 返回 409）。无 `passageId` 的草稿继续走演示白名单，TASK-004 行为不变。回信已由 TASK-012 实现，通知与审核处置仍未实现。
->
-> TASK-009 实现状态（2026-10-29）：新增 `user_blocks` 与最小封锁接口。默认收件人与共途收件人排除被封锁者；草稿创建/修改指向被封锁者返回 403 `CONTACT_BLOCKED`；发送前先判封锁（403），再判共途许可（409）；不创建明信片、不消耗草稿或每日额度。封锁不删除历史，已送达信件的读取权不变。
->
-> TASK-010 实现状态（2026-10-30）：默认收件人来源扩展为「演示白名单 ∪ 当前 `ACTIVE` 信友」。信友由 `PenpalReader.listActiveCounterpartIds` 提供，已排除任一方向封锁；撤销或封锁后下一次收件人列表与发送立即失效。未新增 `penpal_id` 草稿字段，发送事务、距离延迟、幂等、每日上限与在途保密规则不变。
->
-> TASK-012 实现（2026-10-30）：新增共途内回信能力与 `reply_to_postcard_id`。回信只允许针对「已送达、属于共途、自己是收件人」的信；收件人与 `passageId` 由服务端从原信推导；一张原信最多一次回信。详见 POSTCARD-09。双城日记仍不在本文件范围。
+> 收件人来源 = 「`POSTCARD_DEMO_RECIPIENT_EMAILS` 演示白名单 ∪ 当前 `ACTIVE` 信友」，带 `passageId` 时由服务端解析为共途对方；不开放用户搜索。发送前先判封锁（403 `CONTACT_BLOCKED`）再判 `canSend`（409），失败不写 `postcards`、不消耗草稿与每日额度。Worker 投递后派生通知与共途完成对账，重复扫描只投递一次。代码见 `apps/api/src/modules/{postcard,delivery}/`、`apps/api/src/worker/`、`apps/api/src/modules/postcard/domain/visibility.ts`。未实现：模板、通用审核处置。
 
 ## POSTCARD-01 用例
 
@@ -27,7 +19,7 @@
 
 ## POSTCARD-02 编辑与长度限制
 
-草稿字段：`id, ownerId, recipientId?, passageId?, body, templateId?, updatedAt`。
+草稿字段：`id, ownerId, recipientId?, passageId?, body, updatedAt`（`templateId` 未落库，模板本身也不在本阶段）。
 - `body`：1–2000 个 Unicode 字符（按实际字符数验证，拒绝全空白）。
 - 草稿可反复保存和删除；只允许作者访问和编辑。
 - 发出后生成 `postcards` 中不可变内容，原草稿删除或标记为已使用。
@@ -77,7 +69,7 @@ IN_TRANSIT / DELIVERED ──(安全处理)──> RESTRICTED
 到期 Worker：
 - 从 DB 取 `status=IN_TRANSIT AND deliver_at<=NOW()`；
 - 使用事务 + 行锁（例如 `SKIP LOCKED`）claim，转 `DELIVERED` 并设置 `delivered_at`；
-- 本阶段只保证投递状态只变一次，不生成通知；通知去重属于后续 `13-notifications.md` 任务；
+- 保证投递状态只变一次，并按 `13-notifications.md` 以事件键幂等生成 `POSTCARD_DELIVERED` 通知；通知写入失败不回滚投递；
 - 遇到异常释放/回滚，下一轮重试；保留错误与 requestId，不记录信件正文。
 
 ## POSTCARD-06 数据可见性与封锁
@@ -122,7 +114,7 @@ TASK-010 的信友来源：无 `passageId` 时，允许收件人集合为「演�
 - 用服务器时间定义 ETA，不受用户浏览器时钟/时区影响。
 - 发送请求幂等；发送事务失败不会留下半张“已寄出”信。
 - 在途收件人不能通过任何列表、详情和通知读到正文。
-- Worker 重复触发仍只投递一次；本阶段不生成通知，通知去重留待后续任务；停机恢复后可继续投递。
+- Worker 重复触发仍只投递一次；停机恢复后可继续投递。送达后由 `(user_id, kind, event_key)` 保证通知与对账幂等（见 `specs/13-notifications.md`、`apps/api/src/modules/notification/writer/`）。
 - 后端权限检查覆盖作者、收件人、封锁、安全处置和已到达状态。
 - 只有经正确授权、已送达的信，才能成为双城日记的来源。
 

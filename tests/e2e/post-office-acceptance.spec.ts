@@ -97,7 +97,7 @@ test('PO-UX-12 邮局 1440/1024/390 布局、键盘与 reduced-motion', async ({
     topic: '验收共途',
   });
 
-  // 一封在途信 + 一份草稿，让首页三段都有真实内容
+  // 两封在途信和一份草稿，用正式写信流程准备首页数据
   await loginViaUi(page, senderEmail);
   await expect(page).toHaveURL(/\/post-office$/);
   await page.goto(`/post-office/compose?passageId=${passageId}`);
@@ -107,6 +107,13 @@ test('PO-UX-12 邮局 1440/1024/390 布局、键盘与 reduced-motion', async ({
   await expect(page).toHaveURL(/\/postcards\/[0-9a-f-]+$/);
   const postcardId = page.url().split('/').pop() ?? '';
 
+  await page.goto(`/post-office/compose?passageId=${passageId}`);
+  await page.getByLabel('正文').fill('下一封也已经寄出。');
+  await page.getByRole('button', { name: '寄出这张明信片' }).click();
+  await page.getByRole('button', { name: '确认寄出' }).click();
+  await expect(page).toHaveURL(/\/postcards\/[0-9a-f-]+$/);
+  const anotherPostcardUrl = new URL(page.url()).pathname;
+
   await page.goto('/post-office/compose');
   await page.getByLabel('正文').fill(DRAFT_BODY);
   await expect(page.locator('.autosave-status')).toHaveText('已保存');
@@ -114,34 +121,46 @@ test('PO-UX-12 邮局 1440/1024/390 布局、键盘与 reduced-motion', async ({
   const draftId = page.url().split('/').pop() ?? '';
 
   await page.goto('/post-office');
-  await expect(page.locator('.envelope-card[data-status="IN_TRANSIT"]')).toHaveCount(1);
+  const homeRoute = page.getByRole('region', { name: '正在路上' });
+  await expect(homeRoute.locator('.route-walker-art')).toHaveCSS('background-image', /violet_mini_run/);
+  await expect(homeRoute.locator('.route-arrival-art')).toHaveCount(0);
+
+  const secondRoute = homeRoute.getByRole('button', { name: '第 2 封' });
+  await page.route(`**/api/v1${anotherPostcardUrl}`, (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await secondRoute.click();
+  await expect(secondRoute).toHaveAttribute('aria-pressed', 'true');
+  const routeLink = homeRoute.getByRole('link', { name: '查看这封信' });
+  await expect(routeLink).toHaveAttribute('href', anotherPostcardUrl);
+  await expect(homeRoute.getByText(/暂时无法读取邮路/)).toBeVisible();
+  await homeRoute.getByRole('button', { name: '重新读取邮路' }).click();
+  await expect(homeRoute.locator('.route-walker-art')).toHaveCSS('background-image', /violet_mini_run/);
+  await homeRoute.getByRole('button', { name: '第 1 封' }).click();
+  await expect(routeLink).toHaveAttribute('href', `/postcards/${postcardId}`);
+  await expect(homeRoute.locator('.route-walker-art')).toBeVisible();
   await expect(page.locator('.envelope-card[data-status="DRAFT"]')).toHaveCount(1);
 
-  // ---- 首页：1440 双栏、1024 单栏 2×2、390 单列 ----
-  await expectDoubleColumn(page, '.post-office-main', '.post-office-side');
+  // ---- 首页：信封和邮路在 1440 并列，1024/390 依次排列 ----
+  await expectDoubleColumn(page, '.post-office-inbox', '.post-office-transit');
   await expectNoHorizontalOverflow(page);
   await capture(page, 'accept-home-1440');
 
   await resize(page, 1024, 900);
-  await expectStacked(page, '.post-office-main', '.post-office-side');
-  const asideColumns = await page.evaluate(
-    () => getComputedStyle(document.querySelector('.post-office-aside') as Element).gridTemplateColumns,
-  );
-  expect(asideColumns.split(' ')).toHaveLength(2);
+  await expectStacked(page, '.post-office-inbox', '.post-office-transit');
   await expectNoHorizontalOverflow(page);
   await capture(page, 'accept-home-1024');
 
   await resize(page, 390, 844);
-  await expectStacked(page, '.post-office-main', '.post-office-side');
+  await expectStacked(page, '.post-office-inbox', '.post-office-transit');
   await expectNoHorizontalOverflow(page);
   await capture(page, 'accept-home-390');
 
-  // ---- 键盘：Tab 到信封卡片，焦点可见，Enter 进入详情 ----
+  // ---- 键盘：Tab 到在途详情链接，焦点可见，Enter 进入详情 ----
+  await page.getByRole('link', { name: '写一张明信片' }).focus();
   let focusedCard = false;
   for (let index = 0; index < 40; index += 1) {
     await page.keyboard.press('Tab');
     focusedCard = await page.evaluate(
-      () => document.activeElement?.classList.contains('envelope-card') ?? false,
+      () => document.activeElement?.getAttribute('href')?.startsWith('/postcards/') ?? false,
     );
     if (focusedCard) {
       break;
@@ -159,6 +178,8 @@ test('PO-UX-12 邮局 1440/1024/390 布局、键盘与 reduced-motion', async ({
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/postcards\/[0-9a-f-]+$/);
   await expect(page.locator('.letter-body')).toContainText(BODY);
+  await expect(page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '邮局' }))
+    .toHaveAttribute('aria-current', 'page');
   await expectNoHorizontalOverflow(page);
   await capture(page, 'accept-detail-390');
 
@@ -228,7 +249,9 @@ test('PO-UX-12 邮局 1440/1024/390 布局、键盘与 reduced-motion', async ({
   await expect(page).toHaveURL(/\/post-office$/);
 
   await resize(page, 1440, 900);
-  await expect(page.getByText('验收寄件人 的来信')).toBeVisible();
+  const incoming = page.getByRole('link', { name: '打开来信' });
+  await expect(incoming).toHaveAttribute('data-layout', 'featured');
+  await expect(incoming.getByText('验收寄件人 的来信')).toBeVisible();
   await expect(page.getByRole('link', { name: '打开来信' })).toHaveCount(1);
   await expectNoHorizontalOverflow(page);
   await capture(page, 'accept-inbox-1440');
@@ -237,11 +260,21 @@ test('PO-UX-12 邮局 1440/1024/390 布局、键盘与 reduced-motion', async ({
   await expect(page.locator('.letter-body')).toContainText(BODY);
   await expect(page.locator('.status-pill')).toHaveText('已抵达');
   await expect(page.locator('.letter-postmark .postal-mark')).toBeVisible();
-  await expect(page.locator('.route-arrival-art')).toBeVisible();
+  await expect(page.locator('.route-arrival-art')).toHaveCSS('background-image', /violet_front_happy/);
+  const paper = page.locator('.letter-sheet');
+  await expect(paper).toHaveAttribute('data-unseal', 'true');
+  expect(await paper.evaluate((element) => getComputedStyle(element, '::after').display)).toBe('none');
+  await expect(page.locator('.route-walker-art')).toHaveCount(0);
   await expect(page.locator('.route-node-destination')).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect(await paper.evaluate((element) => getComputedStyle(element, '::after').animationName)).toMatch(/peel/);
+  await paper.evaluate(async (element) => {
+    await Promise.all(element.getAnimations({ subtree: true })
+      .filter((animation) => animation.effect?.getTiming().iterations === 1)
+      .map((animation) => animation.finished));
+  });
   await capture(page, 'accept-delivered-1440');
 
   await resize(page, 390, 844);

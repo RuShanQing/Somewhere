@@ -16,7 +16,7 @@ const isPublished = computed(() => props.issue?.status === 'PUBLISHED' && versio
 </script>
 
 <template>
-  <article class="cover" :class="{ 'is-historic': !isToday }" aria-live="polite">
+  <article class="cover" aria-live="polite">
     <div class="cover-head">
       <p class="cover-eyebrow">
         <span aria-hidden="true">·</span>
@@ -42,9 +42,6 @@ const isPublished = computed(() => props.issue?.status === 'PUBLISHED' && versio
       <p v-if="version.sourceEdition" class="cover-source">
         来源版本 / {{ version.sourceEdition }}
       </p>
-      <p class="cover-lede">
-        这一页只保留作品本身与必要书目信息。读完之后，可以安静离开，也可以继续翻下一封。
-      </p>
       <RouterLink
         class="button cover-action"
         :to="{ name: 'literature-detail', params: { workId: version.workId } }"
@@ -63,7 +60,7 @@ const isPublished = computed(() => props.issue?.status === 'PUBLISHED' && versio
     <template v-else>
       <h2 class="cover-title cover-title-quiet">这一天还没有编成期刊</h2>
       <p class="cover-lede">
-        没有合格作品时，这里会保持空白；不会用示例文字或历史作品填充今日。
+        这一天没有可公开阅读的新作。可以翻阅其他日期，或进入文学档案。
       </p>
     </template>
   </article>
@@ -71,42 +68,10 @@ const isPublished = computed(() => props.issue?.status === 'PUBLISHED' && versio
 
 <style scoped>
 .cover {
-  position: relative;
-  display: flex;
-  min-height: 340px;
-  flex-direction: column;
-  padding: clamp(24px, 4vw, 46px);
-  border: 1px solid var(--line);
-  background:
-    linear-gradient(115deg, rgba(184, 130, 60, 0.05), transparent 42%),
-    repeating-linear-gradient(
-      0deg,
-      transparent 0,
-      transparent 31px,
-      rgba(30, 29, 25, 0.025) 31px,
-      rgba(30, 29, 25, 0.025) 32px
-    ),
-    var(--surface);
+  padding: clamp(20px, 4vw, 42px);
+  border: 1px solid var(--post-gold);
+  background: var(--post-grain, none) var(--post-cream);
 }
-
-.cover::before {
-  position: absolute;
-  top: 14px;
-  right: 16px;
-  width: 42px;
-  height: 42px;
-  border-top: 1px solid var(--ochre);
-  border-right: 1px solid var(--ochre);
-  content: '';
-  opacity: 0.55;
-}
-
-.cover.is-historic {
-  background:
-    linear-gradient(115deg, rgba(59, 74, 104, 0.04), transparent 42%),
-    var(--surface);
-}
-
 .cover-head {
   display: flex;
   flex-wrap: wrap;
@@ -141,9 +106,8 @@ const isPublished = computed(() => props.issue?.status === 'PUBLISHED' && versio
 .cover-title {
   max-width: 16ch;
   margin-top: 10px;
-  font-family: var(--font-kai);
-  font-size: clamp(30px, 4.4vw, 52px);
-  font-weight: 500;
+  font-family: var(--post-serif);
+  font-size: clamp(26px, 4.4vw, 48px);
   line-height: 1.22;
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -190,7 +154,6 @@ const isPublished = computed(() => props.issue?.status === 'PUBLISHED' && versio
 }
 
 .cover-action {
-  align-self: flex-start;
   margin-top: 28px;
 }
 
@@ -201,14 +164,4 @@ const isPublished = computed(() => props.issue?.status === 'PUBLISHED' && versio
   font-size: 15px;
 }
 
-@media (max-width: 640px) {
-  .cover {
-    min-height: 0;
-    padding: 22px 20px 26px;
-  }
-
-  .cover-title {
-    font-size: clamp(28px, 9vw, 40px);
-  }
-}
 </style>

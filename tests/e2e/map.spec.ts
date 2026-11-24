@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   capture,
+  captureViewport,
   chooseFirstCityAndSave,
   grantAdmin,
   loginViaUi,
@@ -38,6 +39,7 @@ test('MAP AC-05 城市入口与故事站指向同一 Story ID，撤回后同时�
   await page.getByRole('button', { name: '退出' }).click();
   await page.goto('/discover/map');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('世界记忆地图');
+  await expect(page.locator('.page-header')).toHaveCSS('background-image', /rhine/);
   await expect(page.getByText('地图上还没有亮起的城市')).toBeVisible();
   await expect(page.getByRole('link', { name: cityName })).toHaveCount(0);
   await capture(page, 'map-empty');
@@ -97,6 +99,16 @@ test('MAP AC-05 城市入口与故事站指向同一 Story ID，撤回后同时�
   await page.goto('/discover/map');
   await expect(page.getByText('地图上还没有亮起的城市')).toBeVisible();
   await expect(page.getByRole('link', { name: cityName })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.reload();
+  await expect(page.getByText('地图上还没有亮起的城市')).toBeVisible();
+  await captureViewport(page, 'map-index-1440');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.getByText('地图上还没有亮起的城市')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await captureViewport(page, 'map-index-390');
 
   await page.goto('/discover');
   await expect(page.getByRole('link', { name: STORY_TITLE })).toHaveCount(0);

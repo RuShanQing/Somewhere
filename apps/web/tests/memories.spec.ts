@@ -16,6 +16,7 @@ function memory(overrides: Partial<PersonalMemory> = {}): PersonalMemory {
     id: 'memory-1',
     title: '港口的风',
     body: '傍晚的港口有一点咸味。',
+    content: null,
     createdAt: '2026-10-30T06:00:00.000Z',
     updatedAt: '2026-10-30T06:00:00.000Z',
     ...overrides,
@@ -30,7 +31,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   return { promise, resolve };
 }
 
-describe('个人记忆展示辅助', () => {
+describe('私人手记展示辅助', () => {
   it('按 Unicode 码点计数 emoji', () => {
     expect(charCount('🌊')).toBe(1);
     expect(charCount('海🌊风')).toBe(3);

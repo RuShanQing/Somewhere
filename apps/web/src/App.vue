@@ -3,9 +3,12 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import AppHeader from './app/components/AppHeader.vue';
 import BrandMark from './app/components/BrandMark.vue';
+import { useAuthStore } from './shared/stores/auth';
 import { hasFatalError, resetFatalError } from './shared/state/app-health';
 
 const route = useRoute();
+const auth = useAuthStore();
+const vintage = computed(() => auth.isAuthenticated && !route.meta.requiresModerator && !route.meta.requiresAdmin && route.name !== 'forbidden');
 const showShell = computed(() => route.meta.mainNav === true || route.meta.shell === true);
 
 function reload(): void {
@@ -33,8 +36,8 @@ function reload(): void {
     </main>
   </div>
 
-  <div v-else-if="showShell" class="app-shell">
-    <AppHeader />
+  <div v-else-if="showShell" class="app-shell" :data-theme="vintage ? 'vintage' : undefined">
+    <AppHeader :data-postal="vintage || undefined" />
     <main id="main-content" class="app-main" tabindex="-1">
       <RouterView />
     </main>
@@ -75,9 +78,30 @@ function reload(): void {
   flex-direction: column;
 }
 
+[data-theme='vintage'] {
+  --heading-font: var(--post-serif);
+  --ochre: var(--post-gold);
+  --ink: var(--post-navy);
+  --indigo: var(--post-navy);
+  --indigo-deep: var(--post-violet);
+  --surface: var(--post-cream);
+  --line: #cabcaa;
+  --line-strong: #8e795f;
+  --main-left: var(--gutter);
+  --post-grain: url('./assets/post-office/paper-grain.png');
+  background: var(--post-grain) var(--post-paper);
+}
+
 .app-main {
   flex: 1;
   padding: 30px var(--gutter) 40px var(--main-left);
+}
+
+[data-theme='vintage'] .app-main,
+[data-theme='vintage'] .app-footer {
+  width: 100%;
+  max-width: calc(1280px + 2 * var(--gutter));
+  margin-inline: auto;
 }
 
 .app-main:focus {

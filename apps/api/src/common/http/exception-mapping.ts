@@ -14,7 +14,7 @@ const STATUS_CODES: Record<number, ErrorCode> = {
   401: 'AUTH_REQUIRED',
   403: 'FORBIDDEN',
   404: 'NOT_FOUND',
-  413: 'VALIDATION_ERROR',
+  413: 'PAYLOAD_TOO_LARGE',
   422: 'VALIDATION_ERROR',
   429: 'RATE_LIMITED',
   503: 'SERVICE_UNAVAILABLE',
@@ -52,6 +52,20 @@ export function resolveError(exception: unknown): ResolvedError {
     };
   }
 
+  // body-parser 的其它 4xx（413 请求体过大、415 不支持的 Content-Type）也带自己的 status，
+  // 必须按原状态返回安全文案，不能落入下面的 500 兜底。
+  if (exception instanceof Error && 'status' in exception) {
+    const rawStatus: unknown = (exception as Error & { status?: unknown }).status;
+    if (typeof rawStatus === 'number' && rawStatus >= 400 && rawStatus <= 499) {
+      return {
+        status: rawStatus,
+        code: STATUS_CODES[rawStatus] ?? 'VALIDATION_ERROR',
+        message: messageForStatus(rawStatus),
+        logLevel: 'warn',
+      };
+    }
+  }
+
   return {
     status: 500,
     code: 'INTERNAL_ERROR',
@@ -68,6 +82,8 @@ function messageForStatus(status: number): string {
       return '没有权限执行此操作';
     case 404:
       return '请求的资源不存在';
+    case 413:
+      return '上传内容超过大小限制';
     case 429:
       return '请求过于频繁，请稍后再试';
     case 503:

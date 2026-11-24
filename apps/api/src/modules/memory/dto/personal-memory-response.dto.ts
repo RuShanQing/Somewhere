@@ -12,6 +12,14 @@ export class PersonalMemoryDto {
   @ApiProperty({ description: '正文；只返回给本人', example: '傍晚的港口有一点咸味。' })
   body!: string;
 
+  @ApiProperty({
+    description: '受控结构化正文；升级前的纯文本记录为 null',
+    type: 'object',
+    additionalProperties: true,
+    nullable: true,
+  })
+  content!: Record<string, unknown> | null;
+
   @ApiProperty({ description: '创建时间（UTC ISO 8601）' })
   createdAt!: string;
 

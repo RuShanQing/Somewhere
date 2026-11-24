@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { DiaryPage, PersonalMemory } from '@prisma/client';
+import type { DiaryPage, PersonalMemory, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /**
@@ -21,17 +21,22 @@ export class MemoryRepository {
 
   async create(
     ownerId: string,
-    input: { title: string; body: string },
+    input: { title: string; body: string; contentJson?: Prisma.InputJsonValue },
   ): Promise<PersonalMemory> {
     return this.prisma.personalMemory.create({
-      data: { ownerId, title: input.title, body: input.body },
+      data: {
+        ownerId,
+        title: input.title,
+        body: input.body,
+        ...(input.contentJson !== undefined ? { contentJson: input.contentJson } : {}),
+      },
     });
   }
 
   async update(
     ownerId: string,
     id: string,
-    input: { title?: string; body?: string },
+    input: { title?: string; body?: string; contentJson?: Prisma.InputJsonValue },
   ): Promise<PersonalMemory | null> {
     const result = await this.prisma.personalMemory.updateMany({
       where: { id, ownerId },

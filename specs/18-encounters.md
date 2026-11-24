@@ -2,9 +2,7 @@
 
 **优先级：P1** · 归属：ProfileModule / EncounterModule / PassageModule / Web 设置与发现
 
-> 实现状态：**任务 A「定制头像」（TASK-AVATAR）与任务 B「相遇推荐与偏好」（TASK-ENCOUNTER）均已实现（2026-11-12，`pnpm verify` 11/11）**。2026-11-11 经设计访谈确认（见 `GLOSSARY.md`、`docs/adr/0001-encounter-recommendation-deterministic-daily.md`、`docs/adr/0002-programmatic-svg-avatar.md`）。
->
-> 任务拆分：**任务 A「定制头像」先行**；**任务 B「相遇推荐与偏好」依赖 A**（推荐卡复用 `UserAvatar` 组件与默认头像）。
+> 实现状态（2026-11-13）：任务 A「定制头像」与任务 B「相遇推荐与偏好」均已实现并验收；推荐卡复用 `UserAvatar` 组件与确定性默认头像。设计决策见 `docs/adr/0001-encounter-recommendation-deterministic-daily.md`、`docs/adr/0002-programmatic-svg-avatar.md`，术语见 `GLOSSARY.md`；代码见 `apps/api/src/modules/{profile,encounter}/`、`apps/web/src/features/{settings,discover}/`、`apps/web/src/shared/ui/UserAvatar.vue`。
 
 ## ENC-01 问题与目标
 
@@ -23,7 +21,7 @@
 | A · 定制头像 | 部件库 + 组合存储 + `UserAvatar` 组件 + 定制器页 + 各展示点接入 + 默认头像 | P1 | 无（LIT-08 验收先行） |
 | B · 相遇推荐与偏好 | Profile 字段扩展 + 偏好 + 候选池 + 每日推荐 + 相遇邀请来源 + 发现子栏目 + 设置区块 | P1 | 任务 A |
 
-两个任务都必须附带可验证验收、契约同步与旧回归。CSS 预算余量约 1.2 KB：定制器走独立路由代码分割；实施前先腾预算或申请上调（见 `docs/testing.md` 体积门禁）。
+两个任务都必须附带可验证验收、契约同步与旧回归。CSS 预算由 `pnpm check:web-bundle` 把关（上限 80 KB，最新实测见 `tasks/current.md`）：定制器走独立路由代码分割，新增样式前先看余量（见 `docs/testing.md` 体积门禁）。
 
 ## ENC-03 用户故事
 
