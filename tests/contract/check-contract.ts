@@ -110,6 +110,8 @@ try {
     '/api/v1/passages/{id}/pause',
     '/api/v1/passages/{id}/resume',
     '/api/v1/passages/{id}/continue',
+    '/api/v1/passages/{id}/complete',
+    '/api/v1/passages/{id}/end',
     '/api/v1/passages/{id}/archive',
     '/api/v1/invitations',
     '/api/v1/invitations/{id}/accept',
@@ -140,6 +142,7 @@ try {
     '/api/v1/memories/notebooks/invitations/{id}/cancel',
     '/api/v1/memories/notebooks/spaces/{spaceId}/volumes',
     '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/binding',
     '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/seal-confirmations',
     '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/chapters/{chapterId}',
     '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/entries',
@@ -516,9 +519,18 @@ try {
     !passageSchema.includes('"progressStatus"') ||
     !passageSchema.includes('"consentState"') ||
     !passageSchema.includes('"canSend"') ||
-    !passageSchema.includes('"previousPassage"')
+    !passageSchema.includes('"previousPassage"') ||
+    !passageSchema.includes('"bilateralDeliveredAt"') ||
+    !passageSchema.includes('"endedAt"')
   ) {
-    fail('共途契约缺少进度、意愿、许可或续程来源字段');
+    fail('共途契约缺少进度、意愿、许可、续程来源、双向送达或提前结束字段');
+  }
+  const passageSelfSchema = JSON.stringify(document.components?.schemas?.PassageSelfDto ?? {});
+  if (!passageSelfSchema.includes('"archivedAt"')) {
+    fail('PassageSelfDto 缺少个人收纳 archivedAt 字段');
+  }
+  if (passageCounterpartSchema.includes('"archivedAt"')) {
+    fail('PassageCounterpartDto 不能暴露对方个人收纳状态');
   }
   if (
     /"email"\s*:/.test(passageSchema) ||
@@ -526,8 +538,22 @@ try {
   ) {
     fail('共途契约不能包含 email、坐标、接信状态、密码或会话字段');
   }
-  if (!/ACTIVE/.test(passageSchema) || !/COMPLETED/.test(passageSchema) || !/ARCHIVED/.test(passageSchema)) {
-    fail('共途契约缺少 ACTIVE/COMPLETED/ARCHIVED 进度状态');
+  if (!/ACTIVE/.test(passageSchema) || !/COMPLETED/.test(passageSchema) || !/ENDED/.test(passageSchema)) {
+    fail('共途契约缺少 ACTIVE/COMPLETED/ENDED 进度状态');
+  }
+  if (/SEASONAL/.test(passageSchema)) {
+    fail('共途契约不应再包含已移除的 SEASONAL 类型');
+  }
+  for (const [path, method] of [
+    ['/api/v1/passages/{id}/complete', 'post'],
+    ['/api/v1/passages/{id}/end', 'post'],
+    ['/api/v1/passages/{id}/archive', 'post'],
+    ['/api/v1/passages/{id}/archive', 'delete'],
+  ] as const) {
+    const schemaName = responseSchemaName(document, path, method, '200');
+    if (schemaName !== 'PassageSummaryDto') {
+      fail(`${method.toUpperCase()} ${path} 响应必须使用 PassageSummaryDto，实际为 ${schemaName}`);
+    }
   }
 
   const passageDetailSchema = responseSchemaName(document, '/api/v1/passages/{id}', 'get', '200');
@@ -800,12 +826,12 @@ try {
       fail(`NotebookShelfDto 缺少 ${field}`);
     }
   }
-  for (const field of ['"id"', '"year"', '"stage"', '"cover"', '"stats"', '"createdAt"']) {
+  for (const field of ['"id"', '"year"', '"stage"', '"cover"', '"stats"', '"bindingRevision"', '"createdAt"']) {
     if (!volumeDto.includes(field)) {
       fail(`AnnualVolumeDto 缺少 ${field}`);
     }
   }
-  for (const field of ['"preset"', '"title"']) {
+  for (const field of ['"preset"', '"title"', '"epigraph"']) {
     if (!coverDto.includes(field)) {
       fail(`AnnualVolumeCoverDto 缺少 ${field}`);
     }
@@ -844,6 +870,34 @@ try {
   if (sealResponse !== 'AnnualVolumeDetailDto') {
     fail(`合册确认响应必须使用 AnnualVolumeDetailDto，实际为 ${sealResponse}`);
   }
+  const bindingPath =
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/binding';
+  const bindingResponse = responseSchemaName(document, bindingPath, 'patch', '200');
+  if (bindingResponse !== 'AnnualVolumeDetailDto') {
+    fail(`年册装帧更新响应必须使用 AnnualVolumeDetailDto，实际为 ${bindingResponse}`);
+  }
+  const updateBindingDto = JSON.stringify(
+    document.components?.schemas?.UpdateAnnualVolumeBindingDto ?? {},
+  );
+  const updateChapterTitleDto = JSON.stringify(
+    document.components?.schemas?.UpdateVolumeChapterTitleDto ?? {},
+  );
+  for (const field of [
+    '"coverPreset"',
+    '"title"',
+    '"epigraph"',
+    '"chapters"',
+    '"expectedBindingRevision"',
+  ]) {
+    if (!updateBindingDto.includes(field)) {
+      fail(`UpdateAnnualVolumeBindingDto 缺少 ${field}`);
+    }
+  }
+  for (const field of ['"chapterId"', '"title"']) {
+    if (!updateChapterTitleDto.includes(field)) {
+      fail(`UpdateVolumeChapterTitleDto 缺少 ${field}`);
+    }
+  }
   // 同样逐个 DTO 判定：年册 / 章节只暴露封面、阶段与统计，不含正文或草稿计数。
   const volumeContracts = [
     ['NotebookShelfDto', shelfDto],
@@ -852,6 +906,8 @@ try {
     ['NotebookChapterDto', chapterDto],
     ['AnnualVolumeCoverDto', coverDto],
     ['AnnualVolumeStatsDto', statsDto],
+    ['UpdateAnnualVolumeBindingDto', updateBindingDto],
+    ['UpdateVolumeChapterTitleDto', updateChapterTitleDto],
   ] as const;
   const forbiddenVolumeFields =
     /draft|hidden|secret|"body"\s*:|"content"\s*:|"email"\s*:|"token"\s*:|ownerId|password|session|isPublic|visibility/i;
@@ -1137,6 +1193,7 @@ try {
     '"id"',
     '"direction"',
     '"state"',
+    '"kind"',
     '"topic"',
     '"story"',
     '"previousPassage"',

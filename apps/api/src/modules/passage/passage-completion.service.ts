@@ -3,7 +3,11 @@ import { AppError } from '../../common/errors/app-error';
 import { isBilateralDeliveryComplete } from './domain/passage-completion';
 import { PassageRepository } from './repositories/passage.repository';
 
-export type PassageCompletionOutcome = 'COMPLETED' | 'NOOP' | 'NOT_ELIGIBLE';
+export type PassageCompletionOutcome =
+  | 'COMPLETED'
+  | 'BILATERAL_MARKED'
+  | 'NOOP'
+  | 'NOT_ELIGIBLE';
 
 export interface PassageCompletionInput {
   passageId: string;
@@ -13,10 +17,12 @@ export interface PassageCompletionInput {
 }
 
 /**
- * 投递后的共途完成判定。
+ * 投递后的共途完成与双向送达对账。
  *
  * 该服务只读取共途与参与者，不读取 postcards；投递模块负责把
  * “同一 passage 内已送达的发送者集合”作为窄事实传进来。
+ * ONE_OFF 与 ONGOING 双向送达均幂等写 bilateral_delivered_at，
+ * 仅 ONE_OFF 自动置为 COMPLETED，ONGOING 保持 ACTIVE。
  */
 @Injectable()
 export class PassageCompletionService {
@@ -29,11 +35,6 @@ export class PassageCompletionService {
     if (!passage || passage.progressStatus !== 'ACTIVE') {
       return 'NOOP';
     }
-    // ONE_OFF 是一次交换；ONGOING/SEASONAL 可以继续交换并形成多页，
-    // 不能被第一次送达立即结束，否则 TASK-013 的多页日记将不可达。
-    if (passage.kind !== 'ONE_OFF') {
-      return 'NOT_ELIGIBLE';
-    }
 
     const participantIds = passage.participants.map((participant) => participant.userId);
     if (
@@ -41,6 +42,17 @@ export class PassageCompletionService {
       !participantIds.includes(input.actorId)
     ) {
       return 'NOT_ELIGIBLE';
+    }
+
+    if (passage.kind === 'ONGOING') {
+      if (passage.bilateralDeliveredAt !== null) {
+        return 'NOOP';
+      }
+      const marked = await this.passages.markBilateralDelivered({
+        passageId: input.passageId,
+        now: new Date(),
+      });
+      return marked ? 'BILATERAL_MARKED' : 'NOOP';
     }
 
     try {
@@ -52,7 +64,7 @@ export class PassageCompletionService {
       });
       return result?.outcome === 'APPLY' ? 'COMPLETED' : 'NOOP';
     } catch (error) {
-      // 并发归档会让 COMPLETE 变成冲突；归档是终态，不覆盖。
+      // 并发提前结束会让 COMPLETE 变成冲突；ENDED 是终态，不覆盖。
       if (error instanceof AppError && error.code === 'PASSAGE_STATE_CONFLICT') {
         return 'NOOP';
       }

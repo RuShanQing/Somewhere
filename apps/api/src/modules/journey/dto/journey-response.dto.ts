@@ -7,8 +7,8 @@ export const DELIVERY_DIRECTION_STATES = [
   'UNAVAILABLE',
 ] as const;
 
-export const PASSAGE_KINDS = ['ONE_OFF', 'ONGOING', 'SEASONAL'] as const;
-export const PASSAGE_PROGRESS_STATUSES = ['ACTIVE', 'COMPLETED', 'ARCHIVED'] as const;
+export const PASSAGE_KINDS = ['ONE_OFF', 'ONGOING'] as const;
+export const PASSAGE_PROGRESS_STATUSES = ['ACTIVE', 'COMPLETED', 'ENDED'] as const;
 
 export class DeliveryProgressDto {
   @ApiProperty({
@@ -96,6 +96,7 @@ export const TIMELINE_EVENT_KINDS = [
   'SENT',
   'DELIVERED',
   'COMPLETED',
+  'ENDED',
   'PAUSED',
   'RESUMED',
   'ARCHIVED',

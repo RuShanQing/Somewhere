@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   decidePassageAction,
+  decidePersonalArchive,
   type PassageActionContext,
 } from '../../src/modules/passage/domain/passage-state';
 
 /**
- * 共途状态机是停泊 / 续程 / 完成 / 归档的唯一判定来源。
- * 这里锁定「谁能改什么」以及「重复调用幂等」，防止后续为了省事把动作写成直接赋值。
+ * 共途状态机是停泊 / 续程 / 完成 / 提前结束的唯一判定来源，
+ * 个人收纳与经历进度分离，由 decidePersonalArchive 单独判定。
  */
 
 const activeAllow: PassageActionContext = {
@@ -42,13 +43,19 @@ describe('共途状态机', () => {
     ).toBe('CONFLICT');
   });
 
-  it('已完成的共途不能再停泊或续程', () => {
+  it('已完成或已提前结束的共途不能再停泊或续程', () => {
     expect(
       decidePassageAction('PAUSE', { progressStatus: 'COMPLETED', ownConsentState: 'ALLOW' }).outcome,
     ).toBe('CONFLICT');
     expect(
       decidePassageAction('RESUME', { progressStatus: 'COMPLETED', ownConsentState: 'PAUSED' })
         .outcome,
+    ).toBe('CONFLICT');
+    expect(
+      decidePassageAction('PAUSE', { progressStatus: 'ENDED', ownConsentState: 'ALLOW' }).outcome,
+    ).toBe('CONFLICT');
+    expect(
+      decidePassageAction('RESUME', { progressStatus: 'ENDED', ownConsentState: 'PAUSED' }).outcome,
     ).toBe('CONFLICT');
   });
 
@@ -76,42 +83,50 @@ describe('共途状态机', () => {
     expect(decision.clearPausedAt).toBe(false);
   });
 
-  it('已完成的共途不能再次完成；归档后也不能完成', () => {
+  it('已完成的共途重复完成幂等；提前结束后不能完成', () => {
     expect(
       decidePassageAction('COMPLETE', { progressStatus: 'COMPLETED', ownConsentState: 'ALLOW' })
         .outcome,
     ).toBe('NOOP');
     expect(
-      decidePassageAction('COMPLETE', { progressStatus: 'ARCHIVED', ownConsentState: 'ALLOW' })
+      decidePassageAction('COMPLETE', { progressStatus: 'ENDED', ownConsentState: 'ALLOW' })
         .outcome,
     ).toBe('CONFLICT');
   });
 
-  it('ACTIVE 与 COMPLETED 都可归档，归档后为终态', () => {
-    const fromActive = decidePassageAction('ARCHIVE', activeAllow);
+  it('提前结束仅允许 ACTIVE 触发，COMPLETED 冲突，重复 END 幂等', () => {
+    const fromActive = decidePassageAction('END', activeAllow);
     expect(fromActive.outcome).toBe('APPLY');
-    expect(fromActive.progressStatus).toBe('ARCHIVED');
+    expect(fromActive.progressStatus).toBe('ENDED');
 
-    const fromCompleted = decidePassageAction('ARCHIVE', {
+    const fromCompleted = decidePassageAction('END', {
       progressStatus: 'COMPLETED',
       ownConsentState: 'ALLOW',
     });
-    expect(fromCompleted.outcome).toBe('APPLY');
-    expect(fromCompleted.progressStatus).toBe('ARCHIVED');
+    expect(fromCompleted.outcome).toBe('CONFLICT');
+    expect(fromCompleted.progressStatus).toBe('COMPLETED');
 
-    const again = decidePassageAction('ARCHIVE', {
-      progressStatus: 'ARCHIVED',
+    const again = decidePassageAction('END', {
+      progressStatus: 'ENDED',
       ownConsentState: 'ALLOW',
     });
     expect(again.outcome).toBe('NOOP');
-    expect(again.progressStatus).toBe('ARCHIVED');
+    expect(again.progressStatus).toBe('ENDED');
   });
 
-  it('归档不会把任何一方的意愿改成 CLOSED', () => {
-    const decision = decidePassageAction('ARCHIVE', {
+  it('提前结束不会把任何一方的意愿改成 CLOSED', () => {
+    const decision = decidePassageAction('END', {
       progressStatus: 'ACTIVE',
       ownConsentState: 'PAUSED',
     });
     expect(decision.consentState).toBe('PAUSED');
+  });
+
+  it('个人收纳与取消收纳均幂等且独立于经历进度', () => {
+    const now = new Date('2026-12-01T00:00:00.000Z');
+    expect(decidePersonalArchive('ARCHIVE', null)).toBe('APPLY');
+    expect(decidePersonalArchive('ARCHIVE', now)).toBe('NOOP');
+    expect(decidePersonalArchive('UNARCHIVE', now)).toBe('APPLY');
+    expect(decidePersonalArchive('UNARCHIVE', null)).toBe('NOOP');
   });
 });

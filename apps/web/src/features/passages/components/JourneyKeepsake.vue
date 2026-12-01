@@ -63,7 +63,7 @@ const DIARY_COPY: Record<Keepsake['diaryAvailability'], string> = {
       翻开双城日记
     </RouterLink>
 
-    <p v-if="archived" class="journey-keepsake-archive">这段经历已经收进历史，票根不受影响。</p>
+    <p v-if="archived" class="journey-keepsake-archive">你已收纳这段经历，完成票根不受影响。</p>
   </section>
 </template>
 

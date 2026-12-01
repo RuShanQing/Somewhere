@@ -7,10 +7,13 @@
  * - 记忆可见性：由 MemoryModule 单独判断，本文件不涉及。
  */
 
-export type PassageProgressStatus = 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
+export type PassageKind = 'ONE_OFF' | 'ONGOING';
+export type PassageProgressStatus = 'ACTIVE' | 'COMPLETED' | 'ENDED';
 export type PassageConsentState = 'ALLOW' | 'PAUSED' | 'CLOSED';
-export type PassageAction = 'PAUSE' | 'RESUME' | 'COMPLETE' | 'ARCHIVE';
+export type PassageAction = 'PAUSE' | 'RESUME' | 'COMPLETE' | 'END';
 export type PassageActionOutcome = 'APPLY' | 'NOOP' | 'CONFLICT';
+export type PersonalArchiveAction = 'ARCHIVE' | 'UNARCHIVE';
+export type PersonalArchiveOutcome = 'APPLY' | 'NOOP';
 
 export interface PassageActionContext {
   progressStatus: PassageProgressStatus;
@@ -78,7 +81,7 @@ export function decidePassageAction(
     }
 
     case 'COMPLETE': {
-      if (context.progressStatus === 'ARCHIVED') {
+      if (context.progressStatus === 'ENDED') {
         return decision('CONFLICT', context);
       }
       if (context.progressStatus === 'COMPLETED') {
@@ -87,11 +90,25 @@ export function decidePassageAction(
       return decision('APPLY', context, { progressStatus: 'COMPLETED' });
     }
 
-    case 'ARCHIVE': {
-      if (context.progressStatus === 'ARCHIVED') {
+    case 'END': {
+      if (context.progressStatus === 'COMPLETED') {
+        return decision('CONFLICT', context);
+      }
+      if (context.progressStatus === 'ENDED') {
         return decision('NOOP', context);
       }
-      return decision('APPLY', context, { progressStatus: 'ARCHIVED' });
+      return decision('APPLY', context, { progressStatus: 'ENDED' });
     }
   }
+}
+
+/** 个人收纳是参与者级视图整理，独立于经历进度，双方互不影响。 */
+export function decidePersonalArchive(
+  action: PersonalArchiveAction,
+  currentArchivedAt: Date | null,
+): PersonalArchiveOutcome {
+  if (action === 'ARCHIVE') {
+    return currentArchivedAt === null ? 'APPLY' : 'NOOP';
+  }
+  return currentArchivedAt !== null ? 'APPLY' : 'NOOP';
 }

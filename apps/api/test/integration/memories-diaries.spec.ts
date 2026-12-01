@@ -171,7 +171,7 @@ describe('MEMORY-02/03 · 双城日记生成、列表与只读双页（真实 Po
   }
 
   async function createPassagePair(
-    kind: 'ONE_OFF' | 'ONGOING' | 'SEASONAL' = 'ONE_OFF',
+    kind: 'ONE_OFF' | 'ONGOING' = 'ONE_OFF',
   ): Promise<{
     a: Account;
     b: Account;

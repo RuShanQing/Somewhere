@@ -85,13 +85,12 @@ enum StoryReviewReason {
 enum PassageKind {
   ONE_OFF
   ONGOING
-  SEASONAL
 }
 
 enum PassageProgressStatus {
   ACTIVE
   COMPLETED
-  ARCHIVED
+  ENDED
 }
 
 enum PassageConsentState {
@@ -106,6 +105,7 @@ enum PassageEventType {
   RESUMED
   COMPLETED
   ARCHIVED
+  ENDED
 }
 
 enum PenpalConsentState {
@@ -410,15 +410,16 @@ model StoryReviewAction {
 }
 
 model Passage {
-  id                String                @id @default(uuid()) @db.Uuid
-  topic             String                @db.VarChar(80)
-  kind              PassageKind
-  progressStatus    PassageProgressStatus @default(ACTIVE) @map("progress_status")
-  previousPassageId String?               @map("previous_passage_id") @db.Uuid
-  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
-  completedAt       DateTime?             @map("completed_at") @db.Timestamptz(3)
-  archivedAt        DateTime?             @map("archived_at") @db.Timestamptz(3)
+  id                   String                @id @default(uuid()) @db.Uuid
+  topic                String                @db.VarChar(80)
+  kind                 PassageKind
+  progressStatus       PassageProgressStatus @default(ACTIVE) @map("progress_status")
+  previousPassageId    String?               @map("previous_passage_id") @db.Uuid
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  bilateralDeliveredAt DateTime?             @map("bilateral_delivered_at") @db.Timestamptz(3)
+  completedAt          DateTime?             @map("completed_at") @db.Timestamptz(3)
+  endedAt              DateTime?             @map("ended_at") @db.Timestamptz(3)
 
   participants        PassageParticipant[]
   events              PassageEvent[]
@@ -441,6 +442,7 @@ model PassageParticipant {
   consentState    PassageConsentState @default(ALLOW) @map("consent_state")
   pausedAt        DateTime?           @map("paused_at") @db.Timestamptz(3)
   lastConfirmedAt DateTime?           @map("last_confirmed_at") @db.Timestamptz(3)
+  archivedAt      DateTime?           @map("archived_at") @db.Timestamptz(3)
 
   passage Passage @relation(fields: [passageId], references: [id], onDelete: Restrict)
   user    User    @relation("PassageParticipant", fields: [userId], references: [id], onDelete: Restrict)
@@ -534,6 +536,7 @@ model PassageInvitation {
   storyId           String?                @map("story_id") @db.Uuid
   previousPassageId String?                @map("previous_passage_id") @db.Uuid
   topic             String                 @db.VarChar(80)
+  kind              PassageKind            @default(ONE_OFF)
   state             PassageInvitationState @default(PENDING)
   source            InvitationSource       @default(STORY)
   createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -742,6 +745,10 @@ model AnnualVolume {
   spaceId     String   @map("space_id") @db.Uuid
   year        Int
   coverPreset String   @default("ivory") @map("cover_preset") @db.VarChar(40)
+  // O-06：开放期 / 整理期装帧定制；NULL 回退到默认书名与无题词，不改写既有行。
+  coverTitle      String?  @map("cover_title") @db.VarChar(60)
+  coverEpigraph   String?  @map("cover_epigraph") @db.VarChar(160)
+  bindingRevision Int      @default(1) @map("binding_revision")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   // MEM2-09：合册是独立记录，不是第四种阶段；两列只在双人同版本确认后写入。
   sealedAt            DateTime? @map("sealed_at") @db.Timestamptz(3)
@@ -783,6 +790,8 @@ model VolumeChapter {
   id        String   @id @default(uuid()) @db.Uuid
   volumeId  String   @map("volume_id") @db.Uuid
   quarter   Int
+  // O-06：开放期 / 整理期自定义章名；NULL 回退到日历季度默认标题。
+  title     String?  @db.VarChar(40)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   volume  AnnualVolume       @relation(fields: [volumeId], references: [id], onDelete: Cascade)

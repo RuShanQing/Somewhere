@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { InvitationSource } from '@prisma/client';
+import type { InvitationSource, PassageKind } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
@@ -45,6 +45,7 @@ interface InvitationRow {
   storyId: string | null;
   previousPassageId: string | null;
   source: InvitationSource;
+  kind: PassageKind;
   topic: string;
   state: PassageInvitationState;
   passageId: string | null;
@@ -115,6 +116,7 @@ export class PassageInvitationService {
       receiverId: story.authorId,
       storyId: story.storyId,
       source: 'STORY',
+      kind: input.kind ?? 'ONE_OFF',
       topic: topic.value,
       now,
       expiresAt,
@@ -192,6 +194,7 @@ export class PassageInvitationService {
       storyId: null,
       previousPassageId: previous.id,
       source: 'CONTINUE',
+      kind: input.kind ?? 'ONE_OFF',
       topic: topic.value,
       now,
       expiresAt,
@@ -217,7 +220,7 @@ export class PassageInvitationService {
   async createEncounter(
     user: AuthenticatedUser,
     counterpartId: string,
-    input: { topic: string },
+    input: { topic: string; kind?: PassageKind },
   ): Promise<InvitationDto> {
     const topic = validateInvitationTopic(input.topic);
     if (!topic.ok) {
@@ -257,6 +260,7 @@ export class PassageInvitationService {
       storyId: null,
       previousPassageId: null,
       source: 'ENCOUNTER',
+      kind: input.kind ?? 'ONE_OFF',
       topic: topic.value,
       now,
       expiresAt,
@@ -419,7 +423,7 @@ export class PassageInvitationService {
         return AppError.invitationAlreadyPending();
       case 'OPEN_PASSAGE_EXISTS':
         return AppError.invitationStateConflict(
-          '你们已经有一段尚未归档的共途，先完成或归档后再开始新一程',
+          '你们已经有一段正在进行的共途，先完成或结束后再开始新一程',
         );
       default:
         return AppError.invitationNotAllowed();
@@ -434,7 +438,7 @@ export class PassageInvitationService {
         return AppError.resourceNotAccessible();
       case 'NOT_COMPLETED':
         return AppError.passageStateConflict(
-          '这段共途还在进行中，完成或归档后才能续程',
+          '这段共途还在进行中，完成或结束后才能续程',
         );
       case 'COUNTERPART_NOT_OPEN':
         return AppError.invitationNotAllowed('对方当前不接收新的共途邀请');
@@ -465,6 +469,7 @@ export class PassageInvitationService {
       direction: isIncoming ? 'INCOMING' : 'OUTGOING',
       state: effectiveState(row, now),
       source: row.source,
+      kind: row.kind,
       topic: row.topic,
       story:
         row.storyId && storyTitle !== undefined

@@ -24,12 +24,19 @@ export class PostcardDeliveryService {
     const delivered = await this.postcards.deliverDue(batchSize);
     await this.completeEligiblePassages(
       Math.max(batchSize, COMPLETION_CANDIDATE_LIMIT),
+      delivered.passageIds,
     );
-    return delivered;
+    return delivered.count;
   }
 
-  private async completeEligiblePassages(limit: number): Promise<void> {
-    const candidates = await this.postcards.findBilateralDeliveredPassages(limit);
+  private async completeEligiblePassages(
+    limit: number,
+    priorityPassageIds: readonly string[],
+  ): Promise<void> {
+    const candidates = await this.postcards.findBilateralDeliveredPassages(
+      limit,
+      priorityPassageIds,
+    );
     let firstError: unknown = null;
     for (const candidate of candidates) {
       try {

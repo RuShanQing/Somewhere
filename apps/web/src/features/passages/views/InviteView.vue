@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { api, type PublicStoryDetail } from '../../../shared/api/client';
+import { api, type PassageKind, type PublicStoryDetail } from '../../../shared/api/client';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
+import PassageKindField from '../../../shared/ui/PassageKindField.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import { toFriendlyInvitationMessage } from '../messages';
 
@@ -18,7 +19,7 @@ const loadError = ref<string | null>(null);
 const isSubmitting = ref(false);
 const formError = ref<string | null>(null);
 const formSuccess = ref<string | null>(null);
-const form = reactive({ topic: '' });
+const form = reactive<{ topic: string; kind: PassageKind }>({ topic: '', kind: 'ONE_OFF' });
 
 const topicLength = computed(() => Array.from(form.topic.trim()).length);
 
@@ -57,7 +58,7 @@ async function submit(): Promise<void> {
 
   isSubmitting.value = true;
   try {
-    await api.createInvitation({ storyId: story.value.id, topic });
+    await api.createInvitation({ storyId: story.value.id, topic, kind: form.kind });
     formSuccess.value = '邀请已发出，等待对方回应。对方接受后才会开始共途。';
   } catch (error) {
     formError.value = toFriendlyInvitationMessage(error);
@@ -135,6 +136,12 @@ onMounted(load);
             </span>
           </p>
         </div>
+
+        <PassageKindField
+          v-model="form.kind"
+          name="story-invite-kind"
+          :disabled="isSubmitting || formSuccess !== null"
+        />
 
         <p v-if="formError" class="form-alert" role="alert">{{ formError }}</p>
         <p v-if="formSuccess" class="form-success" role="status">{{ formSuccess }}</p>

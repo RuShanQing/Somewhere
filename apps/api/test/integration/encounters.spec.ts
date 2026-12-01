@@ -333,10 +333,40 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
     const invitationId = (created.body as { id: string }).id;
 
     const list = await server().get('/api/v1/invitations').set('Cookie', other.cookie).expect(200);
-    const incoming = (list.body as { incoming: Array<{ id: string; source: string; story: unknown; previousPassage: unknown }> }).incoming;
+    const incoming = (list.body as { incoming: Array<{ id: string; source: string; kind: string; story: unknown; previousPassage: unknown }> }).incoming;
     const invitation = incoming.find((item) => item.id === invitationId)!;
     expect(invitation.source).toBe('ENCOUNTER');
+    expect(invitation.kind).toBe('ONE_OFF');
     expect(invitation.story).toBeNull();
     expect(invitation.previousPassage).toBeNull();
+  });
+
+  it('PASS3-01 相遇邀请支持选择 ONGOING，拒绝 SEASONAL，接受后按所选类型建程', async () => {
+    const viewer = await participating('kv', cityA);
+    const other = await participating('ko', cityB);
+    await daily(viewer.cookie);
+
+    await server()
+      .post('/api/v1/encounters/invitations')
+      .set('Cookie', viewer.cookie)
+      .send({ counterpartId: other.userId, topic: '非法类型', kind: 'SEASONAL' })
+      .expect(422);
+
+    const created = await server()
+      .post('/api/v1/encounters/invitations')
+      .set('Cookie', viewer.cookie)
+      .send({ counterpartId: other.userId, topic: '持续相遇', kind: 'ONGOING' })
+      .expect(201);
+    const invitationId = (created.body as { id: string }).id;
+
+    const list = await server().get('/api/v1/invitations').set('Cookie', other.cookie).expect(200);
+    const incoming = (list.body as { incoming: Array<{ id: string; kind: string }> }).incoming;
+    expect(incoming.find((item) => item.id === invitationId)?.kind).toBe('ONGOING');
+
+    const accepted = await server()
+      .post(`/api/v1/invitations/${invitationId}/accept`)
+      .set('Cookie', other.cookie)
+      .expect(200);
+    expect((accepted.body as { kind: string }).kind).toBe('ONGOING');
   });
 });

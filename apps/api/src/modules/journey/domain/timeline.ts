@@ -4,6 +4,7 @@ export type TimelineEventKind =
   | 'SENT'
   | 'DELIVERED'
   | 'COMPLETED'
+  | 'ENDED'
   | 'PAUSED'
   | 'RESUMED'
   | 'ARCHIVED';
@@ -31,7 +32,7 @@ export interface TimelineCursor {
 
 export interface StateEventRow {
   id: string;
-  eventType: 'CREATED' | 'PAUSED' | 'RESUMED' | 'COMPLETED' | 'ARCHIVED';
+  eventType: 'CREATED' | 'PAUSED' | 'RESUMED' | 'COMPLETED' | 'ENDED' | 'ARCHIVED';
   actorId: string;
   createdAt: Date;
 }

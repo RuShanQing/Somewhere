@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional } from 'class-validator';
 
-export const PASSAGE_STATUS_FILTERS = ['ALL', 'ACTIVE', 'COMPLETED', 'ARCHIVED'] as const;
+export const PASSAGE_STATUS_FILTERS = ['ALL', 'ACTIVE', 'COMPLETED', 'ENDED'] as const;
 
 export type PassageStatusFilter = (typeof PASSAGE_STATUS_FILTERS)[number];
 

@@ -111,8 +111,9 @@ test('PAS-06 信友发起新共途：入口、邀请、接受与旧共途保留'
   }));
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth + 1);
 
-  // 归档新共途，避免遗留进行中数据
+  // 提前结束新共途，避免遗留进行中数据
   await page.goto(newPassageUrl);
-  await page.getByRole('button', { name: '归档这段共途' }).click();
-  await expect(page.locator('.form-status')).toContainText('这段共途已归档');
+  await page.getByRole('button', { name: '提前结束这段共途' }).click();
+  await page.getByRole('button', { name: '确认提前结束' }).click();
+  await expect(page.locator('.passage-status-badge').first()).toContainText('已提前结束');
 });

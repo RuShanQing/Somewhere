@@ -436,7 +436,7 @@ export interface paths {
         put?: never;
         /**
          * 发起续程邀请
-         * @description 只能从已完成或已归档的共途发起；对方接受后才创建新的 Passage ID，旧共途内容与状态不被改写。
+         * @description 只能从已完成或已提前结束的共途发起；对方接受后才创建新的 Passage ID，旧共途内容与状态不被改写。
          */
         post: operations["PassagesController_continuePassage"];
         delete?: never;
@@ -485,6 +485,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/passages/{id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 手动完成持续共途
+         * @description 仅允许参与者对 ONGOING、ACTIVE 且双方各自至少送达一封明信片的共途触发；ONE_OFF 仍由投递链路自动完成。
+         */
+        post: operations["PassagesController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/passages/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提前结束这段共途
+         * @description 仅 ACTIVE 可触发，不可逆进入 ENDED 历史态；不写 completedAt、不生成完成票根、不取消已在途明信片。
+         */
+        post: operations["PassagesController_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/passages/{id}/archive": {
         parameters: {
             query?: never;
@@ -495,11 +535,15 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 归档这段共途
-         * @description 经历级归档：从进行中列表消失，但历史与详情仍对参与者可读。
+         * 收纳到本人的已收纳列表
+         * @description 参与者级个人收纳：仅改写本人视图，不影响对方视图或经历进度，可随时取消。
          */
         post: operations["PassagesController_archive"];
-        delete?: never;
+        /**
+         * 取消本人的个人收纳
+         * @description 清除本人收纳标记，使共途回到主分组展示；不影响对方视图或经历进度。
+         */
+        delete: operations["PassagesController_unarchive"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1560,6 +1604,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/binding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 更新年册装帧与章名
+         * @description O-06：OPEN / GRACE 未合册且书房未结束时，任一书房成员可定制封面预设、书名、题词与季度章名；LOCKED / SEALED / ENDED 返回 409。整理期修改会改变 manifestHash，使既有确认自动失效。
+         */
+        patch: operations["NotebookVolumesController_updateBinding"];
+        trace?: never;
+    };
     "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/seal-confirmations": {
         parameters: {
             query?: never;
@@ -2420,6 +2484,8 @@ export interface components {
             consentState: "ALLOW" | "PAUSED" | "CLOSED";
             /** @description 本次停泊时间 */
             pausedAt?: string | null;
+            /** @description 本人收纳时间（UTC ISO 8601）；仅影响本人列表视图，不影响对方或经历进度 */
+            archivedAt: string | null;
         };
         PassageCityDto: {
             /** @description 城市 ID */
@@ -2463,20 +2529,22 @@ export interface components {
              * @description 共途类型
              * @enum {string}
              */
-            kind: "ONE_OFF" | "ONGOING" | "SEASONAL";
+            kind: "ONE_OFF" | "ONGOING";
             /**
              * @description 经历进度
              * @enum {string}
              */
-            progressStatus: "ACTIVE" | "COMPLETED" | "ARCHIVED";
+            progressStatus: "ACTIVE" | "COMPLETED" | "ENDED";
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;
             /** @description 最后更新时间（UTC ISO 8601） */
             updatedAt: string;
+            /** @description 双向送达时间（UTC ISO 8601）；双方各至少送达一封明信片后由服务端写入 */
+            bilateralDeliveredAt: string | null;
             /** @description 完成时间 */
             completedAt?: string | null;
-            /** @description 归档时间 */
-            archivedAt?: string | null;
+            /** @description 提前结束时间（UTC ISO 8601）；仅主动提前结束时由服务端写入 */
+            endedAt: string | null;
             /** @description 续程来源；首程为 null */
             previousPassage?: components["schemas"]["PassagePreviousDto"] | null;
             me: components["schemas"]["PassageSelfDto"];
@@ -2492,6 +2560,11 @@ export interface components {
              * @example 再交换一个春天
              */
             topic: string;
+            /**
+             * @description 共途类型：ONE_OFF（一次交换，默认）或 ONGOING（持续共途）
+             * @enum {string}
+             */
+            kind?: "ONE_OFF" | "ONGOING";
         };
         InvitationStoryDto: {
             /** @description 故事 ID */
@@ -2529,6 +2602,11 @@ export interface components {
              * @enum {string}
              */
             source: "STORY" | "CONTINUE" | "ENCOUNTER";
+            /**
+             * @description 共途类型：一次交换或持续共途
+             * @enum {string}
+             */
+            kind: "ONE_OFF" | "ONGOING";
             /** @description 共同主题；不包含信件正文 */
             topic: string;
             /** @description 来源故事；故事撤回/下架后为 null */
@@ -2557,6 +2635,11 @@ export interface components {
              * @example 交换一个雨天
              */
             topic: string;
+            /**
+             * @description 共途类型：ONE_OFF（一次交换，默认）或 ONGOING（持续共途）
+             * @enum {string}
+             */
+            kind?: "ONE_OFF" | "ONGOING";
         };
         InvitationActionResponseDto: {
             /** @description 邀请 ID */
@@ -2976,6 +3059,11 @@ export interface components {
              * @example 再交换一个春天
              */
             topic: string;
+            /**
+             * @description 共途类型：ONE_OFF（一次交换，默认）或 ONGOING（持续共途）
+             * @enum {string}
+             */
+            kind?: "ONE_OFF" | "ONGOING";
         };
         PenpalPassageInvitationDto: {
             /** @description 新建邀请 ID */
@@ -3052,6 +3140,11 @@ export interface components {
             counterpartId: string;
             /** @description 共同主题，1–80 个 Unicode 字符 */
             topic: string;
+            /**
+             * @description 共途类型：ONE_OFF（一次交换，默认）或 ONGOING（持续共途）
+             * @enum {string}
+             */
+            kind?: "ONE_OFF" | "ONGOING";
         };
         EncounterInvitationResultDto: {
             /** @description 邀请 ID */
@@ -3177,7 +3270,7 @@ export interface components {
             /** @description 双方允许展示的城市；缺失不补，同城只出现一次 */
             cityLabels: string[];
             /** @enum {string} */
-            kind: "ONE_OFF" | "ONGOING" | "SEASONAL";
+            kind: "ONE_OFF" | "ONGOING";
             /** @description 两个方向都已抵达；仅供展示 */
             bilateralDelivered: boolean;
             /**
@@ -3192,9 +3285,9 @@ export interface components {
             /** @description 共途 ID */
             passageId: string;
             /** @enum {string} */
-            kind: "ONE_OFF" | "ONGOING" | "SEASONAL";
+            kind: "ONE_OFF" | "ONGOING";
             /** @enum {string} */
-            progressStatus: "ACTIVE" | "COMPLETED" | "ARCHIVED";
+            progressStatus: "ACTIVE" | "COMPLETED" | "ENDED";
             deliveryProgress: components["schemas"]["DeliveryProgressDto"];
             /** @description 只有 completedAt 存在时返回；归档不撤销票根 */
             keepsake?: components["schemas"]["PassageKeepsakeDto"] | null;
@@ -3209,7 +3302,7 @@ export interface components {
             /** @description 稳定事件 ID；同一来源不会重复 */
             id: string;
             /** @enum {string} */
-            kind: "CREATED" | "LINEAGE" | "SENT" | "DELIVERED" | "COMPLETED" | "PAUSED" | "RESUMED" | "ARCHIVED";
+            kind: "CREATED" | "LINEAGE" | "SENT" | "DELIVERED" | "COMPLETED" | "ENDED" | "PAUSED" | "RESUMED" | "ARCHIVED";
             /** @description 服务端发生时间（UTC ISO 8601） */
             occurredAt: string;
             /**
@@ -3230,9 +3323,9 @@ export interface components {
             /** @description 主题；仅在本人是这一段参与者时返回 */
             topic: string;
             /** @enum {string} */
-            kind: "ONE_OFF" | "ONGOING" | "SEASONAL";
+            kind: "ONE_OFF" | "ONGOING";
             /** @enum {string} */
-            progressStatus: "ACTIVE" | "COMPLETED" | "ARCHIVED";
+            progressStatus: "ACTIVE" | "COMPLETED" | "ENDED";
             completedAt: string | null;
             /** @description 创建时间（UTC ISO 8601），用于稳定排序与游标 */
             createdAt: string;
@@ -3515,8 +3608,10 @@ export interface components {
         AnnualVolumeCoverDto: {
             /** @description 封面预设 */
             preset: string;
-            /** @description 封面标题 */
+            /** @description 封面标题（自定义书名或默认年度书名） */
             title: string;
+            /** @description 封面题词 / 扉页献词；未设置时为 null */
+            epigraph?: string | null;
         };
         AnnualVolumeStatsDto: {
             /** @description 已落库的季度章节数 */
@@ -3538,6 +3633,8 @@ export interface components {
             stage: "OPEN" | "GRACE" | "LOCKED";
             cover: components["schemas"]["AnnualVolumeCoverDto"];
             stats: components["schemas"]["AnnualVolumeStatsDto"];
+            /** @description 装帧乐观锁版本，从 1 起递增 */
+            bindingRevision?: number;
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;
         };
@@ -3589,12 +3686,35 @@ export interface components {
             stage: "OPEN" | "GRACE" | "LOCKED";
             cover: components["schemas"]["AnnualVolumeCoverDto"];
             stats: components["schemas"]["AnnualVolumeStatsDto"];
+            /** @description 装帧乐观锁版本，从 1 起递增 */
+            bindingRevision?: number;
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;
             /** @description 四个按稳定 ID 定位的季度章节 */
             chapters: components["schemas"]["NotebookChapterDto"][];
             /** @description 合册状态；OPEN 阶段为 null，未合册时 sealedAt 必为 null */
             seal?: components["schemas"]["AnnualVolumeSealDto"] | null;
+        };
+        UpdateVolumeChapterTitleDto: {
+            /** @description 要修改标题的季度章节稳定 ID（UUID v4） */
+            chapterId: string;
+            /** @description 自定义章名（单行、去首尾空白后 1–40 字）；传 null 恢复默认季度标题 */
+            title: string | null;
+        };
+        UpdateAnnualVolumeBindingDto: {
+            /**
+             * @description 封面纸面预设；不传表示不修改
+             * @enum {string}
+             */
+            coverPreset?: "ivory" | "lavender" | "sage" | "parchment";
+            /** @description 自定义书名（单行、去首尾空白后 1–60 字）；传 null 恢复默认书名，不传表示不修改 */
+            title?: string | null;
+            /** @description 封面题词 / 扉页献词（最多 3 行、160 字）；传 null 或纯空白清空，不传表示不修改 */
+            epigraph?: string | null;
+            /** @description 批量重命名本册章节；不传表示不修改章节标题 */
+            chapters?: components["schemas"]["UpdateVolumeChapterTitleDto"][];
+            /** @description 可选乐观锁版本；传入且与服务端 bindingRevision 不一致时返回 409 */
+            expectedBindingRevision?: number;
         };
         ConfirmVolumeSealDto: {
             /**
@@ -4806,7 +4926,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description 按经历进度筛选；缺省 ALL，只返回本人参与的共途 */
-                status?: "ALL" | "ACTIVE" | "COMPLETED" | "ARCHIVED";
+                status?: "ALL" | "ACTIVE" | "COMPLETED" | "ENDED";
             };
             header?: never;
             path?: never;
@@ -5024,7 +5144,7 @@ export interface operations {
             };
         };
     };
-    PassagesController_archive: {
+    PassagesController_complete: {
         parameters: {
             query?: never;
             header?: never;
@@ -5060,6 +5180,125 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    PassagesController_end: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassageSummaryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    PassagesController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassageSummaryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    PassagesController_unarchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassageSummaryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7497,6 +7736,65 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookVolumesController_updateBinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAnnualVolumeBindingDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnualVolumeDetailDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 年册已冻结 / 已合册、书房已结束或装帧版本冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

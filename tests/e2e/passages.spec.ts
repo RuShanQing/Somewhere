@@ -89,15 +89,34 @@ test('PASSAGE AC-03～07 共途列表、停泊、续程与归档闭环', async (
   await expect(page).toHaveURL(/\/passages\/[0-9a-f-]+$/);
 
   await expect(
-    page.getByText('双方各有一封明信片送达后，这段共途会自动完成；你也可以随时归档。'),
+    page.getByText('双方各有一封明信片送达后，这段共途会自动完成；你也可以随时停泊、收纳或提前结束。'),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: '完成这段共途' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '完成这一程' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: '归档这段共途' }).click();
-  await expect(page.locator('.passage-status-badge')).toContainText('已归档');
-  // 归档不等于完成：没有完成事实就不出现票根。
+  // 个人收纳仅整理本人列表，不改变经历状态。
+  await page.getByRole('button', { name: '收纳', exact: true }).click();
+  await expect(page.locator('.passage-status-badge').first()).toContainText('进行中');
+  await expect(page.getByText('已收纳', { exact: true })).toBeVisible();
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /共途/ }).click();
+  const archivedRegion = page.getByRole('region', { name: '已收纳' });
+  await expect(archivedRegion).toBeVisible();
+  await archivedRegion.getByRole('button', { name: /展开已收纳/ }).click();
+  await expect(archivedRegion.getByRole('link', { name: new RegExp(TOPIC) })).toBeVisible();
+  await archivedRegion.getByRole('button', { name: '取消收纳' }).click();
+  await expect(
+    page.getByRole('region', { name: '正在同行' }).getByRole('link', { name: new RegExp(TOPIC) }),
+  ).toBeVisible();
+
+  await page.getByRole('link', { name: new RegExp(TOPIC) }).click();
+  await page.getByRole('button', { name: '提前结束这段共途' }).click();
+  await expect(page.getByText('不可逆')).toBeVisible();
+  await page.getByRole('button', { name: '确认提前结束' }).click();
+  await expect(page.locator('.passage-status-badge').first()).toContainText('已提前结束');
+  // 提前结束不等于完成：没有完成事实就不出现票根。
   await expect(page.getByRole('heading', { name: '完成票根' })).toHaveCount(0);
-  await capture(page, 'passage-archived');
+  await expect(page.getByText('这一程提前结束了')).toBeVisible();
+  await capture(page, 'passage-ended');
 
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /共途/ }).click();
   await expect(page.getByText('还没有正在进行的共途')).toBeVisible();

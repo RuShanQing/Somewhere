@@ -328,7 +328,7 @@ describe('PAS-06 · 信友发起新共途（真实 PostgreSQL）', () => {
     expect(oldAfter.topic).toBe(oldBefore.topic);
     expect(oldAfter.progressStatus).toBe(oldBefore.progressStatus);
     expect(oldAfter.completedAt?.toISOString()).toBe(oldBefore.completedAt?.toISOString());
-    expect(oldAfter.archivedAt?.toISOString()).toBe(oldBefore.archivedAt?.toISOString());
+    expect(oldAfter.endedAt?.toISOString()).toBe(oldBefore.endedAt?.toISOString());
     expect(oldAfter.participants.map((item) => item.consentState)).toEqual(
       oldBefore.participants.map((item) => item.consentState),
     );
@@ -418,26 +418,24 @@ describe('PAS-06 · 信友发起新共途（真实 PostgreSQL）', () => {
 
     const older = await seedPassage(app, {
       topic: '较早的一程',
-      progressStatus: 'ARCHIVED',
+      progressStatus: 'COMPLETED',
       participants: [{ userId: a.id }, { userId: b.id }],
     });
     const newer = await seedPassage(app, {
       topic: '最近的一程',
-      progressStatus: 'ARCHIVED',
+      progressStatus: 'ENDED',
       participants: [{ userId: a.id }, { userId: b.id }],
     });
     await prisma.passage.update({
       where: { id: older.id },
       data: {
         completedAt: new Date('2026-01-01T00:00:00.000Z'),
-        archivedAt: new Date('2026-01-02T00:00:00.000Z'),
       },
     });
     await prisma.passage.update({
       where: { id: newer.id },
       data: {
-        completedAt: new Date('2026-02-01T00:00:00.000Z'),
-        archivedAt: new Date('2026-02-02T00:00:00.000Z'),
+        endedAt: new Date('2026-02-02T00:00:00.000Z'),
       },
     });
     await consent(a, b.id);

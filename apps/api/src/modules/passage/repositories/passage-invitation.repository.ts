@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, type InvitationSource, type PassageInvitation } from '@prisma/client';
+import {
+  Prisma,
+  type InvitationSource,
+  type PassageInvitation,
+  type PassageKind,
+} from '@prisma/client';
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PASSAGE_RECORD_INCLUDE, type PassageRecord } from '../passage.types';
@@ -35,11 +40,12 @@ export interface CreateInvitationInput {
   storyId: string | null;
   previousPassageId?: string | null;
   source: InvitationSource;
+  kind: PassageKind;
   topic: string;
   now: Date;
   expiresAt: Date;
   pendingPairKey: string;
-  /** 续程时忽略上一段共途本身，只检查是否还存在别的未归档共途。 */
+  /** 续程时忽略上一段共途本身，只检查是否还存在别的进行中共途。 */
   excludePassageId?: string | null;
 }
 
@@ -124,7 +130,7 @@ export class PassageInvitationRepository {
 
         const openPassages = await tx.passage.count({
           where: {
-            progressStatus: { not: 'ARCHIVED' },
+            progressStatus: 'ACTIVE',
             ...(input.excludePassageId
               ? { id: { not: input.excludePassageId } }
               : {}),
@@ -136,7 +142,7 @@ export class PassageInvitationRepository {
         });
         if (openPassages > 0) {
           throw AppError.invitationStateConflict(
-            '你们已经有一段尚未归档的共途，先完成或归档后再开始新一程',
+            '你们已经有一段正在进行的共途，先完成或结束后再开始新一程',
           );
         }
 
@@ -147,6 +153,7 @@ export class PassageInvitationRepository {
             storyId: input.storyId,
             previousPassageId: input.previousPassageId ?? null,
             source: input.source,
+            kind: input.kind,
             topic: input.topic,
             expiresAt: input.expiresAt,
             pendingPairKey: input.pendingPairKey,
@@ -263,7 +270,7 @@ export class PassageInvitationRepository {
       const passage = await tx.passage.create({
         data: {
           topic: invitation.topic,
-          kind: 'ONE_OFF',
+          kind: invitation.kind,
           previousPassageId: invitation.previousPassageId,
           participants: {
             create: [

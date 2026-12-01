@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsUUID } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
 import { AvatarCompositionDto } from '../../../common/http/avatar-composition.dto';
+
+const ENCOUNTER_PASSAGE_KINDS = ['ONE_OFF', 'ONGOING'] as const;
 
 export class EncounterCityDto {
   @ApiProperty({ description: '城市 ID' })
@@ -57,6 +59,14 @@ export class CreateEncounterInvitationDto {
   @ApiProperty({ description: '共同主题，1–80 个 Unicode 字符', minLength: 1, maxLength: 80 })
   @IsString({ message: '主题必须是字符串' })
   topic!: string;
+
+  @ApiPropertyOptional({
+    enum: ENCOUNTER_PASSAGE_KINDS,
+    description: '共途类型：ONE_OFF（一次交换，默认）或 ONGOING（持续共途）',
+  })
+  @IsOptional()
+  @IsIn(ENCOUNTER_PASSAGE_KINDS, { message: '共途类型不合法' })
+  kind?: (typeof ENCOUNTER_PASSAGE_KINDS)[number];
 }
 
 /** 相遇邀请创建结果（最小）；完整邀请经 GET /invitations 读取。 */

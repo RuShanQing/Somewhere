@@ -1308,8 +1308,26 @@ async function runHttpChecks() {
     method: 'POST',
     headers: { ...origin, cookie: loginSession.pair },
   });
-  assert(archiveResponse.status === 200, `归档返回 ${archiveResponse.status}`);
-  assert((await archiveResponse.json()).progressStatus === 'ARCHIVED', '归档后进度不是 ARCHIVED');
+  assert(archiveResponse.status === 200, `个人收纳返回 ${archiveResponse.status}`);
+  const archivedBody = await archiveResponse.json();
+  assert(archivedBody.progressStatus === 'ACTIVE', '个人收纳不应改变经历进度');
+  assert(archivedBody.me?.archivedAt !== null, '个人收纳未写入 me.archivedAt');
+
+  const unarchiveResponse = await fetch(`${apiBase}/api/v1/passages/${seededPassage.id}/archive`, {
+    method: 'DELETE',
+    headers: { ...origin, cookie: loginSession.pair },
+  });
+  assert(unarchiveResponse.status === 200, `取消收纳返回 ${unarchiveResponse.status}`);
+  assert((await unarchiveResponse.json()).me?.archivedAt === null, '取消收纳未清空 me.archivedAt');
+
+  const endResponse = await fetch(`${apiBase}/api/v1/passages/${seededPassage.id}/end`, {
+    method: 'POST',
+    headers: { ...origin, cookie: loginSession.pair },
+  });
+  assert(endResponse.status === 200, `提前结束返回 ${endResponse.status}`);
+  const endedBody = await endResponse.json();
+  assert(endedBody.progressStatus === 'ENDED', '提前结束后进度不是 ENDED');
+  assert(endedBody.endedAt !== null && endedBody.completedAt === null, '提前结束时间或完成时间不合法');
 
   const activePassages = await fetch(`${apiBase}/api/v1/passages?status=ACTIVE`, {
     headers: { cookie: loginSession.pair },
@@ -1317,9 +1335,9 @@ async function runHttpChecks() {
   const activeBody = await activePassages.json();
   assert(
     !activeBody.items.some((item) => item.id === seededPassage.id),
-    '归档后的共途仍出现在进行中列表',
+    '提前结束后的共途仍出现在进行中列表',
   );
-  pass('共途：停泊阻断 canSend，归档后退出进行中列表，响应无邮箱/坐标');
+  pass('共途：停泊阻断 canSend，个人收纳可逆且不改进度，提前结束退出进行中列表，响应无邮箱/坐标');
 
   // ---- 信友：完成共途后的双向同意、邮局收件人与撤销 ----
   // 使用不在演示白名单中的第三个账号，才能区分“信友来源”与“白名单来源”。
@@ -1370,13 +1388,13 @@ async function runHttpChecks() {
   assert(penpalPassage, '信友共途未出现在列表');
   assert(penpalPassage.progressStatus === 'COMPLETED', '信友共途不是 COMPLETED');
 
-  const removedCompleteEndpoint = await fetch(
+  const oneOffCompleteEndpoint = await fetch(
     `${apiBase}/api/v1/passages/${penpalPassage.id}/complete`,
     { method: 'POST', headers: { ...origin, cookie: loginSession.pair } },
   );
   assert(
-    removedCompleteEndpoint.status === 404,
-    `手动完成端点仍存在（${removedCompleteEndpoint.status}）`,
+    oneOffCompleteEndpoint.status === 409,
+    `ONE_OFF 手动完成应返回 409（实际 ${oneOffCompleteEndpoint.status}）`,
   );
 
   const anonymousPenpals = await fetch(`${apiBase}/api/v1/penpals`);
@@ -1500,17 +1518,13 @@ async function runHttpChecks() {
   );
   assert(oldPassageBody.previousPassage === null, '旧共途不应反向指向新共途');
 
-  await fetch(`${apiBase}/api/v1/passages/${nextPassage.id}/archive`, {
+  await fetch(`${apiBase}/api/v1/passages/${nextPassage.id}/end`, {
     method: 'POST',
     headers: { ...origin, cookie: loginSession.pair },
   });
   pass('续程：已完成→新邀请→接受→新 Passage ID，旧共途状态与主题不变');
 
   // ---- PAS-06：信友发起新共途，复用最近一段已结束共途，不新增迁移 ----
-  await fetch(`${apiBase}/api/v1/passages/${penpalPassage.id}/archive`, {
-    method: 'POST',
-    headers: { ...origin, cookie: loginSession.pair },
-  });
   const restorePenpal = await fetch(`${apiBase}/api/v1/penpals/consent`, {
     method: 'POST',
     headers: { ...origin, cookie: loginSession.pair },
@@ -1578,7 +1592,7 @@ async function runHttpChecks() {
   );
   assert(penpalNewPassage.permissions.canSend === true, '信友新共途不能发信');
 
-  await fetch(`${apiBase}/api/v1/passages/${penpalNewPassage.id}/archive`, {
+  await fetch(`${apiBase}/api/v1/passages/${penpalNewPassage.id}/end`, {
     method: 'POST',
     headers: { ...origin, cookie: loginSession.pair },
   });

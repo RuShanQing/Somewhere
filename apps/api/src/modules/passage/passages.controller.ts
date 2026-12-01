@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -81,7 +82,7 @@ export class PassagesController {
   @ApiOperation({
     summary: '发起续程邀请',
     description:
-      '只能从已完成或已归档的共途发起；对方接受后才创建新的 Passage ID，旧共途内容与状态不被改写。',
+      '只能从已完成或已提前结束的共途发起；对方接受后才创建新的 Passage ID，旧共途内容与状态不被改写。',
   })
   @ApiCreatedResponse({ type: InvitationDto })
   @ApiNotFoundResponse({ type: ErrorResponseDto })
@@ -130,20 +131,71 @@ export class PassagesController {
     return this.passages.resume(user, id);
   }
 
-  @Post(':id/archive')
+  @Post(':id/complete')
   @HttpCode(200)
   @ApiOperation({
-    summary: '归档这段共途',
-    description: '经历级归档：从进行中列表消失，但历史与详情仍对参与者可读。',
+    summary: '手动完成持续共途',
+    description:
+      '仅允许参与者对 ONGOING、ACTIVE 且双方各自至少送达一封明信片的共途触发；ONE_OFF 仍由投递链路自动完成。',
   })
   @ApiOkResponse({ type: PassageSummaryDto })
   @ApiNotFoundResponse({ type: ErrorResponseDto })
   @ApiConflictResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  complete(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', passageIdPipe) id: string,
+  ): Promise<PassageSummaryDto> {
+    return this.passages.complete(user, id);
+  }
+
+  @Post(':id/end')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: '提前结束这段共途',
+    description:
+      '仅 ACTIVE 可触发，不可逆进入 ENDED 历史态；不写 completedAt、不生成完成票根、不取消已在途明信片。',
+  })
+  @ApiOkResponse({ type: PassageSummaryDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiConflictResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  end(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', passageIdPipe) id: string,
+  ): Promise<PassageSummaryDto> {
+    return this.passages.end(user, id);
+  }
+
+  @Post(':id/archive')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: '收纳到本人的已收纳列表',
+    description: '参与者级个人收纳：仅改写本人视图，不影响对方视图或经历进度，可随时取消。',
+  })
+  @ApiOkResponse({ type: PassageSummaryDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
   archive(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', passageIdPipe) id: string,
   ): Promise<PassageSummaryDto> {
     return this.passages.archive(user, id);
+  }
+
+  @Delete(':id/archive')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: '取消本人的个人收纳',
+    description: '清除本人收纳标记，使共途回到主分组展示；不影响对方视图或经历进度。',
+  })
+  @ApiOkResponse({ type: PassageSummaryDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  unarchive(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', passageIdPipe) id: string,
+  ): Promise<PassageSummaryDto> {
+    return this.passages.unarchive(user, id);
   }
 }

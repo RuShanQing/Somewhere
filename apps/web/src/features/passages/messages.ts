@@ -17,6 +17,8 @@ export function toFriendlyPassageMessage(error: unknown): string {
         return '这段共途现在不可访问，可能不在你的参与范围内。';
       case 'PASSAGE_STATE_CONFLICT':
         return '共途状态已经变化，请刷新后重试。';
+      case 'PASSAGE_NOT_COMPLETABLE':
+        return '只有双方各自至少送达一封明信片的持续共途，才能手动完成这一程。';
       case 'FORBIDDEN':
         return '你没有执行这个操作的权限。';
       default:
@@ -33,7 +35,7 @@ export function toFriendlyContinuationMessage(error: unknown): string {
       case 'RESOURCE_NOT_ACCESSIBLE':
         return '这段共途现在不可访问，可能不在你的参与范围内。';
       case 'PASSAGE_STATE_CONFLICT':
-        return '这段共途还在进行中，或你们已有一段新的共途；完成或归档后才能开启下一程。';
+        return '这段共途还在进行中，或你们已有一段新的共途；完成或提前结束后才能开启下一程。';
       case 'INVITATION_NOT_ALLOWED':
         return '对方当前不接收新的共途邀请。';
       case 'INVITATION_ALREADY_PENDING':

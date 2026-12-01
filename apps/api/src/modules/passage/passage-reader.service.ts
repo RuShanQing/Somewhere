@@ -11,13 +11,13 @@ export interface PassageJourneyFact {
   kind: PassageKind;
   progressStatus: PassageProgressStatus;
   completedAt: Date | null;
-  archivedAt: Date | null;
+  endedAt: Date | null;
   participantIds: string[];
 }
 
 export interface PassageStateEventRow {
   id: string;
-  eventType: 'CREATED' | 'PAUSED' | 'RESUMED' | 'COMPLETED' | 'ARCHIVED';
+  eventType: 'CREATED' | 'PAUSED' | 'RESUMED' | 'COMPLETED' | 'ENDED' | 'ARCHIVED';
   actorId: string;
   createdAt: Date;
 }
@@ -140,7 +140,7 @@ export class PassageReader {
       kind: record.kind,
       progressStatus: record.progressStatus,
       completedAt: record.completedAt,
-      archivedAt: record.archivedAt,
+      endedAt: record.endedAt,
       participantIds: record.participants.map((participant) => participant.userId),
     }));
   }

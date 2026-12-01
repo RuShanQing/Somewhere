@@ -159,7 +159,7 @@ export type ContinuationBlockReason =
   | 'BLOCKED';
 
 export interface ContinuationCreateContext {
-  previousStatus: 'ACTIVE' | 'COMPLETED' | 'ARCHIVED' | null;
+  previousStatus: 'ACTIVE' | 'COMPLETED' | 'ENDED' | null;
   isParticipant: boolean;
   participantCount: number;
   counterpartOpen: boolean;
@@ -167,8 +167,8 @@ export interface ContinuationCreateContext {
 }
 
 /**
- * 续程资格：只能从已结束（COMPLETED/ARCHIVED）的共途发起，
- * 且对方当前 OPEN、双方未封锁。重复 PENDING 与“已有另一段未归档共途”
+ * 续程资格：只能从已结束（COMPLETED/ENDED）的共途发起，
+ * 且对方当前 OPEN、双方未封锁。重复 PENDING 与“已有另一段进行中共途”
  * 由 Repository 事务按数据库事实判断。
  */
 export function continuationCreateBlockReason(

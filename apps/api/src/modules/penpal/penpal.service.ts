@@ -122,7 +122,7 @@ export class PenpalService {
   async startPassage(
     user: AuthenticatedUser,
     counterpartId: string,
-    input: { topic: string },
+    input: { topic: string; kind?: 'ONE_OFF' | 'ONGOING' },
   ): Promise<{ id: string; state: 'PENDING'; expiresAt: string }> {
     const [pair, blocked, counterpart] = await Promise.all([
       this.penpals.findPair(user.id, counterpartId),
@@ -150,6 +150,7 @@ export class PenpalService {
 
     const invitation = await this.invitations.createContinuation(user, latest.id, {
       topic: input.topic,
+      ...(input.kind ? { kind: input.kind } : {}),
     });
     if (invitation.state !== 'PENDING') {
       throw AppError.invitationStateConflict();

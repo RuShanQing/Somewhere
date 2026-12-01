@@ -1,14 +1,14 @@
 /**
  * 选择“最近一段已结束共途”的纯函数。
  *
- * 结束时间取 completedAt / archivedAt 的较晚者；不按数组顺序或 updatedAt 猜测。
+ * 结束时间取 completedAt / endedAt 的较晚者；不按数组顺序或 updatedAt 猜测。
  * 时间相同时按 id 倒序，保证结果稳定。
  */
 export interface EndedPassageCandidate {
   id: string;
   topic: string;
   completedAt: Date | null;
-  archivedAt: Date | null;
+  endedAt: Date | null;
 }
 
 export function selectLatestEndedPassage<T extends EndedPassageCandidate>(
@@ -29,6 +29,6 @@ export function selectLatestEndedPassage<T extends EndedPassageCandidate>(
 
 function endedAt(row: EndedPassageCandidate): number {
   const completed = row.completedAt?.getTime() ?? 0;
-  const archived = row.archivedAt?.getTime() ?? 0;
-  return Math.max(completed, archived);
+  const ended = row.endedAt?.getTime() ?? 0;
+  return Math.max(completed, ended);
 }

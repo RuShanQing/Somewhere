@@ -53,6 +53,7 @@ interface InvitationBody {
   id: string;
   direction: 'INCOMING' | 'OUTGOING';
   state: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'EXPIRED';
+  kind: 'ONE_OFF' | 'ONGOING';
   topic: string;
   story: { id: string; title: string } | null;
   previousPassage: { id: string; topic: string } | null;
@@ -682,7 +683,7 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
     expect(created.id).toBeTruthy();
   });
 
-  it('AC-05 同一对用户已有未归档共途时拒绝邀请，归档后允许', async () => {
+  it('AC-05 同一对用户已有进行中共途时拒绝邀请，个人收纳不解除阻断，提前结束后允许', async () => {
     const author = await register('作者');
     const reader = await register('读者');
     const { story } = await publishStory(author, { inviteOptIn: true });
@@ -698,11 +699,61 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
       .expect(409);
     expect(errorCode(blocked)).toBe('INVITATION_STATE_CONFLICT');
 
+    // 个人收纳只整理本人列表，不改变进行中状态
     await server()
       .post(`/api/v1/passages/${seeded.id}/archive`)
       .set('Cookie', author.cookie)
       .expect(200);
+    await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', reader.cookie)
+      .send({ storyId: story.id, topic: TOPIC })
+      .expect(409);
+
+    // 提前结束后不再处于 ACTIVE，可以发起新邀请
+    await server()
+      .post(`/api/v1/passages/${seeded.id}/end`)
+      .set('Cookie', author.cookie)
+      .expect(200);
     await invite(reader, story.id);
+  });
+
+  it('PASS3-01 故事邀请默认 ONE_OFF，支持选 ONGOING 并拒绝 SEASONAL，接受后按所选类型建程', async () => {
+    const author = await register('类型作者');
+    const readerA = await register('类型读者甲');
+    const readerB = await register('类型读者乙');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+
+    await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', readerA.cookie)
+      .send({ storyId: story.id, topic: '非法季节类型', kind: 'SEASONAL' })
+      .expect(422);
+
+    const defaultInv = await invite(readerA, story.id, '默认一次交换');
+    expect(defaultInv.kind).toBe('ONE_OFF');
+    const acceptedDefault = await server()
+      .post(`/api/v1/invitations/${defaultInv.id}/accept`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    expect((acceptedDefault.body as PassageBody).kind).toBe('ONE_OFF');
+
+    const ongoingRes = await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', readerB.cookie)
+      .send({ storyId: story.id, topic: '持续书信', kind: 'ONGOING' })
+      .expect(201);
+    const ongoingInv = ongoingRes.body as InvitationBody;
+    expect(ongoingInv.kind).toBe('ONGOING');
+
+    const authorList = await listInvitations(author);
+    expect(authorList.incoming.find((item) => item.id === ongoingInv.id)?.kind).toBe('ONGOING');
+
+    const acceptedOngoing = await server()
+      .post(`/api/v1/invitations/${ongoingInv.id}/accept`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    expect((acceptedOngoing.body as PassageBody).kind).toBe('ONGOING');
   });
 
   it('AC-06 数据库拒绝自指、重复 PENDING、ACCEPTED 无 passage、PENDING 无 key', async () => {

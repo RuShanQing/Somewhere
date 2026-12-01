@@ -73,9 +73,9 @@ describe('共途通信许可', () => {
     ).toBe(false);
   });
 
-  it('已完成或已归档的共途不允许新的通信行为', () => {
+  it('已完成或已提前结束的共途不允许新的通信行为', () => {
     expect(canSendPassage(input({ progressStatus: 'COMPLETED' }))).toBe(false);
-    expect(canSendPassage(input({ progressStatus: 'ARCHIVED' }))).toBe(false);
+    expect(canSendPassage(input({ progressStatus: 'ENDED' }))).toBe(false);
   });
 
   it('查看者不是参与者时不允许', () => {

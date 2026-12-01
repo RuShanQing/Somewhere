@@ -10,7 +10,7 @@ export const ACTIVE_PREVIEW_LIMIT = 3;
 /** 达到这个数量视为长列表：完整展示并出现状态筛选，不再折叠。 */
 export const LIST_FILTER_THRESHOLD = 10;
 
-export type PassageStatusFilter = 'ALL' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
+export type PassageStatusFilter = 'ALL' | 'ACTIVE' | 'COMPLETED' | 'ENDED';
 
 /**
  * 组内排序：最近有变化的在前，并用 ID 兜底保证稳定。
@@ -26,6 +26,11 @@ function byRecency(a: PassageSummary, b: PassageSummary): number {
   return a.id < b.id ? 1 : -1;
 }
 
+/** 本人是否已收纳这段共途；个人收纳仅作用于本人视图，不改变对方状态。 */
+export function isArchivedByMe(passage: PassageSummary): boolean {
+  return passage.me.archivedAt !== null;
+}
+
 /** 本人当前能在这段共途上做点什么：可以写信，或自己停泊后可以恢复。 */
 function isActionable(passage: PassageSummary): boolean {
   return passage.permissions.canSend || passage.me.consentState === 'PAUSED';
@@ -39,7 +44,7 @@ function sortActive(items: PassageSummary[]): PassageSummary[] {
   });
 }
 
-/** 走过的路：已完成的排在前，已归档的沉底；归档位置优先，不看是否曾经完成。 */
+/** 走过的路：已完成的排在前，已提前结束的在后。 */
 function sortHistory(items: PassageSummary[]): PassageSummary[] {
   return [...items].sort((a, b) => {
     const rankA = a.progressStatus === 'COMPLETED' ? 0 : 1;
@@ -48,13 +53,40 @@ function sortHistory(items: PassageSummary[]): PassageSummary[] {
   });
 }
 
+function sortArchived(items: PassageSummary[]): PassageSummary[] {
+  return [...items].sort((a, b) => {
+    const archivedA = a.me.archivedAt ?? '';
+    const archivedB = b.me.archivedAt ?? '';
+    if (archivedA !== archivedB) {
+      return archivedA < archivedB ? 1 : -1;
+    }
+    return byRecency(a, b);
+  });
+}
+
 export function groupPassages(items: PassageSummary[]): {
   active: PassageSummary[];
   history: PassageSummary[];
+  archived: PassageSummary[];
 } {
+  const archived: PassageSummary[] = [];
+  const active: PassageSummary[] = [];
+  const history: PassageSummary[] = [];
+
+  for (const item of items) {
+    if (isArchivedByMe(item)) {
+      archived.push(item);
+    } else if (item.progressStatus === 'ACTIVE') {
+      active.push(item);
+    } else {
+      history.push(item);
+    }
+  }
+
   return {
-    active: sortActive(items.filter((item) => item.progressStatus === 'ACTIVE')),
-    history: sortHistory(items.filter((item) => item.progressStatus !== 'ACTIVE')),
+    active: sortActive(active),
+    history: sortHistory(history),
+    archived: sortArchived(archived),
   };
 }
 
@@ -88,9 +120,7 @@ export function kindLabel(kind: PassageSummary['kind']): string {
     case 'ONE_OFF':
       return '一次交换';
     case 'ONGOING':
-      return '继续交换';
-    case 'SEASONAL':
-      return '季节性分享';
+      return '持续共途';
     default:
       return kind;
   }
@@ -122,8 +152,8 @@ export function progressLabel(status: PassageProgressStatus): string {
       return '进行中';
     case 'COMPLETED':
       return '已完成';
-    case 'ARCHIVED':
-      return '已归档';
+    case 'ENDED':
+      return '已提前结束';
     default:
       return status;
   }

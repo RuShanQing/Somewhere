@@ -69,6 +69,11 @@ export interface ArchivePageQuery {
   cursor: ArchiveCursor | null;
 }
 
+export interface DeliverDueResult {
+  count: number;
+  passageIds: string[];
+}
+
 export interface BilateralDeliveryCandidate {
   passageId: string;
   senderIds: string[];
@@ -352,8 +357,10 @@ export class PostcardRepository {
   }
 
   /** Worker 领取到期信件；SKIP LOCKED 保证多个进程不会重复处理同一行。 */
-  async deliverDue(limit: number): Promise<number> {
-    const rows = await this.prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+  async deliverDue(limit: number): Promise<DeliverDueResult> {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; passage_id: string | null }>
+    >(Prisma.sql`
       UPDATE "postcards"
       SET "status" = 'DELIVERED',
           "delivered_at" = NOW(),
@@ -367,38 +374,78 @@ export class PostcardRepository {
         LIMIT ${limit}
         FOR UPDATE SKIP LOCKED
       )
-      RETURNING "id"
+      RETURNING "id", "passage_id"
     `);
-    return rows.length;
+    const passageIds = [
+      ...new Set(
+        rows
+          .map((row) => row.passage_id)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    return { count: rows.length, passageIds };
   }
 
   /**
    * 只读 postcards：找出同一 passage 内至少两个不同发送者已送达的候选。
    * 不 join passages，共途状态由 PassageCompletionService 判断。
+   * 将本批新送达涉及的 priorityPassageIds 无上限并入，防止大量既有 ONGOING 造成 LIMIT 饥饿。
    */
   async findBilateralDeliveredPassages(
     limit: number,
+    priorityPassageIds: readonly string[] = [],
   ): Promise<BilateralDeliveryCandidate[]> {
-    if (limit <= 0) {
-      return [];
+    const byPassageId = new Map<string, BilateralDeliveryCandidate>();
+
+    if (priorityPassageIds.length > 0) {
+      const priorityRows = await this.prisma.$queryRaw<
+        Array<{ passage_id: string; sender_ids: string[]; actor_id: string }>
+      >(Prisma.sql`
+        SELECT "passage_id" AS passage_id,
+               array_agg(DISTINCT "sender_id"::text) AS sender_ids,
+               (array_agg("sender_id"::text ORDER BY "delivered_at" DESC NULLS LAST, "id" DESC))[1] AS actor_id
+        FROM "postcards"
+        WHERE "status" = 'DELIVERED'
+          AND "passage_id" IN (${Prisma.join(
+            priorityPassageIds.map((id) => Prisma.sql`${id}::uuid`),
+          )})
+        GROUP BY "passage_id"
+        HAVING COUNT(DISTINCT "sender_id") >= 2
+      `);
+      for (const row of priorityRows) {
+        byPassageId.set(row.passage_id, {
+          passageId: row.passage_id,
+          senderIds: row.sender_ids,
+          actorId: row.actor_id,
+        });
+      }
     }
-    const rows = await this.prisma.$queryRaw<
-      Array<{ passage_id: string; sender_ids: string[]; actor_id: string }>
-    >(Prisma.sql`
-      SELECT "passage_id" AS passage_id,
-             array_agg(DISTINCT "sender_id"::text) AS sender_ids,
-             (array_agg("sender_id"::text ORDER BY "delivered_at" DESC NULLS LAST, "id" DESC))[1] AS actor_id
-      FROM "postcards"
-      WHERE "status" = 'DELIVERED' AND "passage_id" IS NOT NULL
-      GROUP BY "passage_id"
-      HAVING COUNT(DISTINCT "sender_id") >= 2
-      ORDER BY MAX("delivered_at") DESC NULLS LAST
-      LIMIT ${limit}
-    `);
-    return rows.map((row) => ({
-      passageId: row.passage_id,
-      senderIds: row.sender_ids,
-      actorId: row.actor_id,
-    }));
+
+    if (limit > 0) {
+      const recentRows = await this.prisma.$queryRaw<
+        Array<{ passage_id: string; sender_ids: string[]; actor_id: string }>
+      >(Prisma.sql`
+        SELECT "passage_id" AS passage_id,
+               array_agg(DISTINCT "sender_id"::text) AS sender_ids,
+               (array_agg("sender_id"::text ORDER BY "delivered_at" DESC NULLS LAST, "id" DESC))[1] AS actor_id
+        FROM "postcards"
+        WHERE "status" = 'DELIVERED' AND "passage_id" IS NOT NULL
+        GROUP BY "passage_id"
+        HAVING COUNT(DISTINCT "sender_id") >= 2
+        ORDER BY MAX("delivered_at") DESC NULLS LAST
+        LIMIT ${limit}
+      `);
+      for (const row of recentRows) {
+        if (!byPassageId.has(row.passage_id)) {
+          byPassageId.set(row.passage_id, {
+            passageId: row.passage_id,
+            senderIds: row.sender_ids,
+            actorId: row.actor_id,
+          });
+        }
+      }
+    }
+
+    return [...byPassageId.values()];
   }
 }

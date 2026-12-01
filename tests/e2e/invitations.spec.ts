@@ -111,8 +111,9 @@ test('INVITATION AC-02～07 故事邀请→接受→共途闭环', async ({ page
   await capture(page, 'invitation-mobile');
 
   // 清理公开故事与进行中经历，避免影响后续依赖“空故事池”的旁路用例。
-  await page.getByRole('button', { name: '归档这段共途' }).click();
-  await expect(page.locator('.passage-status-badge')).toContainText('已归档');
+  await page.getByRole('button', { name: '提前结束这段共途' }).click();
+  await page.getByRole('button', { name: '确认提前结束' }).click();
+  await expect(page.locator('.passage-status-badge').first()).toContainText('已提前结束');
   await page.getByRole('button', { name: '退出' }).click();
   await loginViaUi(page, authorEmail);
   await expect(page).toHaveURL(/\/post-office$/);

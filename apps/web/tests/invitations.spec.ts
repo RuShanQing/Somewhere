@@ -9,6 +9,7 @@ import { useInvitations } from '../src/features/passages/composables/useInvitati
 import {
   toFriendlyContinuationMessage,
   toFriendlyInvitationMessage,
+  toFriendlyPassageMessage,
 } from '../src/features/passages/messages';
 
 function invitation(overrides: Partial<Invitation> = {}): Invitation {
@@ -17,6 +18,7 @@ function invitation(overrides: Partial<Invitation> = {}): Invitation {
     direction: 'INCOMING',
     state: 'PENDING',
     source: 'STORY',
+    kind: 'ONE_OFF',
     topic: '交换一个雨天',
     story: { id: 'story-1', title: '雨夜书店' },
     previousPassage: null,
@@ -38,9 +40,11 @@ function passage(id = 'passage-1'): PassageSummary {
     progressStatus: 'ACTIVE',
     createdAt: '2026-10-31T00:00:00.000Z',
     updatedAt: '2026-10-31T00:00:00.000Z',
+    bilateralDeliveredAt: null,
     completedAt: null,
-    archivedAt: null,
-    me: { consentState: 'ALLOW', pausedAt: null },
+    endedAt: null,
+    previousPassage: null,
+    me: { consentState: 'ALLOW', pausedAt: null, archivedAt: null },
     counterpart: {
       id: 'user-2',
       nickname: '虚构旅人',
@@ -57,7 +61,7 @@ describe('useInvitations', () => {
     const feed = useInvitations({
       fetchInvitations: async () => ({
         incoming: [invitation()],
-        outgoing: [invitation({ id: 'invitation-2', direction: 'OUTGOING' })],
+        outgoing: [invitation({ id: 'invitation-2', direction: 'OUTGOING', kind: 'ONGOING' })],
       }),
     });
 
@@ -65,6 +69,7 @@ describe('useInvitations', () => {
 
     expect(feed.data.value.incoming.map((item) => item.id)).toEqual(['invitation-1']);
     expect(feed.data.value.outgoing.map((item) => item.id)).toEqual(['invitation-2']);
+    expect(feed.data.value.outgoing[0]?.kind).toBe('ONGOING');
     expect(feed.isLoading.value).toBe(false);
     expect(feed.loadError.value).toBeNull();
   });
@@ -117,7 +122,7 @@ describe('useInvitations', () => {
   });
 });
 
-describe('邀请提示文案', () => {
+describe('邀请与共途提示文案', () => {
   it('重复邀请与限额有明确但不施压的提示', () => {
     expect(
       toFriendlyInvitationMessage(new ApiError('INVITATION_ALREADY_PENDING', 409, '重复')),
@@ -127,16 +132,22 @@ describe('邀请提示文案', () => {
     );
   });
 
+  it('PASSAGE_NOT_COMPLETABLE 明确说明手动完成条件', () => {
+    expect(
+      toFriendlyPassageMessage(new ApiError('PASSAGE_NOT_COMPLETABLE', 409, '不可手动完成')),
+    ).toContain('持续共途');
+  });
+
   it('未知错误回落到通用网络提示', () => {
     expect(toFriendlyInvitationMessage(new Error('boom'))).toBe('网络暂时不可用，请稍后再试。');
   });
 });
 
 describe('续程提示文案', () => {
-  it('进行中或已有新共途时说明先完成或归档', () => {
+  it('进行中或已有新共途时说明先完成或提前结束', () => {
     expect(
       toFriendlyContinuationMessage(new ApiError('PASSAGE_STATE_CONFLICT', 409, '冲突')),
-    ).toContain('完成或归档后才能开启下一程');
+    ).toContain('完成或提前结束后才能开启下一程');
   });
 
   it('封锁时不暴露对方设置', () => {

@@ -11,6 +11,7 @@ const EVENT_LABELS: Record<JourneyEvent['kind'], string> = {
   SENT: '一封明信片出发了',
   DELIVERED: '一封明信片抵达了',
   COMPLETED: '这一程已经完成',
+  ENDED: '这一程提前结束了',
   PAUSED: '你选择暂时停泊',
   RESUMED: '你恢复了通信许可',
   ARCHIVED: '这一程被收进历史',

@@ -16,7 +16,7 @@ import JourneyStamps from '../components/JourneyStamps.vue';
 import JourneyKeepsake from '../components/JourneyKeepsake.vue';
 import JourneyLineage from '../components/JourneyLineage.vue';
 import JourneyTimeline from '../components/JourneyTimeline.vue';
-import { consentLabel, progressLabel } from '../passage-groups';
+import { consentLabel, kindLabel, progressLabel } from '../passage-groups';
 import { describePassageView } from '../passage-view';
 import {
   toFriendlyPassageMessage,
@@ -33,6 +33,8 @@ const unavailable = ref(false);
 const actionPending = ref(false);
 const actionNotice = ref<string | null>(null);
 const actionError = ref<string | null>(null);
+const isEndConfirming = ref(false);
+const timelineVersion = ref(0);
 const blockedUsers = ref<BlockedUser[]>([]);
 const blockStateError = ref<string | null>(null);
 const isBlockConfirming = ref(false);
@@ -102,7 +104,65 @@ async function loadJourney(): Promise<void> {
   }
 }
 
-async function runAction(action: 'pause' | 'resume' | 'archive'): Promise<void> {
+type DetailAction = 'pause' | 'resume' | 'complete' | 'end' | 'archive' | 'unarchive';
+
+const ACTION_CALLS: Record<DetailAction, (id: string) => Promise<PassageSummary>> = {
+  pause: (id) => api.pausePassage(id),
+  resume: (id) => api.resumePassage(id),
+  complete: (id) => api.completePassage(id),
+  end: (id) => api.endPassage(id),
+  archive: (id) => api.archivePassage(id),
+  unarchive: (id) => api.unarchivePassage(id),
+};
+
+const ACTION_NOTICES: Record<DetailAction, string> = {
+  pause: '已停泊。只有你能恢复这段共途的通信。',
+  resume: '已恢复通信许可。是否继续通信仍由双方各自决定。',
+  complete: '这一程已经完成，完成票根已生成。',
+  end: '这段共途已提前结束。已在途的明信片仍会按原定时间送达，已有历史保留。',
+  archive: '已收纳到你的「已收纳」分组，不影响对方视图或这段共途的进度。',
+  unarchive: '已取消收纳，这段共途已恢复到主列表。',
+};
+
+const ACTION_BUTTONS: {
+  key: DetailAction;
+  label: string;
+  primary?: boolean;
+  confirmEnd?: boolean;
+}[] = [
+  { key: 'complete', label: '完成这一程', primary: true },
+  { key: 'pause', label: '停泊' },
+  { key: 'resume', label: '恢复' },
+  { key: 'archive', label: '收纳' },
+  { key: 'unarchive', label: '取消收纳' },
+  { key: 'end', label: '提前结束这段共途', confirmEnd: true },
+];
+
+const detailHint = computed(() => {
+  const item = passage.value;
+  if (!item) {
+    return '';
+  }
+  if (item.progressStatus === 'COMPLETED') {
+    return '共途完成不等于成为信友；长期通信许可需要双方另行同意。';
+  }
+  if (item.progressStatus === 'ENDED') {
+    return '这一程已提前结束，不会生成完成票根，也不会解锁信友资格；已在途的明信片仍会按原定时间送达，历史记录保留。';
+  }
+  if (item.kind === 'ONE_OFF') {
+    return '双方各有一封明信片送达后，这段共途会自动完成；你也可以随时停泊、收纳或提前结束。';
+  }
+  return item.bilateralDeliveredAt
+    ? '双方都已有明信片送达；你可以继续交换，也可以随时手动「完成这一程」留存完成票根。'
+    : '持续共途不会自动结束；双方各自至少送达一封明信片后，任一方都可以手动完成这一程。';
+});
+
+const visibleActionButtons = computed(() => {
+  const actions = view.value?.actions ?? [];
+  return ACTION_BUTTONS.filter((btn) => actions.includes(btn.key));
+});
+
+async function runAction(action: DetailAction): Promise<void> {
   if (!passage.value || actionPending.value) {
     return;
   }
@@ -110,19 +170,17 @@ async function runAction(action: 'pause' | 'resume' | 'archive'): Promise<void> 
   actionError.value = null;
   actionNotice.value = null;
   try {
-    const updated =
-      action === 'pause'
-        ? await api.pausePassage(passage.value.id)
-        : action === 'resume'
-          ? await api.resumePassage(passage.value.id)
-          : await api.archivePassage(passage.value.id);
-    passage.value = updated;
-    actionNotice.value =
-      action === 'pause'
-        ? '已停泊。只有你能恢复这段共途的通信。'
-        : action === 'resume'
-          ? '已恢复通信许可。是否继续通信仍由双方各自决定。'
-          : '这段共途已归档，历史仍按原有权限保留。';
+    passage.value = await ACTION_CALLS[action](passage.value.id);
+    if (action === 'end') {
+      isEndConfirming.value = false;
+    }
+    if (action === 'complete' || action === 'end') {
+      void loadJourney();
+    }
+    if (action !== 'archive' && action !== 'unarchive') {
+      timelineVersion.value += 1;
+    }
+    actionNotice.value = ACTION_NOTICES[action];
   } catch (error) {
     actionError.value = toFriendlyPassageMessage(error);
   } finally {
@@ -220,6 +278,8 @@ async function confirmBlock(): Promise<void> {
 }
 
 watch(passageId, () => {
+  isEndConfirming.value = false;
+  timelineVersion.value += 1;
   void load();
   void loadJourney();
 });
@@ -260,6 +320,7 @@ onMounted(() => {
           <header class="section-heading">
             <h2>这段共途</h2>
             <span class="passage-status-badge">{{ progressLabel(passage.progressStatus) }}</span>
+            <span v-if="passage.me.archivedAt" class="passage-status-badge">已收纳</span>
           </header>
 
           <dl class="passage-facts">
@@ -275,7 +336,7 @@ onMounted(() => {
             </div>
             <div>
               <dt>类型</dt>
-              <dd>{{ passage.kind === 'ONE_OFF' ? '一次交换' : passage.kind === 'ONGOING' ? '继续交换' : '季节性分享' }}</dd>
+              <dd>{{ kindLabel(passage.kind) }}</dd>
             </div>
             <div v-if="passage.previousPassage">
               <dt>续自</dt>
@@ -317,21 +378,14 @@ onMounted(() => {
           <JourneyKeepsake
             v-if="journey?.keepsake"
             :keepsake="journey.keepsake"
-            :archived="passage.progressStatus === 'ARCHIVED'"
+            :archived="Boolean(passage.me.archivedAt)"
           />
 
-          <JourneyLineage :passage-id="passage.id" />
-          <JourneyTimeline :passage-id="passage.id" />
+          <JourneyLineage :key="passage.id" :passage-id="passage.id" />
+          <JourneyTimeline :key="`${passage.id}-${timelineVersion}`" :passage-id="passage.id" />
 
           <p class="passage-hint" data-testid="passage-headline">{{ view?.headline }}</p>
-
-          <p v-if="passage.progressStatus === 'ACTIVE'" class="passage-hint">
-            双方各有一封明信片送达后，这段共途会自动完成；你也可以随时归档。
-          </p>
-
-          <p v-if="passage.progressStatus === 'COMPLETED'" class="passage-hint">
-            共途完成不等于成为信友；长期通信许可需要双方另行同意。
-          </p>
+          <p v-if="detailHint" class="passage-hint">{{ detailHint }}</p>
 
           <div class="passage-actions">
             <RouterLink
@@ -341,24 +395,6 @@ onMounted(() => {
             >
               写一张明信片
             </RouterLink>
-            <button
-              v-if="view?.actions.includes('pause')"
-              class="button button-quiet"
-              type="button"
-              :disabled="actionPending"
-              @click="runAction('pause')"
-            >
-              停泊
-            </button>
-            <button
-              v-if="view?.actions.includes('resume')"
-              class="button button-quiet"
-              type="button"
-              :disabled="actionPending"
-              @click="runAction('resume')"
-            >
-              恢复
-            </button>
             <RouterLink
               v-if="view?.actions.includes('continue')"
               class="button"
@@ -367,14 +403,46 @@ onMounted(() => {
               开启下一程
             </RouterLink>
             <button
-              v-if="view?.actions.includes('archive')"
-              class="button button-quiet"
+              v-for="btn in visibleActionButtons"
+              :key="btn.key"
+              class="button"
+              :class="{ 'button-quiet': !btn.primary }"
               type="button"
               :disabled="actionPending"
-              @click="runAction('archive')"
+              @click="btn.confirmEnd ? (isEndConfirming = true) : runAction(btn.key)"
             >
-              归档这段共途
+              {{ btn.label }}
             </button>
+          </div>
+
+          <div
+            v-if="isEndConfirming && passage.progressStatus === 'ACTIVE'"
+            class="send-confirm"
+            role="region"
+            aria-label="确认提前结束共途"
+          >
+            <p class="send-confirm-title">确认提前结束「{{ passage.topic }}」？</p>
+            <p class="field-hint">
+              提前结束会停止双方在这段共途中的新寄信，并进入不可逆的历史态；不会生成完成票根，也不会解锁信友资格。已经在途的明信片仍会按原定时间送达，已有历史记录会继续保留。
+            </p>
+            <div class="form-actions">
+              <button
+                class="button"
+                type="button"
+                :disabled="actionPending"
+                @click="runAction('end')"
+              >
+                {{ actionPending ? '正在结束…' : '确认提前结束' }}
+              </button>
+              <button
+                class="button button-quiet"
+                type="button"
+                :disabled="actionPending"
+                @click="isEndConfirming = false"
+              >
+                先不结束
+              </button>
+            </div>
           </div>
 
           <p v-if="actionNotice" class="form-status" role="status">{{ actionNotice }}</p>

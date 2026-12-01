@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { api, ApiError, type DailyEncounters } from '../../../shared/api/client';
+import { api, ApiError, type DailyEncounters, type PassageKind } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import DiscoverNav from '../../../shared/ui/DiscoverNav.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
+import PassageKindField from '../../../shared/ui/PassageKindField.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 
 const router = useRouter();
@@ -13,6 +14,7 @@ const isLoading = ref(true);
 const loadError = ref<string | null>(null);
 const invitingId = ref<string | null>(null);
 const topic = ref('');
+const kind = ref<PassageKind>('ONE_OFF');
 const submitError = ref<string | null>(null);
 const notice = ref<string | null>(null);
 const isSubmitting = ref(false);
@@ -42,6 +44,7 @@ async function load(): Promise<void> {
 function startInvite(userId: string): void {
   invitingId.value = userId;
   topic.value = '';
+  kind.value = 'ONE_OFF';
   submitError.value = null;
   notice.value = null;
 }
@@ -49,6 +52,7 @@ function startInvite(userId: string): void {
 function cancelInvite(): void {
   invitingId.value = null;
   topic.value = '';
+  kind.value = 'ONE_OFF';
   submitError.value = null;
 }
 
@@ -59,10 +63,15 @@ async function submitInvite(userId: string): Promise<void> {
   isSubmitting.value = true;
   submitError.value = null;
   try {
-    await api.createEncounterInvitation({ counterpartId: userId, topic: topic.value });
+    await api.createEncounterInvitation({
+      counterpartId: userId,
+      topic: topic.value,
+      kind: kind.value,
+    });
     notice.value = '邀请已发出。对方接受后，你们会开始一段共途。';
     invitingId.value = null;
     topic.value = '';
+    kind.value = 'ONE_OFF';
     await load();
   } catch (error) {
     submitError.value = toFriendlyAuthMessage(error);
@@ -124,6 +133,11 @@ onMounted(load);
               type="text"
               maxlength="80"
               placeholder="比如：交换一个雨天"
+            />
+            <PassageKindField
+              v-model="kind"
+              :name="`encounter-kind-${card.userId}`"
+              :disabled="isSubmitting"
             />
             <p v-if="submitError" class="form-alert" role="alert">{{ submitError }}</p>
             <div class="form-actions">

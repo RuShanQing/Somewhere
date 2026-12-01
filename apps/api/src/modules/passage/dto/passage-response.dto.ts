@@ -1,8 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { AvatarCompositionDto } from '../../../common/http/avatar-composition.dto';
 
-export const PASSAGE_KINDS = ['ONE_OFF', 'ONGOING', 'SEASONAL'] as const;
-export const PASSAGE_PROGRESS_STATUSES = ['ACTIVE', 'COMPLETED', 'ARCHIVED'] as const;
+export const PASSAGE_KINDS = ['ONE_OFF', 'ONGOING'] as const;
+export const PASSAGE_PROGRESS_STATUSES = ['ACTIVE', 'COMPLETED', 'ENDED'] as const;
 export const PASSAGE_CONSENT_STATES = ['ALLOW', 'PAUSED', 'CLOSED'] as const;
 
 export class PassageCityDto {
@@ -30,6 +30,13 @@ export class PassageSelfDto {
 
   @ApiPropertyOptional({ type: String, nullable: true, description: '本次停泊时间' })
   pausedAt!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '本人收纳时间（UTC ISO 8601）；仅影响本人列表视图，不影响对方或经历进度',
+  })
+  archivedAt!: string | null;
 }
 
 export class PassageCounterpartDto {
@@ -75,11 +82,22 @@ export class PassageSummaryDto {
   @ApiProperty({ description: '最后更新时间（UTC ISO 8601）' })
   updatedAt!: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '双向送达时间（UTC ISO 8601）；双方各至少送达一封明信片后由服务端写入',
+  })
+  bilateralDeliveredAt!: string | null;
+
   @ApiPropertyOptional({ type: String, nullable: true, description: '完成时间' })
   completedAt!: string | null;
 
-  @ApiPropertyOptional({ type: String, nullable: true, description: '归档时间' })
-  archivedAt!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: '提前结束时间（UTC ISO 8601）；仅主动提前结束时由服务端写入',
+  })
+  endedAt!: string | null;
 
   @ApiPropertyOptional({
     type: () => PassagePreviousDto,

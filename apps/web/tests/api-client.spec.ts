@@ -347,4 +347,30 @@ describe('API 客户端', () => {
     expect(captured[0]?.init.method).toBe('GET');
     expect(captured[1]?.url).toBe('/api/v1/memories/diaries/diary%2F1');
   });
+
+  it('共途手动完成、提前结束与个人收纳/取消收纳走独立端点', async () => {
+    const { client, captured } = buildClient(200, { id: 'p-1' });
+
+    await client.completePassage('p/1');
+    await client.endPassage('p/1');
+    await client.archivePassage('p/1');
+    await client.unarchivePassage('p/1');
+
+    expect(captured[0]).toMatchObject({
+      url: '/api/v1/passages/p%2F1/complete',
+      init: { method: 'POST' },
+    });
+    expect(captured[1]).toMatchObject({
+      url: '/api/v1/passages/p%2F1/end',
+      init: { method: 'POST' },
+    });
+    expect(captured[2]).toMatchObject({
+      url: '/api/v1/passages/p%2F1/archive',
+      init: { method: 'POST' },
+    });
+    expect(captured[3]).toMatchObject({
+      url: '/api/v1/passages/p%2F1/archive',
+      init: { method: 'DELETE' },
+    });
+  });
 });

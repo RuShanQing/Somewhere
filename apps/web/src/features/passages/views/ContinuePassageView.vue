@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { api, type PassageSummary } from '../../../shared/api/client';
+import { api, type PassageKind, type PassageSummary } from '../../../shared/api/client';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
+import PassageKindField from '../../../shared/ui/PassageKindField.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import { toFriendlyContinuationMessage } from '../messages';
 import { progressLabel } from '../passage-groups';
@@ -19,7 +20,7 @@ const loadError = ref<string | null>(null);
 const isSubmitting = ref(false);
 const formError = ref<string | null>(null);
 const formSuccess = ref<string | null>(null);
-const form = reactive({ topic: '' });
+const form = reactive<{ topic: string; kind: PassageKind }>({ topic: '', kind: 'ONE_OFF' });
 
 const topicLength = computed(() => Array.from(form.topic.trim()).length);
 const canContinue = computed(
@@ -61,7 +62,7 @@ async function submit(): Promise<void> {
 
   isSubmitting.value = true;
   try {
-    await api.continuePassage(passage.value.id, { topic });
+    await api.continuePassage(passage.value.id, { topic, kind: form.kind });
     formSuccess.value =
       '下一程邀请已发出，等待对方回应。对方接受后会创建新的共途 ID，旧共途内容不会被改写。';
   } catch (error) {
@@ -103,7 +104,7 @@ onMounted(load);
     >
       <EmptyState
         title="这段共途还在进行中"
-        description="双方各有一封明信片送达后，这段共途会自动完成；完成或归档后才能开启下一程。"
+        description="进行中的共途完成或提前结束后，才能开启下一程。"
         hint="旧共途不会被提前结束，也不会因为开启下一程而改写。"
       />
       <RouterLink
@@ -142,6 +143,12 @@ onMounted(load);
             </span>
           </p>
         </div>
+
+        <PassageKindField
+          v-model="form.kind"
+          name="continuation-kind"
+          :disabled="isSubmitting || formSuccess !== null"
+        />
 
         <p v-if="formError" class="form-alert" role="alert">{{ formError }}</p>
         <p v-if="formSuccess" class="form-success" role="status">{{ formSuccess }}</p>

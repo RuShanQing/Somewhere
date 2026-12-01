@@ -55,8 +55,57 @@ export class PassageService {
     return this.applyParticipantAction(user, id, 'RESUME');
   }
 
+  async complete(user: AuthenticatedUser, id: string): Promise<PassageSummaryDto> {
+    const result = await this.passages.applyProgressAction({
+      passageId: id,
+      userId: user.id,
+      action: 'COMPLETE',
+      now: new Date(),
+      requireManualOngoing: true,
+    });
+    if (!result) {
+      throw AppError.resourceNotAccessible();
+    }
+    return this.toSummaryWithProfiles(result.record, user.id);
+  }
+
+  async end(user: AuthenticatedUser, id: string): Promise<PassageSummaryDto> {
+    const result = await this.passages.applyProgressAction({
+      passageId: id,
+      userId: user.id,
+      action: 'END',
+      now: new Date(),
+    });
+    if (!result) {
+      throw AppError.resourceNotAccessible();
+    }
+    return this.toSummaryWithProfiles(result.record, user.id);
+  }
+
   async archive(user: AuthenticatedUser, id: string): Promise<PassageSummaryDto> {
-    return this.applyProgressAction(user, id, 'ARCHIVE');
+    const result = await this.passages.applyPersonalArchive({
+      passageId: id,
+      userId: user.id,
+      action: 'ARCHIVE',
+      now: new Date(),
+    });
+    if (!result) {
+      throw AppError.resourceNotAccessible();
+    }
+    return this.toSummaryWithProfiles(result.record, user.id);
+  }
+
+  async unarchive(user: AuthenticatedUser, id: string): Promise<PassageSummaryDto> {
+    const result = await this.passages.applyPersonalArchive({
+      passageId: id,
+      userId: user.id,
+      action: 'UNARCHIVE',
+      now: new Date(),
+    });
+    if (!result) {
+      throw AppError.resourceNotAccessible();
+    }
+    return this.toSummaryWithProfiles(result.record, user.id);
   }
 
   /**
@@ -101,23 +150,6 @@ export class PassageService {
     action: 'PAUSE' | 'RESUME',
   ): Promise<PassageSummaryDto> {
     const result = await this.passages.applyParticipantAction({
-      passageId: id,
-      userId: user.id,
-      action,
-      now: new Date(),
-    });
-    if (!result) {
-      throw AppError.resourceNotAccessible();
-    }
-    return this.toSummaryWithProfiles(result.record, user.id);
-  }
-
-  private async applyProgressAction(
-    user: AuthenticatedUser,
-    id: string,
-    action: 'ARCHIVE',
-  ): Promise<PassageSummaryDto> {
-    const result = await this.passages.applyProgressAction({
       passageId: id,
       userId: user.id,
       action,
@@ -189,14 +221,16 @@ export class PassageService {
       progressStatus: record.progressStatus,
       createdAt: record.createdAt.toISOString(),
       updatedAt: record.updatedAt.toISOString(),
+      bilateralDeliveredAt: record.bilateralDeliveredAt?.toISOString() ?? null,
       completedAt: record.completedAt?.toISOString() ?? null,
-      archivedAt: record.archivedAt?.toISOString() ?? null,
+      endedAt: record.endedAt?.toISOString() ?? null,
       previousPassage: record.previousPassage
         ? { id: record.previousPassage.id, topic: record.previousPassage.topic }
         : null,
       me: {
         consentState: me?.consentState ?? 'CLOSED',
         pausedAt: me?.pausedAt?.toISOString() ?? null,
+        archivedAt: me?.archivedAt?.toISOString() ?? null,
       },
       counterpart: {
         id: counterpart?.userId ?? '',

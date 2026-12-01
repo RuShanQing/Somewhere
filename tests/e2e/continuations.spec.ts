@@ -101,6 +101,7 @@ test('PASSAGE-04 已完成共途续程 → 对方接受 → 新的 Passage ID', 
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth + 1);
   await capture(page, 'continuation-mobile');
 
-  await page.getByRole('button', { name: '归档这段共途' }).click();
-  await expect(page.locator('.passage-status-badge')).toContainText('已归档');
+  await page.getByRole('button', { name: '提前结束这段共途' }).click();
+  await page.getByRole('button', { name: '确认提前结束' }).click();
+  await expect(page.locator('.passage-status-badge').first()).toContainText('已提前结束');
 });

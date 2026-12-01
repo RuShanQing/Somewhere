@@ -62,12 +62,13 @@ const statusHint = computed(() => cardStatusHint(props.passage));
     </RouterLink>
 
     <RouterLink
-      v-if="passage.permissions.canSend"
+      v-if="passage.permissions.canSend && !compact"
       class="button button-quiet passage-compose"
       :to="{ name: 'compose', query: { passageId: passage.id } }"
     >
       写一张明信片
     </RouterLink>
+    <slot name="actions" />
   </article>
 </template>
 

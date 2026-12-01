@@ -169,9 +169,9 @@ describe('续程资格', () => {
     return continuationCreateBlockReason({ ...base, ...overrides });
   }
 
-  it('已完成或已归档、对方 OPEN、无封锁时允许续程', () => {
+  it('已完成或已提前结束、对方 OPEN、无封锁时允许续程', () => {
     expect(reason({})).toBeNull();
-    expect(reason({ previousStatus: 'ARCHIVED' })).toBeNull();
+    expect(reason({ previousStatus: 'ENDED' })).toBeNull();
   });
 
   it('ACTIVE 共途不能续程', () => {

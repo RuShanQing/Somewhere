@@ -4,10 +4,12 @@ import { ApiError, api, type DeliveryProgress } from '../../../shared/api/client
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
+import { Button } from '../../../shared/ui/button';
 import InvitationDrawer from '../components/InvitationDrawer.vue';
 import PassageCard from '../components/PassageCard.vue';
 import { useInvitations } from '../composables/useInvitations';
 import { usePassages } from '../composables/usePassages';
+import { toFriendlyPassageMessage } from '../messages';
 import {
   canExpandActive,
   groupPassages,
@@ -91,13 +93,16 @@ async function cancelInvitation(id: string): Promise<void> {
 const selfCityName = ref<string | null>(null);
 const selfCityFailed = ref(false);
 const expanded = ref(false);
+const archivedExpanded = ref(false);
+const unarchiveBusyId = ref<string | null>(null);
+const archiveActionError = ref<string | null>(null);
 const statusFilter = ref<PassageStatusFilter>('ALL');
 
 const filterOptions: { value: PassageStatusFilter; label: string }[] = [
   { value: 'ALL', label: '全部' },
   { value: 'ACTIVE', label: '进行中' },
   { value: 'COMPLETED', label: '已完成' },
-  { value: 'ARCHIVED', label: '已归档' },
+  { value: 'ENDED', label: '已提前结束' },
 ];
 
 const filtered = computed(() =>
@@ -117,14 +122,38 @@ const filtering = computed(() => statusFilter.value !== 'ALL');
 /** 筛选时空组直接隐藏，避免把「筛选无结果」伪装成真实空态。 */
 const showActiveSection = computed(() => !filtering.value || groups.value.active.length > 0);
 const showHistorySection = computed(() => groups.value.history.length > 0);
+const showArchivedSection = computed(() => groups.value.archived.length > 0);
 const closedInvitationList = computed(() =>
   [...closedInvitations.value.incoming, ...closedInvitations.value.outgoing].sort((a, b) =>
     a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0,
   ),
 );
 const noFilterResults = computed(
-  () => filtering.value && !groups.value.active.length && !groups.value.history.length,
+  () =>
+    filtering.value &&
+    !groups.value.active.length &&
+    !groups.value.history.length &&
+    !groups.value.archived.length,
 );
+
+async function unarchivePassage(id: string): Promise<void> {
+  if (unarchiveBusyId.value) {
+    return;
+  }
+  unarchiveBusyId.value = id;
+  archiveActionError.value = null;
+  try {
+    const updated = await api.unarchivePassage(id);
+    items.value = items.value.map((item) => (item.id === id ? updated : item));
+    if (updated.progressStatus === 'ACTIVE') {
+      await loadJourneys(groupPassages(items.value).active.map((item) => item.id));
+    }
+  } catch (error) {
+    archiveActionError.value = toFriendlyPassageMessage(error);
+  } finally {
+    unarchiveBusyId.value = null;
+  }
+}
 
 /** 本人城市只用于卡片对照；读不到时降级为只显示对方城市，不影响共途列表。 */
 async function loadSelfCity(): Promise<void> {
@@ -157,9 +186,9 @@ onMounted(async () => {
       description="有些故事正在发生，有些已经成为回忆。"
     >
       <template #actions>
-        <button class="button button-quiet" type="button" @click="openDrawer">
+        <Button type="button" @click="openDrawer">
           邀请<template v-if="pendingIncomingCount > 0"> {{ pendingIncomingCount }}</template>
-        </button>
+        </Button>
       </template>
     </PageHeader>
 
@@ -254,6 +283,53 @@ onMounted(async () => {
                 :progress="journeyByPassage[passage.id] ?? null"
                 compact
               />
+            </li>
+          </ul>
+        </section>
+
+        <section
+          v-if="showArchivedSection"
+          class="section-card"
+          aria-labelledby="passages-archived-title"
+        >
+          <header class="section-heading">
+            <h2 id="passages-archived-title">已收纳</h2>
+            <span class="passage-status-badge">{{ groups.archived.length }}</span>
+            <button
+              class="button button-quiet"
+              type="button"
+              :aria-expanded="archivedExpanded"
+              aria-controls="passages-archived-list"
+              @click="archivedExpanded = !archivedExpanded"
+            >
+              {{ archivedExpanded ? '收起已收纳' : `展开已收纳（${groups.archived.length}）` }}
+            </button>
+          </header>
+
+          <p class="passage-hint">
+            收纳只整理你自己的列表，不会改变对方的视图或这段共途的进度。
+          </p>
+          <p v-if="archiveActionError" class="form-alert" role="alert">{{ archiveActionError }}</p>
+
+          <ul v-if="archivedExpanded" id="passages-archived-list" class="journey-grid">
+            <li v-for="passage in groups.archived" :key="passage.id">
+              <PassageCard
+                :passage="passage"
+                :self-city-name="selfCityName"
+                :progress="journeyByPassage[passage.id] ?? null"
+                compact
+              >
+                <template #actions>
+                  <button
+                    class="button button-quiet passage-compose"
+                    type="button"
+                    :disabled="unarchiveBusyId === passage.id"
+                    @click="unarchivePassage(passage.id)"
+                  >
+                    {{ unarchiveBusyId === passage.id ? '正在取消收纳…' : '取消收纳' }}
+                  </button>
+                </template>
+              </PassageCard>
             </li>
           </ul>
         </section>

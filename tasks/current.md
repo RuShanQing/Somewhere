@@ -1,29 +1,21 @@
 # 当前开发任务
 
-状态：**NOTES-LIST 已完成 · 等待新指令**（2026-11-24）。产品发布的既有 Blocker 见下文与 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**PASS3-01 已完成 · 等待新指令**（2026-12-01）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 本次任务：NOTES-LIST 私人手记列表显示修复（DONE）
+## 0. 本次任务：PASS3-01 共途类型（ONE_OFF / ONGOING）、手动完成、提前结束与个人收纳（DONE）
 
-- 授权范围：修复私人手记「列表」按钮生成的项目符号显示；同步检查共享编辑器与已保存正文的展示。
-- 根因：全局界面列表重置将正文内 `ul` 的 `list-style` 设为 `none`；列表结构已生成但圆点不可见。
-- 改动：`MemoryEditor.vue` 恢复正文无序列表圆点与缩进；`NotebookEntryBody.vue` 恢复已保存正文圆点；端到端新增实际按钮 → 回车续项 → 保存 → 刷新 → 编辑回归。
-- AC-01 PASS：点击「列表」后正文显示项目符号，回车继续下一项；证据 `e2e/notes-list-editing.png` 与 `repeat.log`。
-- AC-02 PASS：保存并刷新后项目符号和两条文本保留，重新编辑仍为列表；`tests/e2e/memories-books.spec.ts` 新回归连续 3 次通过，全量端到端再次通过。
-- AC-03 PASS：全量门禁 11/11，端到端 79 项，视觉基线 9 项，所有命令 exit 0；entry 130.6 / JS 720 / CSS 79.7 KB。
-- RED：`red.log` 实测列表结构存在，`list-style-type` 为 `none`，用例 exit 1。
-- 定向实测：同一回归连续三次 PASS，exit 0，见 `artifacts/verification/NOTES-LIST/repeat.log`。
-- 实际执行：`VERIFY_TASK=NOTES-LIST E2E_TASK=NOTES-LIST pnpm verify` → PASS / exit 0。测试沿用本次证据目录内的备用端口配置（API 4319、Web 5291）；日志 `artifacts/verification/NOTES-LIST/verify.log`，报告 `artifacts/verification/NOTES-LIST/verify/2026-11-24T00-26-49-364Z/summary.json`。
-- 视觉实测：`pnpm exec playwright test --config artifacts/verification/NOTES-LIST/playwright.config.ts --project=visual` → 9 PASS / exit 0。
-- 规范依据：`specs/20-memories-2.md` 的既有列表能力；回归覆盖真实按钮、列表标记的计算样式、两项正文与持久化读回。
-- 未执行项：无必须门禁缺项。风险/遗留：构建 JS 余量接近上限。
-- 下一步：等待新的任务指令。
+- 范围：按 `tasks/passages-3/01-types-completion-and-archive-split.md`、`specs/09-shared-passage.md`（PASSAGE-14.1 / 14.2）、`specs/19-passages-2.md`（PASSAGE2-15）与 `docs/adr/0013-passage-escrow-and-lifecycle-split.md` 落地共途 3.0 首张切片：收敛 `PassageKind`（`ONE_OFF / ONGOING`，移除 `SEASONAL`）、演进 `PassageProgressStatus`（`ACTIVE / COMPLETED / ENDED`）与 `bilateral_delivered_at / ended_at`、新增 `ONGOING` 手动完成与经历级提前结束、将收纳下沉为参与者级 `passage_participants.archived_at`、防饥饿投递对账、全入口邀请 `kind` 选择与前后端及契约同步。完整归档见 `tasks/archive/PASS3-01.md`。
+- AC-01 PASS：新增无损迁移 `apps/api/prisma/migrations/20261201010000_pass3_01_types_completion_archive/migration.sql`；`pnpm verify:migrations` 隔离 scratch 库 42/42 重放通过、0 schema diff、两条手写 partial unique index 完好、pg_dump/pg_restore 0 差异（证据 `artifacts/verification/MEM2-12/migration/2026-12-01T08-08-10-857Z`）。
+- AC-02 PASS：`PostcardRepository.deliverDue()` 将新送达 `passageIds` 无上限并入对账防饥饿；`ONE_OFF` 与 `ONGOING` 双向送达均幂等写 `bilateral_delivered_at`，仅 `ONE_OFF` 自动完成，`ONGOING` 保持 `ACTIVE`（`apps/api/test/integration/passages.spec.ts` 55 条占位回归通过）。
+- AC-03 PASS：`POST /api/v1/passages/:id/complete` 仅允许 `ONGOING + ACTIVE + bilateral_delivered_at IS NOT NULL`（其余返回 409 `PASSAGE_NOT_COMPLETABLE` / `PASSAGE_STATE_CONFLICT`）；`POST /api/v1/passages/:id/end` 仅允许 `ACTIVE` 触发，置 `ENDED` + `ended_at`、不写 `completed_at`、不生成票根、不解锁信友、不取消已在途明信片，时间轴双方可见 `ENDED` 事件。
+- AC-04 PASS：`POST /api/v1/passages/:id/archive` 与 `DELETE /api/v1/passages/:id/archive` 仅改写本人 `passage_participants.archived_at`（`me.archivedAt`），不影响对方视图或经历进度，首页「已收纳」区可展开还原。
+- AC-05 PASS：共享 `PassageKindField.vue` 接入故事 / 相遇 / 续程 / 信友邀请页并在抽屉展示 `kind`；详情页按条件呈现「完成这一程」与带二次确认的「提前结束」；`tests/e2e/pass3-01-lifecycle.spec.ts` 覆盖 1440px / 390px 零横向溢出与键盘可达。
+- AC-06 PASS：`pnpm check:test-focus` PASS（229 文件，0 禁用标记）；`VERIFY_TASK=PASS3-01 E2E_TASK=PASS3-01 pnpm verify` **11/11 PASS**（exit 0；API 单元 69 文件 / 471 用例、Web 单元 44 / 323、集成 57 / 476、契约 94 路径、架构 6/6、E2E 81/81、smoke 32/32）；`pnpm report:web-bundle` 实测 entry **134.2** / JS **818.3** / CSS **116.5** KB（预算 160 / 820 / 120 KB，未放宽）；证据 `artifacts/verification/PASS3-01/verify/2026-12-01T08-08-48-202Z`。
+- 遗留与下一步：Web JS 余量仅 1.7 KB（CSS 余量 3.5 KB），后续 PASS3-02 需关注体积；`pnpm test:visual` 未运行（不进 verify）。等待新的任务指令。
 
-## 1. 上一任务：RELEASE-01 生产上传硬闸门（DONE）
+## 1. 上一任务：NOTEBOOK-HOME-REDESIGN 共同手帐首页视觉与结构重构（DONE，2026-11-29）
 
-- `VERIFY_TASK=RELEASE-01 E2E_TASK=RELEASE-01 pnpm verify` **11/11 PASS、每步 exit 0**（`artifacts/verification/RELEASE-01/verify/2026-11-18T00-13-58-154Z/`）。
-- 行为：缺省 `MEDIA_UPLOAD_ENABLED` 关闭 → 上传 403 `MEDIA_UPLOAD_DISABLED` 且不产生资产；显式 `true` 才允许；关闭后已授权历史媒体的字节读取仍 200；生产未配置 `MEDIA_STORAGE_DIR` 拒绝启动。
-- 双道检查：`MediaUploadGuard`（HTTP，读取 body 前拒绝）+ `MediaService.upload()` 同源检查；全仓仍只有 1 个上传端点。
-- 完整范围、失败记录与风险见 `tasks/archive/RELEASE-01.md`。
+- 范围与结果：纯前端重构共同手帐页（`/memories/notebooks/:id`），`VERIFY_TASK=NOTEBOOK-HOME-REDESIGN E2E_TASK=NOTEBOOK-HOME-REDESIGN pnpm verify` 11/11 PASS（构建 entry 133.8 / JS 779.8 / CSS 98.6 KB）；证据 `artifacts/verification/NOTEBOOK-HOME-REDESIGN/verify/2026-11-29T13-03-22-866Z/`。更早任务 `NOTEBOOK-BINDING`、`PASSAGES-COVER` 与 `UI-TW-03` 见历史记录。
 
 ## 2. 本文件的职责
 

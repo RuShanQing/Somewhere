@@ -6,6 +6,7 @@ import {
   cityLabels,
   consentLabel,
   groupPassages,
+  isArchivedByMe,
   kindLabel,
   needsStatusFilter,
   progressLabel,
@@ -21,9 +22,11 @@ function passage(overrides: Partial<PassageSummary> = {}): PassageSummary {
     progressStatus: 'ACTIVE',
     createdAt: '2026-10-29T00:00:00.000Z',
     updatedAt: '2026-10-29T00:00:00.000Z',
+    bilateralDeliveredAt: null,
     completedAt: null,
-    archivedAt: null,
-    me: { consentState: 'ALLOW', pausedAt: null },
+    endedAt: null,
+    previousPassage: null,
+    me: { consentState: 'ALLOW', pausedAt: null, archivedAt: null },
     counterpart: {
       id: 'user-2',
       nickname: '虚构旅人',
@@ -45,15 +48,46 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 }
 
 describe('共途首页分组与排序', () => {
-  it('正在进行只含 ACTIVE；已完成与已归档进入走过的路，且已完成在前', () => {
+  it('未收纳的 ACTIVE 进入正在同行，COMPLETED/ENDED 进入走过的路且已完成在前，本人已收纳单独归入已收纳区', () => {
     const groups = groupPassages([
-      passage({ id: 'archived', progressStatus: 'ARCHIVED' }),
-      passage({ id: 'completed', progressStatus: 'COMPLETED' }),
+      passage({ id: 'ended', progressStatus: 'ENDED', endedAt: '2026-10-30T00:00:00.000Z' }),
+      passage({
+        id: 'completed',
+        progressStatus: 'COMPLETED',
+        completedAt: '2026-10-30T00:00:00.000Z',
+        bilateralDeliveredAt: '2026-10-30T00:00:00.000Z',
+      }),
       passage({ id: 'active', progressStatus: 'ACTIVE' }),
+      passage({
+        id: 'archived-active',
+        progressStatus: 'ACTIVE',
+        updatedAt: '2026-11-01T00:00:00.000Z',
+        me: { consentState: 'ALLOW', pausedAt: null, archivedAt: '2026-11-01T00:00:00.000Z' },
+      }),
+      passage({
+        id: 'archived-completed',
+        progressStatus: 'COMPLETED',
+        updatedAt: '2026-11-02T00:00:00.000Z',
+        completedAt: '2026-10-30T00:00:00.000Z',
+        bilateralDeliveredAt: '2026-10-30T00:00:00.000Z',
+        me: { consentState: 'ALLOW', pausedAt: null, archivedAt: '2026-11-02T00:00:00.000Z' },
+      }),
     ]);
 
     expect(groups.active.map((item: PassageSummary) => item.id)).toEqual(['active']);
-    expect(groups.history.map((item: PassageSummary) => item.id)).toEqual(['completed', 'archived']);
+    expect(groups.history.map((item: PassageSummary) => item.id)).toEqual(['completed', 'ended']);
+    expect(groups.archived.map((item: PassageSummary) => item.id)).toEqual([
+      'archived-completed',
+      'archived-active',
+    ]);
+    expect(isArchivedByMe(passage())).toBe(false);
+    expect(
+      isArchivedByMe(
+        passage({
+          me: { consentState: 'ALLOW', pausedAt: null, archivedAt: '2026-11-01T00:00:00.000Z' },
+        }),
+      ),
+    ).toBe(true);
   });
 
   it('可执行的进行中共途排在前面，组内按更新时间倒序', () => {
@@ -67,7 +101,7 @@ describe('共途首页分组与排序', () => {
       passage({
         id: 'paused-by-me',
         updatedAt: '2026-10-05T00:00:00.000Z',
-        me: { consentState: 'PAUSED', pausedAt: '2026-10-05T00:00:00.000Z' },
+        me: { consentState: 'PAUSED', pausedAt: '2026-10-05T00:00:00.000Z', archivedAt: null },
         permissions: { canSend: false },
       }),
     ]);
@@ -100,21 +134,22 @@ describe('共途首页分组与排序', () => {
   it('双方城市最多两项，缺失不补占位，同城不重复', () => {
     expect(cityLabels(passage(), '另一座城')).toEqual(['另一座城', '虚构城市']);
     expect(cityLabels(passage(), '虚构城市')).toEqual(['虚构城市']);
-    expect(cityLabels(passage({ counterpart: { ...passage().counterpart, city: null } }), null)).toEqual(
-      [],
-    );
+    expect(
+      cityLabels(passage({ counterpart: { ...passage().counterpart, city: null } }), null),
+    ).toEqual([]);
   });
 
   it('卡片状态与类型文案只陈述事实，不催促也不替对方表态', () => {
     expect(kindLabel('ONE_OFF')).toBe('一次交换');
-    expect(kindLabel('ONGOING')).toBe('继续交换');
-    expect(kindLabel('SEASONAL')).toBe('季节性分享');
+    expect(kindLabel('ONGOING')).toBe('持续共途');
 
     expect(cardStatusHint(passage())).toBe('可以继续写信');
-    // 本人停泊时服务端一定给出 canSend=false；夹具保持同一事实，不制造互相矛盾的状态。
     expect(
       cardStatusHint(
-        passage({ me: { consentState: 'PAUSED', pausedAt: null }, permissions: { canSend: false } }),
+        passage({
+          me: { consentState: 'PAUSED', pausedAt: null, archivedAt: null },
+          permissions: { canSend: false },
+        }),
       ),
     ).toBe('你已暂时停泊');
     expect(
@@ -133,20 +168,18 @@ describe('共途首页分组与排序', () => {
   it('进度与意愿标签不合并成布尔值', () => {
     expect(progressLabel('ACTIVE')).toBe('进行中');
     expect(progressLabel('COMPLETED')).toBe('已完成');
-    expect(progressLabel('ARCHIVED')).toBe('已归档');
+    expect(progressLabel('ENDED')).toBe('已提前结束');
     expect(consentLabel('ALLOW')).toBe('可以继续');
     expect(consentLabel('PAUSED')).toBe('已停泊');
     expect(consentLabel('CLOSED')).toBe('已关闭');
   });
-
-
 });
 
 describe('usePassages', () => {
   it('读取本人共途并保留服务端顺序', async () => {
     const feed = usePassages({
       fetchPassages: async () => ({
-        items: [passage({ id: 'a' }), passage({ id: 'b', progressStatus: 'ARCHIVED' })],
+        items: [passage({ id: 'a' }), passage({ id: 'b', progressStatus: 'ENDED' })],
       }),
     });
 

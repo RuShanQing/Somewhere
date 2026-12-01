@@ -1,5 +1,7 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsUUID } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+
+const PENPAL_PASSAGE_KINDS = ['ONE_OFF', 'ONGOING'] as const;
 
 export class PenpalConsentDto {
   @ApiProperty({
@@ -19,4 +21,12 @@ export class CreatePenpalPassageInvitationDto {
   })
   @IsString({ message: '主题必须是字符串' })
   topic!: string;
+
+  @ApiPropertyOptional({
+    enum: PENPAL_PASSAGE_KINDS,
+    description: '共途类型：ONE_OFF（一次交换，默认）或 ONGOING（持续共途）',
+  })
+  @IsOptional()
+  @IsIn(PENPAL_PASSAGE_KINDS, { message: '共途类型不合法' })
+  kind?: (typeof PENPAL_PASSAGE_KINDS)[number];
 }

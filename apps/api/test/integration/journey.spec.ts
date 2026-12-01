@@ -21,8 +21,8 @@ interface Account {
 
 interface JourneyBody {
   passageId: string;
-  kind: 'ONE_OFF' | 'ONGOING' | 'SEASONAL';
-  progressStatus: 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
+  kind: 'ONE_OFF' | 'ONGOING';
+  progressStatus: 'ACTIVE' | 'COMPLETED' | 'ENDED';
   deliveryProgress: {
     selfState: 'NONE' | 'IN_TRANSIT' | 'DELIVERED' | 'UNAVAILABLE';
     counterpartState: 'NONE' | 'IN_TRANSIT' | 'DELIVERED' | 'UNAVAILABLE';
@@ -33,7 +33,7 @@ interface JourneyBody {
     theme: string;
     completedAt: string;
     cityLabels: string[];
-    kind: 'ONE_OFF' | 'ONGOING' | 'SEASONAL';
+    kind: 'ONE_OFF' | 'ONGOING';
     bilateralDelivered: boolean;
     diaryAvailability: 'READY' | 'PENDING' | 'NO_ACCESS';
     diaryId: string | null;
@@ -505,7 +505,7 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
       .expect(404);
   });
 
-  it('完成票根只在有完成事实时出现，归档不撤销', async () => {
+  it('完成票根只在有完成事实时出现，个人收纳不撤销；提前结束不生成票根且时间轴双方可见 ENDED 事件', async () => {
     const viewer = await register('kp');
     const peer = await register('kp-peer');
     const completed = await seedPassage(app, {
@@ -513,12 +513,16 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
       progressStatus: 'COMPLETED',
       participants: [{ userId: viewer.id }, { userId: peer.id }],
     });
-    const archivedOnly = await seedPassage(app, {
-      topic: '只归档没完成的一程',
-      progressStatus: 'ARCHIVED',
-      wasCompleted: false,
+    const endedPassage = await seedPassage(app, {
+      topic: '提前结束的一程',
+      progressStatus: 'ACTIVE',
       participants: [{ userId: viewer.id }, { userId: peer.id }],
     });
+
+    await server()
+      .post(`/api/v1/passages/${endedPassage.id}/end`)
+      .set('Cookie', viewer.cookie)
+      .expect(200);
 
     const done = await journey(viewer, completed.id);
     expect(done.keepsake?.theme).toBe('已经完成的一程');
@@ -526,16 +530,52 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
     expect(done.keepsake?.diaryId).toBeNull();
     expect(done.keepsake?.completedAt).toBeTruthy();
 
-    const archived = await journey(viewer, archivedOnly.id);
-    expect(archived.keepsake).toBeNull();
+    const endedJourney = await journey(viewer, endedPassage.id);
+    expect(endedJourney.progressStatus).toBe('ENDED');
+    expect(endedJourney.keepsake).toBeNull();
 
-    // 完成后归档：票根仍在，只是位置进了历史。
-    await prisma.passage.update({
-      where: { id: completed.id },
-      data: { progressStatus: 'ARCHIVED', archivedAt: new Date() },
-    });
+    // 双方时间轴均展示 ENDED 事件
+    const viewerTimeline = await server()
+      .get(`/api/v1/passages/${endedPassage.id}/timeline`)
+      .set('Cookie', viewer.cookie)
+      .expect(200);
+    const peerTimeline = await server()
+      .get(`/api/v1/passages/${endedPassage.id}/timeline`)
+      .set('Cookie', peer.cookie)
+      .expect(200);
+    expect(
+      (viewerTimeline.body as { items: Array<{ kind: string }> }).items.map((item) => item.kind),
+    ).toContain('ENDED');
+    expect(
+      (peerTimeline.body as { items: Array<{ kind: string }> }).items.map((item) => item.kind),
+    ).toContain('ENDED');
+
+    // 完成后个人收纳：票根仍在，经历进度保持 COMPLETED
+    await server()
+      .post(`/api/v1/passages/${completed.id}/archive`)
+      .set('Cookie', viewer.cookie)
+      .expect(200);
     const archivedAfterDone = await journey(viewer, completed.id);
+    expect(archivedAfterDone.progressStatus).toBe('COMPLETED');
     expect(archivedAfterDone.keepsake?.theme).toBe('已经完成的一程');
+
+    // ONGOING 手动完成后生成票根
+    const ongoing = await seedPassage(app, {
+      topic: '持续共途手动完成',
+      kind: 'ONGOING',
+      progressStatus: 'ACTIVE',
+      bilateralDeliveredAt: new Date(),
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    expect((await journey(viewer, ongoing.id)).keepsake).toBeNull();
+    await server()
+      .post(`/api/v1/passages/${ongoing.id}/complete`)
+      .set('Cookie', peer.cookie)
+      .expect(200);
+    const completedOngoing = await journey(viewer, ongoing.id);
+    expect(completedOngoing.progressStatus).toBe('COMPLETED');
+    expect(completedOngoing.keepsake?.theme).toBe('持续共途手动完成');
+    expect(completedOngoing.keepsake?.kind).toBe('ONGOING');
   });
 
   it('日记生成后票根给出 READY 与日记 ID，可读性沿用纪念册判断', async () => {

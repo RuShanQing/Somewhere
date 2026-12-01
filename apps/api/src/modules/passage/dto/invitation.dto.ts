@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+import { PASSAGE_KINDS } from './passage-response.dto';
 
 export const INVITATION_LIST_STATES = ['PENDING', 'CLOSED'] as const;
 export type InvitationListState = (typeof INVITATION_LIST_STATES)[number];
@@ -29,6 +30,14 @@ export class CreateInvitationDto {
   })
   @IsString({ message: '主题必须是字符串' })
   topic!: string;
+
+  @ApiPropertyOptional({
+    enum: PASSAGE_KINDS,
+    description: '共途类型：ONE_OFF（一次交换，默认）或 ONGOING（持续共途）',
+  })
+  @IsOptional()
+  @IsIn(PASSAGE_KINDS, { message: '共途类型不合法' })
+  kind?: (typeof PASSAGE_KINDS)[number];
 }
 
 export class CreateContinuationInvitationDto {
@@ -40,4 +49,12 @@ export class CreateContinuationInvitationDto {
   })
   @IsString({ message: '主题必须是字符串' })
   topic!: string;
+
+  @ApiPropertyOptional({
+    enum: PASSAGE_KINDS,
+    description: '共途类型：ONE_OFF（一次交换，默认）或 ONGOING（持续共途）',
+  })
+  @IsOptional()
+  @IsIn(PASSAGE_KINDS, { message: '共途类型不合法' })
+  kind?: (typeof PASSAGE_KINDS)[number];
 }

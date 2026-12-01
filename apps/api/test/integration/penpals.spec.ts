@@ -402,17 +402,33 @@ describe('PENPAL · 双向信友授权与邮局接入（真实 PostgreSQL）', (
     expect(await prisma.penpalConsent.count()).toBe(0);
   });
 
-  it('AC-05 归档但曾完成的共途仍具备请求资格', async () => {
+  it('AC-05 个人收纳的已完成共途仍具备请求资格；提前结束（ENDED）不解锁信友资格', async () => {
     const a = await register('甲');
     const b = await register('乙');
+    const c = await register('丙');
     await seedPassage(app, {
-      topic: '已经归档的完成共途',
-      progressStatus: 'ARCHIVED',
-      participants: [{ userId: a.id }, { userId: b.id }],
+      topic: '本人已收纳的完成共途',
+      progressStatus: 'COMPLETED',
+      participants: [
+        { userId: a.id, archivedAt: new Date() },
+        { userId: b.id },
+      ],
+    });
+    await seedPassage(app, {
+      topic: '提前结束的未完成共途',
+      progressStatus: 'ENDED',
+      participants: [{ userId: a.id }, { userId: c.id }],
     });
 
     const result = await consent(a, b.id);
     expect(result.state).toBe('ONE_SIDED');
+
+    const endedDenied = await server()
+      .post('/api/v1/penpals/consent')
+      .set('Cookie', a.cookie)
+      .send({ counterpartId: c.id })
+      .expect(404);
+    expect((endedDenied.body as ApiErrorBody).code).toBe('RESOURCE_NOT_ACCESSIBLE');
   });
 
   it('AC-05 第三方不能看到两人的信友关系，ADMIN 也没有直通权限', async () => {

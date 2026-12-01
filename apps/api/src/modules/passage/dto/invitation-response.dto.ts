@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PASSAGE_KINDS } from './passage-response.dto';
 
 export const INVITATION_DIRECTIONS = ['INCOMING', 'OUTGOING'] as const;
 export const INVITATION_SOURCES = ['STORY', 'CONTINUE', 'ENCOUNTER'] as const;
@@ -46,6 +47,9 @@ export class InvitationDto {
 
   @ApiProperty({ enum: INVITATION_SOURCES, description: '邀请来源：故事 / 续程（含信友）/ 相遇' })
   source!: (typeof INVITATION_SOURCES)[number];
+
+  @ApiProperty({ enum: PASSAGE_KINDS, description: '共途类型：一次交换或持续共途' })
+  kind!: (typeof PASSAGE_KINDS)[number];
 
   @ApiProperty({ description: '共同主题；不包含信件正文' })
   topic!: string;

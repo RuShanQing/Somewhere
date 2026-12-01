@@ -19,7 +19,7 @@ function readEmail(name) {
 }
 
 const TOPIC_MAX = 80;
-const KINDS = ['ONE_OFF', 'ONGOING', 'SEASONAL'];
+const KINDS = ['ONE_OFF', 'ONGOING'];
 
 if (process.env.NODE_ENV === 'production') {
   process.stderr.write('[passage] 禁止在生产环境写入演示共途\n');
@@ -60,12 +60,13 @@ try {
     process.stderr.write('[passage] 未找到账号；请先注册两个虚构账号\n');
     process.exitCode = 1;
   } else {
+    const now = new Date();
     const passage = await prisma.passage.create({
       data: {
         topic,
         kind,
         ...(completed
-          ? { progressStatus: 'COMPLETED', completedAt: new Date() }
+          ? { progressStatus: 'COMPLETED', completedAt: now, bilateralDeliveredAt: now }
           : {}),
         participants: {
           create: [{ userId: userA.id }, { userId: userB.id }],

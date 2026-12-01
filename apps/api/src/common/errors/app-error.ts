@@ -10,6 +10,7 @@ export type ErrorCode =
   | 'RESOURCE_NOT_ACCESSIBLE'
   | 'STORY_STATE_CONFLICT'
   | 'PASSAGE_STATE_CONFLICT'
+  | 'PASSAGE_NOT_COMPLETABLE'
   | 'POSTCARD_ALREADY_REPLIED'
   | 'INVITATION_NOT_ALLOWED'
   | 'INVITATION_ALREADY_PENDING'
@@ -87,6 +88,10 @@ export class AppError extends Error {
 
   static passageStateConflict(message = '共途当前状态不允许此操作'): AppError {
     return new AppError('PASSAGE_STATE_CONFLICT', 409, message);
+  }
+
+  static passageNotCompletable(message = '当前共途尚不满足手动完成条件'): AppError {
+    return new AppError('PASSAGE_NOT_COMPLETABLE', 409, message);
   }
 
   static postcardAlreadyReplied(): AppError {

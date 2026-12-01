@@ -126,14 +126,15 @@ export async function ensureCitiesSeeded(app: INestApplication): Promise<void> {
 export interface PassageFixtureParticipant {
   userId: string;
   consentState?: 'ALLOW' | 'PAUSED' | 'CLOSED';
+  archivedAt?: Date | null;
 }
 
 export interface PassageFixtureInput {
   topic?: string;
-  kind?: 'ONE_OFF' | 'ONGOING' | 'SEASONAL';
-  progressStatus?: 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
-  /** 归档是否发生在完成之后；默认 true，用于验证“归档但曾完成”仍具备信友资格。 */
-  wasCompleted?: boolean;
+  kind?: 'ONE_OFF' | 'ONGOING';
+  progressStatus?: 'ACTIVE' | 'COMPLETED' | 'ENDED';
+  bilateralDeliveredAt?: Date | null;
+  endedAt?: Date | null;
   participants: PassageFixtureParticipant[];
 }
 
@@ -151,31 +152,34 @@ export async function seedPassage(
   const topic = input.topic ?? '海边的冬天';
   const kind = input.kind ?? 'ONE_OFF';
   const progressStatus = input.progressStatus ?? 'ACTIVE';
-  const completedAt =
-    progressStatus === 'COMPLETED' ||
-    (progressStatus === 'ARCHIVED' && input.wasCompleted !== false)
-      ? new Date()
-      : null;
-  const archivedAt = progressStatus === 'ARCHIVED' ? new Date() : null;
+  const now = new Date();
+  const completedAt = progressStatus === 'COMPLETED' ? now : null;
+  const bilateralDeliveredAt =
+    input.bilateralDeliveredAt !== undefined
+      ? input.bilateralDeliveredAt
+      : completedAt;
+  const endedAt = progressStatus === 'ENDED' ? (input.endedAt ?? now) : null;
 
   await prisma.$executeRawUnsafe(
-    'INSERT INTO "passages" ("id", "topic", "kind", "progress_status", "completed_at", "archived_at", "created_at", "updated_at") VALUES ($1::uuid, $2, $3::"PassageKind", $4::"PassageProgressStatus", $5, $6, NOW(), NOW())',
+    'INSERT INTO "passages" ("id", "topic", "kind", "progress_status", "bilateral_delivered_at", "completed_at", "ended_at", "created_at", "updated_at") VALUES ($1::uuid, $2, $3::"PassageKind", $4::"PassageProgressStatus", $5, $6, $7, NOW(), NOW())',
     id,
     topic,
     kind,
     progressStatus,
+    bilateralDeliveredAt,
     completedAt,
-    archivedAt,
+    endedAt,
   );
 
   for (const participant of input.participants) {
     const consentState = participant.consentState ?? 'ALLOW';
     await prisma.$executeRawUnsafe(
-      'INSERT INTO "passage_participants" ("passage_id", "user_id", "consent_state", "paused_at", "last_confirmed_at") VALUES ($1::uuid, $2::uuid, $3::"PassageConsentState", $4, NOW())',
+      'INSERT INTO "passage_participants" ("passage_id", "user_id", "consent_state", "paused_at", "last_confirmed_at", "archived_at") VALUES ($1::uuid, $2::uuid, $3::"PassageConsentState", $4, NOW(), $5)',
       id,
       participant.userId,
       consentState,
       consentState === 'PAUSED' ? new Date() : null,
+      participant.archivedAt ?? null,
     );
   }
 

@@ -86,7 +86,8 @@ test('AC-16/18/20 相遇推荐→邀请→接受→共途闭环', async ({ page 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('交换一个城市日常');
   await capture(page, 'encounters-passage');
 
-  // 清理：归档共途，避免污染后续“共途空态”旁路用例
-  await page.getByRole('button', { name: '归档这段共途' }).click();
-  await expect(page.locator('.passage-status-badge')).toContainText('已归档');
+  // 清理：提前结束共途，避免污染后续“共途空态”旁路用例
+  await page.getByRole('button', { name: '提前结束这段共途' }).click();
+  await page.getByRole('button', { name: '确认提前结束' }).click();
+  await expect(page.locator('.passage-status-badge').first()).toContainText('已提前结束');
 });

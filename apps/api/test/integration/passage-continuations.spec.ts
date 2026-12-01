@@ -105,11 +105,12 @@ describe('PASSAGE-04 · 续程邀请与新的 Passage ID（真实 PostgreSQL）'
     account: Account,
     passageId: string,
     topic = '新的一程',
+    kind?: string,
   ): Test {
     return server()
       .post(`/api/v1/passages/${passageId}/continue`)
       .set('Cookie', account.cookie)
-      .send({ topic });
+      .send(kind !== undefined ? { topic, kind } : { topic });
   }
 
   it('AC-01 匿名 401；参与者可发起续程邀请，来源为上一程而非故事', async () => {
@@ -151,7 +152,7 @@ describe('PASSAGE-04 · 续程邀请与新的 Passage ID（真实 PostgreSQL）'
     await continueRequest(a, passageId).expect(201);
   });
 
-  it('AC-03 ACTIVE 共途不能续程；已完成/已归档可以', async () => {
+  it('AC-03 ACTIVE 共途不能续程；已完成/已提前结束可以，且支持选 ONE_OFF / ONGOING 并拒绝 SEASONAL', async () => {
     const activeA = await register('活跃甲');
     const activeB = await register('活跃乙');
     await setCity(activeA);
@@ -175,18 +176,26 @@ describe('PASSAGE-04 · 续程邀请与新的 Passage ID（真实 PostgreSQL）'
       progressStatus: 'COMPLETED',
       participants: [{ userId: completedA.id }, { userId: completedB.id }],
     });
-    await continueRequest(completedA, completed.id).expect(201);
+    await continueRequest(completedA, completed.id, '非法类型', 'SEASONAL').expect(422);
+    const ongoingInvite = await continueRequest(completedA, completed.id, '持续续程', 'ONGOING').expect(201);
+    expect((ongoingInvite.body as { kind: string }).kind).toBe('ONGOING');
+    const acceptedOngoing = await server()
+      .post(`/api/v1/invitations/${(ongoingInvite.body as { id: string }).id}/accept`)
+      .set('Cookie', completedB.cookie)
+      .expect(200);
+    expect((acceptedOngoing.body as { kind: string }).kind).toBe('ONGOING');
 
-    const archivedA = await register('归档甲');
-    const archivedB = await register('归档乙');
-    await setCity(archivedA);
-    await setCity(archivedB);
-    const archived = await seedPassage(app, {
-      topic: '已经归档',
-      progressStatus: 'ARCHIVED',
-      participants: [{ userId: archivedA.id }, { userId: archivedB.id }],
+    const endedA = await register('结束甲');
+    const endedB = await register('结束乙');
+    await setCity(endedA);
+    await setCity(endedB);
+    const ended = await seedPassage(app, {
+      topic: '提前结束',
+      progressStatus: 'ENDED',
+      participants: [{ userId: endedA.id }, { userId: endedB.id }],
     });
-    await continueRequest(archivedA, archived.id).expect(201);
+    const defaultInvite = await continueRequest(endedA, ended.id).expect(201);
+    expect((defaultInvite.body as { kind: string }).kind).toBe('ONE_OFF');
   });
 
   it('AC-04 对方 RESTING 或任一方向封锁时拒绝', async () => {

@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import type { Invitation } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
+import { kindLabel } from '../passage-groups';
 
 defineProps<{
   incoming: Invitation[];
@@ -131,7 +132,10 @@ onBeforeUnmount(() => {
           <ul v-else class="invitation-list">
             <li v-for="invitation in incoming" :key="invitation.id" class="invitation-item">
               <span class="passage-topic">{{ invitation.topic }}</span>
-              <span class="passage-meta">来自 {{ invitation.counterpart.nickname }}</span>
+              <span class="passage-meta">
+                来自 {{ invitation.counterpart.nickname }} ·
+                <span class="passage-status-badge">{{ kindLabel(invitation.kind) }}</span>
+              </span>
               <span class="passage-hint">{{ sourceHint(invitation) }}</span>
               <span class="passage-hint">
                 收到于 {{ formatDateTime(invitation.createdAt) }} ·
@@ -165,7 +169,10 @@ onBeforeUnmount(() => {
           <ul v-else class="invitation-list">
             <li v-for="invitation in outgoing" :key="invitation.id" class="invitation-item">
               <span class="passage-topic">{{ invitation.topic }}</span>
-              <span class="passage-meta">发给 {{ invitation.counterpart.nickname }}</span>
+              <span class="passage-meta">
+                发给 {{ invitation.counterpart.nickname }} ·
+                <span class="passage-status-badge">{{ kindLabel(invitation.kind) }}</span>
+              </span>
               <span class="passage-hint">{{ sourceHint(invitation) }}</span>
               <span class="passage-hint">
                 等待对方回应 · {{ formatDateTime(invitation.expiresAt) }} 前有效
@@ -204,7 +211,8 @@ onBeforeUnmount(() => {
                   来自 {{ invitation.counterpart.nickname }}
                 </template>
                 <template v-else>发给 {{ invitation.counterpart.nickname }}</template>
-                · {{ closedLabel(invitation.state) }}
+                · {{ closedLabel(invitation.state) }} ·
+                <span class="passage-status-badge">{{ kindLabel(invitation.kind) }}</span>
               </span>
               <RouterLink
                 v-if="invitation.passageId"

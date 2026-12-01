@@ -54,6 +54,7 @@ export type CityMemoryItem = components['schemas']['CityMemoryItemDto'];
 export type CityMemoryList = components['schemas']['CityMemoryListDto'];
 export type PassageSummary = components['schemas']['PassageSummaryDto'];
 export type PassageList = components['schemas']['PassageListDto'];
+export type PassageKind = PassageSummary['kind'];
 export type PassageProgressStatus = PassageSummary['progressStatus'];
 export type PassageConsentState = PassageSummary['me']['consentState'];
 export type InvitationStory = components['schemas']['InvitationStoryDto'];
@@ -119,6 +120,8 @@ export type AnnualVolume = components['schemas']['AnnualVolumeDto'];
 export type AnnualVolumeDetail = components['schemas']['AnnualVolumeDetailDto'];
 export type AnnualVolumeSeal = components['schemas']['AnnualVolumeSealDto'];
 export type ConfirmVolumeSealInput = components['schemas']['ConfirmVolumeSealDto'];
+export type UpdateVolumeChapterTitleInput = components['schemas']['UpdateVolumeChapterTitleDto'];
+export type UpdateAnnualVolumeBindingInput = components['schemas']['UpdateAnnualVolumeBindingDto'];
 export type NotebookChapter = components['schemas']['NotebookChapterDto'];
 export type NotebookEntry = components['schemas']['NotebookEntryDto'];
 export type NotebookEntryList = components['schemas']['NotebookEntryListDto'];
@@ -319,7 +322,10 @@ export interface ApiClient {
   ): Promise<Invitation>;
   pausePassage(id: string): Promise<PassageSummary>;
   resumePassage(id: string): Promise<PassageSummary>;
+  completePassage(id: string): Promise<PassageSummary>;
+  endPassage(id: string): Promise<PassageSummary>;
   archivePassage(id: string): Promise<PassageSummary>;
+  unarchivePassage(id: string): Promise<PassageSummary>;
   blockedUsers(): Promise<BlockList>;
   blockUser(input: BlockUserInput): Promise<BlockedUser>;
   unblockUser(userId: string): Promise<void>;
@@ -350,6 +356,12 @@ export interface ApiClient {
   notebookShelf(spaceId: string): Promise<NotebookShelf>;
   createAnnualVolume(spaceId: string): Promise<AnnualVolume>;
   notebookVolume(spaceId: string, volumeId: string): Promise<AnnualVolumeDetail>;
+  /** O-06：开放期 / 整理期定制年册装帧（封面预设、书名、题词与季度章名）。 */
+  updateVolumeBinding(
+    spaceId: string,
+    volumeId: string,
+    input: UpdateAnnualVolumeBindingInput,
+  ): Promise<AnnualVolumeDetail>;
   /** 确认合册版本：只传服务端下发的 manifestHash；单票不会封存。 */
   confirmVolumeSeal(
     spaceId: string,
@@ -678,9 +690,21 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<PassageSummary>(`/api/v1/passages/${encodeURIComponent(id)}/resume`, {
         method: 'POST',
       }),
+    completePassage: (id) =>
+      request<PassageSummary>(`/api/v1/passages/${encodeURIComponent(id)}/complete`, {
+        method: 'POST',
+      }),
+    endPassage: (id) =>
+      request<PassageSummary>(`/api/v1/passages/${encodeURIComponent(id)}/end`, {
+        method: 'POST',
+      }),
     archivePassage: (id) =>
       request<PassageSummary>(`/api/v1/passages/${encodeURIComponent(id)}/archive`, {
         method: 'POST',
+      }),
+    unarchivePassage: (id) =>
+      request<PassageSummary>(`/api/v1/passages/${encodeURIComponent(id)}/archive`, {
+        method: 'DELETE',
       }),
     blockedUsers: () => request<BlockList>('/api/v1/safety/blocks'),
     blockUser: (input) =>
@@ -757,6 +781,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<AnnualVolume>(volumesPath(spaceId), { method: 'POST' }),
     notebookVolume: (spaceId, volumeId) =>
       request<AnnualVolumeDetail>(volumesPath(spaceId, volumeId)),
+    updateVolumeBinding: (spaceId, volumeId, input) =>
+      request<AnnualVolumeDetail>(`${volumesPath(spaceId, volumeId)}/binding`, {
+        method: 'PATCH',
+        body: input,
+      }),
     confirmVolumeSeal: (spaceId, volumeId, input) =>
       request<AnnualVolumeDetail>(`${volumesPath(spaceId, volumeId)}/seal-confirmations`, {
         method: 'POST',

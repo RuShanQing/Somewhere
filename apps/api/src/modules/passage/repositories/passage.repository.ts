@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common';
 import type { PassageEventType, PassageKind, PassageProgressStatus } from '@prisma/client';
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { decidePassageAction } from '../domain/passage-state';
+import { decideManualComplete } from '../domain/passage-completion';
+import {
+  decidePassageAction,
+  decidePersonalArchive,
+  type PersonalArchiveAction,
+} from '../domain/passage-state';
 import {
   PASSAGE_RECORD_INCLUDE,
   type PassageLineageNodeRecord,
@@ -162,11 +167,11 @@ export class PassageRepository {
     return count > 0;
   }
 
-  /** 与指定用户存在未归档共途的对方 ID 集合（相遇候选池过滤用）。 */
+  /** 与指定用户存在进行中（ACTIVE）共途的对方 ID 集合（相遇候选池过滤用）。 */
   async listUnarchivedCounterpartIds(userId: string): Promise<Set<string>> {
     const rows = await this.prisma.passage.findMany({
       where: {
-        progressStatus: { not: 'ARCHIVED' },
+        progressStatus: 'ACTIVE',
         participants: { some: { userId } },
       },
       select: { participants: { select: { userId: true } } },
@@ -191,7 +196,7 @@ export class PassageRepository {
       id: string;
       topic: string;
       completedAt: Date | null;
-      archivedAt: Date | null;
+      endedAt: Date | null;
     }>
   > {
     if (firstUserId === secondUserId) {
@@ -199,7 +204,7 @@ export class PassageRepository {
     }
     return this.prisma.passage.findMany({
       where: {
-        progressStatus: { in: ['COMPLETED', 'ARCHIVED'] },
+        progressStatus: { in: ['COMPLETED', 'ENDED'] },
         AND: [
           { participants: { some: { userId: firstUserId } } },
           { participants: { some: { userId: secondUserId } } },
@@ -209,9 +214,24 @@ export class PassageRepository {
         id: true,
         topic: true,
         completedAt: true,
-        archivedAt: true,
+        endedAt: true,
       },
     });
+  }
+
+  /** 幂等记录双向送达事实：仅在 ACTIVE 且尚未写入时落库，不改 progressStatus。 */
+  async markBilateralDelivered(input: { passageId: string; now: Date }): Promise<boolean> {
+    const updated = await this.prisma.passage.updateMany({
+      where: {
+        id: input.passageId,
+        progressStatus: 'ACTIVE',
+        bilateralDeliveredAt: null,
+      },
+      data: {
+        bilateralDeliveredAt: input.now,
+      },
+    });
+    return updated.count === 1;
   }
 
   /** 仅供测试夹具与后续邀请流程使用；当前没有 HTTP 创建入口。 */
@@ -319,7 +339,124 @@ export class PassageRepository {
   async applyProgressAction(input: {
     passageId: string;
     userId: string;
-    action: 'COMPLETE' | 'ARCHIVE';
+    action: 'COMPLETE' | 'END';
+    now: Date;
+    requireManualOngoing?: boolean;
+  }): Promise<PassageActionResult | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const passage = await tx.passage.findFirst({
+        where: {
+          id: input.passageId,
+          participants: { some: { userId: input.userId } },
+        },
+        include: PASSAGE_RECORD_INCLUDE,
+      });
+      if (!passage) {
+        return null;
+      }
+
+      const own = passage.participants.find((item) => item.userId === input.userId);
+      if (!own) {
+        return null;
+      }
+
+      if (input.action === 'COMPLETE' && input.requireManualOngoing) {
+        const manual = decideManualComplete({
+          kind: passage.kind,
+          progressStatus: passage.progressStatus,
+          bilateralDeliveredAt: passage.bilateralDeliveredAt,
+        });
+        if (manual === 'NOT_ONGOING') {
+          throw AppError.passageNotCompletable('一次交换共途由双方明信片送达后自动完成，不能手动完成');
+        }
+        if (manual === 'NOT_BILATERAL_DELIVERED') {
+          throw AppError.passageNotCompletable('双方各自至少送达一封明信片后，才可以手动完成这一程');
+        }
+        if (manual === 'ALREADY_ENDED') {
+          throw AppError.passageStateConflict('已提前结束的共途不能再标记完成');
+        }
+        if (manual === 'NOOP') {
+          return { record: passage, outcome: 'NOOP' };
+        }
+      }
+
+      const decision = decidePassageAction(input.action, {
+        progressStatus: passage.progressStatus,
+        ownConsentState: own.consentState,
+      });
+      if (decision.outcome === 'CONFLICT') {
+        throw AppError.passageStateConflict(
+          input.action === 'END'
+            ? '已完成的共途不能再提前结束'
+            : '已提前结束的共途不能再改变进度',
+        );
+      }
+      if (decision.outcome === 'NOOP') {
+        return { record: passage, outcome: 'NOOP' };
+      }
+
+      const updated = await tx.passage.updateMany({
+        where: {
+          id: input.passageId,
+          progressStatus: passage.progressStatus,
+          ...(input.requireManualOngoing
+            ? { kind: 'ONGOING', bilateralDeliveredAt: { not: null } }
+            : {}),
+        },
+        data:
+          input.action === 'COMPLETE'
+            ? {
+                progressStatus: 'COMPLETED',
+                completedAt: input.now,
+                ...(passage.bilateralDeliveredAt === null
+                  ? { bilateralDeliveredAt: input.now }
+                  : {}),
+              }
+            : {
+                progressStatus: 'ENDED',
+                endedAt: input.now,
+              },
+      });
+
+      if (updated.count !== 1) {
+        const latest = await tx.passage.findUniqueOrThrow({
+          where: { id: input.passageId },
+          include: PASSAGE_RECORD_INCLUDE,
+        });
+        if (latest.progressStatus !== decision.progressStatus) {
+          throw AppError.passageStateConflict('共途状态已发生变化，请刷新后重试');
+        }
+        return { record: latest, outcome: 'NOOP' };
+      }
+
+      await tx.passageEvent.create({
+        data: {
+          passageId: input.passageId,
+          actorId: input.userId,
+          eventType: input.action === 'COMPLETE' ? 'COMPLETED' : 'ENDED',
+          metadataRedacted: {
+            fromStatus: passage.progressStatus,
+            toStatus: decision.progressStatus,
+          },
+        },
+      });
+
+      const record = await tx.passage.findUniqueOrThrow({
+        where: { id: input.passageId },
+        include: PASSAGE_RECORD_INCLUDE,
+      });
+      return { record, outcome: 'APPLY' };
+    });
+  }
+
+  /**
+   * 参与者级个人收纳 / 取消收纳：只改写本人 passage_participants.archived_at，
+   * 不改 passages 表，不写 passage_events，确保对方视图零变化。
+   */
+  async applyPersonalArchive(input: {
+    passageId: string;
+    userId: string;
+    action: PersonalArchiveAction;
     now: Date;
   }): Promise<PassageActionResult | null> {
     return this.prisma.$transaction(async (tx) => {
@@ -339,42 +476,19 @@ export class PassageRepository {
         return null;
       }
 
-      const decision = decidePassageAction(input.action, {
-        progressStatus: passage.progressStatus,
-        ownConsentState: own.consentState,
-      });
-      if (decision.outcome === 'CONFLICT') {
-        throw AppError.passageStateConflict('已归档的共途不能再改变进度');
-      }
-      if (decision.outcome === 'NOOP') {
+      const decision = decidePersonalArchive(input.action, own.archivedAt);
+      if (decision === 'NOOP') {
         return { record: passage, outcome: 'NOOP' };
       }
 
-      const updated = await tx.passage.updateMany({
-        where: { id: input.passageId, progressStatus: passage.progressStatus },
-        data: {
-          progressStatus: decision.progressStatus,
-          ...(input.action === 'COMPLETE' ? { completedAt: input.now } : { archivedAt: input.now }),
-        },
-      });
-
-      if (updated.count !== 1) {
-        const latest = await tx.passage.findUniqueOrThrow({
-          where: { id: input.passageId },
-          include: PASSAGE_RECORD_INCLUDE,
-        });
-        return { record: latest, outcome: 'NOOP' };
-      }
-
-      await tx.passageEvent.create({
-        data: {
+      const updated = await tx.passageParticipant.updateMany({
+        where: {
           passageId: input.passageId,
-          actorId: input.userId,
-          eventType: input.action === 'COMPLETE' ? 'COMPLETED' : 'ARCHIVED',
-          metadataRedacted: {
-            fromStatus: passage.progressStatus,
-            toStatus: decision.progressStatus,
-          },
+          userId: input.userId,
+          archivedAt: input.action === 'ARCHIVE' ? null : { not: null },
+        },
+        data: {
+          archivedAt: input.action === 'ARCHIVE' ? input.now : null,
         },
       });
 
@@ -382,7 +496,7 @@ export class PassageRepository {
         where: { id: input.passageId },
         include: PASSAGE_RECORD_INCLUDE,
       });
-      return { record, outcome: 'APPLY' };
+      return { record, outcome: updated.count === 1 ? 'APPLY' : 'NOOP' };
     });
   }
 }

@@ -194,4 +194,41 @@ describe('旅程时间轴装配与分页', () => {
     // 同一时刻：按 ID 升序，寄出事件之间不会因插入顺序不同而漂移。
     expect(events.map((event) => event.id)).toEqual(['created-1', 'sent:p-a', 'sent:p-b']);
   });
+
+  it('提前结束（ENDED）事件对双方时间轴均可见', () => {
+    const stateEvents = [
+      {
+        id: 'created-1',
+        eventType: 'CREATED' as const,
+        actorId: VIEWER,
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      },
+      {
+        id: 'ended-1',
+        eventType: 'ENDED' as const,
+        actorId: VIEWER,
+        createdAt: new Date('2026-10-04T00:00:00.000Z'),
+      },
+    ];
+
+    const viewerEvents = buildTimeline({
+      passageId: PASSAGE,
+      viewerId: VIEWER,
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      previousPassage: null,
+      stateEvents,
+      postcards: [],
+    });
+    const peerEvents = buildTimeline({
+      passageId: PASSAGE,
+      viewerId: PEER,
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      previousPassage: null,
+      stateEvents,
+      postcards: [],
+    });
+
+    expect(viewerEvents.map((event) => event.kind)).toEqual(['CREATED', 'ENDED']);
+    expect(peerEvents.map((event) => event.kind)).toEqual(['CREATED', 'ENDED']);
+  });
 });
