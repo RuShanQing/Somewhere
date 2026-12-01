@@ -8,6 +8,7 @@ export interface CreateUserInput {
   passwordHash: string;
   nickname: string;
   adultConfirmedAt: Date;
+  lastActiveAt?: Date;
 }
 
 /** 跨模块可见的最小账号信息：不含邮箱、密码哈希或验证状态。 */
@@ -62,5 +63,31 @@ export class UserRepository {
 
   async updateNickname(id: string, nickname: string): Promise<void> {
     await this.prisma.user.update({ where: { id }, data: { nickname } });
+  }
+
+  async findLastActiveAt(id: string): Promise<Date | null> {
+    const row = await this.prisma.user.findUnique({
+      where: { id },
+      select: { lastActiveAt: true },
+    });
+    return row?.lastActiveAt ?? null;
+  }
+
+  /**
+   * 条件原子更新内部活跃时间：仅在为空或距今 >= minIntervalMs 时写入，避免并发写入放大，且不改写 updated_at。
+   */
+  async touchLastActiveIfStale(
+    id: string,
+    now: Date,
+    minIntervalMs: number,
+  ): Promise<boolean> {
+    const cutoff = new Date(now.getTime() - minIntervalMs);
+    const updated = await this.prisma.$executeRaw`
+      UPDATE "users"
+      SET "last_active_at" = ${now}
+      WHERE "id" = ${id}::uuid
+        AND ("last_active_at" IS NULL OR "last_active_at" <= ${cutoff})
+    `;
+    return updated > 0;
   }
 }

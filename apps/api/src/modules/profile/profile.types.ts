@@ -11,6 +11,7 @@ export interface CitySummary {
 export interface EncounterPreferencesView {
   participate: boolean;
   excludedCityIds: string[];
+  excludedTopicTags: string[];
   genderRange: string[];
   ageBandRange: string[];
 }
@@ -21,6 +22,7 @@ export interface ProfileView {
   city: CitySummary | null;
   receptionMode: ReceptionMode;
   avatar: AvatarComposition | null;
+  bio: string | null;
   languages: string[];
   topicTags: string[];
   gender: GenderValue | null;

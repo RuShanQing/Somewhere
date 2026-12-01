@@ -16,6 +16,7 @@ export type AvatarCatalog = components['schemas']['AvatarCatalogDto'];
 export type EncounterCard = components['schemas']['EncounterCardDto'];
 export type DailyEncounters = components['schemas']['DailyEncountersDto'];
 export type EncounterPreferences = components['schemas']['EncounterPreferencesDto'];
+export type EncounterPreferencesInput = components['schemas']['EncounterPreferencesInputDto'];
 export type CreateEncounterInvitationInput = components['schemas']['CreateEncounterInvitationDto'];
 export type EncounterInvitationResult = components['schemas']['EncounterInvitationResultDto'];
 export type ReceptionMode = Profile['receptionMode'];

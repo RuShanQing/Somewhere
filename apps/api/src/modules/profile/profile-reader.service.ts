@@ -15,13 +15,14 @@ export interface MailProfile {
   avatar: AvatarComposition | null;
 }
 
-/** 相遇推荐候选视图（含偏好）；gender/ageBand 仅供服务端过滤，不对外返回。 */
+/** 相遇推荐候选视图（含偏好与内部活跃时间）；gender/ageBand/lastActiveAt 仅供服务端过滤与排序，绝不对外返回。 */
 export interface EncounterCandidate {
   userId: string;
   nickname: string;
   cityId: string | null;
   city: CitySummary | null;
   receptionMode: ReceptionMode;
+  bio: string | null;
   gender: string | null;
   ageBand: string | null;
   languages: string[];
@@ -29,8 +30,10 @@ export interface EncounterCandidate {
   avatar: AvatarComposition | null;
   participate: boolean;
   excludedCityIds: string[];
+  excludedTopicTags: string[];
   genderRange: string[];
   ageBandRange: string[];
+  lastActiveAt: Date | null;
 }
 
 /**
@@ -125,14 +128,15 @@ export class ProfileReader {
       if (!profile) {
         return [];
       }
-      return [this.toCandidate(row.userId, row.user.nickname, profile, row)];
+      return [this.toCandidate(row.userId, row.user.nickname, row.user.lastActiveAt, profile, row)];
     });
   }
 
-  /** 单个用户的相遇视图（含偏好默认值）；账号不存在返回 null。 */
+  /** 单个用户的相遇视图（含偏好默认值与内部活跃时间）；账号不存在返回 null。 */
   async findEncounterProfile(userId: string): Promise<EncounterCandidate | null> {
-    const [accounts, profile, preferences] = await Promise.all([
+    const [accounts, lastActiveAt, profile, preferences] = await Promise.all([
       this.accounts.findPublicByIds([userId]),
+      this.accounts.findLastActiveAt(userId),
       this.profiles.findByUserId(userId),
       this.profiles.findPreferences(userId),
     ]);
@@ -140,12 +144,13 @@ export class ProfileReader {
     if (!account) {
       return null;
     }
-    return this.toCandidate(userId, account.nickname, profile, preferences);
+    return this.toCandidate(userId, account.nickname, lastActiveAt, profile, preferences);
   }
 
   private toCandidate(
     userId: string,
     nickname: string,
+    lastActiveAt: Date | null,
     profile: ProfileWithCity | null,
     preferences: EncounterPreference | null,
   ): EncounterCandidate {
@@ -157,6 +162,7 @@ export class ProfileReader {
         ? { id: profile.city.id, name: profile.city.name, countryCode: profile.city.countryCode }
         : null,
       receptionMode: profile?.receptionMode ?? 'OPEN',
+      bio: profile?.bio ?? null,
       gender: profile?.gender ?? null,
       ageBand: profile?.ageBand ?? null,
       languages: profile?.languages ?? [],
@@ -164,8 +170,10 @@ export class ProfileReader {
       avatar: (profile?.avatar as AvatarComposition | null) ?? null,
       participate: preferences?.participate ?? false,
       excludedCityIds: preferences?.excludedCityIds ?? [],
+      excludedTopicTags: preferences?.excludedTopicTags ?? [],
       genderRange: preferences?.genderRange ?? [],
       ageBandRange: preferences?.ageBandRange ?? [],
+      lastActiveAt,
     };
   }
 }

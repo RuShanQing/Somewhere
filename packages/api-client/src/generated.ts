@@ -2160,6 +2160,8 @@ export interface components {
             participate: boolean;
             /** @description 排除的城市 ID */
             excludedCityIds: string[];
+            /** @description 排除的话题标签 */
+            excludedTopicTags: string[];
             /** @description 性别范围 */
             genderRange: string[];
             /** @description 年龄段范围 */
@@ -2186,6 +2188,8 @@ export interface components {
             receptionMode: "OPEN" | "RESTING" | "CLOSED";
             /** @description 定制头像组合；null 表示未定制，前端用确定性默认头像 */
             avatar: components["schemas"]["AvatarCompositionDto"] | null;
+            /** @description 个人简介，最多 300 个 Unicode 字符；null 表示未填写 */
+            bio: string | null;
             /** @description 语言（BCP 47） */
             languages: string[];
             /** @description 感兴趣话题 */
@@ -2211,6 +2215,8 @@ export interface components {
             participate?: boolean;
             /** @description 排除的城市 ID（城市级，上限 10） */
             excludedCityIds?: string[];
+            /** @description 排除的话题标签（固定词表，上限 10） */
+            excludedTopicTags?: string[];
             /** @description 性别范围（多选档位，空 = 不限） */
             genderRange?: string[];
             /** @description 年龄段范围（多选档位，空 = 不限） */
@@ -2235,9 +2241,11 @@ export interface components {
             receptionMode?: "OPEN" | "RESTING" | "CLOSED";
             /** @description 定制头像组合；传 null 表示恢复默认头像。部件 ID 与色板由服务端白名单校验 */
             avatar?: components["schemas"]["AvatarCompositionDto"] | null;
+            /** @description 个人简介，最多 300 个 Unicode 字符；传 null 或空字符串表示清空 */
+            bio?: string | null;
             /** @description 语言（BCP 47，上限 5，空 = 不限） */
             languages?: string[];
-            /** @description 感兴趣话题（固定词表，上限 5，空 = 不限） */
+            /** @description 感兴趣话题（固定词表，上限 8，空 = 不限） */
             topicTags?: string[];
             /**
              * @description 性别（可选，只进不出）

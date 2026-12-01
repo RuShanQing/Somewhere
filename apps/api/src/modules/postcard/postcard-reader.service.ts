@@ -73,6 +73,13 @@ export interface DiaryPairCandidate {
   };
 }
 
+/** OL-01：匿名回复健康度统计，仅含聚合计数与比率，绝不含明信片正文或单封元数据，仅服务端排序使用。 */
+export interface ReplyHealthMetric {
+  receivedCount: number;
+  repliedCount: number;
+  replyRate: number | null;
+}
+
 /**
  * PostcardModule 对纪念册公开的窄读取接口。
  * 只返回日记配对所需的最小字段；正文只在“两封均已送达且查看者是收发者”时返回。
@@ -85,6 +92,32 @@ export class PostcardReader {
     private readonly accounts: AccountService,
     private readonly cities: CityService,
   ) {}
+
+  /**
+   * OL-01：批量读取候选用户的匿名回复健康度比率（不读取任何正文、寄件人或明信片 ID）。
+   * 未收过已送达明信片的用户返回 `{ receivedCount: 0, repliedCount: 0, replyRate: null }`。
+   */
+  async listReplyHealthMetrics(userIds: string[]): Promise<Map<string, ReplyHealthMetric>> {
+    const uniqueIds = Array.from(new Set(userIds));
+    const metrics = new Map<string, ReplyHealthMetric>();
+    if (uniqueIds.length === 0) {
+      return metrics;
+    }
+    for (const userId of uniqueIds) {
+      metrics.set(userId, { receivedCount: 0, repliedCount: 0, replyRate: null });
+    }
+    const rows = await this.postcards.aggregateReplyHealth(uniqueIds);
+    for (const row of rows) {
+      const receivedCount = Math.max(0, row.receivedCount);
+      const repliedCount = Math.max(0, Math.min(row.repliedCount, receivedCount));
+      metrics.set(row.userId, {
+        receivedCount,
+        repliedCount,
+        replyRate: receivedCount > 0 ? repliedCount / receivedCount : null,
+      });
+    }
+    return metrics;
+  }
 
   /**
    * TASK-019：通知派生只读取“窗口内已送达”的最小元数据。

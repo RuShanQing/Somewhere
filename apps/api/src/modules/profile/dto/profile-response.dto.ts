@@ -33,6 +33,13 @@ export class ProfileResponseDto {
   })
   avatar!: AvatarCompositionDto | null;
 
+  @ApiProperty({
+    description: '个人简介，最多 300 个 Unicode 字符；null 表示未填写',
+    type: String,
+    nullable: true,
+  })
+  bio!: string | null;
+
   @ApiProperty({ description: '语言（BCP 47）', type: [String] })
   languages!: string[];
 

@@ -18,6 +18,7 @@ export interface ProfileChanges {
   cityId?: string | null;
   receptionMode?: ReceptionMode;
   avatar?: AvatarComposition | null;
+  bio?: string | null;
   languages?: string[];
   topicTags?: string[];
   gender?: GenderValue | null;
@@ -27,6 +28,7 @@ export interface ProfileChanges {
 export interface PreferenceChanges {
   participate?: boolean;
   excludedCityIds?: string[];
+  excludedTopicTags?: string[];
   genderRange?: string[];
   ageBandRange?: string[];
 }
@@ -69,6 +71,9 @@ export class ProfileRepository {
           ? Prisma.DbNull
           : (changes.avatar as unknown as Prisma.InputJsonValue);
     }
+    if (changes.bio !== undefined) {
+      update.bio = changes.bio;
+    }
     if (changes.languages !== undefined) {
       update.languages = changes.languages;
     }
@@ -99,6 +104,7 @@ export class ProfileRepository {
         cityId: changes.cityId ?? null,
         ...(changes.receptionMode ? { receptionMode: changes.receptionMode } : {}),
         ...avatarCreate,
+        ...(changes.bio !== undefined ? { bio: changes.bio } : {}),
         ...(changes.languages !== undefined ? { languages: changes.languages } : {}),
         ...(changes.topicTags !== undefined ? { topicTags: changes.topicTags } : {}),
         ...(changes.gender !== undefined ? { gender: changes.gender } : {}),
@@ -121,6 +127,9 @@ export class ProfileRepository {
     if (changes.excludedCityIds !== undefined) {
       update.excludedCityIds = changes.excludedCityIds;
     }
+    if (changes.excludedTopicTags !== undefined) {
+      update.excludedTopicTags = changes.excludedTopicTags;
+    }
     if (changes.genderRange !== undefined) {
       update.genderRange = changes.genderRange as Gender[];
     }
@@ -133,6 +142,7 @@ export class ProfileRepository {
         userId,
         participate: changes.participate ?? false,
         excludedCityIds: changes.excludedCityIds ?? [],
+        excludedTopicTags: changes.excludedTopicTags ?? [],
         genderRange: (changes.genderRange ?? []) as Gender[],
         ageBandRange: (changes.ageBandRange ?? []) as AgeBand[],
       },
@@ -140,12 +150,12 @@ export class ProfileRepository {
     });
   }
 
-  /** 参与相遇推荐的候选（participate=true），联查昵称与资料。供 EncounterModule 只读。 */
+  /** 参与相遇推荐的候选（participate=true），联查昵称、内部活跃时间与资料。供 EncounterModule 只读。 */
   async findParticipatingCandidates() {
     return this.prisma.encounterPreference.findMany({
       where: { participate: true },
       include: {
-        user: { select: { nickname: true, profile: { include: { city: true } } } },
+        user: { select: { nickname: true, lastActiveAt: true, profile: { include: { city: true } } } },
       },
     });
   }

@@ -80,6 +80,12 @@ export interface BilateralDeliveryCandidate {
   actorId: string;
 }
 
+export interface ReplyHealthRow {
+  userId: string;
+  receivedCount: number;
+  repliedCount: number;
+}
+
 @Injectable()
 export class PostcardRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -447,5 +453,43 @@ export class PostcardRepository {
     }
 
     return [...byPassageId.values()];
+  }
+
+  /**
+   * OL-01：匿名回复健康度聚合统计。仅统计已送达收信数与有效回复数，绝不读取 body 或寄件人细节。
+   */
+  async aggregateReplyHealth(userIds: string[]): Promise<ReplyHealthRow[]> {
+    const uniqueIds = Array.from(new Set(userIds));
+    if (uniqueIds.length === 0) {
+      return [];
+    }
+    const rows = await this.prisma.$queryRaw<
+      Array<{ user_id: string; received_count: number; replied_count: number }>
+    >(Prisma.sql`
+      SELECT
+        p."receiver_id"::text AS user_id,
+        COUNT(*)::int AS received_count,
+        COUNT(*) FILTER (
+          WHERE EXISTS (
+            SELECT 1
+            FROM "postcards" r
+            WHERE r."sender_id" = p."receiver_id"
+              AND r."status" <> 'RESTRICTED'::"PostcardStatus"
+              AND (
+                r."reply_to_postcard_id" = p."id"
+                OR (p."passage_id" IS NOT NULL AND r."passage_id" = p."passage_id")
+              )
+          )
+        )::int AS replied_count
+      FROM "postcards" p
+      WHERE p."receiver_id" IN (${Prisma.join(uniqueIds.map((id) => Prisma.sql`${id}::uuid`))})
+        AND p."status" = 'DELIVERED'::"PostcardStatus"
+      GROUP BY p."receiver_id"
+    `);
+    return rows.map((row) => ({
+      userId: row.user_id,
+      receivedCount: Number(row.received_count),
+      repliedCount: Number(row.replied_count),
+    }));
   }
 }

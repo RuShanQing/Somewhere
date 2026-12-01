@@ -346,9 +346,24 @@ onBeforeUnmount(() => {
                 : '这段共途当前不允许新的通信；续程或由对方恢复后才能寄出。'
             }}
           </p>
-          <p v-else-if="recipients.length === 0 && !draftRecipientName" class="field-hint">
-            当前没有可用的收件人。需要对方在设置中选择城市，或你们先成为信友。
-          </p>
+          <div
+            v-else-if="recipients.length === 0 && !draftRecipientName"
+            class="send-confirm"
+            data-testid="compose-empty-recipients"
+          >
+            <p class="send-confirm-title">还没有可以直接寄信的收件人</p>
+            <p class="field-hint">
+              邮局只寄给你的信友或进行中的共途对象，不提供陌生人直寄。可以先去「发现」看看公开信、主动探索或城市故事，开启第一段共途。
+            </p>
+            <div class="form-actions">
+              <RouterLink class="button button-quiet" to="/discover/encounters">
+                前往发现 · 公开信与主动探索
+              </RouterLink>
+              <RouterLink class="button button-quiet" to="/discover">
+                浏览城市故事
+              </RouterLink>
+            </div>
+          </div>
           <p v-else class="field-hint">
             收件人来自受控演示白名单和你的信友，不是公开的用户搜索。
           </p>

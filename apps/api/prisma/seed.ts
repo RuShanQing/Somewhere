@@ -81,6 +81,7 @@ async function main(): Promise<void> {
     }
 
     const passwordHash = await hashPassword(password);
+    const now = new Date();
     const user = await prisma.user.upsert({
       where: { emailNormalized: email },
       update: {},
@@ -88,7 +89,8 @@ async function main(): Promise<void> {
         emailNormalized: email,
         passwordHash,
         nickname,
-        adultConfirmedAt: new Date(),
+        adultConfirmedAt: now,
+        lastActiveAt: now,
       },
     });
     process.stdout.write(

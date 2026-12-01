@@ -14,6 +14,12 @@ export class EncounterPreferencesInputDto {
   @IsString({ each: true, message: 'excludedCityIds 元素必须是字符串' })
   excludedCityIds?: string[];
 
+  @ApiPropertyOptional({ description: '排除的话题标签（固定词表，上限 10）', type: [String] })
+  @IsOptional()
+  @IsArray({ message: 'excludedTopicTags 必须是数组' })
+  @IsString({ each: true, message: 'excludedTopicTags 元素必须是字符串' })
+  excludedTopicTags?: string[];
+
   @ApiPropertyOptional({ description: '性别范围（多选档位，空 = 不限）', type: [String] })
   @IsOptional()
   @IsArray({ message: 'genderRange 必须是数组' })
@@ -34,6 +40,9 @@ export class EncounterPreferencesDto {
 
   @ApiProperty({ description: '排除的城市 ID', type: [String] })
   excludedCityIds!: string[];
+
+  @ApiProperty({ description: '排除的话题标签', type: [String] })
+  excludedTopicTags!: string[];
 
   @ApiProperty({ description: '性别范围', type: [String] })
   genderRange!: string[];

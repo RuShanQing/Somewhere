@@ -2,53 +2,48 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { api, ApiError, type AgeBandValue, type CitySummary, type GenderValue } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
+import {
+  filterValidTopics,
+  MAX_EXCLUDED_TOPIC_TAGS,
+  MAX_TOPIC_TAGS,
+  TOPIC_OPTIONS,
+} from '../../../shared/profile/topics';
+import TopicTagPicker from './TopicTagPicker.vue';
 
-const GENDER_OPTIONS = [
+interface SelectOption {
+  value: string;
+  label: string;
+}
+
+const GENDER_OPTIONS: SelectOption[] = [
   { value: 'FEMALE', label: '女' },
   { value: 'MALE', label: '男' },
   { value: 'NON_BINARY', label: '非二元' },
   { value: 'UNDISCLOSED', label: '不透露' },
 ];
-const AGE_OPTIONS = [
+const AGE_OPTIONS: SelectOption[] = [
   { value: 'AGE_18_24', label: '18–24' },
   { value: 'AGE_25_34', label: '25–34' },
   { value: 'AGE_35_44', label: '35–44' },
   { value: 'AGE_45_54', label: '45–54' },
   { value: 'AGE_55_PLUS', label: '55+' },
 ];
-const LANGUAGE_OPTIONS = ['zh', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru', 'ar', 'hi', 'it'];
-/** 与 apps/api/src/common/identity/encounter-options.ts 的 TOPIC_VOCAB 保持一致。 */
-const TOPIC_OPTIONS = [
-  '语言',
-  '宠物',
-  '大自然',
-  '诗',
-  '冒险',
-  '气候',
-  '手工艺',
-  '素食',
-  '写作',
-  '动漫',
-  '哲学',
-  '魔术',
-  '说故事',
-  '新闻',
-  '法律',
-  '可持续发展',
-  '美容',
-  '化妆',
-  '科幻',
-  '失聪',
-  '编程',
-  '幻想',
-  'DIY',
-  '棋盘游戏',
-  '环境',
-  '插图',
-  '设计',
-];
+const LANGUAGE_OPTIONS: SelectOption[] = [
+  'zh',
+  'en',
+  'ja',
+  'ko',
+  'es',
+  'fr',
+  'de',
+  'pt',
+  'ru',
+  'ar',
+  'hi',
+  'it',
+].map((value) => ({ value, label: value }));
+const TOPIC_SELECT_OPTIONS: SelectOption[] = TOPIC_OPTIONS.map((value) => ({ value, label: value }));
 const MAX_LANGUAGES = 5;
-const MAX_TOPICS = 5;
 
 const form = reactive({
   participate: false,
@@ -59,6 +54,7 @@ const form = reactive({
   languages: [] as string[],
   topicTags: [] as string[],
   excludedCityIds: [] as string[],
+  excludedTopicTags: [] as string[],
 });
 const cities = ref<CitySummary[]>([]);
 const isLoading = ref(true);
@@ -67,26 +63,66 @@ const loadError = ref<string | null>(null);
 const saveError = ref<string | null>(null);
 const savedMessage = ref<string | null>(null);
 
-const selectedGenders = computed(() =>
-  GENDER_OPTIONS.filter((option) => form.genderRange.includes(option.value)),
+type MultiFieldKey = 'genderRange' | 'ageBandRange' | 'languages' | 'excludedTopicTags';
+
+interface MultiFieldConfig {
+  key: MultiFieldKey;
+  id: string;
+  label: string;
+  placeholder: string;
+  listLabel: string;
+  options: SelectOption[];
+  max?: number;
+}
+
+const MULTI_FIELDS: MultiFieldConfig[] = [
+  {
+    key: 'genderRange',
+    id: 'enc-gender-range',
+    label: '想遇到的性别（不选 = 不限）',
+    placeholder: '不限 / 添加一项…',
+    listLabel: '已选性别',
+    options: GENDER_OPTIONS,
+  },
+  {
+    key: 'ageBandRange',
+    id: 'enc-age-range',
+    label: '想遇到的年龄段（不选 = 不限）',
+    placeholder: '不限 / 添加一项…',
+    listLabel: '已选年龄段',
+    options: AGE_OPTIONS,
+  },
+  {
+    key: 'languages',
+    id: 'enc-language',
+    label: `语言（不选 = 不限，最多 ${MAX_LANGUAGES} 项）`,
+    placeholder: '不限 / 添加一种语言…',
+    listLabel: '已选语言',
+    options: LANGUAGE_OPTIONS,
+    max: MAX_LANGUAGES,
+  },
+  {
+    key: 'excludedTopicTags',
+    id: 'enc-excluded-topics',
+    label: `排除的话题（不选 = 不限，最多 ${MAX_EXCLUDED_TOPIC_TAGS} 项）`,
+    placeholder: '不限 / 添加排除话题…',
+    listLabel: '已排除话题',
+    options: TOPIC_SELECT_OPTIONS,
+    max: MAX_EXCLUDED_TOPIC_TAGS,
+  },
+];
+
+const multiFieldViews = computed(() =>
+  MULTI_FIELDS.map((field) => {
+    const selectedValues = form[field.key];
+    return {
+      ...field,
+      selected: field.options.filter((opt) => selectedValues.includes(opt.value)),
+      choices: field.options.filter((opt) => !selectedValues.includes(opt.value)),
+      full: field.max !== undefined && selectedValues.length >= field.max,
+    };
+  }),
 );
-const genderChoices = computed(() =>
-  GENDER_OPTIONS.filter((option) => !form.genderRange.includes(option.value)),
-);
-const selectedAgeBands = computed(() =>
-  AGE_OPTIONS.filter((option) => form.ageBandRange.includes(option.value)),
-);
-const ageBandChoices = computed(() =>
-  AGE_OPTIONS.filter((option) => !form.ageBandRange.includes(option.value)),
-);
-const selectedLanguages = computed(() =>
-  LANGUAGE_OPTIONS.filter((lang) => form.languages.includes(lang)),
-);
-const languageChoices = computed(() =>
-  LANGUAGE_OPTIONS.filter((lang) => !form.languages.includes(lang)),
-);
-const languagesFull = computed(() => form.languages.length >= MAX_LANGUAGES);
-const topicsFull = computed(() => form.topicTags.length >= MAX_TOPICS);
 
 function toggle(list: string[], value: string): void {
   const index = list.indexOf(value);
@@ -105,23 +141,14 @@ function removeValue(list: string[], value: string): void {
 }
 
 /** 下拉只负责“添加一项”，选完立刻回到“不限”，已选项以标签呈现。 */
-function addFromSelect(event: Event, list: string[]): void {
+function addFromSelect(event: Event, key: MultiFieldKey, max?: number): void {
   const select = event.target as HTMLSelectElement;
   const value = select.value;
-  if (value !== '' && !list.includes(value)) {
+  const list = form[key];
+  if (value !== '' && !list.includes(value) && (max === undefined || list.length < max)) {
     list.push(value);
   }
   select.value = '';
-}
-
-function toggleTopic(topic: string): void {
-  if (form.topicTags.includes(topic)) {
-    removeValue(form.topicTags, topic);
-    return;
-  }
-  if (form.topicTags.length < MAX_TOPICS) {
-    form.topicTags.push(topic);
-  }
 }
 
 async function load(): Promise<void> {
@@ -136,9 +163,9 @@ async function load(): Promise<void> {
     form.genderRange = [...profile.encounterPreferences.genderRange];
     form.ageBandRange = [...profile.encounterPreferences.ageBandRange];
     form.languages = [...profile.languages];
-    // 词表替换后，历史偏好里可能残留不在词表内的旧话题：不显示，也不回传（写入端对未知词严格 422）。
-    form.topicTags = profile.topicTags.filter((topic) => TOPIC_OPTIONS.includes(topic));
+    form.topicTags = filterValidTopics(profile.topicTags);
     form.excludedCityIds = [...profile.encounterPreferences.excludedCityIds];
+    form.excludedTopicTags = filterValidTopics(profile.encounterPreferences.excludedTopicTags ?? []);
   } catch (error) {
     loadError.value = toFriendlyAuthMessage(error);
   } finally {
@@ -162,6 +189,7 @@ async function save(): Promise<void> {
       encounterPreferences: {
         participate: form.participate,
         excludedCityIds: form.excludedCityIds,
+        excludedTopicTags: form.excludedTopicTags,
         genderRange: form.genderRange,
         ageBandRange: form.ageBandRange,
       },
@@ -169,7 +197,7 @@ async function save(): Promise<void> {
     savedMessage.value = '相遇偏好已保存。';
   } catch (error) {
     if (error instanceof ApiError && error.status === 422) {
-      saveError.value = '偏好不符合要求：语言/话题需在词表内，范围与排除地区有上限。';
+      saveError.value = '偏好不符合要求：语言/话题需在词表内，范围与排除项有上限。';
     } else {
       saveError.value = toFriendlyAuthMessage(error);
     }
@@ -214,105 +242,40 @@ onMounted(load);
         </select>
       </div>
 
-      <div class="form-field">
-        <label for="enc-gender-range">想遇到的性别（不选 = 不限）</label>
+      <div v-for="field in multiFieldViews" :key="field.key" class="form-field">
+        <label :for="field.id">{{ field.label }}</label>
         <select
-          id="enc-gender-range"
-          name="genderRange"
-          @change="addFromSelect($event, form.genderRange)"
+          :id="field.id"
+          :name="field.key"
+          :disabled="field.full"
+          @change="addFromSelect($event, field.key, field.max)"
         >
-          <option value="">不限 / 添加一项…</option>
-          <option v-for="option in genderChoices" :key="option.value" :value="option.value">
+          <option value="">{{ field.placeholder }}</option>
+          <option v-for="option in field.choices" :key="option.value" :value="option.value">
             {{ option.label }}
           </option>
         </select>
-        <ul v-if="selectedGenders.length > 0" class="selected-pills" aria-label="已选性别">
-          <li v-for="option in selectedGenders" :key="option.value">
+        <ul v-if="field.selected.length > 0" class="selected-pills" :aria-label="field.listLabel">
+          <li v-for="option in field.selected" :key="option.value">
             <button
               type="button"
               class="selected-pill"
               :aria-label="`移除${option.label}`"
-              @click="removeValue(form.genderRange, option.value)"
+              @click="removeValue(form[field.key], option.value)"
             >
               <span>{{ option.label }}</span>
               <span class="pill-remove" aria-hidden="true">×</span>
             </button>
           </li>
         </ul>
+        <p v-if="field.full" class="field-hint">已选满 {{ field.max }} 项，移除一个再添加。</p>
       </div>
 
-      <div class="form-field">
-        <label for="enc-age-range">想遇到的年龄段（不选 = 不限）</label>
-        <select
-          id="enc-age-range"
-          name="ageBandRange"
-          @change="addFromSelect($event, form.ageBandRange)"
-        >
-          <option value="">不限 / 添加一项…</option>
-          <option v-for="option in ageBandChoices" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </option>
-        </select>
-        <ul v-if="selectedAgeBands.length > 0" class="selected-pills" aria-label="已选年龄段">
-          <li v-for="option in selectedAgeBands" :key="option.value">
-            <button
-              type="button"
-              class="selected-pill"
-              :aria-label="`移除${option.label}`"
-              @click="removeValue(form.ageBandRange, option.value)"
-            >
-              <span>{{ option.label }}</span>
-              <span class="pill-remove" aria-hidden="true">×</span>
-            </button>
-          </li>
-        </ul>
-      </div>
-
-      <div class="form-field">
-        <label for="enc-language">语言（不选 = 不限，最多 5 项）</label>
-        <select
-          id="enc-language"
-          name="languages"
-          :disabled="languagesFull"
-          @change="addFromSelect($event, form.languages)"
-        >
-          <option value="">不限 / 添加一种语言…</option>
-          <option v-for="lang in languageChoices" :key="lang" :value="lang">{{ lang }}</option>
-        </select>
-        <ul v-if="selectedLanguages.length > 0" class="selected-pills" aria-label="已选语言">
-          <li v-for="lang in selectedLanguages" :key="lang">
-            <button
-              type="button"
-              class="selected-pill"
-              :aria-label="`移除${lang}`"
-              @click="removeValue(form.languages, lang)"
-            >
-              <span>{{ lang }}</span>
-              <span class="pill-remove" aria-hidden="true">×</span>
-            </button>
-          </li>
-        </ul>
-        <p v-if="languagesFull" class="field-hint">已选满 5 项，移除一个再添加。</p>
-      </div>
-
-      <fieldset class="encounter-group topic-group">
-        <legend>感兴趣的话题（不选 = 不限，最多 5 项）</legend>
-        <div class="topic-pills">
-          <button
-            v-for="topic in TOPIC_OPTIONS"
-            :key="topic"
-            type="button"
-            class="topic-pill"
-            :class="{ 'is-selected': form.topicTags.includes(topic) }"
-            :aria-pressed="form.topicTags.includes(topic) ? 'true' : 'false'"
-            :disabled="!form.topicTags.includes(topic) && topicsFull"
-            @click="toggleTopic(topic)"
-          >
-            {{ topic }}
-          </button>
-        </div>
-        <p v-if="topicsFull" class="field-hint">已选满 5 项，取消一个再添加。</p>
-      </fieldset>
+      <TopicTagPicker
+        v-model="form.topicTags"
+        :max="MAX_TOPIC_TAGS"
+        :legend="`感兴趣的话题（不选 = 不限，最多 ${MAX_TOPIC_TAGS} 项）`"
+      />
 
       <fieldset class="encounter-group">
         <legend>排除的地区（最多 10 项）</legend>
@@ -370,8 +333,6 @@ onMounted(load);
   align-items: center;
   font-size: 13px;
 }
-
-/* 已选项：下拉添加后以可移除的标签呈现 */
 .selected-pills {
   display: flex;
   flex-wrap: wrap;
@@ -408,45 +369,5 @@ onMounted(load);
 .selected-pill:hover .pill-remove,
 .selected-pill:focus-visible .pill-remove {
   background: rgba(30, 29, 25, 0.28);
-}
-
-/* 话题：一屏可扫的胶囊按钮，最多 5 项 */
-.topic-group {
-  display: block;
-}
-.topic-pills {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 8px;
-  margin-top: 6px;
-}
-.topic-pill {
-  padding: 8px 6px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(30, 29, 25, 0.05);
-  color: var(--ink-soft);
-  font-size: 13px;
-  line-height: 1.4;
-  text-align: center;
-  cursor: pointer;
-  transition:
-    background-color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out),
-    color var(--dur-1) var(--ease-out);
-}
-.topic-pill:hover:not(:disabled) {
-  border-color: var(--line-strong);
-  color: var(--ink);
-}
-.topic-pill.is-selected {
-  border-color: var(--ochre);
-  background: var(--ochre);
-  color: var(--ink);
-  font-weight: 600;
-}
-.topic-pill:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
 }
 </style>

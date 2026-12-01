@@ -8,12 +8,13 @@ import {
 import { ProfileReader, type EncounterCandidate } from '../profile/profile-reader.service';
 import { PassageInvitationService } from '../passage/passage-invitation.service';
 import { PassageReader } from '../passage/passage-reader.service';
+import { PostcardReader } from '../postcard/postcard-reader.service';
 import { BlockPolicy } from '../safety/block-policy.service';
 import {
   encounterActiveReason,
   encounterDateKey,
   isEncounterCandidate,
-  selectDailyEncounters,
+  rankEncounterCandidates,
   type EncounterRelations,
 } from './domain/encounter-pool';
 import type {
@@ -31,7 +32,7 @@ function utcDate(dateKey: string): Date {
 }
 
 /**
- * 相遇推荐（发现域）。只读 ProfileReader / BlockPolicy / PassageReader，
+ * 相遇推荐（发现域）。只读 ProfileReader / BlockPolicy / PassageReader / PostcardReader，
  * 不直读他人表；邀请创建调用 PassageModule 导出的服务（避免模块循环）。
  */
 @Injectable()
@@ -40,6 +41,7 @@ export class EncounterService {
     private readonly profiles: ProfileReader,
     private readonly blocks: BlockPolicy,
     private readonly passages: PassageReader,
+    private readonly postcards: PostcardReader,
     private readonly invitations: PassageInvitationService,
     private readonly views: EncounterRepository,
   ) {}
@@ -71,18 +73,21 @@ export class EncounterService {
         .map((view) => view.counterpartId)
         .filter((id) => {
           const candidate = candidateById.get(id);
-          return candidate ? isEncounterCandidate(viewer, candidate, relations) : false;
+          return candidate ? isEncounterCandidate(viewer, candidate, relations, now) : false;
         });
     } else {
       const pool = candidates.filter((candidate) =>
-        isEncounterCandidate(viewer, candidate, relations),
+        isEncounterCandidate(viewer, candidate, relations, now),
       );
-      selectedIds = selectDailyEncounters(
-        user.id,
-        dateKey,
+      const replyHealthByUserId = await this.postcards.listReplyHealthMetrics(
         pool.map((candidate) => candidate.userId),
-        ENCOUNTER_DAILY_COUNT,
       );
+      selectedIds = rankEncounterCandidates(viewer, pool, {
+        dateKey,
+        now,
+        replyHealthByUserId,
+        limit: ENCOUNTER_DAILY_COUNT,
+      }).map((candidate) => candidate.userId);
       await this.views.recordViews(user.id, selectedIds, shownOn);
     }
 

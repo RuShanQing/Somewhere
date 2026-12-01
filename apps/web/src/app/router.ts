@@ -199,6 +199,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '通知', requiresAuth: true, shell: true },
   },
   {
+    path: '/onboarding',
+    name: 'onboarding',
+    component: () => import('../features/settings/views/OnboardingView.vue'),
+    meta: { title: '建立你的名片', requiresAuth: true, shell: true },
+  },
+  {
     path: '/settings',
     name: 'settings',
     component: () => import('../features/settings/views/SettingsView.vue'),

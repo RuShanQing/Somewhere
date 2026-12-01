@@ -47,13 +47,15 @@ export class AuthService {
     }
 
     const passwordHash = await this.passwords.hash(input.password);
+    const now = new Date();
     const user = await this.users.create({
       emailNormalized: email,
       passwordHash,
       nickname,
-      adultConfirmedAt: new Date(),
+      adultConfirmedAt: now,
+      lastActiveAt: now,
     });
-    const session = await this.sessions.issue(user.id);
+    const session = await this.sessions.issue(user.id, now);
 
     return { user: toSessionUser(user), session };
   }
@@ -72,7 +74,9 @@ export class AuthService {
       throw AppError.invalidCredentials();
     }
 
-    const { session, revokedCount } = await this.sessions.rotateForUser(user.id);
+    const now = new Date();
+    const { session, revokedCount } = await this.sessions.rotateForUser(user.id, now);
+    this.sessions.touchIfStale(user.id, user.lastActiveAt, now);
     if (revokedCount > 0) {
       await this.notifySessionReplaced(user.id, session.sessionId);
     }

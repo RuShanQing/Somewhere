@@ -6,7 +6,9 @@ import {
   AGE_BANDS,
   GENDERS,
   LANGUAGE_OPTIONS,
+  MAX_BIO_LENGTH,
   MAX_EXCLUDED_CITIES,
+  MAX_EXCLUDED_TOPICS,
   MAX_LANGUAGES,
   MAX_TOPICS,
   TOPIC_VOCAB,
@@ -15,6 +17,12 @@ import {
 export interface FieldValidation {
   ok: boolean;
   value: string[];
+  errors: string[];
+}
+
+export interface BioValidation {
+  ok: boolean;
+  value: string | null;
   errors: string[];
 }
 
@@ -54,6 +62,27 @@ export function validateLanguages(input: unknown): FieldValidation {
 
 export function validateTopics(input: unknown): FieldValidation {
   return validateArray(input, TOPIC_VOCAB, MAX_TOPICS, 'topicTags');
+}
+
+export function validateExcludedTopics(input: unknown): FieldValidation {
+  return validateArray(input, TOPIC_VOCAB, MAX_EXCLUDED_TOPICS, 'excludedTopicTags');
+}
+
+export function validateBio(input: unknown): BioValidation {
+  if (input === null) {
+    return { ok: true, value: null, errors: [] };
+  }
+  if (typeof input !== 'string') {
+    return { ok: false, value: null, errors: ['bio:invalid'] };
+  }
+  const normalized = input.replace(/\r\n?/g, '\n').trim();
+  if (normalized.length === 0) {
+    return { ok: true, value: null, errors: [] };
+  }
+  if (Array.from(normalized).length > MAX_BIO_LENGTH) {
+    return { ok: false, value: null, errors: ['bio:length'] };
+  }
+  return { ok: true, value: normalized, errors: [] };
 }
 
 export function validateGenderRange(input: unknown): FieldValidation {

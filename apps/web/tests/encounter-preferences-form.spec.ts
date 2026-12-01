@@ -24,6 +24,7 @@ function profile() {
   return {
     userId: 'user-1',
     nickname: '旅人',
+    bio: null,
     avatar: null,
     gender: null,
     ageBand: null,
@@ -34,6 +35,7 @@ function profile() {
       genderRange: [],
       ageBandRange: [],
       excludedCityIds: [],
+      excludedTopicTags: [],
     },
   };
 }
@@ -46,19 +48,19 @@ async function mountForm() {
 
 describe('相遇偏好表单', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     mocks.profileMe.mockResolvedValue(profile());
     mocks.cities.mockResolvedValue([]);
     mocks.updateProfile.mockResolvedValue(profile());
   });
 
-  it('语言、想遇到的性别、想遇到的年龄段用下拉菜单添加，已选项可移除', async () => {
+  it('语言、想遇到的性别、想遇到的年龄段与排除话题用下拉菜单添加，已选项可移除', async () => {
     const wrapper = await mountForm();
 
     const language = wrapper.get('#enc-language');
     expect(language.element.tagName).toBe('SELECT');
     await language.setValue('ja');
     expect(wrapper.get('[aria-label="已选语言"]').text()).toContain('ja');
-    // 添加后下拉回到“不限”，已选项不再作为可重复添加的选项
     expect((wrapper.get('#enc-language').element as HTMLSelectElement).value).toBe('');
     expect(
       wrapper
@@ -80,21 +82,33 @@ describe('相遇偏好表单', () => {
     expect(wrapper.get('[aria-label="已选年龄段"]').text()).toContain('25–34');
     await wrapper.get('[aria-label="移除25–34"]').trigger('click');
     expect(wrapper.find('[aria-label="已选年龄段"]').exists()).toBe(false);
+
+    const excluded = wrapper.get('#enc-excluded-topics');
+    expect(excluded.element.tagName).toBe('SELECT');
+    await excluded.setValue('动漫');
+    expect(wrapper.get('[aria-label="已排除话题"]').text()).toContain('动漫');
+    await wrapper.get('[aria-label="移除动漫"]').trigger('click');
+    expect(wrapper.find('[aria-label="已排除话题"]').exists()).toBe(false);
   });
 
-  it('语言最多 5 项：选满后下拉禁用，不会超过上限', async () => {
+  it('语言最多 5 项、排除话题最多 10 项：选满后下拉禁用，不会超过上限', async () => {
     const wrapper = await mountForm();
 
     for (const lang of ['zh', 'en', 'ja', 'ko', 'es']) {
       await wrapper.get('#enc-language').setValue(lang);
     }
 
-    const items = wrapper.get('[aria-label="已选语言"]').findAll('li');
-    expect(items).toHaveLength(5);
+    expect(wrapper.get('[aria-label="已选语言"]').findAll('li')).toHaveLength(5);
     expect(wrapper.get('#enc-language').attributes('disabled')).toBeDefined();
+
+    for (const topic of ['语言', '宠物', '大自然', '诗', '冒险', '气候', '手工艺', '素食', '写作', '动漫']) {
+      await wrapper.get('#enc-excluded-topics').setValue(topic);
+    }
+    expect(wrapper.get('[aria-label="已排除话题"]').findAll('li')).toHaveLength(10);
+    expect(wrapper.get('#enc-excluded-topics').attributes('disabled')).toBeDefined();
   });
 
-  it('感兴趣的话题是可反复切换的胶囊按钮，最多 5 项', async () => {
+  it('感兴趣的话题是可反复切换的胶囊按钮，最多 8 项', async () => {
     const wrapper = await mountForm();
 
     const pills = wrapper.findAll('.topic-pill');
@@ -109,22 +123,23 @@ describe('相遇偏好表单', () => {
     await wrapper.findAll('.topic-pill')[0]!.trigger('click');
     expect(wrapper.findAll('.topic-pill')[0]!.attributes('aria-pressed')).toBe('false');
 
-    for (let index = 0; index < 5; index += 1) {
+    for (let index = 0; index < 8; index += 1) {
       await wrapper.findAll('.topic-pill')[index]!.trigger('click');
     }
     const after = wrapper.findAll('.topic-pill');
-    expect(after.slice(0, 5).every((pill) => pill.attributes('aria-pressed') === 'true')).toBe(true);
-    // 第 6 项不可再加，且已选项仍可取消
-    expect(after[5]!.attributes('disabled')).toBeDefined();
+    expect(after.slice(0, 8).every((pill) => pill.attributes('aria-pressed') === 'true')).toBe(true);
+    // 第 9 项不可再加，且已选项仍可取消
+    expect(after[8]!.attributes('disabled')).toBeDefined();
     expect(after[0]!.attributes('disabled')).toBeUndefined();
   });
 
-  it('保存时提交已选的语言、性别范围、年龄范围与话题', async () => {
+  it('保存时提交已选的语言、性别范围、年龄范围、话题与排除话题', async () => {
     const wrapper = await mountForm();
 
     await wrapper.get('#enc-language').setValue('ja');
     await wrapper.get('#enc-gender-range').setValue('FEMALE');
     await wrapper.get('#enc-age-range').setValue('AGE_25_34');
+    await wrapper.get('#enc-excluded-topics').setValue('魔术');
     await wrapper.findAll('.topic-pill')[0]!.trigger('click');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
@@ -136,23 +151,38 @@ describe('相遇偏好表单', () => {
         encounterPreferences: expect.objectContaining({
           genderRange: ['FEMALE'],
           ageBandRange: ['AGE_25_34'],
+          excludedTopicTags: ['魔术'],
         }),
       }),
     );
   });
 
-  it('词表替换后，历史偏好里的旧话题被过滤，不显示也不回传', async () => {
-    mocks.profileMe.mockResolvedValue({ ...profile(), topicTags: ['城市日常', '写作'] });
+  it('词表替换后，历史偏好里的旧话题与无效排除话题被过滤，不显示也不回传', async () => {
+    mocks.profileMe.mockResolvedValue({
+      ...profile(),
+      topicTags: ['城市日常', '写作'],
+      encounterPreferences: {
+        ...profile().encounterPreferences,
+        excludedTopicTags: ['未知词', '气候'],
+      },
+    });
     const wrapper = await mountForm();
 
     const selected = wrapper.findAll('.topic-pill.is-selected');
     expect(selected).toHaveLength(1);
     expect(selected[0]!.text()).toBe('写作');
+    expect(wrapper.get('[aria-label="已排除话题"]').text()).toContain('气候');
+    expect(wrapper.get('[aria-label="已排除话题"]').text()).not.toContain('未知词');
 
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(mocks.updateProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ topicTags: ['写作'] }),
+      expect.objectContaining({
+        topicTags: ['写作'],
+        encounterPreferences: expect.objectContaining({
+          excludedTopicTags: ['气候'],
+        }),
+      }),
     );
   });
 });

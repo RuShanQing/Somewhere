@@ -61,6 +61,8 @@ function makeRouter() {
       { path: '/post-office/compose/:id?', name: 'compose', component: { template: '<div />' } },
       { path: '/postcards/:id', name: 'postcard-detail', component: { template: '<div />' } },
       { path: '/passages/:id', name: 'passage-detail', component: { template: '<div />' } },
+      { path: '/discover', name: 'discover', component: { template: '<div />' } },
+      { path: '/discover/encounters', name: 'encounters', component: { template: '<div />' } },
       { path: '/auth/login', name: 'login', component: { template: '<div />' } },
     ],
   });
@@ -161,5 +163,21 @@ describe('写信页草稿与寄出', () => {
     expect(api.createPostcardDraft).toHaveBeenCalledTimes(1);
     expect(api.sendPostcardDraft).toHaveBeenCalledTimes(1);
     expect(router.currentRoute.value.path).toBe('/postcards/postcard-1');
+  });
+
+  it('无可用收件人时给出前往发现页（公开信 / 主动探索 / 城市故事）的清晰引导，不提供陌生人直寄', async () => {
+    vi.mocked(api.postcardRecipients).mockResolvedValue([]);
+    const { wrapper } = await mountCompose();
+
+    const guide = wrapper.find('[data-testid="compose-empty-recipients"]');
+    expect(guide.exists()).toBe(true);
+    expect(guide.text()).toContain('发现');
+    expect(guide.text()).toContain('公开信');
+    expect(guide.text()).toContain('主动探索');
+    expect(guide.text()).toContain('城市故事');
+    const hrefs = guide.findAll('a').map((link) => link.attributes('href'));
+    expect(hrefs).toContain('/discover/encounters');
+    expect(hrefs).toContain('/discover');
+    expect(wrapper.text()).not.toContain('寄信给世界');
   });
 });

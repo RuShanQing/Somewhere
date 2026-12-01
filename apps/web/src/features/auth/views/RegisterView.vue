@@ -50,7 +50,12 @@ async function handleSubmit(): Promise<void> {
       password: form.password,
       adultConfirmed: form.adultConfirmed,
     });
-    await router.replace(safeRedirectTarget(route.query.redirect));
+    const target = safeRedirectTarget(route.query.redirect);
+    await router.replace(
+      target !== '/post-office'
+        ? { name: 'onboarding', query: { redirect: target } }
+        : { name: 'onboarding' },
+    );
   } catch (error) {
     submitError.value = toFriendlyAuthMessage(error);
   } finally {

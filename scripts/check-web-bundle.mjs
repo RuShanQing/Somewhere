@@ -14,10 +14,29 @@ const assetsDir = resolve(root, 'apps/web/dist/assets');
 // 落在 MemoriesView 的路由级懒加载 chunk（311.32 KB），实测 JS 总量 380.1 → 676.6 KB、
 // entry 126.4 → 126.7 KB、CSS 72.8 → 74.8 KB。首屏入口只 +0.3 KB，其他页面不加载该 chunk；
 // 因此仅上调 JS 总预算 400 → 720（实测 676.6 + 约 43 KB 余量），entry 160 与 CSS 80 保持不动。
+// UI-TW-01 经用户 2026-11-24 按实测明确批准：引入 Tailwind v4 + shadcn-vue + @lucide/vue 基础设施，
+// 新增共享 utils 分片（tailwind-merge 约 28 KB + cva 约 1.5 KB）与 reka-ui Primitive、图标；
+// 实测 JS 720 → 756.6 KB、CSS 79.7 → 85.1 KB（theme 桥接 + 工具类，未引入 preflight），entry 130.6 不变。
+// 上调 JS 720 → 780（余 23.4 KB 供后续渐进迁移）、CSS 80 → 88（余 2.9 KB），entry 160 保持不动。
+// NOTEBOOK-HOME-REDESIGN 经用户 2026-11-29 确认：共同手帐页按欧式复古与书信文学美学重构三栏装帧概览、
+// 四本 3D 实体章节书封、三张快捷入口卡及统一暖纸阅读区；实测 entry 133.8 KB、JS 779.8 KB（保持在
+// 既有 160 / 780 KB 预算内，未上调），CSS 由 87.8 → 98.6 KB（+10.8 KB）；按实测仅上调 CSS 总预算 88 → 100 KB。
+// NOTEBOOK-CRAFT-W1 经用户 2026-11-30 按实测批准：精修纪念册三书封面、书册对开阅读器与筛选、火漆附页/
+// 照片音频纸卡、未来定时附页与四季提示、成册清册与跨年同季切换；增量全部落在懒加载的 /memories 与
+// /memories/notebooks/:id 分片内，首屏 entry 133.8 KB（+0.0 KB）与全局 CSS 28.7 KB（+0.0 KB）均不变，
+// 实测总 JS 779.8 → 796.4 KB、总 CSS 98.6 → 112.8 KB；上调 JS 780 → 805 KB、CSS 100 → 116 KB，entry 160 不动。
+// NOTEBOOK-CRAFT-W2（O-06 + O-07）经用户 2026-11-30 按实测批准：新增开放期装帧定制工坊（封面预设/书名/
+// 题词/章名与 3D 封面实时预览）及仅本人本地打印排版视图；增量全部落在懒加载的 /memories/notebooks/:id 分片内，
+// 首屏 entry 133.8 → 133.9 KB（+0.1 KB）、全局 CSS 28.7 KB（+0.0 KB），实测总 JS 796.4 → 811.0 KB、
+// 总 CSS 112.8 → 116.4 KB；上调 JS 805 → 820 KB、CSS 116 → 120 KB，entry 160 不动。
+// OL-01（名片冷启动引导、简介/排除话题偏好与写信空收件人引导）经用户 2026-12-01 按实测批准：
+// 复用 TopicTagPicker 并收敛 EncounterPreferencesForm 后（SettingsView 15.5 → 14.8 KB），新增懒加载 /onboarding
+// 路由（5.0 KB）及 ComposeView 引导（+0.6 KB）；实测 entry 134.2 → 134.6 KB（+0.4 KB）、总 JS 818.3 → 825.0 KB、
+// 总 CSS 116.5 → 116.6 KB（+0.1 KB）；仅上调 JS 820 → 830 KB，entry 160 与 CSS 120 保持不动。
 const BUDGETS = {
   entryKb: 160,
-  jsTotalKb: 720,
-  cssTotalKb: 80,
+  jsTotalKb: 830,
+  cssTotalKb: 120,
 };
 
 function toKb(bytes) {

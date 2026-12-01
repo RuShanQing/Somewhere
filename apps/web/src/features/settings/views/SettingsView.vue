@@ -12,13 +12,16 @@ import {
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import { formatDateTime } from '../../../shared/format/postcard';
 import { RECEPTION_OPTIONS } from '../../../shared/profile/reception';
+import { MAX_BIO_LENGTH } from '../../../shared/profile/topics';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
+import { Button } from '../../../shared/ui/button';
 import EncounterPreferencesForm from '../components/EncounterPreferencesForm.vue';
 import { useAuthStore } from '../../../shared/stores/auth';
 
 interface SettingsForm {
   nickname: string;
+  bio: string;
   cityId: string;
   receptionMode: ReceptionMode;
 }
@@ -26,7 +29,8 @@ interface SettingsForm {
 const auth = useAuthStore();
 const router = useRouter();
 
-const form = reactive<SettingsForm>({ nickname: '', cityId: '', receptionMode: 'OPEN' });
+const form = reactive<SettingsForm>({ nickname: '', bio: '', cityId: '', receptionMode: 'OPEN' });
+const bioLength = computed(() => Array.from(form.bio.trim()).length);
 const profile = ref<Profile | null>(null);
 const cities = ref<CitySummary[]>([]);
 const isLoading = ref(true);
@@ -66,6 +70,7 @@ async function loadSettings(): Promise<void> {
     cities.value = cityList;
     blockedUsers.value = blocked.items;
     form.nickname = currentProfile.nickname;
+    form.bio = currentProfile.bio ?? '';
     form.cityId = currentProfile.city?.id ?? '';
     form.receptionMode = currentProfile.receptionMode;
   } catch (error) {
@@ -90,16 +95,23 @@ async function saveSettings(): Promise<void> {
     saveError.value = '昵称需要 1–32 个字符。';
     return;
   }
+  const bio = form.bio.trim();
+  if (Array.from(bio).length > MAX_BIO_LENGTH) {
+    saveError.value = `个人简介最多 ${MAX_BIO_LENGTH} 个字符。`;
+    return;
+  }
 
   isSaving.value = true;
   try {
     const updated = await api.updateProfile({
       nickname,
+      bio: bio === '' ? null : bio,
       cityId: form.cityId === '' ? null : form.cityId,
       receptionMode: form.receptionMode,
     });
     profile.value = updated;
     form.nickname = updated.nickname;
+    form.bio = updated.bio ?? '';
     form.cityId = updated.city?.id ?? '';
     form.receptionMode = updated.receptionMode;
     auth.setNickname(updated.nickname);
@@ -150,11 +162,11 @@ onMounted(loadSettings);
 
     <div v-else-if="loadError" class="section-card">
       <p class="form-alert" role="alert">{{ loadError }}</p>
-      <button class="button button-quiet" type="button" @click="loadSettings">重新读取</button>
+      <Button variant="quiet" type="button" @click="loadSettings">重新读取</Button>
     </div>
 
-    <form v-else class="section-card settings-form" novalidate @submit.prevent="saveSettings">
-      <div class="avatar-entry">
+    <form v-else class="section-card flex flex-col gap-[22px]" novalidate @submit.prevent="saveSettings">
+      <div class="flex items-center gap-3.5 border-b border-line pb-[18px]">
         <UserAvatar
           v-if="profile"
           :user-id="profile.userId"
@@ -162,11 +174,13 @@ onMounted(loadSettings);
           :size="56"
           label="你的头像"
         />
-        <div>
+        <div class="min-w-0 flex-1">
           <strong>定制头像</strong>
           <p class="field-hint">组合一个属于你的形象，会在各处一致显示。</p>
         </div>
-        <RouterLink class="button button-quiet" to="/settings/avatar">去定制</RouterLink>
+        <Button as-child variant="quiet">
+          <RouterLink to="/settings/avatar">去定制</RouterLink>
+        </Button>
       </div>
       <div class="form-field">
         <label for="settings-nickname">昵称</label>
@@ -193,15 +207,37 @@ onMounted(loadSettings);
         <p class="field-hint">{{ cityHint }}</p>
       </div>
 
-      <fieldset class="reception-fieldset">
-        <legend>接信状态</legend>
-        <p class="field-hint">这只影响新的陌生人通信，不会清除已经发生的共途或记忆。</p>
-        <div class="radio-group">
-          <label v-for="option in RECEPTION_OPTIONS" :key="option.value" class="radio-option">
-            <input v-model="form.receptionMode" type="radio" name="receptionMode" :value="option.value" />
-            <span>
+      <div class="form-field">
+        <label for="settings-bio">个人简介（可选）</label>
+        <textarea
+          id="settings-bio"
+          v-model="form.bio"
+          name="bio"
+          rows="3"
+          :aria-invalid="bioLength > MAX_BIO_LENGTH"
+          placeholder="写几句近况、正在读的书，或者想和远方朋友聊的话题…"
+        ></textarea>
+        <p class="compose-foot">
+          <span class="field-hint">最多 {{ MAX_BIO_LENGTH }} 个字符，留空可清除简介。</span>
+          <span class="character-count" :class="{ 'character-count-over': bioLength > MAX_BIO_LENGTH }">
+            {{ bioLength }} / {{ MAX_BIO_LENGTH }}
+          </span>
+        </p>
+      </div>
+
+      <fieldset class="m-0 border-none p-0">
+        <legend class="p-0 text-[13px] font-semibold tracking-[0.02em]">接信状态</legend>
+        <p class="field-hint mt-1 mb-3">这只影响新的陌生人通信，不会清除已经发生的共途或记忆。</p>
+        <div class="flex flex-col gap-2">
+          <label
+            v-for="option in RECEPTION_OPTIONS"
+            :key="option.value"
+            class="radio-option flex cursor-pointer gap-2.5 rounded-none border-0 border-b border-line border-l-2 border-l-transparent bg-transparent px-2.5 py-[11px] transition-colors duration-120 hover:border-l-line-strong has-[:checked]:border-l-ink"
+          >
+            <input v-model="form.receptionMode" class="mt-[5px]" type="radio" name="receptionMode" :value="option.value" />
+            <span class="flex flex-col gap-0.5">
               <strong>{{ option.label }}</strong>
-              <span class="radio-hint">{{ option.hint }}</span>
+              <span class="text-[13px] text-muted">{{ option.hint }}</span>
             </span>
           </label>
         </div>
@@ -211,9 +247,9 @@ onMounted(loadSettings);
       <p v-if="savedMessage" class="form-success" role="status">{{ savedMessage }}</p>
 
       <div class="form-actions">
-        <button class="button" type="submit" :disabled="isSaving">
+        <Button type="submit" :disabled="isSaving">
           {{ isSaving ? '正在保存…' : '保存设置' }}
-        </button>
+        </Button>
         <span v-if="profile" class="field-hint">当前昵称：{{ profile.nickname }}</span>
       </div>
     </form>
@@ -231,20 +267,24 @@ onMounted(loadSettings);
       <p v-if="blockNotice" class="form-success" role="status">{{ blockNotice }}</p>
       <p v-if="blockError" class="form-alert" role="alert">{{ blockError }}</p>
 
-      <ul v-if="blockedUsers.length > 0" class="blocked-user-list">
-        <li v-for="user in blockedUsers" :key="user.userId" class="blocked-user-item">
-          <div>
+      <ul v-if="blockedUsers.length > 0" class="mt-3.5 grid gap-2.5">
+        <li
+          v-for="user in blockedUsers"
+          :key="user.userId"
+          class="blocked-user-item flex items-center justify-between gap-3 rounded-xs border border-line p-[12px_14px] max-[560px]:flex-col max-[560px]:items-start"
+        >
+          <div class="grid min-w-0 gap-0.5">
             <strong>{{ user.nickname }}</strong>
             <span class="field-hint">封锁于 {{ formatDateTime(user.blockedAt) }}</span>
           </div>
-          <button
-            class="button button-quiet"
+          <Button
+            variant="quiet"
             type="button"
             :disabled="unblockPendingId === user.userId"
             @click="unblock(user.userId)"
           >
             {{ unblockPendingId === user.userId ? '正在解除…' : '解除封锁' }}
-          </button>
+          </Button>
         </li>
       </ul>
 
@@ -254,114 +294,3 @@ onMounted(loadSettings);
     <EncounterPreferencesForm v-if="!isLoading && !loadError" />
   </div>
 </template>
-
-<style scoped>
-.avatar-entry {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--line);
-}
-.avatar-entry > div {
-  flex: 1;
-  min-width: 0;
-}
-.settings-form {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-
-.reception-fieldset {
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-
-.reception-fieldset legend {
-  padding: 0;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.reception-fieldset .field-hint {
-  margin: 4px 0 12px;
-}
-
-.radio-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* 接信状态是可点选的一行记录：左刻线表示当前选择 */
-.radio-option {
-  display: flex;
-  gap: 10px;
-  padding: 11px 10px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-left: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  cursor: pointer;
-  transition: border-color var(--dur-1) var(--ease-out);
-}
-
-.radio-option:hover {
-  border-left-color: var(--line-strong);
-}
-
-.radio-option:has(input:checked) {
-  border-left-color: var(--ink);
-  background: transparent;
-}
-
-.radio-option input {
-  margin-top: 5px;
-}
-
-.radio-option span {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.radio-hint {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.blocked-user-list {
-  display: grid;
-  gap: 10px;
-  margin: 14px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.blocked-user-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-}
-
-.blocked-user-item > div {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-@media (max-width: 560px) {
-  .blocked-user-item {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-}
-</style>

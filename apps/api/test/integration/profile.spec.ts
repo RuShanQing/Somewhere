@@ -22,13 +22,22 @@ interface ProfileBody {
   city: CityBody | null;
   receptionMode: string;
   avatar?: unknown;
+  bio: string | null;
   languages: string[];
   topicTags: string[];
   gender: string | null;
   ageBand: string | null;
-  encounterPreferences: { participate: boolean; excludedCityIds: string[]; genderRange: string[]; ageBandRange: string[] };
+  encounterPreferences: {
+    participate: boolean;
+    excludedCityIds: string[];
+    excludedTopicTags: string[];
+    genderRange: string[];
+    ageBandRange: string[];
+  };
   email?: unknown;
   passwordHash?: unknown;
+  lastActiveAt?: unknown;
+  last_active_at?: unknown;
 }
 
 interface ApiErrorBody {
@@ -39,7 +48,19 @@ interface ApiErrorBody {
 }
 
 const CITY_KEYS = ['countryCode', 'id', 'name'];
-const PROFILE_KEYS = ['ageBand', 'avatar', 'city', 'encounterPreferences', 'gender', 'languages', 'nickname', 'receptionMode', 'topicTags', 'userId'];
+const PROFILE_KEYS = [
+  'ageBand',
+  'avatar',
+  'bio',
+  'city',
+  'encounterPreferences',
+  'gender',
+  'languages',
+  'nickname',
+  'receptionMode',
+  'topicTags',
+  'userId',
+];
 
 let sequence = 0;
 
@@ -125,11 +146,15 @@ describe('PROFILE · 城市目录与本人资料（真实 PostgreSQL）', () => 
     expect(profile.city).toBeNull();
     expect(profile.receptionMode).toBe('OPEN');
     expect(profile.avatar).toBeNull();
+    expect(profile.bio).toBeNull();
     expect(profile.languages).toEqual([]);
     expect(profile.gender).toBeNull();
     expect(profile.encounterPreferences.participate).toBe(false);
+    expect(profile.encounterPreferences.excludedTopicTags).toEqual([]);
     expect(profile).not.toHaveProperty('email');
     expect(profile).not.toHaveProperty('passwordHash');
+    expect(profile).not.toHaveProperty('lastActiveAt');
+    expect(profile).not.toHaveProperty('last_active_at');
   });
 
   it('AC-03 修改昵称、城市与接信状态后可持久读取', async () => {
@@ -244,5 +269,86 @@ describe('PROFILE · 城市目录与本人资料（真实 PostgreSQL）', () => 
       .set('Cookie', firstCookie)
       .expect(200);
     expect((firstProfile.body as ProfileBody).nickname).toBe('第一位旅人');
+  });
+
+  it('OL-01 支持 bio（0–300 Unicode）、最多 8 个 topicTags 与最多 10 个 excludedTopicTags', async () => {
+    const cookie = await registerAndGetCookie('ol01-profile');
+    const eightTopics = ['语言', '宠物', '大自然', '诗', '冒险', '气候', '写作', '编程'];
+    const tenExcluded = ['手工艺', '素食', '动漫', '哲学', '魔术', '说故事', '新闻', '法律', '美容', '化妆'];
+
+    const saved = await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', cookie)
+      .send({
+        bio: '  喜欢在雨夜给远方写一封慢信。\r\n最近在学手冲咖啡。  ',
+        topicTags: eightTopics,
+        encounterPreferences: {
+          excludedTopicTags: [...tenExcluded, '动漫'],
+        },
+      })
+      .expect(200);
+    const body = saved.body as ProfileBody;
+    expect(body.bio).toBe('喜欢在雨夜给远方写一封慢信。\n最近在学手冲咖啡。');
+    expect(body.topicTags).toEqual(eightTopics);
+    expect(body.encounterPreferences.excludedTopicTags).toEqual(tenExcluded);
+    expect(body).not.toHaveProperty('lastActiveAt');
+    expect(body).not.toHaveProperty('last_active_at');
+
+    // 300 个 Unicode 字符（含 emoji）合法；301 字符返回 422
+    const emoji300 = '🌊'.repeat(300);
+    const maxBio = await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', cookie)
+      .send({ bio: emoji300 })
+      .expect(200);
+    expect((maxBio.body as ProfileBody).bio).toBe(emoji300);
+
+    await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', cookie)
+      .send({ bio: '🌊'.repeat(301) })
+      .expect(422);
+
+    // 空白或 null 清空 bio
+    const clearedByBlank = await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', cookie)
+      .send({ bio: '   ' })
+      .expect(200);
+    expect((clearedByBlank.body as ProfileBody).bio).toBeNull();
+
+    await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', cookie)
+      .send({ bio: '重新填写' })
+      .expect(200);
+    const clearedByNull = await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', cookie)
+      .send({ bio: null })
+      .expect(200);
+    expect((clearedByNull.body as ProfileBody).bio).toBeNull();
+
+    // 9 个 topicTags / 11 个 excludedTopicTags / 非法词表返回 422
+    await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', cookie)
+      .send({ topicTags: [...eightTopics, '设计'] })
+      .expect(422);
+    await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', cookie)
+      .send({ encounterPreferences: { excludedTopicTags: [...tenExcluded, '科幻'] } })
+      .expect(422);
+    await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', cookie)
+      .send({ encounterPreferences: { excludedTopicTags: ['雨天'] } })
+      .expect(422);
+
+    // /auth/me 同样不泄露 lastActiveAt
+    const authMe = await server().get('/api/v1/auth/me').set('Cookie', cookie).expect(200);
+    expect(authMe.body).not.toHaveProperty('lastActiveAt');
+    expect(authMe.body).not.toHaveProperty('last_active_at');
   });
 });

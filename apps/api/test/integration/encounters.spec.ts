@@ -1,6 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { PostcardReader } from '../../src/modules/postcard/postcard-reader.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
@@ -368,5 +371,301 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
       .set('Cookie', other.cookie)
       .expect(200);
     expect((accepted.body as { kind: string }).kind).toBe('ONGOING');
+  });
+
+  it('OL-01 会话鉴权按 >=15 分钟节流异步更新 last_active_at 且永不对外暴露', async () => {
+    const prisma = app.get(PrismaService);
+    const user = await registerUser('activity');
+
+    const initial = await prisma.user.findUniqueOrThrow({ where: { id: user.userId } });
+    expect(initial.lastActiveAt).toBeInstanceOf(Date);
+
+    // 5 分钟前：在 15 分钟节流窗内，鉴权不应改写 last_active_at
+    const fiveMinAgo = new Date(Date.now() - 5 * 60 * 1000);
+    await prisma.user.update({ where: { id: user.userId }, data: { lastActiveAt: fiveMinAgo } });
+    const me1 = await server().get('/api/v1/profile/me').set('Cookie', user.cookie).expect(200);
+    expect(me1.body).not.toHaveProperty('lastActiveAt');
+    expect(me1.body).not.toHaveProperty('last_active_at');
+    await new Promise((r) => setTimeout(r, 80));
+    const afterFresh = await prisma.user.findUniqueOrThrow({ where: { id: user.userId } });
+    expect(afterFresh.lastActiveAt?.getTime()).toBe(fiveMinAgo.getTime());
+
+    // 20 分钟前：超出 15 分钟节流窗，鉴权应异步更新 last_active_at
+    const twentyMinAgo = new Date(Date.now() - 20 * 60 * 1000);
+    await prisma.user.update({ where: { id: user.userId }, data: { lastActiveAt: twentyMinAgo } });
+    await server().get('/api/v1/profile/me').set('Cookie', user.cookie).expect(200);
+
+    let updated: Date | null = null;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const row = await prisma.user.findUniqueOrThrow({ where: { id: user.userId } });
+      if (row.lastActiveAt && row.lastActiveAt.getTime() > twentyMinAgo.getTime()) {
+        updated = row.lastActiveAt;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(updated).not.toBeNull();
+    expect((updated as Date).getTime()).toBeGreaterThan(Date.now() - 60 * 1000);
+
+    // last_active_at 为 NULL 时同样补写
+    await prisma.user.update({ where: { id: user.userId }, data: { lastActiveAt: null } });
+    const authMe = await server().get('/api/v1/auth/me').set('Cookie', user.cookie).expect(200);
+    expect(authMe.body).not.toHaveProperty('lastActiveAt');
+
+    let refilled: Date | null = null;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const row = await prisma.user.findUniqueOrThrow({ where: { id: user.userId } });
+      if (row.lastActiveAt !== null) {
+        refilled = row.lastActiveAt;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(refilled).not.toBeNull();
+  });
+
+  it('OL-01 14 天活跃硬过滤与双向排除标签过滤', async () => {
+    const prisma = app.get(PrismaService);
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    const viewer = await participating('ol-filter-v', cityA, {
+      topicTags: ['写作', '诗'],
+      encounterPreferences: { participate: true, excludedTopicTags: ['动漫'] },
+    });
+
+    const activeOk = await participating('ol-active-ok', cityB, {
+      topicTags: ['写作', '设计'],
+    });
+    await prisma.user.update({
+      where: { id: activeOk.userId },
+      data: { lastActiveAt: new Date(Date.now() - 13 * dayMs) },
+    });
+
+    const inactiveOld = await participating('ol-inactive-old', cityB, {
+      topicTags: ['写作', '诗'],
+    });
+    await prisma.user.update({
+      where: { id: inactiveOld.userId },
+      data: { lastActiveAt: new Date(Date.now() - 15 * dayMs) },
+    });
+
+    const inactiveNull = await participating('ol-inactive-null', cityB, {
+      topicTags: ['写作', '诗'],
+    });
+    await prisma.user.update({
+      where: { id: inactiveNull.userId },
+      data: { lastActiveAt: null },
+    });
+
+    await participating('ol-excluded-by-viewer', cityB, {
+      topicTags: ['写作', '动漫'],
+    });
+
+    await participating('ol-excludes-viewer', cityB, {
+      topicTags: ['写作'],
+      encounterPreferences: { participate: true, excludedTopicTags: ['诗'] },
+    });
+
+    const res = await daily(viewer.cookie);
+    expect(res.cards.map((c) => c.userId)).toEqual([activeOk.userId]);
+  });
+
+  it('OL-01 两阶段软排序与 PostcardReader.listReplyHealthMetrics 匿名统计（不读正文、不泄分）', async () => {
+    const prisma = app.get(PrismaService);
+    const dayMs = 24 * 60 * 60 * 1000;
+    const now = new Date();
+
+    const viewer = await participating('ol-rank-v', cityA, {
+      topicTags: ['写作', '编程', '设计', '哲学'],
+    });
+    const senderHelper = await registerUser('ol-rank-helper');
+
+    const bestInterest = await participating('ol-best', cityB, {
+      topicTags: ['写作', '编程', '设计', '哲学'],
+    });
+    const healthyResponder = await participating('ol-healthy', cityB, {
+      topicTags: ['写作', '编程', '设计'],
+    });
+    const freshNewcomer = await participating('ol-newcomer', cityB, {
+      topicTags: ['写作', '编程', '设计'],
+    });
+    const silentVeteran = await participating('ol-silent', cityB, {
+      topicTags: ['写作', '编程', '设计'],
+    });
+    const lowOverlapStale = await participating('ol-stale', cityB, {
+      topicTags: ['写作', '气候', '魔术', '化妆', '美容'],
+    });
+    await prisma.user.update({
+      where: { id: lowOverlapStale.userId },
+      data: { lastActiveAt: new Date(now.getTime() - 13 * dayMs) },
+    });
+
+    // healthyResponder 收到 4 封已送达明信片并全部回复（3 封直接回信 + 1 封同共途往来）
+    for (let i = 0; i < 3; i += 1) {
+      const receivedId = randomUUID();
+      await prisma.postcard.create({
+        data: {
+          id: receivedId,
+          senderId: senderHelper.userId,
+          receiverId: healthyResponder.userId,
+          body: 'SECRET_RECEIVED_BODY_SHOULD_NEVER_LEAK',
+          status: 'DELIVERED',
+          originCityId: cityA,
+          destinationCityId: cityB,
+          sentAt: new Date(now.getTime() - 3 * dayMs),
+          deliverAt: new Date(now.getTime() - 2 * dayMs),
+          deliveredAt: new Date(now.getTime() - 2 * dayMs),
+        },
+      });
+      await prisma.postcard.create({
+        data: {
+          id: randomUUID(),
+          senderId: healthyResponder.userId,
+          receiverId: senderHelper.userId,
+          replyToPostcardId: receivedId,
+          body: 'SECRET_REPLY_BODY',
+          status: 'IN_TRANSIT',
+          originCityId: cityB,
+          destinationCityId: cityA,
+          sentAt: new Date(now.getTime() - dayMs),
+          deliverAt: new Date(now.getTime() + dayMs),
+        },
+      });
+    }
+    const helperPassage = await seedPassage(app, {
+      topic: '同程互寄验证',
+      participants: [{ userId: senderHelper.userId }, { userId: healthyResponder.userId }],
+    });
+    await prisma.postcard.create({
+      data: {
+        id: randomUUID(),
+        senderId: senderHelper.userId,
+        receiverId: healthyResponder.userId,
+        passageId: helperPassage.id,
+        body: 'PASSAGE_INBOUND_BODY',
+        status: 'DELIVERED',
+        originCityId: cityA,
+        destinationCityId: cityB,
+        sentAt: new Date(now.getTime() - 3 * dayMs),
+        deliverAt: new Date(now.getTime() - 2 * dayMs),
+        deliveredAt: new Date(now.getTime() - 2 * dayMs),
+      },
+    });
+    await prisma.postcard.create({
+      data: {
+        id: randomUUID(),
+        senderId: healthyResponder.userId,
+        receiverId: senderHelper.userId,
+        passageId: helperPassage.id,
+        body: 'PASSAGE_RECIPROCAL_BODY',
+        status: 'DELIVERED',
+        originCityId: cityB,
+        destinationCityId: cityA,
+        sentAt: new Date(now.getTime() - dayMs),
+        deliverAt: new Date(now.getTime() - 1000),
+        deliveredAt: new Date(now.getTime() - 1000),
+      },
+    });
+    // 追加 1 封 IN_TRANSIT 与 1 封 RESTRICTED 收件，不应计入 healthyResponder 分母
+    await prisma.postcard.create({
+      data: {
+        id: randomUUID(),
+        senderId: senderHelper.userId,
+        receiverId: healthyResponder.userId,
+        body: 'IN_TRANSIT_IGNORED',
+        status: 'IN_TRANSIT',
+        originCityId: cityA,
+        destinationCityId: cityB,
+        sentAt: now,
+        deliverAt: new Date(now.getTime() + dayMs),
+      },
+    });
+    await prisma.postcard.create({
+      data: {
+        id: randomUUID(),
+        senderId: senderHelper.userId,
+        receiverId: healthyResponder.userId,
+        body: 'RESTRICTED_IGNORED',
+        status: 'RESTRICTED',
+        originCityId: cityA,
+        destinationCityId: cityB,
+        sentAt: new Date(now.getTime() - 2 * dayMs),
+        deliverAt: new Date(now.getTime() - dayMs),
+      },
+    });
+
+    // silentVeteran 收到 6 封已送达明信片，0 封有效回复（1 封 RESTRICTED 回复不算有效回复）
+    for (let i = 0; i < 6; i += 1) {
+      const receivedId = randomUUID();
+      await prisma.postcard.create({
+        data: {
+          id: receivedId,
+          senderId: senderHelper.userId,
+          receiverId: silentVeteran.userId,
+          body: 'SILENT_INBOUND',
+          status: 'DELIVERED',
+          originCityId: cityA,
+          destinationCityId: cityB,
+          sentAt: new Date(now.getTime() - 3 * dayMs),
+          deliverAt: new Date(now.getTime() - 2 * dayMs),
+          deliveredAt: new Date(now.getTime() - 2 * dayMs),
+        },
+      });
+      if (i === 0) {
+        await prisma.postcard.create({
+          data: {
+            id: randomUUID(),
+            senderId: silentVeteran.userId,
+            receiverId: senderHelper.userId,
+            replyToPostcardId: receivedId,
+            body: 'RESTRICTED_REPLY_IGNORED',
+            status: 'RESTRICTED',
+            originCityId: cityB,
+            destinationCityId: cityA,
+            sentAt: new Date(now.getTime() - dayMs),
+            deliverAt: new Date(now.getTime() - 1000),
+          },
+        });
+      }
+    }
+
+    // 验证 PostcardReader.listReplyHealthMetrics 只返匿名比率，不含任何正文或标识
+    const reader = app.get(PostcardReader);
+    const metrics = await reader.listReplyHealthMetrics([
+      healthyResponder.userId,
+      freshNewcomer.userId,
+      silentVeteran.userId,
+    ]);
+    const healthyMetric = metrics.get(healthyResponder.userId)!;
+    const newcomerMetric = metrics.get(freshNewcomer.userId)!;
+    const silentMetric = metrics.get(silentVeteran.userId)!;
+    expect(Object.keys(healthyMetric).sort()).toEqual(['receivedCount', 'repliedCount', 'replyRate']);
+    expect(healthyMetric).toEqual({ receivedCount: 4, repliedCount: 4, replyRate: 1 });
+    expect(newcomerMetric).toEqual({ receivedCount: 0, repliedCount: 0, replyRate: null });
+    expect(silentMetric).toEqual({ receivedCount: 6, repliedCount: 0, replyRate: 0 });
+    expect(JSON.stringify(Array.from(metrics.entries()))).not.toContain('SECRET_');
+
+    // 验证 GET /encounters/daily 经 Stage 2 软排序选出最优 3 人（保护新号，淘汰长期不回与低重合旧号）
+    const res = await daily(viewer.cookie);
+    const ids = res.cards.map((c) => c.userId);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids)).toEqual(
+      new Set([bestInterest.userId, healthyResponder.userId, freshNewcomer.userId]),
+    );
+    expect(ids).not.toContain(silentVeteran.userId);
+    expect(ids).not.toContain(lowOverlapStale.userId);
+
+    // 严格白名单：绝不暴露 lastActiveAt / replyRate / score / excludedTopicTags
+    for (const card of res.cards) {
+      expect(Object.keys(card).sort()).toEqual([
+        'avatar',
+        'city',
+        'languages',
+        'nickname',
+        'topicTags',
+        'userId',
+      ]);
+    }
+    expect(JSON.stringify(res)).not.toMatch(/lastActiveAt|last_active_at|replyRate|replyHealth|rankScore|onlineStatus/i);
   });
 });

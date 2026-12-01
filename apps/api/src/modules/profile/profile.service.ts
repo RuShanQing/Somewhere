@@ -12,7 +12,9 @@ import { CityService } from './city.service';
 import { validateAvatarComposition, type AvatarComposition } from './domain/avatar';
 import {
   validateAgeBandRange,
+  validateBio,
   validateExcludedCityIds,
+  validateExcludedTopics,
   validateGenderRange,
   validateLanguages,
   validateTopics,
@@ -28,6 +30,7 @@ import {
 export interface EncounterPreferencesInput {
   participate?: boolean;
   excludedCityIds?: string[];
+  excludedTopicTags?: string[];
   genderRange?: string[];
   ageBandRange?: string[];
 }
@@ -37,6 +40,7 @@ export interface UpdateProfileInput {
   cityId?: string | null;
   receptionMode?: ReceptionMode;
   avatar?: AvatarComposition | null;
+  bio?: string | null;
   languages?: string[];
   topicTags?: string[];
   gender?: GenderValue | null;
@@ -68,6 +72,7 @@ export class ProfileService {
     const hasCity = input.cityId !== undefined;
     const hasReceptionMode = input.receptionMode !== undefined;
     const hasAvatar = input.avatar !== undefined;
+    const hasBio = input.bio !== undefined;
     const hasLanguages = input.languages !== undefined;
     const hasTopics = input.topicTags !== undefined;
     const hasGender = input.gender !== undefined;
@@ -76,7 +81,7 @@ export class ProfileService {
     const hasPreferences = prefs !== undefined;
 
     if (
-      !hasNickname && !hasCity && !hasReceptionMode && !hasAvatar &&
+      !hasNickname && !hasCity && !hasReceptionMode && !hasAvatar && !hasBio &&
       !hasLanguages && !hasTopics && !hasGender && !hasAgeBand && !hasPreferences
     ) {
       throw AppError.validation(['body:empty']);
@@ -102,6 +107,15 @@ export class ProfileService {
     }
 
     const errors: string[] = [];
+    let bio: string | null | undefined;
+    if (hasBio) {
+      const result = validateBio(input.bio);
+      if (!result.ok) {
+        errors.push(...result.errors);
+      } else {
+        bio = result.value;
+      }
+    }
     let languages: string[] | undefined;
     let topicTags: string[] | undefined;
     if (hasLanguages) {
@@ -133,6 +147,14 @@ export class ProfileService {
           errors.push(...result.errors);
         } else {
           changes.excludedCityIds = result.value;
+        }
+      }
+      if (prefs.excludedTopicTags !== undefined) {
+        const result = validateExcludedTopics(prefs.excludedTopicTags);
+        if (!result.ok) {
+          errors.push(...result.errors);
+        } else {
+          changes.excludedTopicTags = result.value;
         }
       }
       if (prefs.genderRange !== undefined) {
@@ -171,12 +193,20 @@ export class ProfileService {
     }
 
     const hasProfileFields =
-      hasCity || hasReceptionMode || hasAvatar || hasLanguages || hasTopics || hasGender || hasAgeBand;
+      hasCity ||
+      hasReceptionMode ||
+      hasAvatar ||
+      hasBio ||
+      hasLanguages ||
+      hasTopics ||
+      hasGender ||
+      hasAgeBand;
     const profile = hasProfileFields
       ? await this.profiles.upsert(user.id, {
           cityId: input.cityId,
           receptionMode: input.receptionMode,
           avatar: input.avatar,
+          bio,
           languages,
           topicTags,
           gender: input.gender,
@@ -204,6 +234,7 @@ export class ProfileService {
       city: profile?.city ? { id: profile.city.id, name: profile.city.name, countryCode: profile.city.countryCode } : null,
       receptionMode: profile?.receptionMode ?? 'OPEN',
       avatar: (profile?.avatar as AvatarComposition | null) ?? null,
+      bio: profile?.bio ?? null,
       languages: profile?.languages ?? [],
       topicTags: profile?.topicTags ?? [],
       gender: (profile?.gender as GenderValue | null) ?? null,
@@ -211,6 +242,7 @@ export class ProfileService {
       encounterPreferences: {
         participate: preferences?.participate ?? false,
         excludedCityIds: preferences?.excludedCityIds ?? [],
+        excludedTopicTags: preferences?.excludedTopicTags ?? [],
         genderRange: preferences?.genderRange ?? [],
         ageBandRange: preferences?.ageBandRange ?? [],
       },

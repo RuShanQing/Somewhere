@@ -2,16 +2,24 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   validateAgeBandRange,
+  validateBio,
   validateExcludedCityIds,
+  validateExcludedTopics,
   validateGenderRange,
   validateLanguages,
   validateTopics,
 } from '../../src/modules/profile/domain/encounter-fields';
 
 describe('语言/话题词表校验', () => {
-  it('接受词表内值并去重', () => {
+  it('接受词表内值并去重，话题上限放宽至 8', () => {
     expect(validateLanguages(['zh', 'en', 'zh'])).toMatchObject({ ok: true, value: ['zh', 'en'] });
     expect(validateTopics(['写作', '编程'])).toMatchObject({ ok: true, value: ['写作', '编程'] });
+    expect(
+      validateTopics(['语言', '宠物', '大自然', '诗', '冒险', '气候', '写作', '编程']),
+    ).toMatchObject({
+      ok: true,
+      value: ['语言', '宠物', '大自然', '诗', '冒险', '气候', '写作', '编程'],
+    });
   });
 
   it('拒绝词表外值、非数组、超上限', () => {
@@ -19,7 +27,9 @@ describe('语言/话题词表校验', () => {
     expect(validateTopics(['不存在的词']).ok).toBe(false);
     expect(validateLanguages('zh').ok).toBe(false);
     expect(validateLanguages(['zh', 'en', 'ja', 'ko', 'es', 'fr']).ok).toBe(false); // 6 > 5
-    expect(validateTopics(['语言', '宠物', '大自然', '诗', '冒险', '气候']).ok).toBe(false); // 6 > 5
+    expect(
+      validateTopics(['语言', '宠物', '大自然', '诗', '冒险', '气候', '写作', '编程', '设计']).ok,
+    ).toBe(false); // 9 > 8
   });
 
   it('词表替换后，旧文学心境词不再接受', () => {
@@ -30,6 +40,73 @@ describe('语言/话题词表校验', () => {
   it('空数组合法（不限）', () => {
     expect(validateLanguages([])).toMatchObject({ ok: true, value: [] });
     expect(validateTopics([])).toMatchObject({ ok: true, value: [] });
+  });
+});
+
+describe('排除话题标签校验（OL-01）', () => {
+  it('接受白名单词表并去重，上限 10', () => {
+    expect(validateExcludedTopics([])).toMatchObject({ ok: true, value: [] });
+    expect(validateExcludedTopics(['动漫', '动漫', '化妆'])).toMatchObject({
+      ok: true,
+      value: ['动漫', '化妆'],
+    });
+    expect(
+      validateExcludedTopics([
+        '语言',
+        '宠物',
+        '大自然',
+        '诗',
+        '冒险',
+        '气候',
+        '写作',
+        '编程',
+        '设计',
+        '科幻',
+      ]),
+    ).toMatchObject({ ok: true });
+  });
+
+  it('拒绝词表外值、非数组与超过 10 个', () => {
+    expect(validateExcludedTopics('动漫').ok).toBe(false);
+    expect(validateExcludedTopics(['不存在']).ok).toBe(false);
+    expect(validateExcludedTopics(['雨天']).ok).toBe(false);
+    expect(
+      validateExcludedTopics([
+        '语言',
+        '宠物',
+        '大自然',
+        '诗',
+        '冒险',
+        '气候',
+        '写作',
+        '编程',
+        '设计',
+        '科幻',
+        '幻想',
+      ]).ok,
+    ).toBe(false); // 11 > 10
+  });
+});
+
+describe('个人简介 bio 校验（OL-01）', () => {
+  it('null 或纯空白归为空，正常文本保留换行并按 Unicode 码点计长', () => {
+    expect(validateBio(null)).toEqual({ ok: true, value: null, errors: [] });
+    expect(validateBio('')).toEqual({ ok: true, value: null, errors: [] });
+    expect(validateBio('   \n\t  ')).toEqual({ ok: true, value: null, errors: [] });
+    expect(validateBio('  第一行\r\n第二行  ')).toEqual({
+      ok: true,
+      value: '第一行\n第二行',
+      errors: [],
+    });
+    // 300 个包含代理对的 Unicode 字符合法
+    const exactly300 = '🌊'.repeat(300);
+    expect(validateBio(exactly300)).toEqual({ ok: true, value: exactly300, errors: [] });
+  });
+
+  it('拒绝超过 300 字符或非字符串输入', () => {
+    expect(validateBio('字'.repeat(301)).ok).toBe(false);
+    expect(validateBio('🌊'.repeat(301)).ok).toBe(false);
+    expect(validateBio(123).ok).toBe(false);
   });
 });
 

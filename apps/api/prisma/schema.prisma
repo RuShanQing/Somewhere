@@ -172,6 +172,7 @@ model User {
   role                       UserRole             @default(USER)
   adultConfirmedAt           DateTime             @map("adult_confirmed_at") @db.Timestamptz(3)
   emailVerifiedAt            DateTime?            @map("email_verified_at") @db.Timestamptz(3)
+  lastActiveAt               DateTime?            @map("last_active_at") @db.Timestamptz(3)
   createdAt                  DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                  DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
   sessions                   Session[]
@@ -216,6 +217,7 @@ model User {
   mediaReservations               MediaReservation[]
   mediaContexts                   MediaContext[]
 
+  @@index([lastActiveAt])
   @@map("users")
 }
 
@@ -256,6 +258,7 @@ model Profile {
   cityId        String?       @map("city_id") @db.Uuid
   receptionMode ReceptionMode @default(OPEN) @map("reception_mode")
   avatar        Json?         @map("avatar")
+  bio           String?       @map("bio") @db.VarChar(300)
   languages     String[]      @default([]) @map("languages")
   topicTags     String[]      @default([]) @map("topic_tags")
   gender        Gender?       @map("gender")
@@ -270,13 +273,14 @@ model Profile {
 }
 
 model EncounterPreference {
-  userId          String     @id @map("user_id") @db.Uuid
-  participate     Boolean    @default(false)
-  excludedCityIds String[]   @default([]) @map("excluded_city_ids") @db.Uuid
-  genderRange     Gender[]   @default([]) @map("gender_range")
-  ageBandRange    AgeBand[]  @default([]) @map("age_band_range")
-  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
-  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId            String     @id @map("user_id") @db.Uuid
+  participate       Boolean    @default(false)
+  excludedCityIds   String[]   @default([]) @map("excluded_city_ids") @db.Uuid
+  excludedTopicTags String[]   @default([]) @map("excluded_topic_tags")
+  genderRange       Gender[]   @default([]) @map("gender_range")
+  ageBandRange      AgeBand[]  @default([]) @map("age_band_range")
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user              User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("encounter_preferences")
 }

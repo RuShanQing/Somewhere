@@ -42,7 +42,7 @@ async function gotoAuthPage(page: Page, path: string): Promise<void> {
 
 export async function registerViaUi(
   page: Page,
-  options: { email: string; nickname: string; password?: string },
+  options: { email: string; nickname: string; password?: string; skipOnboarding?: boolean },
 ): Promise<void> {
   const password = options.password ?? E2E_PASSWORD;
   await gotoAuthPage(page, '/auth/register');
@@ -51,7 +51,11 @@ export async function registerViaUi(
   await page.getByLabel('密码').fill(password);
   await page.getByLabel('我已年满 18 岁，并理解这是一段慢一点的通信。').check();
   await page.getByRole('button', { name: '创建账号' }).click();
-  await expect(page).toHaveURL(/\/post-office$/);
+  await expect(page).toHaveURL(/\/onboarding$/);
+  if (options.skipOnboarding !== false) {
+    await page.getByRole('button', { name: '先跳过' }).click();
+    await expect(page).toHaveURL(/\/post-office$/);
+  }
 }
 
 export async function loginViaUi(page: Page, email: string, password = E2E_PASSWORD): Promise<void> {

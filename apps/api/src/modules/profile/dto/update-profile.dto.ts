@@ -1,7 +1,13 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsArray, IsIn, IsOptional, IsString, IsUUID, Length, ValidateNested } from 'class-validator';
-import { AGE_BANDS, GENDERS, type AgeBandValue, type GenderValue } from '../../../common/identity/encounter-options';
+import {
+  AGE_BANDS,
+  GENDERS,
+  MAX_BIO_LENGTH,
+  type AgeBandValue,
+  type GenderValue,
+} from '../../../common/identity/encounter-options';
 import { RECEPTION_MODES, type ReceptionModeValue } from '../domain/reception';
 import { AvatarCompositionDto } from './avatar-composition.dto';
 import { EncounterPreferencesInputDto } from './encounter-preferences.dto';
@@ -43,13 +49,23 @@ export class UpdateProfileDto {
   @Type(() => AvatarCompositionDto)
   avatar?: AvatarCompositionDto | null;
 
+  @ApiPropertyOptional({
+    description: `个人简介，最多 ${MAX_BIO_LENGTH} 个 Unicode 字符；传 null 或空字符串表示清空`,
+    type: String,
+    nullable: true,
+    maxLength: MAX_BIO_LENGTH,
+  })
+  @IsOptional()
+  @IsString({ message: 'bio 必须是字符串' })
+  bio?: string | null;
+
   @ApiPropertyOptional({ description: '语言（BCP 47，上限 5，空 = 不限）', type: [String] })
   @IsOptional()
   @IsArray({ message: 'languages 必须是数组' })
   @IsString({ each: true, message: 'languages 元素必须是字符串' })
   languages?: string[];
 
-  @ApiPropertyOptional({ description: '感兴趣话题（固定词表，上限 5，空 = 不限）', type: [String] })
+  @ApiPropertyOptional({ description: '感兴趣话题（固定词表，上限 8，空 = 不限）', type: [String] })
   @IsOptional()
   @IsArray({ message: 'topicTags 必须是数组' })
   @IsString({ each: true, message: 'topicTags 元素必须是字符串' })

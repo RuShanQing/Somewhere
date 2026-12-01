@@ -20,4 +20,9 @@ export class AccountService {
   async findPublicByEmails(emails: string[]): Promise<PublicUserRecord[]> {
     return this.users.findPublicByEmails(emails);
   }
+
+  /** 仅供内部匹配引擎判定 14 天活跃窗口使用，绝不返回至任何 HTTP 响应。 */
+  async findLastActiveAt(userId: string): Promise<Date | null> {
+    return this.users.findLastActiveAt(userId);
+  }
 }

@@ -264,11 +264,29 @@ try {
   if (!profileSchema.includes('"nickname"') || !profileSchema.includes('"receptionMode"')) {
     fail('ProfileResponseDto 缺少昵称或接信状态');
   }
-  if (!profileSchema.includes('"avatar"')) {
-    fail('ProfileResponseDto 缺少定制头像 avatar 字段');
+  if (!profileSchema.includes('"avatar"') || !profileSchema.includes('"bio"')) {
+    fail('ProfileResponseDto 缺少定制头像 avatar 或个人简介 bio 字段');
   }
   if (/"email"\s*:/.test(profileSchema)) {
     fail('ProfileResponseDto 不能包含 email');
+  }
+
+  const updateProfileSchema = JSON.stringify(document.components?.schemas?.UpdateProfileDto ?? {});
+  if (!updateProfileSchema.includes('"bio"')) {
+    fail('UpdateProfileDto 缺少个人简介 bio 字段');
+  }
+
+  const encounterPrefsSchema = JSON.stringify({
+    output: document.components?.schemas?.EncounterPreferencesDto ?? {},
+    input: document.components?.schemas?.EncounterPreferencesInputDto ?? {},
+  });
+  if (!encounterPrefsSchema.includes('"excludedTopicTags"')) {
+    fail('相遇偏好契约缺少 excludedTopicTags 字段');
+  }
+
+  const allSchemasJson = JSON.stringify(document.components?.schemas ?? {});
+  if (/"(lastActiveAt|last_active_at|replyRate|replyHealth|rankScore|onlineStatus)"\s*:/.test(allSchemasJson)) {
+    fail('公开与业务契约绝不能暴露 lastActiveAt / 回复率 / 排序分 / 在线状态');
   }
 
   const avatarCatalogSchema = JSON.stringify(document.components?.schemas?.AvatarCatalogDto ?? {});
