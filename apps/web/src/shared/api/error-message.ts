@@ -13,6 +13,7 @@ const FIELD_LABELS: Record<string, string> = {
   senderCity: '你的城市',
   idempotencyKey: '请求标识',
   title: '标题',
+  firstLetterBody: '首封明信片正文',
   topicTags: '主题标签',
   cursor: '翻页位置',
 };
@@ -46,6 +47,8 @@ export function toFriendlyAuthMessage(error: unknown): string {
         return '当前页面来源不被允许，请从 Somewhere 页面重试。';
       case 'CONTACT_BLOCKED':
         return '当前无法与这位用户联系。若你曾封锁对方，可在设置中解除。';
+      case 'DRAFT_ESCROWED':
+        return '草稿托管锁定中，不可改、删或寄出。';
       case 'SERVICE_UNAVAILABLE':
         return '服务暂时不可用，请稍后再试。';
       default:

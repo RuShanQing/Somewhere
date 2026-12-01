@@ -465,4 +465,96 @@ describe('MEMORY-02/03 · 双城日记生成、列表与只读双页（真实 Po
       .set('Cookie', a.cookie)
       .expect(422);
   });
+
+  it('PASS3-02 错身未引用双向已送达信按时间兜底配成双城日记，RESTRICTED 拒绝读取且约束防重', async () => {
+    const { a, b, passageId } = await createPassagePair('ONGOING');
+
+    // A 与 B 各自独立寄出未引用明信片（先 A 后 B），模拟错身互寄
+    const cardA = await sendPassageCard(a, passageId, '甲先寄出的错身信。');
+    const cardB = await sendPassageCard(b, passageId, '乙随后寄出的错身信。');
+    await deliver(cardA.postcardId);
+    expect(await generate()).toBe(0);
+
+    await deliver(cardB.postcardId);
+    expect(await generate()).toBe(1);
+    expect(await generate()).toBe(0);
+
+    const pages = await prisma.diaryPage.findMany({ where: { passageId } });
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.postcardLeftId).toBe(cardA.postcardId);
+    expect(pages[0]?.postcardRightId).toBe(cardB.postcardId);
+
+    // 双方均可通过列表与详情读取错身日记页
+    const listA = await listDiaries(a);
+    expect(listA).toHaveLength(1);
+    const detailB = await server()
+      .get(`/api/v1/memories/diaries/${listA[0]!.id}`)
+      .set('Cookie', b.cookie)
+      .expect(200);
+    expect((detailB.body as DiaryDetailBody).left.body).toBe('甲先寄出的错身信。');
+    expect((detailB.body as DiaryDetailBody).right.body).toBe('乙随后寄出的错身信。');
+
+    // 单方额外再寄出两封未引用信，不会自配；另一方未引用信到达后按时间序配成第二页
+    const cardA2 = await sendPassageCard(a, passageId, '甲第二轮第一封。');
+    const cardA3 = await sendPassageCard(a, passageId, '甲第二轮第二封。');
+    await deliver(cardA2.postcardId);
+    await deliver(cardA3.postcardId);
+    expect(await generate()).toBe(0);
+
+    const cardB2 = await sendPassageCard(b, passageId, '乙第二轮来信。');
+    await deliver(cardB2.postcardId);
+    expect(await generate()).toBe(1);
+    expect(await listDiaries(a)).toHaveLength(2);
+
+    // 任一封转为 RESTRICTED 后立即不可读
+    await prisma.postcard.update({
+      where: { id: cardA.postcardId },
+      data: { status: 'RESTRICTED' },
+    });
+    expect(await listDiaries(a)).toHaveLength(1);
+    await server()
+      .get(`/api/v1/memories/diaries/${listA[0]!.id}`)
+      .set('Cookie', a.cookie)
+      .expect(404);
+
+    // 数据库 UNIQUE(postcard_left_id) / UNIQUE(postcard_right_id) 阻止重复充当左页或右页
+    await expect(
+      prisma.diaryPage.create({
+        data: {
+          passageId,
+          postcardLeftId: cardA.postcardId,
+          postcardRightId: cardA3.postcardId,
+        },
+      }),
+    ).rejects.toBeTruthy();
+    await expect(
+      prisma.diaryPage.create({
+        data: {
+          passageId,
+          postcardLeftId: cardA3.postcardId,
+          postcardRightId: cardB.postcardId,
+        },
+      }),
+    ).rejects.toBeTruthy();
+  });
+
+  it('PASS3-02 显式回信优先配对且保留回合链 P1<-P2 与 P2<-P3 共享能力', async () => {
+    const { a, b, passageId } = await createPassagePair('ONGOING');
+    const p1 = await sendPassageCard(a, passageId, '第一封 P1。');
+    await deliver(p1.postcardId);
+    const p2 = await sendReply(b, p1.postcardId, '回信 P2。');
+    await deliver(p2.postcardId);
+    expect(await generate()).toBe(1);
+
+    // P3 回复 P2：P2 既是上一页右页，也是本页左页
+    const p3 = await sendReply(a, p2.postcardId, '再回 P3。');
+    await deliver(p3.postcardId);
+    expect(await generate()).toBe(1);
+
+    // 若之后 B 寄一封未引用 P4，P1 已在 diary_pages 中，不能被错身兜底再拿去与 P4 配对
+    const p4 = await sendPassageCard(b, passageId, '新的未引用信 P4。');
+    await deliver(p4.postcardId);
+    expect(await generate()).toBe(0);
+    expect(await listDiaries(a)).toHaveLength(2);
+  });
 });

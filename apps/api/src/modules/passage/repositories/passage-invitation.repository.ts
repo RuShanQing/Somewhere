@@ -47,6 +47,26 @@ export interface CreateInvitationInput {
   pendingPairKey: string;
   /** 续程时忽略上一段共途本身，只检查是否还存在别的进行中共途。 */
   excludePassageId?: string | null;
+  onExpiredInTx?: (tx: unknown, expiredIds: string[]) => Promise<void>;
+  afterCreateInTx?: (tx: unknown, invitation: PassageInvitation) => Promise<void>;
+}
+
+export interface AcceptInvitationCallbacks {
+  onExpiredInTx?: (tx: unknown, invitationId: string) => Promise<void>;
+  onAcceptedInTx?: (
+    tx: unknown,
+    payload: {
+      invitationId: string;
+      passageId: string;
+      initiatorId: string;
+      receiverId: string;
+      now: Date;
+    },
+  ) => Promise<void>;
+}
+
+export interface RespondInvitationCallbacks {
+  onReleasedInTx?: (tx: unknown, invitationId: string) => Promise<void>;
 }
 
 export type InvitationAcceptResult =
@@ -107,18 +127,22 @@ export class PassageInvitationRepository {
   async createPending(input: CreateInvitationInput): Promise<PassageInvitation> {
     try {
       return await this.prisma.$transaction(async (tx) => {
-        await tx.passageInvitation.updateMany({
-          where: {
-            pendingPairKey: input.pendingPairKey,
-            state: 'PENDING',
-            expiresAt: { lte: input.now },
-          },
-          data: {
-            state: 'EXPIRED',
-            respondedAt: input.now,
-            pendingPairKey: null,
-          },
-        });
+        const expiredRows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+          UPDATE "passage_invitations"
+          SET "state" = 'EXPIRED',
+              "responded_at" = ${input.now},
+              "pending_pair_key" = NULL
+          WHERE "pending_pair_key" = ${input.pendingPairKey}
+            AND "state" = 'PENDING'
+            AND "expires_at" <= ${input.now}
+          RETURNING "id"
+        `);
+        if (expiredRows.length > 0 && input.onExpiredInTx) {
+          await input.onExpiredInTx(
+            tx,
+            expiredRows.map((row) => row.id),
+          );
+        }
 
         const pending = await tx.passageInvitation.findFirst({
           where: { pendingPairKey: input.pendingPairKey },
@@ -146,7 +170,7 @@ export class PassageInvitationRepository {
           );
         }
 
-        return tx.passageInvitation.create({
+        const created = await tx.passageInvitation.create({
           data: {
             initiatorId: input.initiatorId,
             receiverId: input.receiverId,
@@ -159,6 +183,10 @@ export class PassageInvitationRepository {
             pendingPairKey: input.pendingPairKey,
           },
         });
+        if (input.afterCreateInTx) {
+          await input.afterCreateInTx(tx, created);
+        }
+        return created;
       });
     } catch (error) {
       if (
@@ -236,6 +264,7 @@ export class PassageInvitationRepository {
     id: string,
     receiverId: string,
     now: Date,
+    callbacks?: AcceptInvitationCallbacks,
   ): Promise<InvitationAcceptResult> {
     return this.prisma.$transaction(async (tx) => {
       const locked = await this.lockForReceiver(tx, id, receiverId);
@@ -264,6 +293,7 @@ export class PassageInvitationRepository {
             pendingPairKey: null,
           },
         });
+        await callbacks?.onExpiredInTx?.(tx, id);
         return { outcome: 'EXPIRED' };
       }
 
@@ -304,16 +334,77 @@ export class PassageInvitationRepository {
       if (updated.count !== 1) {
         throw AppError.invitationStateConflict();
       }
+      await callbacks?.onAcceptedInTx?.(tx, {
+        invitationId: invitation.id,
+        passageId: passage.id,
+        initiatorId: invitation.initiatorId,
+        receiverId: invitation.receiverId,
+        now,
+      });
       return { outcome: 'APPLIED', passage };
     });
   }
 
-  async decline(id: string, receiverId: string, now: Date): Promise<InvitationRespondResult> {
-    return this.respond(id, receiverId, 'receiver', 'DECLINED', now);
+  async decline(
+    id: string,
+    receiverId: string,
+    now: Date,
+    callbacks?: RespondInvitationCallbacks,
+  ): Promise<InvitationRespondResult> {
+    return this.respond(id, receiverId, 'receiver', 'DECLINED', now, callbacks);
   }
 
-  async cancel(id: string, initiatorId: string, now: Date): Promise<InvitationRespondResult> {
-    return this.respond(id, initiatorId, 'initiator', 'CANCELLED', now);
+  async cancel(
+    id: string,
+    initiatorId: string,
+    now: Date,
+    callbacks?: RespondInvitationCallbacks,
+  ): Promise<InvitationRespondResult> {
+    return this.respond(id, initiatorId, 'initiator', 'CANCELLED', now, callbacks);
+  }
+
+  async releaseExpiredOrEndedByIds(
+    ids: string[],
+    now: Date,
+    releaseInTx: (tx: unknown, invitationIds: string[]) => Promise<number>,
+  ): Promise<number> {
+    if (ids.length === 0) {
+      return 0;
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<
+        Array<{ id: string; state: PassageInvitationState }>
+      >(Prisma.sql`
+        SELECT "id", "state"
+        FROM "passage_invitations"
+        WHERE "id" IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
+          AND (
+            ("state" = 'PENDING' AND "expires_at" <= ${now})
+            OR "state" IN ('DECLINED', 'CANCELLED', 'EXPIRED')
+          )
+        FOR UPDATE SKIP LOCKED
+      `);
+      if (locked.length === 0) {
+        return 0;
+      }
+      const pendingExpiredIds = locked
+        .filter((row) => row.state === 'PENDING')
+        .map((row) => row.id);
+      if (pendingExpiredIds.length > 0) {
+        await tx.passageInvitation.updateMany({
+          where: { id: { in: pendingExpiredIds }, state: 'PENDING' },
+          data: {
+            state: 'EXPIRED',
+            respondedAt: now,
+            pendingPairKey: null,
+          },
+        });
+      }
+      return releaseInTx(
+        tx,
+        locked.map((row) => row.id),
+      );
+    });
   }
 
   private async respond(
@@ -322,6 +413,7 @@ export class PassageInvitationRepository {
     role: 'receiver' | 'initiator',
     targetState: 'DECLINED' | 'CANCELLED',
     now: Date,
+    callbacks?: RespondInvitationCallbacks,
   ): Promise<InvitationRespondResult> {
     return this.prisma.$transaction(async (tx) => {
       const locked = await this.lockForUser(tx, id, userId, role);
@@ -347,6 +439,7 @@ export class PassageInvitationRepository {
             pendingPairKey: null,
           },
         });
+        await callbacks?.onReleasedInTx?.(tx, id);
         return { outcome: 'EXPIRED' };
       }
 
@@ -358,6 +451,7 @@ export class PassageInvitationRepository {
           pendingPairKey: null,
         },
       });
+      await callbacks?.onReleasedInTx?.(tx, id);
       return { outcome: 'APPLIED', state: targetState };
     });
   }

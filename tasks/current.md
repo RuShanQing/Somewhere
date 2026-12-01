@@ -1,20 +1,19 @@
 # 当前开发任务
 
-状态：**OL-01 已完成 · 等待新指令**（2026-12-01）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**无进行中任务**（最近完成 `PASS3-02`，2026-12-01）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 本次任务：OL-01 名片化冷启动引导、活跃度追踪与两阶段匹配引擎（DONE）
+## 0. 最近完成任务：PASS3-02 可选首封明信片托管与双城日记配对闭环（DONE，2026-12-01）
 
-- 范围：按 `tasks/open-letters/01-profile-onboarding-and-ranking-engine.md`、`specs/18-encounters.md`（ENC-14.1 / 14.2）、`specs/03-profiles.md`、`specs/04-post-office.md` 与 `docs/adr/0014-open-letters-and-ranked-discovery.md` 落地相遇 2.0 底座与名片冷启动：无损扩展 `users.last_active_at` / `profiles.bio` / `encounter_preferences.excluded_topic_tags`；扩展 `GET / PATCH /profile/me`（`bio` 0–300 字、`excludedTopicTags` 白名单上限 10、`topicTags` 上限放宽至 8）；会话鉴权 ≥15 分钟节流异步更新 `last_active_at`（永不对外暴露）；`PostcardReader.listReplyHealthMetrics` 匿名统计与两阶段纯函数匹配引擎；前端新增独立懒加载 `/onboarding` 引导、设置页扩展与邮局空收件人发现页引导。完整归档见 `tasks/archive/OL-01.md`。
-- AC-01 PASS：新增无损迁移 `apps/api/prisma/migrations/20261201020000_ol_01_onboarding_activity_ranking/migration.sql`；`pnpm verify:migrations` 隔离 scratch 库 43/43 重放通过、0 schema diff、两条手写 partial unique index 完好、pg_dump/pg_restore 0 差异（证据 `artifacts/verification/MEM2-12/migration/2026-12-01T11-36-30-034Z`）。
-- AC-02 PASS：`GET / PATCH /profile/me` 支持 `bio`（0–300 Unicode 码点）、`excludedTopicTags`（白名单上限 10）与 `topicTags`（上限 8）；独立懒加载 `/onboarding` 注册后进入且可跳过（沿用程序化几何 `UserAvatar`），设置页复用 `TopicTagPicker.vue`，`ComposeView` 无可用收件人时给出发现页引导且不新增陌生人直寄（Web 单测 + E2E `tests/e2e/ol-01-onboarding.spec.ts` 1440px/390px 零横向溢出与键盘可达通过）。
-- AC-03 PASS：会话鉴权与登录按 ≥15 分钟节流异步更新 `users.last_active_at`（失败捕获不阻塞请求，`onModuleDestroy` 回收）；单测 `activity-throttle.spec.ts`、集成 `encounters.spec.ts` / `profile.spec.ts` 与 `tests/contract/check-contract.ts` 确认全站公开与业务响应零泄露 `lastActiveAt` / 在线状态 / 回复率 / 排序分。
-- AC-04 PASS：`PostcardReader.listReplyHealthMetrics(userIds)` 仅聚合 `DELIVERED` 匿名收发计数、不读正文；两阶段纯函数匹配引擎覆盖 14 天活跃边界、双向排除标签、Jaccard+交集权重（0.55）、`< 3` 收信样本贝叶斯先验 `0.5`（0.30）、活跃指数衰减（0.15）与确定性防过载轻扰动（`encounter-fields.spec.ts`、`encounter-pool.spec.ts`、`encounters.spec.ts` 通过）。
-- AC-05 PASS：`pnpm check:test-focus` PASS（232 文件，0 禁用标记）；`VERIFY_TASK=OL-01 E2E_TASK=OL-01 pnpm verify` **11/11 PASS**（exit 0；API 单元 70 文件 / 485 用例、Web 单元 45 / 328、集成 57 / 480、契约 94 路径、架构 6/6、E2E 83/83、smoke 32/32）；经用户 2026-12-01 按实测批准上调 `jsTotalKb: 820 -> 830 KB`（`entryKb: 160` / `cssTotalKb: 120` 不动），`pnpm report:web-bundle` 实测 entry **134.6** / JS **825.0** / CSS **116.6** KB；证据 `artifacts/verification/OL-01/verify/2026-12-01T11-37-17-515Z`。
-- 遗留与下一步：Web JS 余量 `5.0 KB`（CSS 余量 `3.4 KB`），后续票据需继续关注懒加载体积；`pnpm test:visual` 未运行（不进 verify）。等待新的任务指令。
+- 范围：按 `tasks/passages-3/02-escrow-first-letter-and-diary-pairing.md`、`specs/09-shared-passage.md`（PASSAGE-14.3）、`specs/05-postcards-delivery.md`（POSTCARD-10）、`specs/11-memories.md`（MEMORY-02）与 `docs/adr/0013-passage-escrow-and-lifecycle-split.md` 完成共途 3.0 首信托管与双城日记配对闭环（完整归档 `tasks/archive/PASS3-02.md`）：
+  - 新增无环叶子模块 `PostcardEscrowModule`（仅依赖 `DeliveryPolicy`、`ProfileReader` 与自有 `PostcardEscrowRepository`，登记进 `tests/architecture/check-boundaries.mjs`），新增可空唯一外键 `postcard_drafts.escrowed_invitation_id` 与 `diary_pages` 左右单列唯一约束，并完整保留回合链共享能力及两条手写 partial unique index。
+  - 故事 / 相遇 / 续程邀请支持可选 `firstLetterBody`（1–2000 Unicode 码点、拒绝全空白），托管期间锁定草稿（409 `DRAFT_ESCROWED`）、`InvitationDto` 仅暴露 `hasEscrowedLetter` 布尔标识且零正文泄露；撤回 / 拒绝 / 过期（含 Worker 定时扫描）退回草稿箱；接受时从接受时刻按城市距离计算 ETA 投递（豁免 24h 配额，缺城市平滑降级）；`ComposeView` 默认绑定待回复来信（`ONGOING` 可切换）、Worker 错身 `(sent_at ASC, id ASC)` 保底配对及对称 `RESTRICTED` 拦截全部落地。
+- 验收与实测（AC-01～AC-05 全 PASS）：
+  - `pnpm check:test-focus` → PASS（237 文件，0 禁用标记）；`pnpm verify:migrations` → PASS（44/44 迁移全量重放、0 schema diff、0 restore mismatch；证据 `artifacts/verification/MEM2-12/migration/2026-12-01T13-39-09-943Z`）。
+  - `VERIFY_TASK=PASS3-02 E2E_TASK=PASS3-02 pnpm verify` → **11/11 PASS**（证据 `artifacts/verification/PASS3-02/verify/2026-12-01T13-42-39-262Z`）：lint 0 warnings、typecheck、build、check:web-bundle（entry `134.8 / 160 KB`、JS `830 / 830 KB`、CSS `116.7 / 120 KB`）、check:web-css、unit（API 72/496、Web 46/343）、integration（58/488）、contract（94 路径）、architecture（6/6）、E2E（84/84）、smoke（32/32）。
 
-## 1. 上一任务：PASS3-01 共途类型（ONE_OFF / ONGOING）、手动完成、提前结束与个人收纳（DONE，2026-12-01）
+## 1. 历史归档索引
 
-- 范围与结果：按 `tasks/passages-3/01-types-completion-and-archive-split.md` 完成共途 3.0 首张切片（完整归档 `tasks/archive/PASS3-01.md`）；`VERIFY_TASK=PASS3-01 E2E_TASK=PASS3-01 pnpm verify` 11/11 PASS（构建 entry 134.2 / JS 818.3 / CSS 116.5 KB，预算 160 / 820 / 120 KB），`pnpm verify:migrations` 42/42 PASS；证据 `artifacts/verification/PASS3-01/verify/2026-12-01T08-08-48-202Z`。更早任务 `NOTEBOOK-HOME-REDESIGN`、`NOTEBOOK-BINDING`、`PASSAGES-COVER` 与 `UI-TW-03` 见历史记录。
+- 近期已完成：`PASS3-02`（`tasks/archive/PASS3-02.md`）、`OL-01`（`tasks/archive/OL-01.md`）、`PASS3-01`（`tasks/archive/PASS3-01.md`）；更早 `NOTEBOOK-HOME-REDESIGN`、`NOTEBOOK-BINDING`、`PASSAGES-COVER` 与 `UI-TW-03` 同见 `tasks/archive/`。
 
 ## 2. 本文件的职责
 

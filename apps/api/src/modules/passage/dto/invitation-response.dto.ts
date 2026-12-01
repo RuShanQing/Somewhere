@@ -54,6 +54,11 @@ export class InvitationDto {
   @ApiProperty({ description: '共同主题；不包含信件正文' })
   topic!: string;
 
+  @ApiProperty({
+    description: '是否附带托管首封明信片；接受前绝不返回正文或摘要',
+  })
+  hasEscrowedLetter!: boolean;
+
   @ApiPropertyOptional({
     type: () => InvitationStoryDto,
     nullable: true,

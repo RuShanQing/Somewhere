@@ -32,4 +32,12 @@ describe('认证错误文案', () => {
   it('非 API 错误统一提示网络问题', () => {
     expect(toFriendlyAuthMessage(new Error('boom'))).toContain('网络');
   });
+
+  it('DRAFT_ESCROWED 与 firstLetterBody 校验均有清晰中文提示', () => {
+    expect(toFriendlyAuthMessage(new ApiError('DRAFT_ESCROWED', 409, 'escrowed'))).toContain('托管');
+    const msg = toFriendlyAuthMessage(
+      new ApiError('VALIDATION_ERROR', 422, 'invalid', 'req_2', ['firstLetterBody:blank']),
+    );
+    expect(msg).toContain('首封明信片正文');
+  });
 });

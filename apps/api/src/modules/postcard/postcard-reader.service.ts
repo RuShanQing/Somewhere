@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { City, Postcard } from '@prisma/client';
 import { AccountService } from '../auth/account.service';
 import { CityService } from '../profile/city.service';
+import { isValidDiaryPostcardPair } from './domain/diary-pair';
 import {
   canReadPostcardBody,
   canTreasurePostcard,
@@ -54,23 +55,19 @@ export interface TreasurablePostcardRecord {
   body: string;
 }
 
+export interface DiaryPairSideCandidate {
+  id: string;
+  status: DiaryPostcardStatus;
+  passageId: string | null;
+  senderId: string;
+  receiverId: string;
+  replyToPostcardId: string | null;
+  sentAt: Date;
+}
+
 export interface DiaryPairCandidate {
-  left: {
-    id: string;
-    status: DiaryPostcardStatus;
-    passageId: string | null;
-    senderId: string;
-    receiverId: string;
-    replyToPostcardId: string | null;
-  };
-  right: {
-    id: string;
-    status: DiaryPostcardStatus;
-    passageId: string | null;
-    senderId: string;
-    receiverId: string;
-    replyToPostcardId: string | null;
-  };
+  left: DiaryPairSideCandidate;
+  right: DiaryPairSideCandidate;
 }
 
 /** OL-01：匿名回复健康度统计，仅含聚合计数与比率，绝不含明信片正文或单封元数据，仅服务端排序使用。 */
@@ -162,8 +159,11 @@ export class PostcardReader {
     return this.postcards.listTimelineFactsByPassage(passageId);
   }
 
-  async listDiaryCandidates(limit: number): Promise<DiaryPairCandidate[]> {
-    const replies = await this.postcards.listDeliveredReplies(limit);
+  async listDiaryCandidates(
+    limit: number,
+    excludeRightIds: readonly string[] = [],
+  ): Promise<DiaryPairCandidate[]> {
+    const replies = await this.postcards.listDeliveredReplies(limit, excludeRightIds);
     if (replies.length === 0) {
       return [];
     }
@@ -188,6 +188,15 @@ export class PostcardReader {
       });
     }
     return candidates;
+  }
+
+  /** PASS3-02：返回尚未被日记页占用、且未引用其他信件的已送达共途信，供错身配对使用。 */
+  async listCrossingDiaryCandidates(
+    limit: number,
+    excludePostcardIds: readonly string[] = [],
+  ): Promise<DiaryPairSideCandidate[]> {
+    const rows = await this.postcards.listDeliveredCrossingPool(limit, excludePostcardIds);
+    return rows.map((row) => this.toCandidate(row));
   }
 
   /**
@@ -309,24 +318,10 @@ export class PostcardReader {
   }
 
   private isPair(left: Postcard, right: Postcard): boolean {
-    if (left.status !== 'DELIVERED' || right.status !== 'DELIVERED') {
-      return false;
-    }
-    if (!left.passageId || left.passageId !== right.passageId) {
-      return false;
-    }
-    if (right.replyToPostcardId !== left.id) {
-      return false;
-    }
-    if (left.senderId === right.senderId) {
-      return false;
-    }
-    return (
-      left.receiverId === right.senderId && right.receiverId === left.senderId
-    );
+    return isValidDiaryPostcardPair(left, right);
   }
 
-  private toCandidate(postcard: Postcard): DiaryPairCandidate['left'] {
+  private toCandidate(postcard: Postcard): DiaryPairSideCandidate {
     return {
       id: postcard.id,
       status: postcard.status,
@@ -334,6 +329,7 @@ export class PostcardReader {
       senderId: postcard.senderId,
       receiverId: postcard.receiverId,
       replyToPostcardId: postcard.replyToPostcardId,
+      sentAt: postcard.sentAt,
     };
   }
 

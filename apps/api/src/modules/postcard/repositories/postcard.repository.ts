@@ -109,11 +109,59 @@ export class PostcardRepository {
   }
 
   /** TASK-013：已送达的回信，按送达时间稳定排序，供日记生成扫描。 */
-  async listDeliveredReplies(limit: number): Promise<Postcard[]> {
+  async listDeliveredReplies(
+    limit: number,
+    excludeRightIds: readonly string[] = [],
+  ): Promise<Postcard[]> {
     return this.prisma.postcard.findMany({
-      where: { replyToPostcardId: { not: null }, status: 'DELIVERED' },
+      where: {
+        replyToPostcardId: { not: null },
+        status: 'DELIVERED',
+        ...(excludeRightIds.length > 0 ? { id: { notIn: [...excludeRightIds] } } : {}),
+      },
       orderBy: [{ deliveredAt: 'asc' }, { id: 'asc' }],
       take: limit,
+    });
+  }
+
+  /**
+   * PASS3-02：收集仍有双向未引用已送达信件的共途候选池，供错身日记配对使用。
+   * 仅限 `reply_to_postcard_id IS NULL` 且排除已在日记成页中占用的明信片 ID。
+   */
+  async listDeliveredCrossingPool(
+    passageLimit: number,
+    excludeIds: readonly string[] = [],
+  ): Promise<Postcard[]> {
+    const excludeClause =
+      excludeIds.length > 0
+        ? Prisma.sql`AND "id" NOT IN (${Prisma.join(
+            excludeIds.map((id) => Prisma.sql`${id}::uuid`),
+          )})`
+        : Prisma.empty;
+    const passages = await this.prisma.$queryRaw<Array<{ passage_id: string }>>(Prisma.sql`
+      SELECT "passage_id"::text AS passage_id
+      FROM "postcards"
+      WHERE "status" = 'DELIVERED'::"PostcardStatus"
+        AND "passage_id" IS NOT NULL
+        AND "reply_to_postcard_id" IS NULL
+        ${excludeClause}
+      GROUP BY "passage_id"
+      HAVING COUNT(DISTINCT "sender_id") >= 2
+      ORDER BY MIN("delivered_at") ASC, "passage_id" ASC
+      LIMIT ${passageLimit}
+    `);
+    if (passages.length === 0) {
+      return [];
+    }
+    const passageIds = passages.map((row) => row.passage_id);
+    return this.prisma.postcard.findMany({
+      where: {
+        status: 'DELIVERED',
+        passageId: { in: passageIds },
+        replyToPostcardId: null,
+        ...(excludeIds.length > 0 ? { id: { notIn: [...excludeIds] } } : {}),
+      },
+      orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     });
   }
 
@@ -299,6 +347,9 @@ export class PostcardRepository {
             return { postcard: existing, created: false };
           }
         }
+        if (draft.escrowedInvitationId !== null) {
+          throw AppError.draftEscrowed();
+        }
 
         if (input.idempotencyKey) {
           const existing = await tx.postcard.findFirst({
@@ -333,7 +384,12 @@ export class PostcardRepository {
         });
 
         const claimed = await tx.postcardDraft.updateMany({
-          where: { id: input.draftId, ownerId: input.ownerId, sentPostcardId: null },
+          where: {
+            id: input.draftId,
+            ownerId: input.ownerId,
+            sentPostcardId: null,
+            escrowedInvitationId: null,
+          },
           data: { sentPostcardId: postcard.id },
         });
         if (claimed.count !== 1) {

@@ -83,16 +83,25 @@ export class MemoryRepository {
     return this.prisma.diaryPage.findUnique({ where: { id } });
   }
 
-  /** 已经成页的回信 ID；用于生成前跳过重复候选。 */
-  async listDiaryPageReplyIds(replyIds: string[]): Promise<Set<string>> {
-    if (replyIds.length === 0) {
-      return new Set();
-    }
+  /** 已经成页日记占用的全部左右明信片 ID；用于显式回信与错身配对去重。 */
+  async listPairedPostcardIds(): Promise<{
+    leftIds: Set<string>;
+    rightIds: Set<string>;
+    allIds: Set<string>;
+  }> {
     const rows = await this.prisma.diaryPage.findMany({
-      where: { postcardRightId: { in: replyIds } },
-      select: { postcardRightId: true },
+      select: { postcardLeftId: true, postcardRightId: true },
     });
-    return new Set(rows.map((row) => row.postcardRightId));
+    const leftIds = new Set<string>();
+    const rightIds = new Set<string>();
+    const allIds = new Set<string>();
+    for (const row of rows) {
+      leftIds.add(row.postcardLeftId);
+      rightIds.add(row.postcardRightId);
+      allIds.add(row.postcardLeftId);
+      allIds.add(row.postcardRightId);
+    }
+    return { leftIds, rightIds, allIds };
   }
 
   async createDiaryPages(

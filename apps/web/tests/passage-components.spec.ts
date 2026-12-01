@@ -85,6 +85,7 @@ function makeInvitation(overrides: Partial<Invitation> = {}): Invitation {
     createdAt: '2026-11-01T00:00:00.000Z',
     expiresAt: '2026-11-08T00:00:00.000Z',
     passageId: null,
+    hasEscrowedLetter: false,
     ...overrides,
   };
 }
@@ -404,6 +405,140 @@ describe('PASS3-01 前端组件行为', () => {
       counterpartId: 'u-9',
       topic: '交换秋日',
       kind: 'ONGOING',
+    });
+  });
+});
+
+describe('PASS3-02 首封明信片托管前端行为', () => {
+  it('InvitationDrawer 在 hasEscrowedLetter 为真时显示中性托管提示，绝不渲染任何正文', async () => {
+    const router = await createTestRouter('/passages');
+    const wrapper = mount(InvitationDrawer, {
+      props: {
+        incoming: [
+          makeInvitation({
+            id: 'i-in',
+            topic: '带首封信的邀请',
+            hasEscrowedLetter: true,
+          }),
+        ],
+        outgoing: [
+          makeInvitation({
+            id: 'i-out',
+            direction: 'OUTGOING',
+            topic: '我发出的带首封信邀请',
+            hasEscrowedLetter: true,
+          }),
+        ],
+        closed: [],
+        isLoading: false,
+        isClosedLoading: false,
+        loadError: null,
+        closedError: null,
+        actionError: null,
+        busyId: null,
+      },
+      global: { plugins: [router] },
+    });
+
+    expect(wrapper.text()).toContain('对方已附首封明信片，接受后寄出');
+    expect(wrapper.text()).toContain('已附托管首封信');
+    wrapper.unmount();
+  });
+
+  it('三个邀请表单均支持可选首封明信片输入、校验与提交 firstLetterBody', async () => {
+    // 1. 故事邀请（含空白校验与正常提交）
+    const storyRouter = await createTestRouter('/passages/invite/story-1');
+    apiMocks.storyDetail.mockResolvedValue({
+      id: 'story-1',
+      title: '雨夜书店',
+      body: '窗外下着雨',
+      topicTags: ['雨天'],
+      city: { id: 'c-1', name: '里斯本', countryCode: 'PT' },
+      authorNickname: '作者',
+      acceptsPassageInvites: true,
+      publishedAt: '2026-11-01T00:00:00.000Z',
+    });
+    apiMocks.createInvitation.mockResolvedValue(
+      makeInvitation({ kind: 'ONE_OFF', hasEscrowedLetter: true }),
+    );
+
+    const inviteWrapper = mount(InviteView, { global: { plugins: [storyRouter] } });
+    await flushPromises();
+    await inviteWrapper.get('#invitation-first-letter').setValue('   ');
+    await inviteWrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(apiMocks.createInvitation).not.toHaveBeenCalled();
+    expect(inviteWrapper.text()).toContain('首封明信片');
+
+    await inviteWrapper.get('#invitation-first-letter').setValue(' 故事里附带的托管首封信 ');
+    await inviteWrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(apiMocks.createInvitation).toHaveBeenCalledWith({
+      storyId: 'story-1',
+      topic: '雨天',
+      kind: 'ONE_OFF',
+      firstLetterBody: '故事里附带的托管首封信',
+    });
+
+    // 2. 续程邀请
+    const contRouter = await createTestRouter('/passages/p-done/continue');
+    apiMocks.passageDetail.mockResolvedValue(
+      makePassage({ id: 'p-done', topic: '旧主题', progressStatus: 'COMPLETED' }),
+    );
+    apiMocks.continuePassage.mockResolvedValue(
+      makeInvitation({ kind: 'ONE_OFF', hasEscrowedLetter: true }),
+    );
+
+    const contWrapper = mount(ContinuePassageView, { global: { plugins: [contRouter] } });
+    await flushPromises();
+    await contWrapper.get('#continuation-first-letter').setValue('下一程的托管首封信');
+    await contWrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(apiMocks.continuePassage).toHaveBeenCalledWith('p-done', {
+      topic: '旧主题',
+      kind: 'ONE_OFF',
+      firstLetterBody: '下一程的托管首封信',
+    });
+
+    // 3. 相遇邀请
+    const encRouter = await createTestRouter('/discover/encounters');
+    apiMocks.encountersDaily.mockResolvedValue({
+      active: true,
+      cards: [
+        {
+          userId: 'u-9',
+          nickname: '相遇旅人',
+          city: { id: 'c-2', name: '京都', countryCode: 'JP' },
+          languages: ['zh'],
+          topicTags: ['写作'],
+          avatar: null,
+        },
+      ],
+    });
+    apiMocks.createEncounterInvitation.mockResolvedValue({
+      id: 'inv-e1',
+      state: 'PENDING',
+      expiresAt: '2026-11-08T00:00:00.000Z',
+    });
+
+    const encWrapper = mount(EncountersView, { global: { plugins: [encRouter] } });
+    await flushPromises();
+    await encWrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === '发起共途邀请')!
+      .trigger('click');
+    await encWrapper.get('#topic-u-9').setValue('相遇交换');
+    await encWrapper.get('#first-letter-u-9').setValue('相遇卡片上的托管首封信');
+    await encWrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === '发出邀请')!
+      .trigger('click');
+    await flushPromises();
+    expect(apiMocks.createEncounterInvitation).toHaveBeenCalledWith({
+      counterpartId: 'u-9',
+      topic: '相遇交换',
+      kind: 'ONE_OFF',
+      firstLetterBody: '相遇卡片上的托管首封信',
     });
   });
 });

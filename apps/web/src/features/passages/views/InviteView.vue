@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { api, type PassageKind, type PublicStoryDetail } from '../../../shared/api/client';
+import { api, type PublicStoryDetail } from '../../../shared/api/client';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
+import FirstLetterEscrowField, {
+  useEscrowInviteForm,
+} from '../../../shared/ui/FirstLetterEscrowField.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import PassageKindField from '../../../shared/ui/PassageKindField.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
@@ -16,12 +19,20 @@ const storyId = computed(() =>
 const story = ref<PublicStoryDetail | null>(null);
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
-const isSubmitting = ref(false);
-const formError = ref<string | null>(null);
-const formSuccess = ref<string | null>(null);
-const form = reactive<{ topic: string; kind: PassageKind }>({ topic: '', kind: 'ONE_OFF' });
 
-const topicLength = computed(() => Array.from(form.topic.trim()).length);
+const { form, isSubmitting, formError, formSuccess, topicLength, submit } = useEscrowInviteForm(
+  '请先写下一个共同主题。',
+  toFriendlyInvitationMessage,
+  async (payload) => {
+    if (!story.value) return '';
+    await api.createInvitation({ storyId: story.value.id, ...payload });
+    return `邀请已发出，${
+      payload.firstLetterBody
+        ? '首封明信片已托管，接受后寄出。'
+        : '等待对方回应。对方接受后才会开始共途。'
+    }`;
+  },
+);
 
 async function load(): Promise<void> {
   isLoading.value = true;
@@ -37,33 +48,6 @@ async function load(): Promise<void> {
     loadError.value = toFriendlyInvitationMessage(error);
   } finally {
     isLoading.value = false;
-  }
-}
-
-async function submit(): Promise<void> {
-  if (isSubmitting.value || !story.value) {
-    return;
-  }
-  formError.value = null;
-  formSuccess.value = null;
-  const topic = form.topic.trim();
-  if (topic.length === 0) {
-    formError.value = '请先写下一个共同主题。';
-    return;
-  }
-  if (Array.from(topic).length > 80) {
-    formError.value = '共同主题最多 80 个字符。';
-    return;
-  }
-
-  isSubmitting.value = true;
-  try {
-    await api.createInvitation({ storyId: story.value.id, topic, kind: form.kind });
-    formSuccess.value = '邀请已发出，等待对方回应。对方接受后才会开始共途。';
-  } catch (error) {
-    formError.value = toFriendlyInvitationMessage(error);
-  } finally {
-    isSubmitting.value = false;
   }
 }
 
@@ -140,6 +124,12 @@ onMounted(load);
         <PassageKindField
           v-model="form.kind"
           name="story-invite-kind"
+          :disabled="isSubmitting || formSuccess !== null"
+        />
+
+        <FirstLetterEscrowField
+          id="invitation-first-letter"
+          v-model="form.firstLetterBody"
           :disabled="isSubmitting || formSuccess !== null"
         />
 

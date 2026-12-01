@@ -5,6 +5,7 @@ import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { AccountService } from '../auth/account.service';
 import { DeliveryPolicy } from '../delivery/delivery-policy.service';
+import { PassageInvitationService } from '../passage/passage-invitation.service';
 import { PassageReader } from '../passage/passage-reader.service';
 import { PenpalReader } from '../penpal/penpal-reader.service';
 import { BlockPolicy } from '../safety/block-policy.service';
@@ -63,6 +64,7 @@ export class PostcardService {
     private readonly cities: CityService,
     private readonly delivery: DeliveryPolicy,
     private readonly passages: PassageReader,
+    private readonly invitations: PassageInvitationService,
     private readonly penpals: PenpalReader,
     private readonly blocks: BlockPolicy,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -243,7 +245,10 @@ export class PostcardService {
     if (input.body === undefined && input.recipientId === undefined) {
       throw AppError.validation(['body:empty']);
     }
-    const draft = await this.findOwnedUnsentDraft(user, id);
+    const draft = await this.ensureEditableDraft(
+      user,
+      await this.findOwnedUnsentDraft(user, id),
+    );
     const body = input.body === undefined ? undefined : this.requireValidBody(input.body);
 
     if (
@@ -282,14 +287,33 @@ export class PostcardService {
       ...(nextRecipientId !== undefined ? { recipientId: nextRecipientId } : {}),
     });
     if (!updated) {
+      const current = await this.drafts.findById(id);
+      if (
+        current &&
+        current.ownerId === user.id &&
+        current.sentPostcardId === null &&
+        current.escrowedInvitationId !== null
+      ) {
+        throw AppError.draftEscrowed();
+      }
       throw AppError.resourceNotAccessible();
     }
     return this.getDraft(user, id);
   }
 
   async deleteDraft(user: AuthenticatedUser, id: string): Promise<void> {
+    await this.ensureEditableDraft(user, await this.findOwnedUnsentDraft(user, id));
     const deleted = await this.drafts.deleteUnsent(id, user.id);
     if (!deleted) {
+      const current = await this.drafts.findById(id);
+      if (
+        current &&
+        current.ownerId === user.id &&
+        current.sentPostcardId === null &&
+        current.escrowedInvitationId !== null
+      ) {
+        throw AppError.draftEscrowed();
+      }
       throw AppError.resourceNotAccessible();
     }
   }
@@ -300,7 +324,7 @@ export class PostcardService {
     rawIdempotencyKey: string | undefined,
   ): Promise<SendPostcardResponseDto> {
     const idempotencyKey = this.parseIdempotencyKey(rawIdempotencyKey);
-    const draft = await this.findOwnedDraft(user, draftId);
+    let draft = await this.findOwnedDraft(user, draftId);
 
     if (draft.sentPostcardId) {
       const existing = await this.postcards.findById(draft.sentPostcardId);
@@ -308,6 +332,7 @@ export class PostcardService {
         return this.toSendResponse(existing);
       }
     }
+    draft = await this.ensureEditableDraft(user, draft);
 
     const body = this.requireValidBody(draft.body);
 
@@ -629,6 +654,22 @@ export class PostcardService {
     return draft;
   }
 
+  private async ensureEditableDraft(
+    user: AuthenticatedUser,
+    draft: PostcardDraft,
+  ): Promise<PostcardDraft> {
+    if (draft.escrowedInvitationId === null) {
+      return draft;
+    }
+    const released = await this.invitations.releaseIfExpiredOrEnded(
+      draft.escrowedInvitationId,
+    );
+    if (!released) {
+      throw AppError.draftEscrowed();
+    }
+    return this.findOwnedUnsentDraft(user, draft.id);
+  }
+
   private async findOwnedUnsentDraft(
     user: AuthenticatedUser,
     id: string,
@@ -696,12 +737,17 @@ export class PostcardService {
       body: draft.body,
       passageId: draft.passageId,
       replyToPostcardId: draft.replyToPostcardId,
+      isEscrowed: draft.escrowedInvitationId !== null,
       updatedAt: draft.updatedAt.toISOString(),
     };
   }
 
   private toDraftSummary(draft: PostcardDraft): DraftSummaryDto {
-    return { id: draft.id, updatedAt: draft.updatedAt.toISOString() };
+    return {
+      id: draft.id,
+      isEscrowed: draft.escrowedInvitationId !== null,
+      updatedAt: draft.updatedAt.toISOString(),
+    };
   }
 
   private toTransitSummary(id: string, deliverAt: Date): TransitSummaryDto {

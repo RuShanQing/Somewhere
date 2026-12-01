@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import {
   api,
   ApiError,
+  type JourneyTimeline,
   type PassageSummary,
   type PostcardDetail,
   type PostcardRecipient,
@@ -27,12 +28,15 @@ const draftId = ref<string | null>(
 const recipients = ref<PostcardRecipient[]>([]);
 const passage = ref<PassageSummary | null>(null);
 const replyTarget = ref<PostcardDetail | null>(null);
+const defaultReplyCandidate = ref<PostcardDetail | null>(null);
 const draftRecipientName = ref<string | null>(null);
 const recipientId = ref('');
 const body = ref('');
+const isEscrowed = ref(false);
 const isLoading = ref(true);
 const isSaving = ref(false);
 const isSending = ref(false);
+const isDeleting = ref(false);
 const isConfirming = ref(false);
 const loadError = ref<string | null>(null);
 const saveError = ref<string | null>(null);
@@ -44,6 +48,9 @@ const bodyTooLong = computed(() => bodyLength.value > BODY_MAX);
 const bodyIsEmpty = computed(() => bodyLength.value === 0);
 const canSubmit = computed(
   () => !bodyIsEmpty.value && !bodyTooLong.value && recipientId.value.length > 0,
+);
+const actionDisabled = computed(
+  () => isEscrowed.value || isSaving.value || isSending.value || isDeleting.value,
 );
 const recipientIsListed = computed(() =>
   recipients.value.some((recipient) => recipient.id === recipientId.value),
@@ -71,7 +78,7 @@ const {
   flush: flushSave,
   markClean,
 } = useDraftAutosave({
-  canSave: () => !isLoading.value && !bodyIsEmpty.value && !bodyTooLong.value,
+  canSave: () => !isLoading.value && !isEscrowed.value && !bodyIsEmpty.value && !bodyTooLong.value,
   getPayload: () => ({
     body: body.value,
     recipientId: recipientId.value === '' ? null : recipientId.value,
@@ -106,26 +113,48 @@ async function handleUnauthorized(error: unknown): Promise<boolean> {
 }
 
 function friendlyError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 401) {
-    void handleUnauthorized(error);
-  }
-  if (error instanceof ApiError && error.code === 'RATE_LIMITED') {
-    return error.message;
+  if (error instanceof ApiError) {
+    if (error.status === 401) void handleUnauthorized(error);
+    if (error.code === 'DRAFT_ESCROWED') {
+      isEscrowed.value = true;
+      isConfirming.value = false;
+    }
+    if (error.code === 'RATE_LIMITED') return error.message;
   }
   return toFriendlyAuthMessage(error);
+}
+
+async function findDefaultReplyTarget(pid: string, peerId: string): Promise<PostcardDetail | null> {
+  const ids: string[] = [];
+  for (let i = 0, cursor: string | null = null; i < 20; i += 1) {
+    const page: JourneyTimeline | null = await api
+      .passageTimeline?.(pid, { cursor, limit: 50 })
+      .catch(() => null);
+    if (!page) return null;
+    for (const ev of page.items) {
+      if (ev.kind === 'DELIVERED' && ev.relatedResource?.type === 'POSTCARD') {
+        ids.push(ev.relatedResource.id);
+      }
+    }
+    if (!page.nextCursor) break;
+    cursor = page.nextCursor;
+  }
+  for (const id of ids.reverse()) {
+    const d = await api.postcardDetail(id).catch(() => null);
+    if (d?.status === 'DELIVERED' && d.passageId === pid && d.sender.id === peerId && d.canReply) {
+      return d;
+    }
+  }
+  return null;
 }
 
 async function loadCompose(): Promise<void> {
   isLoading.value = true;
   loadError.value = null;
-  const queryPassageId =
-    typeof route.query.passageId === 'string' ? route.query.passageId : null;
-  const queryReplyToPostcardId =
-    typeof route.query.replyToPostcardId === 'string'
-      ? route.query.replyToPostcardId
-      : null;
-  let boundPassageId: string | null = queryPassageId;
-  let replyTargetId: string | null = queryReplyToPostcardId;
+  defaultReplyCandidate.value = null;
+  let boundPassageId = typeof route.query.passageId === 'string' ? route.query.passageId : null;
+  let replyTargetId =
+    typeof route.query.replyToPostcardId === 'string' ? route.query.replyToPostcardId : null;
 
   try {
     if (draftId.value) {
@@ -133,6 +162,7 @@ async function loadCompose(): Promise<void> {
       body.value = draft.body;
       recipientId.value = draft.recipient?.id ?? '';
       draftRecipientName.value = draft.recipient?.nickname ?? null;
+      isEscrowed.value = draft.isEscrowed;
       boundPassageId = draft.passageId ?? boundPassageId;
       replyTargetId = draft.replyToPostcardId ?? replyTargetId;
     }
@@ -140,7 +170,7 @@ async function loadCompose(): Promise<void> {
     if (replyTargetId) {
       const target = await api.postcardDetail(replyTargetId);
       if (!draftId.value && !target.canReply) {
-        loadError.value = '这封信现在不能回信，可能已经回过、已停泊或不属于共途。';
+        loadError.value = '这封信现在不能回信，可能已回过、已停泊或不属于共途。';
         return;
       }
       replyTarget.value = target;
@@ -152,6 +182,12 @@ async function loadCompose(): Promise<void> {
       recipients.value = await api.postcardRecipients(boundPassageId);
       if (!draftId.value) {
         recipientId.value = recipients.value[0]?.id ?? '';
+        if (!replyTarget.value && passage.value.permissions.canSend) {
+          defaultReplyCandidate.value = replyTarget.value = await findDefaultReplyTarget(
+            boundPassageId,
+            passage.value.counterpart.id,
+          );
+        }
       }
     } else {
       recipients.value = await api.postcardRecipients();
@@ -174,7 +210,7 @@ async function loadCompose(): Promise<void> {
 }
 
 async function saveDraft(): Promise<string | null> {
-  if (isSaving.value) {
+  if (isSaving.value || isEscrowed.value) {
     return draftId.value;
   }
   saveError.value = null;
@@ -204,7 +240,28 @@ async function saveDraft(): Promise<string | null> {
   }
 }
 
+async function deleteDraft(): Promise<void> {
+  if (!draftId.value || actionDisabled.value || !window.confirm('删除后无法恢复，确定删除？')) {
+    return;
+  }
+  isDeleting.value = true;
+  saveError.value = null;
+  sendError.value = null;
+  try {
+    await api.deletePostcardDraft(draftId.value);
+    markClean();
+    await router.push({ name: 'post-office' });
+  } catch (error) {
+    saveError.value = friendlyError(error);
+  } finally {
+    isDeleting.value = false;
+  }
+}
+
 function requestSend(): void {
+  if (isEscrowed.value) {
+    return;
+  }
   saveError.value = null;
   sendError.value = null;
   if (bodyIsEmpty.value) {
@@ -230,7 +287,7 @@ function newIdempotencyKey(): string {
 }
 
 async function confirmSend(): Promise<void> {
-  if (!canSubmit.value || isSending.value) {
+  if (!canSubmit.value || isSending.value || isEscrowed.value) {
     return;
   }
   isSending.value = true;
@@ -248,9 +305,6 @@ async function confirmSend(): Promise<void> {
       params: { id: result.postcardId },
     });
   } catch (error) {
-    if (await handleUnauthorized(error)) {
-      return;
-    }
     sendError.value = friendlyError(error);
     isConfirming.value = false;
   } finally {
@@ -258,10 +312,12 @@ async function confirmSend(): Promise<void> {
   }
 }
 
+function leaveBlocked(): boolean {
+  return !isEscrowed.value && hasUnsaved();
+}
+
 function handleBeforeUnload(event: BeforeUnloadEvent): void {
-  if (!hasUnsaved()) {
-    return;
-  }
+  if (!leaveBlocked()) return;
   event.preventDefault();
   event.returnValue = '';
 }
@@ -270,13 +326,7 @@ let removeLeaveGuard: (() => void) | null = null;
 
 onMounted(() => {
   removeLeaveGuard = router.beforeEach((to, from) => {
-    // 同一条 compose 路由下补上草稿 id 不算离开页面
-    if (to.name === 'compose' && from.name === 'compose') {
-      return true;
-    }
-    if (!hasUnsaved()) {
-      return true;
-    }
+    if ((to.name === 'compose' && from.name === 'compose') || !leaveBlocked()) return true;
     return window.confirm('这封草稿还有内容没有保存，确定离开吗？');
   });
 });
@@ -309,11 +359,36 @@ onBeforeUnmount(() => {
 
     <div v-else class="compose-workspace">
       <form class="section-card compose-form" novalidate @submit.prevent="requestSend">
+        <div
+          v-if="isEscrowed"
+          class="send-confirm"
+          role="status"
+          data-testid="compose-escrowed-banner"
+        >
+          <p class="send-confirm-title">
+            <span class="passage-status-badge">托管锁定中</span>
+            只读托管草稿
+          </p>
+          <p class="field-hint">接受后寄出，未接受退回。</p>
+        </div>
+
         <div v-if="passage" class="passage-compose-context">
-          <p v-if="replyTarget" class="form-success" role="status">
-            回复 {{ replyTarget.sender.nickname }} 的明信片
+          <p v-if="replyTarget" class="form-success" role="status" data-testid="compose-reply-banner">
+            正在回复 {{ replyTarget.sender.nickname }} 的明信片
           </p>
           <p class="form-success" role="status">这段共途 · {{ passage.topic }}</p>
+          <div
+            v-if="passage.kind === 'ONGOING' && !draftId && !route.query.replyToPostcardId && defaultReplyCandidate"
+            class="form-actions mt-2"
+          >
+            <button
+              class="button button-quiet"
+              type="button"
+              @click="replyTarget = replyTarget ? null : defaultReplyCandidate"
+            >
+              {{ replyTarget ? '另起一封新信' : '改回回复' }}
+            </button>
+          </div>
           <p class="field-hint">
             收件人由这段共途决定：{{ passage.counterpart.nickname }}。寄出后仍按双方城市距离计算到达时间。
           </p>
@@ -325,7 +400,7 @@ onBeforeUnmount(() => {
             id="compose-recipient"
             v-model="recipientId"
             name="recipient"
-            :disabled="Boolean(passage)"
+            :disabled="!!passage || isEscrowed"
             @change="scheduleSave"
           >
             <option value="">请选择收件人</option>
@@ -336,7 +411,7 @@ onBeforeUnmount(() => {
               v-if="recipientId && !recipientIsListed && draftRecipientName"
               :value="recipientId"
             >
-              {{ draftRecipientName }}（当前不可接信）
+              {{ `${draftRecipientName}（${isEscrowed ? '托管中' : '当前不可接信'}）` }}
             </option>
           </select>
           <p v-if="passage" class="field-hint">
@@ -347,7 +422,7 @@ onBeforeUnmount(() => {
             }}
           </p>
           <div
-            v-else-if="recipients.length === 0 && !draftRecipientName"
+            v-else-if="!isEscrowed && recipients.length === 0 && !draftRecipientName"
             class="send-confirm"
             data-testid="compose-empty-recipients"
           >
@@ -376,6 +451,7 @@ onBeforeUnmount(() => {
             v-model="body"
             name="body"
             rows="10"
+            :disabled="isEscrowed"
             aria-describedby="compose-body-hint"
             :aria-invalid="bodyTooLong ? 'true' : undefined"
             placeholder="写下此刻想寄给远方的话…"
@@ -388,7 +464,7 @@ onBeforeUnmount(() => {
             </p>
           </div>
           <p
-            v-if="bodyLength > 0"
+            v-if="bodyLength > 0 && !isEscrowed"
             class="autosave-status"
             :data-status="saveStatus"
             aria-live="polite"
@@ -413,12 +489,25 @@ onBeforeUnmount(() => {
           <button
             class="button button-quiet"
             type="button"
-            :disabled="isSaving || isSending"
+            :disabled="actionDisabled"
             @click="saveDraft"
           >
             {{ isSaving ? '正在保存…' : '保存草稿' }}
           </button>
-          <button class="button" type="submit" :disabled="!canSubmit || isSaving || isSending">
+          <button
+            v-if="draftId"
+            class="button button-quiet"
+            type="button"
+            :disabled="actionDisabled"
+            @click="deleteDraft"
+          >
+            删除草稿
+          </button>
+          <button
+            class="button"
+            type="submit"
+            :disabled="!canSubmit || actionDisabled"
+          >
             寄出这张明信片
           </button>
           <RouterLink

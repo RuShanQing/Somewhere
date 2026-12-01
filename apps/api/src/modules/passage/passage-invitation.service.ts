@@ -4,6 +4,7 @@ import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { ProfileReader, type MailProfile } from '../profile/profile-reader.service';
+import { PostcardEscrowService } from '../postcard/escrow/postcard-escrow.service';
 import { BlockPolicy } from '../safety/block-policy.service';
 import { ApprovedStoryReader } from '../story/approved-story-reader.service';
 import {
@@ -24,7 +25,10 @@ import type {
   InvitationListDto,
 } from './dto/invitation-response.dto';
 import type { PassageSummaryDto } from './dto/passage-response.dto';
-import { PassageInvitationRepository } from './repositories/passage-invitation.repository';
+import {
+  PassageInvitationRepository,
+  type CreateInvitationInput,
+} from './repositories/passage-invitation.repository';
 
 /** 已结束邀请的可读窗口；只影响读取，不改任何状态。 */
 const CLOSED_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -62,6 +66,7 @@ export class PassageInvitationService {
     private readonly stories: ApprovedStoryReader,
     private readonly passages: PassageService,
     private readonly passageRecords: PassageRepository,
+    private readonly escrow: PostcardEscrowService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -75,6 +80,7 @@ export class PassageInvitationService {
         topic.reason === 'blank' ? 'topic:blank' : 'topic:length',
       ]);
     }
+    const firstLetterBody = this.validateOptionalFirstLetter(input.firstLetterBody);
 
     const story = await this.stories.readInvitationTarget(input.storyId);
     const receiverProfile = story
@@ -121,6 +127,7 @@ export class PassageInvitationService {
       now,
       expiresAt,
       pendingPairKey: pairKey,
+      ...this.escrowHooks(user.id, story.authorId, firstLetterBody),
     });
 
     return this.toDto(
@@ -129,6 +136,7 @@ export class PassageInvitationService {
       new Map([[receiverProfile.userId, receiverProfile]]),
       new Map([[story.storyId, story.title]]),
       new Map(),
+      firstLetterBody !== null,
       now,
     );
   }
@@ -144,6 +152,7 @@ export class PassageInvitationService {
         topic.reason === 'blank' ? 'topic:blank' : 'topic:length',
       ]);
     }
+    const firstLetterBody = this.validateOptionalFirstLetter(input.firstLetterBody);
 
     const previous = await this.passageRecords.findForUser(previousPassageId, user.id);
     if (!previous) {
@@ -200,6 +209,7 @@ export class PassageInvitationService {
       expiresAt,
       pendingPairKey: pairKey,
       excludePassageId: previous.id,
+      ...this.escrowHooks(user.id, counterpart.userId, firstLetterBody),
     });
 
     return this.toDto(
@@ -208,6 +218,7 @@ export class PassageInvitationService {
       new Map([[counterpartProfile.userId, counterpartProfile]]),
       new Map(),
       new Map([[previous.id, previous.topic]]),
+      firstLetterBody !== null,
       now,
     );
   }
@@ -220,7 +231,7 @@ export class PassageInvitationService {
   async createEncounter(
     user: AuthenticatedUser,
     counterpartId: string,
-    input: { topic: string; kind?: PassageKind },
+    input: { topic: string; kind?: PassageKind; firstLetterBody?: string | null },
   ): Promise<InvitationDto> {
     const topic = validateInvitationTopic(input.topic);
     if (!topic.ok) {
@@ -228,6 +239,7 @@ export class PassageInvitationService {
         topic.reason === 'blank' ? 'topic:blank' : 'topic:length',
       ]);
     }
+    const firstLetterBody = this.validateOptionalFirstLetter(input.firstLetterBody);
     if (counterpartId === user.id) {
       throw AppError.validation(['counterpartId:self']);
     }
@@ -265,6 +277,7 @@ export class PassageInvitationService {
       now,
       expiresAt,
       pendingPairKey: pairKey,
+      ...this.escrowHooks(user.id, counterpartId, firstLetterBody),
     });
 
     return this.toDto(
@@ -273,6 +286,7 @@ export class PassageInvitationService {
       new Map<string, MailProfile>([[receiverProfile.userId, receiverProfile]]),
       new Map(),
       new Map(),
+      firstLetterBody !== null,
       now,
     );
   }
@@ -310,10 +324,11 @@ export class PassageInvitationService {
     const previousPassageIds = visible
       .map((row) => row.previousPassageId)
       .filter((id): id is string => Boolean(id));
-    const [profiles, storySummaries, previousTopics] = await Promise.all([
+    const [profiles, storySummaries, previousTopics, escrowedIds] = await Promise.all([
       this.profiles.findMailProfiles(counterpartIds),
       this.stories.findPublicSummaries(storyIds),
       this.passageRecords.findTopicsByIds(previousPassageIds),
+      this.escrow.findEscrowedInvitationIds(visible.map((row) => row.id)),
     ]);
     const profileById = new Map(
       profiles.map((profile) => [profile.userId, profile]),
@@ -327,10 +342,26 @@ export class PassageInvitationService {
 
     return {
       incoming: visibleIncoming.map((row) =>
-        this.toDto(row, user.id, profileById, titleById, previousTopicById, now),
+        this.toDto(
+          row,
+          user.id,
+          profileById,
+          titleById,
+          previousTopicById,
+          escrowedIds.has(row.id),
+          now,
+        ),
       ),
       outgoing: visibleOutgoing.map((row) =>
-        this.toDto(row, user.id, profileById, titleById, previousTopicById, now),
+        this.toDto(
+          row,
+          user.id,
+          profileById,
+          titleById,
+          previousTopicById,
+          escrowedIds.has(row.id),
+          now,
+        ),
       ),
     };
   }
@@ -344,7 +375,20 @@ export class PassageInvitationService {
       throw AppError.contactBlocked();
     }
 
-    const result = await this.invitations.accept(id, user.id, new Date());
+    const result = await this.invitations.accept(id, user.id, new Date(), {
+      onExpiredInTx: async (tx, invitationId) => {
+        await this.escrow.releaseEscrowedDraftsForInvitations(tx, [invitationId]);
+      },
+      onAcceptedInTx: async (tx, payload) => {
+        await this.escrow.dispatchOnPassageStart(tx, {
+          invitationId: payload.invitationId,
+          passageId: payload.passageId,
+          senderId: payload.initiatorId,
+          receiverId: payload.receiverId,
+          now: payload.now,
+        });
+      },
+    });
     switch (result.outcome) {
       case 'APPLIED':
         return this.passages.get(user, result.passage.id);
@@ -368,7 +412,11 @@ export class PassageInvitationService {
       throw AppError.resourceNotAccessible();
     }
 
-    const result = await this.invitations.decline(id, user.id, new Date());
+    const result = await this.invitations.decline(id, user.id, new Date(), {
+      onReleasedInTx: async (tx, invitationId) => {
+        await this.escrow.releaseEscrowedDraftsForInvitations(tx, [invitationId]);
+      },
+    });
     switch (result.outcome) {
       case 'APPLIED':
       case 'NOOP':
@@ -391,7 +439,11 @@ export class PassageInvitationService {
       throw AppError.resourceNotAccessible();
     }
 
-    const result = await this.invitations.cancel(id, user.id, new Date());
+    const result = await this.invitations.cancel(id, user.id, new Date(), {
+      onReleasedInTx: async (tx, invitationId) => {
+        await this.escrow.releaseEscrowedDraftsForInvitations(tx, [invitationId]);
+      },
+    });
     switch (result.outcome) {
       case 'APPLIED':
       case 'NOOP':
@@ -403,6 +455,60 @@ export class PassageInvitationService {
       case 'EXPIRED':
         throw AppError.invitationStateConflict('这段邀请已经过期');
     }
+  }
+
+  /** Worker 定期扫描调用：将已过期 PENDING 托管邀请翻转为 EXPIRED（清空 pending_pair_key）并退回草稿箱。 */
+  async releaseExpiredEscrowedInvitations(now = new Date()): Promise<number> {
+    const escrowedIds = await this.escrow.listEscrowedInvitationIds();
+    if (escrowedIds.length === 0) {
+      return 0;
+    }
+    return this.invitations.releaseExpiredOrEndedByIds(
+      escrowedIds,
+      now,
+      (tx, matchedIds) => this.escrow.releaseEscrowedDraftsForInvitations(tx, matchedIds),
+    );
+  }
+
+  /** 写路径懒释放：若托管关联的邀请已过期或已终态，则同步翻转并解绑草稿。 */
+  async releaseIfExpiredOrEnded(invitationId: string, now = new Date()): Promise<boolean> {
+    const released = await this.invitations.releaseExpiredOrEndedByIds(
+      [invitationId],
+      now,
+      (tx, matchedIds) => this.escrow.releaseEscrowedDraftsForInvitations(tx, matchedIds),
+    );
+    return released > 0;
+  }
+
+  private validateOptionalFirstLetter(raw: string | null | undefined): string | null {
+    if (raw === undefined || raw === null) {
+      return null;
+    }
+    return this.escrow.validateBody(raw);
+  }
+
+  private escrowHooks(
+    initiatorId: string,
+    receiverId: string,
+    firstLetterBody: string | null,
+  ): Pick<CreateInvitationInput, 'onExpiredInTx' | 'afterCreateInTx'> {
+    return {
+      onExpiredInTx: async (tx, expiredIds) => {
+        await this.escrow.releaseEscrowedDraftsForInvitations(tx, expiredIds);
+      },
+      ...(firstLetterBody !== null
+        ? {
+            afterCreateInTx: async (tx, created) => {
+              await this.escrow.createEscrowedDraft(tx, {
+                ownerId: initiatorId,
+                recipientId: receiverId,
+                invitationId: created.id,
+                body: firstLetterBody,
+              });
+            },
+          }
+        : {}),
+    };
   }
 
   private toCreateError(
@@ -455,6 +561,7 @@ export class PassageInvitationService {
     profileById: Map<string, MailProfile>,
     titleById: Map<string, string>,
     previousTopicById: Map<string, string>,
+    hasEscrowedLetter: boolean,
     now: Date,
   ): InvitationDto {
     const isIncoming = row.receiverId === viewerId;
@@ -471,6 +578,7 @@ export class PassageInvitationService {
       source: row.source,
       kind: row.kind,
       topic: row.topic,
+      hasEscrowedLetter,
       story:
         row.storyId && storyTitle !== undefined
           ? { id: row.storyId, title: storyTitle }

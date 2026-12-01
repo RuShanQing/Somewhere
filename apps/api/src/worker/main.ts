@@ -11,6 +11,7 @@ import { LiteratureSyncService } from '../modules/literature/sync/literature-syn
 import { MediaCleanupService } from '../modules/media/media-cleanup.service';
 import { MemoryService } from '../modules/memory/memory.service';
 import { NotificationService } from '../modules/notification/notification.service';
+import { PassageInvitationService } from '../modules/passage/passage-invitation.service';
 import { PostcardDeliveryService } from '../modules/postcard/postcard-delivery.service';
 
 async function bootstrap(): Promise<void> {
@@ -21,6 +22,7 @@ async function bootstrap(): Promise<void> {
   const memories = app.get(MemoryService);
   const mediaCleanup = app.get(MediaCleanupService);
   const notifications = app.get(NotificationService);
+  const invitations = app.get(PassageInvitationService);
   const literatureSync = app.get(LiteratureSyncService);
   const literatureRotation = app.get(LiteratureRotationService);
 
@@ -83,6 +85,21 @@ async function bootstrap(): Promise<void> {
         const message =
           error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
         logger.record({ level: 'error', msg: 'media_cleanup_failed', detail: message });
+      }
+      try {
+        // 定期扫描过期 PENDING 托管邀请：翻转 EXPIRED + 清空 pending_pair_key + 退回草稿箱。
+        const releasedEscrows = await invitations.releaseExpiredEscrowedInvitations();
+        if (releasedEscrows > 0) {
+          logger.record({
+            level: 'info',
+            msg: 'escrowed_invitations_expired_released',
+            count: releasedEscrows,
+          });
+        }
+      } catch (error) {
+        const message =
+          error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
+        logger.record({ level: 'error', msg: 'escrow_expiry_release_failed', detail: message });
       }
     } catch (error) {
       const message = error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';

@@ -27,6 +27,7 @@ const PUBLIC_MODULE_API = [
   /\/penpal-policy\.service$/,
   /\/penpal-reader\.service$/,
   /\/postcard-reader\.service$/,
+  /\/postcard-escrow\.service$/,
   /\/memory-reader\.service$/,
   /\/shared-space-reader\.service$/,
   /\/notebook-surprise-reader\.service$/,

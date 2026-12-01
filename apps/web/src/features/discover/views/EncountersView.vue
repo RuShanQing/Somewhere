@@ -4,6 +4,9 @@ import { useRouter } from 'vue-router';
 import { api, ApiError, type DailyEncounters, type PassageKind } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import DiscoverNav from '../../../shared/ui/DiscoverNav.vue';
+import FirstLetterEscrowField, {
+  parseOptionalFirstLetter,
+} from '../../../shared/ui/FirstLetterEscrowField.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import PassageKindField from '../../../shared/ui/PassageKindField.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
@@ -15,6 +18,7 @@ const loadError = ref<string | null>(null);
 const invitingId = ref<string | null>(null);
 const topic = ref('');
 const kind = ref<PassageKind>('ONE_OFF');
+const firstLetterBody = ref('');
 const submitError = ref<string | null>(null);
 const notice = ref<string | null>(null);
 const isSubmitting = ref(false);
@@ -41,23 +45,26 @@ async function load(): Promise<void> {
   }
 }
 
-function startInvite(userId: string): void {
-  invitingId.value = userId;
+function resetInvite(id: string | null = null): void {
+  invitingId.value = id;
   topic.value = '';
   kind.value = 'ONE_OFF';
+  firstLetterBody.value = '';
   submitError.value = null;
-  notice.value = null;
 }
 
-function cancelInvite(): void {
-  invitingId.value = null;
-  topic.value = '';
-  kind.value = 'ONE_OFF';
-  submitError.value = null;
+function startInvite(userId: string): void {
+  resetInvite(userId);
+  notice.value = null;
 }
 
 async function submitInvite(userId: string): Promise<void> {
   if (isSubmitting.value) {
+    return;
+  }
+  const firstLetter = parseOptionalFirstLetter(firstLetterBody.value);
+  if (!firstLetter.ok) {
+    submitError.value = firstLetter.message;
     return;
   }
   isSubmitting.value = true;
@@ -67,11 +74,12 @@ async function submitInvite(userId: string): Promise<void> {
       counterpartId: userId,
       topic: topic.value,
       kind: kind.value,
+      ...(firstLetter.value ? { firstLetterBody: firstLetter.value } : {}),
     });
-    notice.value = '邀请已发出。对方接受后，你们会开始一段共途。';
-    invitingId.value = null;
-    topic.value = '';
-    kind.value = 'ONE_OFF';
+    notice.value = firstLetter.value
+      ? '邀请已发出，首封明信片已锁定托管，接受后寄出。'
+      : '邀请已发出。对方接受后，你们会开始一段共途。';
+    resetInvite();
     await load();
   } catch (error) {
     submitError.value = toFriendlyAuthMessage(error);
@@ -139,12 +147,17 @@ onMounted(load);
               :name="`encounter-kind-${card.userId}`"
               :disabled="isSubmitting"
             />
+            <FirstLetterEscrowField
+              :id="`first-letter-${card.userId}`"
+              v-model="firstLetterBody"
+              :disabled="isSubmitting"
+            />
             <p v-if="submitError" class="form-alert" role="alert">{{ submitError }}</p>
             <div class="form-actions">
               <button class="button" type="button" :disabled="isSubmitting" @click="submitInvite(card.userId)">
                 {{ isSubmitting ? '正在发出…' : '发出邀请' }}
               </button>
-              <button class="button button-quiet" type="button" @click="cancelInvite">取消</button>
+              <button class="button button-quiet" type="button" @click="resetInvite()">取消</button>
             </div>
           </div>
           <button v-else class="button button-quiet" type="button" @click="startInvite(card.userId)">

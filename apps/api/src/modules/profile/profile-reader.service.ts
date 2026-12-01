@@ -5,6 +5,13 @@ import { defaultAvatarFor, type AvatarComposition } from './domain/avatar';
 import type { CitySummary } from './profile.types';
 import { ProfileRepository, type ProfileWithCity } from './repositories/profile.repository';
 
+/** 投递距离计算所需的最小城市坐标；仅后端服务内部使用，绝不进入 HTTP DTO。 */
+export interface DeliveryCityPoint {
+  id: string;
+  centroidLat: number;
+  centroidLon: number;
+}
+
 /** 投递需要的最小资料：昵称、城市与接信状态；绝不包含邮箱。 */
 export interface MailProfile {
   userId: string;
@@ -50,6 +57,35 @@ export class ProfileReader {
   async findMailProfile(userId: string): Promise<MailProfile | null> {
     const profiles = await this.findMailProfiles([userId]);
     return profiles[0] ?? null;
+  }
+
+  /**
+   * 仅返回投递 ETA 计算所需的城市坐标快照（未设置城市则为 null）。
+   * 坐标仅用于服务端距离计算，绝不序列化进外部响应。
+   */
+  async findDeliverySnapshots(userIds: string[]): Promise<Map<string, DeliveryCityPoint | null>> {
+    const uniqueIds = Array.from(new Set(userIds));
+    const result = new Map<string, DeliveryCityPoint | null>();
+    for (const userId of uniqueIds) {
+      result.set(userId, null);
+    }
+    if (uniqueIds.length === 0) {
+      return result;
+    }
+    const profiles = await this.profiles.findManyByUserIds(uniqueIds);
+    for (const profile of profiles) {
+      result.set(
+        profile.userId,
+        profile.city
+          ? {
+              id: profile.city.id,
+              centroidLat: profile.city.centroidLat,
+              centroidLon: profile.city.centroidLon,
+            }
+          : null,
+      );
+    }
+    return result;
   }
 
   async findMailProfiles(userIds: string[]): Promise<MailProfile[]> {

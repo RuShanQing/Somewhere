@@ -314,6 +314,12 @@ try {
   if (/"body"\s*:/.test(summarySchema)) {
     fail('邮局摘要契约不能包含正文 body');
   }
+  const draftSummarySchema = JSON.stringify(
+    document.components?.schemas?.DraftSummaryDto ?? {},
+  );
+  if (!draftSummarySchema.includes('"isEscrowed"')) {
+    fail('DraftSummaryDto 缺少 isEscrowed 字段');
+  }
 
   const recipientSchema = JSON.stringify(
     document.components?.schemas?.RecipientResponseDto ?? {},
@@ -384,6 +390,9 @@ try {
   }
   if (!draftSchema.includes('"replyToPostcardId"')) {
     fail('草稿契约必须包含可空 replyToPostcardId，供回信上下文回显');
+  }
+  if (!draftSchema.includes('"isEscrowed"')) {
+    fail('草稿契约必须包含 isEscrowed，供前端识别托管锁定状态');
   }
 
   const createDraftSchema = JSON.stringify(
@@ -1205,6 +1214,9 @@ try {
   const invitationActionSchema = JSON.stringify(
     document.components?.schemas?.InvitationActionResponseDto ?? {},
   );
+  const encounterCreateSchema = JSON.stringify(
+    document.components?.schemas?.CreateEncounterInvitationDto ?? {},
+  );
   const invitationAll = `${invitationSchema}${invitationListSchema}${invitationStorySchema}${invitationCounterpartSchema}${invitationPreviousSchema}${invitationCreateSchema}${continuationCreateSchema}${invitationActionSchema}`;
 
   for (const field of [
@@ -1217,6 +1229,7 @@ try {
     '"previousPassage"',
     '"counterpart"',
     '"passageId"',
+    '"hasEscrowedLetter"',
   ]) {
     if (!invitationSchema.includes(field)) {
       fail(`InvitationDto 缺少 ${field}`);
@@ -1248,6 +1261,16 @@ try {
   }
   if (!invitationCreateSchema.includes('"storyId"') || !invitationCreateSchema.includes('"topic"')) {
     fail('CreateInvitationDto 缺少 storyId 或 topic');
+  }
+  if (
+    !invitationCreateSchema.includes('"firstLetterBody"') ||
+    !continuationCreateSchema.includes('"firstLetterBody"') ||
+    !encounterCreateSchema.includes('"firstLetterBody"')
+  ) {
+    fail('故事/续程/相遇创建邀请契约必须支持可选 firstLetterBody');
+  }
+  if (invitationSchema.includes('firstLetterBody')) {
+    fail('InvitationDto 响应不能暴露 firstLetterBody');
   }
   if (invitationCreateSchema.includes('"receiverId"')) {
     fail('CreateInvitationDto 不能接受 receiverId，接收者必须由故事作者解析');

@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../app.module';
 import { MemoryService } from '../modules/memory/memory.service';
 import { NotificationService } from '../modules/notification/notification.service';
+import { PassageInvitationService } from '../modules/passage/passage-invitation.service';
 import { PostcardDeliveryService } from '../modules/postcard/postcard-delivery.service';
 
 async function main(): Promise<void> {
@@ -16,12 +17,16 @@ async function main(): Promise<void> {
     const notifications = await notificationService.syncDeliveredPostcards();
     const storyNotifications = await notificationService.syncStoryReviewDecisions();
     const diaries = await app.get(MemoryService).generateDueDiaries(size);
+    const releasedEscrows = await app
+      .get(PassageInvitationService)
+      .releaseExpiredEscrowedInvitations();
     process.stdout.write(
       `${JSON.stringify({
         delivered,
         notifications,
         storyNotifications,
         diaries,
+        releasedEscrows,
         at: new Date().toISOString(),
       })}\n`,
     );

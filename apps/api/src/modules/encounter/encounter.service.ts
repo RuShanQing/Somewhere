@@ -110,6 +110,9 @@ export class EncounterService {
     const invitation = await this.invitations.createEncounter(user, input.counterpartId, {
       topic: input.topic,
       ...(input.kind ? { kind: input.kind } : {}),
+      ...(input.firstLetterBody !== undefined
+        ? { firstLetterBody: input.firstLetterBody }
+        : {}),
     });
     return { id: invitation.id, state: invitation.state, expiresAt: invitation.expiresAt };
   }

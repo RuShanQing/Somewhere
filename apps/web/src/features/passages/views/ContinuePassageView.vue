@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { api, type PassageKind, type PassageSummary } from '../../../shared/api/client';
+import { api, type PassageSummary } from '../../../shared/api/client';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
+import FirstLetterEscrowField, {
+  useEscrowInviteForm,
+} from '../../../shared/ui/FirstLetterEscrowField.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import PassageKindField from '../../../shared/ui/PassageKindField.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
@@ -17,14 +20,22 @@ const passageId = computed(() =>
 const passage = ref<PassageSummary | null>(null);
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
-const isSubmitting = ref(false);
-const formError = ref<string | null>(null);
-const formSuccess = ref<string | null>(null);
-const form = reactive<{ topic: string; kind: PassageKind }>({ topic: '', kind: 'ONE_OFF' });
-
-const topicLength = computed(() => Array.from(form.topic.trim()).length);
 const canContinue = computed(
   () => passage.value !== null && passage.value.progressStatus !== 'ACTIVE',
+);
+
+const { form, isSubmitting, formError, formSuccess, topicLength, submit } = useEscrowInviteForm(
+  '请先写下下一程的主题。',
+  toFriendlyContinuationMessage,
+  async (payload) => {
+    if (!passage.value || !canContinue.value) return '';
+    await api.continuePassage(passage.value.id, payload);
+    return `下一程邀请已发出，${
+      payload.firstLetterBody
+        ? '首封明信片已托管，接受后寄出。'
+        : '等待对方回应。对方接受后会创建新的共途 ID，旧共途内容不会被改写。'
+    }`;
+  },
 );
 
 async function load(): Promise<void> {
@@ -41,34 +52,6 @@ async function load(): Promise<void> {
     loadError.value = toFriendlyContinuationMessage(error);
   } finally {
     isLoading.value = false;
-  }
-}
-
-async function submit(): Promise<void> {
-  if (isSubmitting.value || !passage.value || !canContinue.value) {
-    return;
-  }
-  formError.value = null;
-  formSuccess.value = null;
-  const topic = form.topic.trim();
-  if (topic.length === 0) {
-    formError.value = '请先写下下一程的主题。';
-    return;
-  }
-  if (Array.from(topic).length > 80) {
-    formError.value = '主题最多 80 个字符。';
-    return;
-  }
-
-  isSubmitting.value = true;
-  try {
-    await api.continuePassage(passage.value.id, { topic, kind: form.kind });
-    formSuccess.value =
-      '下一程邀请已发出，等待对方回应。对方接受后会创建新的共途 ID，旧共途内容不会被改写。';
-  } catch (error) {
-    formError.value = toFriendlyContinuationMessage(error);
-  } finally {
-    isSubmitting.value = false;
   }
 }
 
@@ -147,6 +130,12 @@ onMounted(load);
         <PassageKindField
           v-model="form.kind"
           name="continuation-kind"
+          :disabled="isSubmitting || formSuccess !== null"
+        />
+
+        <FirstLetterEscrowField
+          id="continuation-first-letter"
+          v-model="form.firstLetterBody"
           :disabled="isSubmitting || formSuccess !== null"
         />
 

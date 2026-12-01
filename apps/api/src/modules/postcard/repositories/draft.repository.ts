@@ -36,10 +36,10 @@ export class DraftRepository {
     });
   }
 
-  /** 只更新仍属于本人且尚未寄出的草稿；返回是否真的改到一行。 */
+  /** 只更新仍属于本人、尚未寄出且未托管锁定的草稿；返回是否真的改到一行。 */
   async updateUnsent(id: string, ownerId: string, changes: DraftChanges): Promise<boolean> {
     const result = await this.prisma.postcardDraft.updateMany({
-      where: { id, ownerId, sentPostcardId: null },
+      where: { id, ownerId, sentPostcardId: null, escrowedInvitationId: null },
       data: {
         ...(changes.body !== undefined ? { body: changes.body } : {}),
         ...(changes.recipientId !== undefined ? { recipientId: changes.recipientId } : {}),
@@ -50,7 +50,7 @@ export class DraftRepository {
 
   async deleteUnsent(id: string, ownerId: string): Promise<boolean> {
     const result = await this.prisma.postcardDraft.deleteMany({
-      where: { id, ownerId, sentPostcardId: null },
+      where: { id, ownerId, sentPostcardId: null, escrowedInvitationId: null },
     });
     return result.count === 1;
   }

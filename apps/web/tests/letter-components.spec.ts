@@ -282,4 +282,24 @@ describe('EnvelopeCard', () => {
     expect(wrapper.attributes('href')).toBe('/post-office/compose/draft_9');
     expect(wrapper.text()).toContain('回到编辑器');
   });
+
+  it('row 布局下传入 badge 时仍可见状态徽标与说明', async () => {
+    const router = await readyRouter();
+    const wrapper = mount(EnvelopeCard, {
+      props: {
+        to: '/post-office/compose/draft_locked',
+        status: 'DRAFT',
+        layout: 'row',
+        title: '未完成的草稿',
+        badge: '托管锁定',
+        note: '只读锁定 · 对方接受后寄出',
+        actionLabel: '查看',
+      },
+      global: { plugins: [router] },
+    });
+
+    expect(wrapper.get('.passage-status-badge').text()).toBe('托管锁定');
+    expect(wrapper.text()).toContain('只读锁定');
+    expect(wrapper.text()).toContain('查看');
+  });
 });

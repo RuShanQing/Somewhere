@@ -2311,6 +2311,8 @@ export interface components {
         DraftSummaryDto: {
             /** @description 草稿 ID */
             id: string;
+            /** @description 是否正随共途邀请托管锁定中 */
+            isEscrowed: boolean;
             /** @description 最后更新时间（UTC ISO 8601） */
             updatedAt: string;
         };
@@ -2363,6 +2365,8 @@ export interface components {
             passageId?: string | null;
             /** @description 被回信的明信片 ID；不是回信时为 null，创建后不可改绑 */
             replyToPostcardId?: string | null;
+            /** @description 是否正随共途邀请托管锁定中；托管期间不可编辑、删除或手动寄出 */
+            isEscrowed: boolean;
             /** @description 最后更新时间（UTC ISO 8601） */
             updatedAt: string;
         };
@@ -2573,6 +2577,8 @@ export interface components {
              * @enum {string}
              */
             kind?: "ONE_OFF" | "ONGOING";
+            /** @description 可选托管首封明信片正文，1–2000 个 Unicode 字符，不能全是空白；对方接受后按接受时刻起算距离投递 */
+            firstLetterBody?: string | null;
         };
         InvitationStoryDto: {
             /** @description 故事 ID */
@@ -2617,6 +2623,8 @@ export interface components {
             kind: "ONE_OFF" | "ONGOING";
             /** @description 共同主题；不包含信件正文 */
             topic: string;
+            /** @description 是否附带托管首封明信片；接受前绝不返回正文或摘要 */
+            hasEscrowedLetter: boolean;
             /** @description 来源故事；故事撤回/下架后为 null */
             story?: components["schemas"]["InvitationStoryDto"] | null;
             /** @description 续程来源；故事来源邀请为 null */
@@ -2648,6 +2656,8 @@ export interface components {
              * @enum {string}
              */
             kind?: "ONE_OFF" | "ONGOING";
+            /** @description 可选托管首封明信片正文，1–2000 个 Unicode 字符，不能全是空白；对方接受后按接受时刻起算距离投递 */
+            firstLetterBody?: string | null;
         };
         InvitationActionResponseDto: {
             /** @description 邀请 ID */
@@ -3153,6 +3163,8 @@ export interface components {
              * @enum {string}
              */
             kind?: "ONE_OFF" | "ONGOING";
+            /** @description 可选托管首封明信片正文，1–2000 个 Unicode 字符，不能全是空白；对方接受后按接受时刻起算距离投递 */
+            firstLetterBody?: string | null;
         };
         EncounterInvitationResultDto: {
             /** @description 邀请 ID */
@@ -4677,6 +4689,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
         };
     };
     PostcardsController_updateDraft: {
@@ -4711,6 +4731,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4758,6 +4786,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

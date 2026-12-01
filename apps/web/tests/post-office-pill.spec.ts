@@ -37,7 +37,7 @@ function makeRouter() {
     routes: [
       { path: '/', component: { template: '<div />' } },
       { path: '/post-office', name: 'post-office', component: { template: '<div />' } },
-      { path: '/post-office/compose', name: 'compose', component: { template: '<div />' } },
+      { path: '/post-office/compose/:id?', name: 'compose', component: { template: '<div />' } },
       { path: '/postcards/:id', name: 'postcard-detail', component: { template: '<div />' } },
       { path: '/post-office/archive', name: 'archive', component: { template: '<div />' } },
       { path: '/settings', name: 'settings', component: { template: '<div />' } },
@@ -149,6 +149,34 @@ describe('通知已处理状态签迁移到 Badge pill', () => {
     expect(pill.classes()).toContain('border-line');
     expect(pill.classes()).toContain('bg-surface');
     expect(pill.classes()).toContain('px-[7px]');
+    wrapper.unmount();
+  });
+});
+
+describe('邮局首页托管锁定草稿展示', () => {
+  it('isEscrowed=true 草稿显示托管锁定徽标与只读提示，普通草稿保持可续写文案', async () => {
+    vi.mocked(api.postOfficeSummary).mockResolvedValue({
+      incoming: [],
+      inTransit: [],
+      drafts: [
+        { id: 'draft_escrowed', updatedAt: '2026-11-28T08:00:00.000Z', isEscrowed: true },
+        { id: 'draft_plain', updatedAt: '2026-11-27T08:00:00.000Z', isEscrowed: false },
+      ],
+    });
+    const router = makeRouter();
+    await router.push('/post-office');
+    await router.isReady();
+    const wrapper = mount(PostOfficeView, { global: { plugins: [router, createPinia()] } });
+    await flushPromises();
+
+    const draftCards = wrapper.findAll('.envelope-card[data-status="DRAFT"]');
+    expect(draftCards).toHaveLength(2);
+    expect(draftCards[0]?.text()).toContain('托管锁定');
+    expect(draftCards[0]?.text()).toContain('只读');
+    expect(draftCards[0]?.text()).toContain('查看');
+    expect(draftCards[1]?.text()).toContain('未完成的草稿');
+    expect(draftCards[1]?.text()).toContain('继续写');
+    expect(draftCards[1]?.text()).not.toContain('托管锁定');
     wrapper.unmount();
   });
 });

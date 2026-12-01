@@ -67,6 +67,16 @@ export class CreateEncounterInvitationDto {
   @IsOptional()
   @IsIn(ENCOUNTER_PASSAGE_KINDS, { message: '共途类型不合法' })
   kind?: (typeof ENCOUNTER_PASSAGE_KINDS)[number];
+
+  @ApiPropertyOptional({
+    description:
+      '可选托管首封明信片正文，1–2000 个 Unicode 字符，不能全是空白；对方接受后按接受时刻起算距离投递',
+    type: String,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString({ message: '首封信正文必须是字符串' })
+  firstLetterBody?: string | null;
 }
 
 /** 相遇邀请创建结果（最小）；完整邀请经 GET /invitations 读取。 */

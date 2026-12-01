@@ -8,7 +8,11 @@ import {
   type DiaryPairRecord,
   type DiaryPostcardRecord,
 } from '../postcard/postcard-reader.service';
-import { diaryPairBlockReason } from './domain/diary';
+import {
+  diaryPairBlockReason,
+  pairCrossingPostcards,
+  type CrossingPostcardCandidate,
+} from './domain/diary';
 import { MediaReaderService } from '../media/media-reader.service';
 import {
   collectMediaIds,
@@ -220,39 +224,69 @@ export class MemoryService {
    * 仍在本模块判定；重复候选由数据库唯一键与 skipDuplicates 兜底。
    */
   async generateDueDiaries(limit = 50): Promise<number> {
-    const candidates = await this.postcards.listDiaryCandidates(limit);
-    const valid = candidates.filter(
-      (candidate) =>
-        diaryPairBlockReason({
-          leftId: candidate.left.id,
-          leftStatus: candidate.left.status,
-          leftPassageId: candidate.left.passageId,
-          leftSenderId: candidate.left.senderId,
-          leftReceiverId: candidate.left.receiverId,
-          rightStatus: candidate.right.status,
-          rightPassageId: candidate.right.passageId,
-          rightSenderId: candidate.right.senderId,
-          rightReceiverId: candidate.right.receiverId,
-          rightReplyToPostcardId: candidate.right.replyToPostcardId,
-        }) === null,
-    );
-    if (valid.length === 0) {
-      return 0;
-    }
-    const existing = await this.memories.listDiaryPageReplyIds(
-      valid.map((candidate) => candidate.right.id),
-    );
-    const rows = valid
-      .filter((candidate) => !existing.has(candidate.right.id))
-      .map((candidate) => ({
+    const initialPaired = await this.memories.listPairedPostcardIds();
+
+    // 1. 显式回信（reply_to_postcard_id）优先成页。
+    const explicitCandidates = await this.postcards.listDiaryCandidates(limit, [
+      ...initialPaired.rightIds,
+    ]);
+    const usedLeftIds = new Set(initialPaired.leftIds);
+    const usedRightIds = new Set(initialPaired.rightIds);
+    const explicitRows: Array<{ passageId: string; leftId: string; rightId: string }> = [];
+
+    for (const candidate of explicitCandidates) {
+      if (!this.isValidPair(candidate)) {
+        continue;
+      }
+      if (usedLeftIds.has(candidate.left.id) || usedRightIds.has(candidate.right.id)) {
+        continue;
+      }
+      usedLeftIds.add(candidate.left.id);
+      usedRightIds.add(candidate.right.id);
+      explicitRows.push({
         passageId: candidate.right.passageId as string,
         leftId: candidate.left.id,
         rightId: candidate.right.id,
-      }));
-    return this.memories.createDiaryPages(rows);
+      });
+    }
+    const createdExplicit = await this.memories.createDiaryPages(explicitRows);
+
+    // 2. 其余尚未成页且未引用任何信件的已送达共途信，按 (sentAt ASC, id ASC) 错身保底配对。
+    const afterExplicitPaired =
+      explicitRows.length > 0 ? await this.memories.listPairedPostcardIds() : initialPaired;
+    const crossingPool = await this.postcards.listCrossingDiaryCandidates(limit, [
+      ...afterExplicitPaired.allIds,
+    ]);
+    const crossingRows: Array<{ passageId: string; leftId: string; rightId: string }> = [];
+    for (const pair of pairCrossingPostcards(crossingPool)) {
+      if (!this.isValidPair(pair)) {
+        continue;
+      }
+      if (
+        afterExplicitPaired.allIds.has(pair.left.id) ||
+        afterExplicitPaired.allIds.has(pair.right.id)
+      ) {
+        continue;
+      }
+      crossingRows.push({
+        passageId: pair.passageId,
+        leftId: pair.left.id,
+        rightId: pair.right.id,
+      });
+    }
+    const createdCrossing = await this.memories.createDiaryPages(crossingRows);
+
+    return createdExplicit + createdCrossing;
   }
 
   private isReadablePair(pair: DiaryPairRecord): boolean {
+    return this.isValidPair(pair);
+  }
+
+  private isValidPair(pair: {
+    left: CrossingPostcardCandidate;
+    right: CrossingPostcardCandidate;
+  }): boolean {
     return (
       diaryPairBlockReason({
         leftId: pair.left.id,
@@ -260,11 +294,15 @@ export class MemoryService {
         leftPassageId: pair.left.passageId,
         leftSenderId: pair.left.senderId,
         leftReceiverId: pair.left.receiverId,
+        leftReplyToPostcardId: pair.left.replyToPostcardId,
+        leftSentAt: pair.left.sentAt,
+        rightId: pair.right.id,
         rightStatus: pair.right.status,
         rightPassageId: pair.right.passageId,
         rightSenderId: pair.right.senderId,
         rightReceiverId: pair.right.receiverId,
         rightReplyToPostcardId: pair.right.replyToPostcardId,
+        rightSentAt: pair.right.sentAt,
       }) === null
     );
   }

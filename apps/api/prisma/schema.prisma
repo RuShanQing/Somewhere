@@ -300,21 +300,23 @@ model EncounterView {
 }
 
 model PostcardDraft {
-  id                String   @id @default(uuid()) @db.Uuid
-  ownerId           String   @map("owner_id") @db.Uuid
-  recipientId       String?  @map("recipient_id") @db.Uuid
-  passageId         String?  @map("passage_id") @db.Uuid
-  replyToPostcardId String?  @map("reply_to_postcard_id") @db.Uuid
-  body              String   @db.VarChar(2000)
-  sentPostcardId    String?  @unique @map("sent_postcard_id") @db.Uuid
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                   String   @id @default(uuid()) @db.Uuid
+  ownerId              String   @map("owner_id") @db.Uuid
+  recipientId          String?  @map("recipient_id") @db.Uuid
+  passageId            String?  @map("passage_id") @db.Uuid
+  replyToPostcardId    String?  @map("reply_to_postcard_id") @db.Uuid
+  escrowedInvitationId String?  @unique @map("escrowed_invitation_id") @db.Uuid
+  body                 String   @db.VarChar(2000)
+  sentPostcardId       String?  @unique @map("sent_postcard_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  owner        User      @relation("DraftOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  recipient    User?     @relation("DraftRecipient", fields: [recipientId], references: [id], onDelete: SetNull)
-  passage      Passage?  @relation("DraftPassage", fields: [passageId], references: [id], onDelete: Restrict)
-  replyTo      Postcard? @relation("DraftReplyTarget", fields: [replyToPostcardId], references: [id], onDelete: Restrict)
-  sentPostcard Postcard? @relation("DraftSentPostcard", fields: [sentPostcardId], references: [id], onDelete: Restrict)
+  owner              User               @relation("DraftOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  recipient          User?              @relation("DraftRecipient", fields: [recipientId], references: [id], onDelete: SetNull)
+  passage            Passage?           @relation("DraftPassage", fields: [passageId], references: [id], onDelete: Restrict)
+  replyTo            Postcard?          @relation("DraftReplyTarget", fields: [replyToPostcardId], references: [id], onDelete: Restrict)
+  escrowedInvitation PassageInvitation? @relation("EscrowedInvitationDraft", fields: [escrowedInvitationId], references: [id], onDelete: SetNull)
+  sentPostcard       Postcard?          @relation("DraftSentPostcard", fields: [sentPostcardId], references: [id], onDelete: Restrict)
 
   @@index([ownerId, updatedAt])
   @@index([recipientId])
@@ -527,6 +529,8 @@ model DiaryPage {
   postcardLeft  Postcard @relation("DiaryLeft", fields: [postcardLeftId], references: [id], onDelete: Restrict)
   postcardRight Postcard @relation("DiaryRight", fields: [postcardRightId], references: [id], onDelete: Restrict)
 
+  @@unique([postcardLeftId])
+  @@unique([postcardRightId])
   @@unique([postcardLeftId, postcardRightId])
   @@index([passageId, createdAt(sort: Desc)])
   @@map("diary_pages")
@@ -549,11 +553,12 @@ model PassageInvitation {
   passageId         String?                @unique @map("passage_id") @db.Uuid
   pendingPairKey    String?                @unique @map("pending_pair_key") @db.VarChar(73)
 
-  initiator       User     @relation("PassageInvitationInitiator", fields: [initiatorId], references: [id], onDelete: Cascade)
-  receiver        User     @relation("PassageInvitationReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
-  story           Story?   @relation(fields: [storyId], references: [id], onDelete: Restrict)
-  passage         Passage? @relation(fields: [passageId], references: [id], onDelete: Restrict)
-  previousPassage Passage? @relation("PassageInvitationPrevious", fields: [previousPassageId], references: [id], onDelete: Restrict)
+  initiator       User           @relation("PassageInvitationInitiator", fields: [initiatorId], references: [id], onDelete: Cascade)
+  receiver        User           @relation("PassageInvitationReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  story           Story?         @relation(fields: [storyId], references: [id], onDelete: Restrict)
+  passage         Passage?       @relation(fields: [passageId], references: [id], onDelete: Restrict)
+  previousPassage Passage?       @relation("PassageInvitationPrevious", fields: [previousPassageId], references: [id], onDelete: Restrict)
+  escrowedDraft   PostcardDraft? @relation("EscrowedInvitationDraft")
 
   @@index([receiverId, state, createdAt])
   @@index([initiatorId, state, createdAt])

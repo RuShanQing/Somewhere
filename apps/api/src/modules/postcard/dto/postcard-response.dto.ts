@@ -62,6 +62,11 @@ export class PostcardDraftResponseDto {
   })
   replyToPostcardId!: string | null;
 
+  @ApiProperty({
+    description: '是否正随共途邀请托管锁定中；托管期间不可编辑、删除或手动寄出',
+  })
+  isEscrowed!: boolean;
+
   @ApiProperty({ description: '最后更新时间（UTC ISO 8601）' })
   updatedAt!: string;
 }
@@ -69,6 +74,9 @@ export class PostcardDraftResponseDto {
 export class DraftSummaryDto {
   @ApiProperty({ description: '草稿 ID' })
   id!: string;
+
+  @ApiProperty({ description: '是否正随共途邀请托管锁定中' })
+  isEscrowed!: boolean;
 
   @ApiProperty({ description: '最后更新时间（UTC ISO 8601）' })
   updatedAt!: string;

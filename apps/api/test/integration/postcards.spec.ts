@@ -225,6 +225,7 @@ describe('POSTCARD · 草稿、距离延迟、在途保密与投递（真实 Pos
     expect(Object.keys(created).sort()).toEqual([
       'body',
       'id',
+      'isEscrowed',
       'passageId',
       'recipient',
       'replyToPostcardId',

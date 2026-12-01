@@ -12,6 +12,7 @@ export type ErrorCode =
   | 'PASSAGE_STATE_CONFLICT'
   | 'PASSAGE_NOT_COMPLETABLE'
   | 'POSTCARD_ALREADY_REPLIED'
+  | 'DRAFT_ESCROWED'
   | 'INVITATION_NOT_ALLOWED'
   | 'INVITATION_ALREADY_PENDING'
   | 'INVITATION_STATE_CONFLICT'
@@ -96,6 +97,12 @@ export class AppError extends Error {
 
   static postcardAlreadyReplied(): AppError {
     return new AppError('POSTCARD_ALREADY_REPLIED', 409, '这封信已经回过一次了');
+  }
+
+  static draftEscrowed(
+    message = '这封明信片正随共途邀请托管中，暂时不能修改、删除或手动寄出',
+  ): AppError {
+    return new AppError('DRAFT_ESCROWED', 409, message);
   }
 
   static invitationNotAllowed(message = '当前不能发出或接受这段共途邀请'): AppError {

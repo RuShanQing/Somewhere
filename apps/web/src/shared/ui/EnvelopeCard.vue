@@ -28,6 +28,7 @@ const props = withDefaults(
     /** 需要读屏读到的说明，例如受限原因；不传则只读状态与标题 */
     note?: string;
     layout?: 'featured' | 'row';
+    badge?: string;
     actionLabel?: string;
     ariaLabel?: string;
   }>(),
@@ -38,6 +39,7 @@ const props = withDefaults(
     postmark: null,
     note: '',
     layout: undefined,
+    badge: '',
     actionLabel: '',
     ariaLabel: '',
   },
@@ -106,6 +108,7 @@ const postmarkView = computed(() =>
         </span>
 
         <strong class="envelope-title">{{ title }}</strong>
+        <span v-if="badge" class="passage-status-badge self-start">{{ badge }}</span>
         <LetterCardMeta v-if="meta.length > 0" :items="meta" />
         <span v-if="note" class="envelope-note">{{ note }}</span>
 

@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiNoContentResponse,
@@ -108,6 +109,7 @@ export class PostcardsController {
   @Patch('drafts/:id')
   @ApiOperation({ summary: '修改我的未发送草稿' })
   @ApiOkResponse({ type: PostcardDraftResponseDto })
+  @ApiConflictResponse({ type: ErrorResponseDto })
   @ApiNotFoundResponse({ type: ErrorResponseDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
   @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })
@@ -123,6 +125,7 @@ export class PostcardsController {
   @HttpCode(204)
   @ApiOperation({ summary: '删除我的未发送草稿' })
   @ApiNoContentResponse({ description: '草稿已删除' })
+  @ApiConflictResponse({ type: ErrorResponseDto })
   @ApiNotFoundResponse({ type: ErrorResponseDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
   async deleteDraft(
@@ -140,6 +143,7 @@ export class PostcardsController {
       '服务端重新校验收件人、接信状态、城市与每日上限，按城市距离生成 deliverAt；同一草稿或同一 Idempotency-Key 不会产生第二张信。',
   })
   @ApiCreatedResponse({ type: SendPostcardResponseDto })
+  @ApiConflictResponse({ type: ErrorResponseDto })
   @ApiNotFoundResponse({ type: ErrorResponseDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
   @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })

@@ -26,6 +26,7 @@ function invitation(overrides: Partial<Invitation> = {}): Invitation {
     createdAt: '2026-10-31T00:00:00.000Z',
     expiresAt: '2026-11-07T00:00:00.000Z',
     passageId: null,
+    hasEscrowedLetter: false,
     ...overrides,
   };
 }

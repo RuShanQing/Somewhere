@@ -38,6 +38,16 @@ export class CreateInvitationDto {
   @IsOptional()
   @IsIn(PASSAGE_KINDS, { message: '共途类型不合法' })
   kind?: (typeof PASSAGE_KINDS)[number];
+
+  @ApiPropertyOptional({
+    description:
+      '可选托管首封明信片正文，1–2000 个 Unicode 字符，不能全是空白；对方接受后按接受时刻起算距离投递',
+    type: String,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString({ message: '首封信正文必须是字符串' })
+  firstLetterBody?: string | null;
 }
 
 export class CreateContinuationInvitationDto {
@@ -57,4 +67,14 @@ export class CreateContinuationInvitationDto {
   @IsOptional()
   @IsIn(PASSAGE_KINDS, { message: '共途类型不合法' })
   kind?: (typeof PASSAGE_KINDS)[number];
+
+  @ApiPropertyOptional({
+    description:
+      '可选托管首封明信片正文，1–2000 个 Unicode 字符，不能全是空白；对方接受后按接受时刻起算距离投递',
+    type: String,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString({ message: '首封信正文必须是字符串' })
+  firstLetterBody?: string | null;
 }

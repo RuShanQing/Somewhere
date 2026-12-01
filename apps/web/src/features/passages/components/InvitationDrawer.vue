@@ -113,7 +113,7 @@ onBeforeUnmount(() => {
       </header>
 
       <p class="passage-hint">
-        邀请只带一个共同主题；对方接受后才会真正开始。接受前不会出现新的共途或信件。
+        邀请带共同主题，可附托管首封信；接受前不建共途，不泄露正文。
       </p>
 
       <p v-if="isLoading" class="form-status" role="status">正在整理你的邀请…</p>
@@ -137,6 +137,9 @@ onBeforeUnmount(() => {
                 <span class="passage-status-badge">{{ kindLabel(invitation.kind) }}</span>
               </span>
               <span class="passage-hint">{{ sourceHint(invitation) }}</span>
+              <span v-if="invitation.hasEscrowedLetter" class="passage-hint">
+                对方已附首封明信片，接受后寄出
+              </span>
               <span class="passage-hint">
                 收到于 {{ formatDateTime(invitation.createdAt) }} ·
                 {{ formatDateTime(invitation.expiresAt) }} 前有效
@@ -174,6 +177,9 @@ onBeforeUnmount(() => {
                 <span class="passage-status-badge">{{ kindLabel(invitation.kind) }}</span>
               </span>
               <span class="passage-hint">{{ sourceHint(invitation) }}</span>
+              <span v-if="invitation.hasEscrowedLetter" class="passage-hint">
+                已附托管首封信
+              </span>
               <span class="passage-hint">
                 等待对方回应 · {{ formatDateTime(invitation.expiresAt) }} 前有效
               </span>
