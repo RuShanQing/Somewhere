@@ -11,7 +11,14 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', '.git']);
 // 跨模块只允许依赖对方公开的 Module / Guard / Service；不得导入 Repository、DTO 或 Controller。
 const PUBLIC_MODULE_API = [
   /\/[a-z-]+\.module$/,
-  /\/guards\/session\.guard$/,
+  /\/guards\/user-auth\.guard$/,
+  /\/guards\/optional-user-auth\.guard$/,
+  /\/guards\/admin-auth\.guard$/,
+  /\/auth\/domain\/identity$/,
+  /\/auth\/domain\/jwt$/,
+  /\/auth\/password\.service$/,
+  /\/rate-limit\/auth-rate-limit\.guard$/,
+  /\/rate-limit\/rate-limit\.decorator$/,
   /\/account\.service$/,
   /\/session\.service$/,
   /\/city\.service$/,
@@ -23,6 +30,8 @@ const PUBLIC_MODULE_API = [
   /\/passage-reader\.service$/,
   /\/passage-completion\.service$/,
   /\/passage-invitation\.service$/,
+  /\/passage-invitation-invalidator\.service$/,
+  /\/passage-start\.service$/,
   /\/block-policy\.service$/,
   /\/penpal-policy\.service$/,
   /\/penpal-reader\.service$/,
@@ -35,6 +44,7 @@ const PUBLIC_MODULE_API = [
   /\/postcard-safety-reader\.service$/,
   /\/notification-writer\.service$/,
   /\/story-review-reader\.service$/,
+  /\/account-restriction-reader\.service$/,
 ];
 
 function walk(dir, files = []) {

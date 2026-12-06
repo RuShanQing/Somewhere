@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { api } from '../api/client';
-import { useAuthStore } from './auth';
+import { useUserAuthStore } from './user-auth';
 
 /**
  * 只保存页头未读数的内存状态；已读状态由服务端 `dismissed_at` 唯一决定，
@@ -10,7 +10,7 @@ import { useAuthStore } from './auth';
 export const useNotificationStore = defineStore('notifications', () => {
   const unreadCount = ref(0);
   const isRefreshing = ref(false);
-  const auth = useAuthStore();
+  const auth = useUserAuthStore();
 
   async function refresh(): Promise<void> {
     if (!auth.isAuthenticated) {

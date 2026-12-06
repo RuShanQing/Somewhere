@@ -6,9 +6,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   seedPassage,
   sessionCookiePair,
   startTestApp,
@@ -229,7 +229,7 @@ describe('MEMORY · 私人手记 CRUD 与私有边界（真实 PostgreSQL）', (
     expect(await listMemories(account)).toHaveLength(0);
   });
 
-  it('AC-04 其他用户与 ADMIN 无法读取、修改或删除他人记录', async () => {
+  it('AC-04 其他用户无法读取、修改或删除他人记录，管理台凭据一律 401', async () => {
     const owner = await register('memory-private-owner');
     const intruder = await register('memory-intruder');
     const created = await createMemory(owner, { title: '只给本人', body: '这是一段私人内容。' });
@@ -260,13 +260,19 @@ describe('MEMORY · 私人手记 CRUD 与私有边界（真实 PostgreSQL）', (
     expect(ownerItems[0]?.title).toBe('只给本人');
     expect(ownerItems[0]?.body).toBe('这是一段私人内容。');
 
-    await promoteToAdmin(app, intruder.id);
-    expect(await listMemories(intruder)).toHaveLength(0);
-    await server()
+    // 管理台凭据访问 C 端私人手记接口一律 401
+    const { cookie: adminCookie } = await seedAdminSession(app);
+    const adminList = await server()
+      .get('/api/v1/memories/personal')
+      .set('Cookie', adminCookie)
+      .expect(401);
+    expect((adminList.body as { code: string }).code).toBe('AUTH_REQUIRED');
+    const adminPatch = await server()
       .patch(`/api/v1/memories/personal/${created.id}`)
-      .set('Cookie', intruder.cookie)
-      .send({ title: '管理员也不能改' })
-      .expect(404);
+      .set('Cookie', adminCookie)
+      .send({ title: '管理台凭据也不能改' })
+      .expect(401);
+    expect((adminPatch.body as { code: string }).code).toBe('AUTH_REQUIRED');
   });
 
   it('AC-04 共途与信友关系不会让渡私人手记读取权', async () => {

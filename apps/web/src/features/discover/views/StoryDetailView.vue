@@ -1,21 +1,24 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useRoute } from 'vue-router';
-import { api, type PublicStoryDetail } from '../../../shared/api/client';
+import { useRoute, useRouter } from 'vue-router';
+import { safeAuthIntent } from '../../../app/redirect';
+import { api, ApiError, type PublicStoryDetail } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
 import { toFriendlyReportMessage } from '../../../shared/safety/report-messages';
 import { REPORT_REASON_OPTIONS } from '../../../shared/safety/report-state';
-import EmptyState from '../../../shared/ui/EmptyState.vue';
+import ContentUnavailableState from '../../../shared/ui/ContentUnavailableState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { toFriendlyStoryMessage } from '../../../shared/story/messages';
-import { useAuthStore } from '../../../shared/stores/auth';
+import { useUserAuthStore } from '../../../shared/stores/user-auth';
 
 const route = useRoute();
-const auth = useAuthStore();
+const router = useRouter();
+const auth = useUserAuthStore();
 const story = ref<PublicStoryDetail | null>(null);
 const isLoading = ref(true);
+const notFound = ref(false);
 const loadError = ref<string | null>(null);
 
 const reportOpen = ref(false);
@@ -30,15 +33,38 @@ const reportDetailsLength = computed(() => Array.from(reportDetails.value.trim()
 
 async function loadStory(): Promise<void> {
   isLoading.value = true;
+  notFound.value = false;
   loadError.value = null;
   try {
     story.value = await api.storyDetail(String(route.params.id));
+    await applyAuthIntent();
   } catch (error) {
     story.value = null;
-    loadError.value = toFriendlyStoryMessage(error);
+    notFound.value = error instanceof ApiError && error.status === 404;
+    loadError.value = notFound.value ? null : toFriendlyStoryMessage(error);
   } finally {
     isLoading.value = false;
   }
+}
+
+/** 登录引导回跳后继续原操作：展开举报面板或进入共途邀请，并清理 URL 上的 intent。 */
+async function applyAuthIntent(): Promise<void> {
+  const current = story.value;
+  if (!current || !auth.isAuthenticated) {
+    return;
+  }
+  const intent = safeAuthIntent(route.query.intent);
+  if (intent === null) {
+    return;
+  }
+  if (intent === 'invite' && current.acceptsPassageInvites) {
+    await router.replace({ name: 'passage-invite', params: { storyId: current.id } });
+    return;
+  }
+  if (intent === 'report') {
+    reportOpen.value = true;
+  }
+  await router.replace({ name: 'story-detail', params: { id: current.id } });
 }
 
 function cancelReport(): void {
@@ -87,14 +113,17 @@ onMounted(loadStory);
 
     <p v-if="isLoading" class="form-status" role="status">正在打开这段故事…</p>
 
+    <ContentUnavailableState
+      v-else-if="notFound"
+      title="这段故事现在不可访问"
+      description="这个链接指向的内容现在无法公开阅读。你可以回到发现首页，继续读其他故事。"
+      root-target="/discover"
+      root-label="回到发现首页"
+    />
+
     <div v-else-if="loadError" class="section-card">
-      <EmptyState
-        title="这段故事现在不可见"
-        description="它可能尚未通过审核、已经被作者撤回，或已由管理员下架。"
-        hint="你可以回到故事站，继续读其他已审核的内容。"
-      />
       <p class="form-alert" role="alert">{{ loadError }}</p>
-      <RouterLink class="button button-quiet" :to="{ name: 'discover' }">回到故事站</RouterLink>
+      <button class="button button-quiet" type="button" @click="loadStory">重新读取</button>
     </div>
 
     <SectionCard v-else-if="story" :title="story.title" :description="`${story.city.name} · ${story.authorNickname}`">
@@ -168,6 +197,18 @@ onMounted(loadStory);
         </form>
       </div>
 
+      <div v-else class="report-section">
+        <RouterLink
+          class="button button-quiet"
+          :to="{
+            name: 'login',
+            query: { redirect: `/discover/stories/${story.id}`, intent: 'report' },
+          }"
+        >
+          登录后举报
+        </RouterLink>
+      </div>
+
       <div v-if="story.acceptsPassageInvites" class="form-actions story-actions">
         <RouterLink
           v-if="auth.isAuthenticated"
@@ -181,7 +222,7 @@ onMounted(loadStory);
           class="button button-quiet"
           :to="{
             name: 'login',
-            query: { redirect: `/discover/stories/${story.id}` },
+            query: { redirect: `/discover/stories/${story.id}`, intent: 'invite' },
           }"
         >
           登录后邀请

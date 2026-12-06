@@ -8,7 +8,7 @@ import {
 import { AppError } from '../../../common/errors/app-error';
 import { contentHasSurpriseRef } from '../../../common/memory-content';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { quarterTitle } from '../domain/annual-volume';
+import { resolveChapterTitle, resolveVolumeTitle } from '../domain/annual-volume';
 import type { VolumeManifestFacts } from '../domain/volume-seal';
 
 /**
@@ -96,11 +96,18 @@ export class VolumeSealRepository {
     const [volume, chapters, entries, references, surprises] = await Promise.all([
       db.annualVolume.findUniqueOrThrow({
         where: { id: volumeId },
-        select: { id: true, spaceId: true, year: true, coverPreset: true },
+        select: {
+          id: true,
+          spaceId: true,
+          year: true,
+          coverPreset: true,
+          coverTitle: true,
+          coverEpigraph: true,
+        },
       }),
       db.volumeChapter.findMany({
         where: { volumeId },
-        select: { id: true, quarter: true },
+        select: { id: true, quarter: true, title: true },
         orderBy: [{ quarter: 'asc' }, { id: 'asc' }],
       }),
       db.notebookEntry.findMany({
@@ -139,11 +146,18 @@ export class VolumeSealRepository {
     const surpriseByEntry = new Map(surprises.map((surprise) => [surprise.entryId, surprise]));
 
     return {
-      volume,
+      volume: {
+        id: volume.id,
+        spaceId: volume.spaceId,
+        year: volume.year,
+        coverPreset: volume.coverPreset,
+        coverTitle: resolveVolumeTitle(volume.year, volume.coverTitle),
+        coverEpigraph: volume.coverEpigraph,
+      },
       chapters: chapters.map((chapter) => ({
         id: chapter.id,
         quarter: chapter.quarter,
-        title: quarterTitle(chapter.quarter),
+        title: resolveChapterTitle(chapter.quarter, chapter.title),
       })),
       entries: entries.map((entry) => {
         if (entry.placedAt === null || entry.placementKey === null) {

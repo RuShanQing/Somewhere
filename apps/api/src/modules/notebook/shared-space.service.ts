@@ -1,9 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { SharedSpace, SharedSpaceInvitation } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { NOTEBOOK_CLOCK, type NotebookClock } from './clock';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
+import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { ProfileReader } from '../profile/profile-reader.service';
 import { BlockPolicy } from '../safety/block-policy.service';
 import {
@@ -26,11 +27,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class SharedSpaceService {
+  private readonly logger = new Logger(SharedSpaceService.name);
+
   constructor(
     private readonly spaces: SharedSpaceRepository,
     private readonly profiles: ProfileReader,
     private readonly blocks: BlockPolicy,
     private readonly accessReader: SharedSpaceAccess,
+    private readonly notificationWriter: NotificationWriter,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(NOTEBOOK_CLOCK) private readonly clock: NotebookClock,
   ) {}
@@ -109,6 +113,18 @@ export class SharedSpaceService {
       now,
       expiresAt,
     });
+    try {
+      await this.notificationWriter.createSharedSpaceInvited({
+        userId: partnerId,
+        spaceId: result.space.id,
+        invitationId: result.invitation.id,
+      });
+    } catch (error) {
+      this.logger.error(
+        `shared_space_invited_notification_failed spaceId=${result.space.id} invitationId=${result.invitation.id}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
     return this.toSpaceDto(result.space, 'OWNER', 1, result.invitation, now);
   }
 

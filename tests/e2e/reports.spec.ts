@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 import {
   capture,
   chooseFirstCityAndSave,
-  grantAdmin,
+  createAndLoginAdmin,
+  loginAdminViaUi,
   loginViaUi,
   registerViaUi,
   uniqueEmail,
@@ -33,14 +34,11 @@ test('SAFETY AC-01～06 公开故事举报、管理员驳回/下架与移动端'
   await expect(page.getByText('等待审核', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '退出' }).click();
 
-  await registerViaUi(page, { email: adminEmail, nickname: '举报管理员' });
-  grantAdmin(adminEmail);
-  await page.goto('/discover');
-  await page.reload();
-  await page.getByRole('link', { name: '审核台' }).click();
+  await createAndLoginAdmin(page, { email: adminEmail, name: '举报管理员' });
   await page.getByRole('button', { name: '通过' }).click();
   await expect(page.getByText('已通过。')).toBeVisible();
   await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
 
   await registerViaUi(page, { email: reporterEmail, nickname: '举报读者' });
   await page.goto('/discover');
@@ -71,10 +69,8 @@ test('SAFETY AC-01～06 公开故事举报、管理员驳回/下架与移动端'
   await capture(page, 'report-mobile');
   await page.getByRole('button', { name: '退出' }).click();
 
-  await loginViaUi(page, adminEmail);
-  await expect(page).toHaveURL(/\/post-office$/);
-  await page.goto('/admin/moderation');
-  await page.getByRole('link', { name: '查看举报' }).click();
+  await loginAdminViaUi(page, adminEmail);
+  await page.getByRole('link', { name: '举报处理' }).click();
   await expect(page).toHaveURL(/\/admin\/moderation\/reports$/);
   await expect(page.getByRole('heading', { name: '举报处理' })).toBeVisible();
   await expect(
@@ -85,9 +81,10 @@ test('SAFETY AC-01～06 公开故事举报、管理员驳回/下架与移动端'
 
   await page.getByRole('button', { name: '驳回举报' }).click();
   await expect(page.getByText('已驳回举报。')).toBeVisible();
+  await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
   await page.goto('/discover');
   await expect(page.getByRole('link', { name: title })).toBeVisible();
-  await page.getByRole('button', { name: '退出' }).click();
 
   await loginViaUi(page, reporterEmail);
   await expect(page).toHaveURL(/\/post-office$/);
@@ -102,21 +99,23 @@ test('SAFETY AC-01～06 公开故事举报、管理员驳回/下架与移动端'
   ).toBeVisible();
   await page.getByRole('button', { name: '退出' }).click();
 
-  await loginViaUi(page, adminEmail);
-  await expect(page).toHaveURL(/\/post-office$/);
+  await loginAdminViaUi(page, adminEmail);
   await page.goto('/admin/moderation/reports');
   await page.getByRole('button', { name: '下架故事' }).click();
   await expect(page.getByText('已下架故事并处理举报。')).toBeVisible();
+  await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
   await page.goto('/discover');
   await expect(page.getByRole('heading', { level: 1 })).toContainText(
     '看看别人生活的城市',
   );
   await expect(page.getByRole('link', { name: title })).toHaveCount(0);
-  await page.getByRole('button', { name: '退出' }).click();
 
   await loginViaUi(page, reporterEmail);
   await expect(page).toHaveURL(/\/post-office$/);
   await page.goto('/admin/moderation/reports');
-  await expect(page).toHaveURL(/\/forbidden$/);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('这里不对外开放');
+  await expect(page).toHaveURL(
+    /\/admin\/login\?redirect=(%2F|\/)admin(%2F|\/)moderation(%2F|\/)reports/,
+  );
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('管理员登录');
 });

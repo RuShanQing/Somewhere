@@ -5,7 +5,7 @@ import noteIcons from "../../../assets/editorial/note-icons.svg?no-inline";
 import { api, type PersonalMemory } from "../../../shared/api/client";
 import { formatDateTime } from "../../../shared/format/postcard";
 import EmptyState from "../../../shared/ui/EmptyState.vue";
-import { useAuthStore } from "../../../shared/stores/auth";
+import { useUserAuthStore } from "../../../shared/stores/user-auth";
 import MediaRecorderControls from "../components/MediaRecorderControls.vue";
 import MemoryEditor from "../components/MemoryEditor.vue";
 import NotebookContentNode from "../components/NotebookContentNode.vue";
@@ -36,7 +36,7 @@ import {
   memoryUpdatedLabel,
 } from "../personal-memory";
 
-const auth = useAuthStore();
+const auth = useUserAuthStore();
 const { items, isLoading, loadError, load } = usePersonalMemories();
 
 const expanded = ref(false);

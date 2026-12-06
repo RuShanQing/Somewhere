@@ -114,9 +114,9 @@ test('OL-01 跳过引导与邮局写信页空收件人发现引导（无陌生�
 
   const guide = page.getByTestId('compose-empty-recipients');
   await expect(guide).toBeVisible();
-  await expect(guide).toContainText('公开信');
-  await expect(guide).toContainText('主动探索');
+  await expect(guide).toContainText('相遇推荐');
   await expect(guide).toContainText('城市故事');
+  await expect(guide).not.toContainText('公开信');
   await expect(page.getByText('寄信给世界')).toHaveCount(0);
 
   for (const width of [1440, 390]) {

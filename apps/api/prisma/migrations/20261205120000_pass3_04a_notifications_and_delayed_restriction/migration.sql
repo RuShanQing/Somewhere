@@ -1,0 +1,24 @@
+-- PASS3-04A：异步协作全事件通知枚举增量 + 延迟释放字段。
+-- 只做增量：不重建 notifications 表，不触碰两条手写 partial unique index。
+
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'PASSAGE_INVITATION_RECEIVED';
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'PASSAGE_INVITATION_RESPONDED';
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'INVITATION_CANCELLED_SOURCE_INVALID';
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'PENPAL_CONSENT_REQUESTED';
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'SHARED_SPACE_INVITED';
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'VOLUME_SEAL_INVALIDATED';
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'DIARY_PAGE_CREATED';
+ALTER TYPE "NotificationKind" ADD VALUE IF NOT EXISTS 'REPORT_RESOLVED';
+
+ALTER TYPE "NotificationTargetType" ADD VALUE IF NOT EXISTS 'SYSTEM';
+ALTER TYPE "NotificationTargetType" ADD VALUE IF NOT EXISTS 'PASSAGE';
+ALTER TYPE "NotificationTargetType" ADD VALUE IF NOT EXISTS 'INVITATION';
+ALTER TYPE "NotificationTargetType" ADD VALUE IF NOT EXISTS 'PENPAL';
+ALTER TYPE "NotificationTargetType" ADD VALUE IF NOT EXISTS 'SHARED_SPACE';
+ALTER TYPE "NotificationTargetType" ADD VALUE IF NOT EXISTS 'ANNUAL_VOLUME';
+ALTER TYPE "NotificationTargetType" ADD VALUE IF NOT EXISTS 'DIARY';
+ALTER TYPE "NotificationTargetType" ADD VALUE IF NOT EXISTS 'REPORT';
+
+ALTER TABLE "notifications" ADD COLUMN "deliver_after" TIMESTAMPTZ(3);
+
+CREATE INDEX "notifications_user_id_deliver_after_created_at_id_idx" ON "notifications"("user_id", "deliver_after", "created_at" DESC, "id" DESC);

@@ -1,9 +1,10 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { ACTIVITY_TOUCH_INTERVAL_MS } from '../../common/identity/encounter-options';
 import { toAuthenticatedUser, type IssuedSession, type ResolvedSession } from './auth.types';
 import { shouldTouchLastActive } from './domain/activity';
-import { createSessionToken, hashSessionToken, isPlausibleSessionToken } from './domain/session-token';
+import { signSessionJwt, verifySessionJwt } from './domain/jwt';
 import { SessionRepository } from './repositories/session.repository';
 import { UserRepository } from './repositories/user.repository';
 
@@ -19,36 +20,45 @@ export class SessionService implements OnModuleDestroy {
   ) {}
 
   async issue(userId: string, now: Date = new Date()): Promise<IssuedSession> {
-    const token = createSessionToken();
+    const jti = randomUUID();
     const expiresAt = new Date(now.getTime() + this.config.sessionTtlMs);
-    const session = await this.sessions.create({
-      userId,
-      sessionHash: hashSessionToken(token),
-      expiresAt,
-    });
-    return { token, expiresAt, sessionId: session.id };
+    const session = await this.sessions.create({ userId, jti, expiresAt });
+    return { token: this.sign(userId, jti, now, expiresAt), expiresAt, sessionId: session.id };
   }
 
   /**
-   * 单活动会话：登录成功后创建新会话，并撤销该用户其他活动会话。
-   * 并发登录的竞态未做数据库级串行化，单实例演示场景可接受。
+   * 单活动会话：登录成功后在同一事务内吊销旧会话 jti 并创建新会话。
    * 返回的 revokedCount 只统计确实有效、被本次登录顶替的会话。
    */
   async rotateForUser(
     userId: string,
     now: Date = new Date(),
   ): Promise<{ session: IssuedSession; revokedCount: number }> {
-    const session = await this.issue(userId, now);
-    const revokedCount = await this.sessions.revokeOthers(userId, session.sessionId, now);
-    return { session, revokedCount };
+    const jti = randomUUID();
+    const expiresAt = new Date(now.getTime() + this.config.sessionTtlMs);
+    const { session, revokedCount } = await this.sessions.rotate({ userId, jti, expiresAt, now });
+    return {
+      session: { token: this.sign(userId, jti, now, expiresAt), expiresAt, sessionId: session.id },
+      revokedCount,
+    };
   }
 
   async resolve(token: string, now: Date = new Date()): Promise<ResolvedSession | null> {
-    if (!isPlausibleSessionToken(token)) {
+    const payload = verifySessionJwt(
+      token,
+      this.config.userJwtSecret,
+      Math.floor(now.getTime() / 1000),
+    );
+    if (!payload) {
       return null;
     }
-    const record = await this.sessions.findByHash(hashSessionToken(token));
-    if (!record || record.revokedAt !== null || record.expiresAt.getTime() <= now.getTime()) {
+    const record = await this.sessions.findByJti(payload.jti);
+    if (
+      !record ||
+      record.userId !== payload.sub ||
+      record.revokedAt !== null ||
+      record.expiresAt.getTime() <= now.getTime()
+    ) {
       return null;
     }
     this.touchIfStale(record.user.id, record.user.lastActiveAt, now);
@@ -79,5 +89,17 @@ export class SessionService implements OnModuleDestroy {
     if (this.pendingActivityTouches.size > 0) {
       await Promise.allSettled(this.pendingActivityTouches);
     }
+  }
+
+  private sign(userId: string, jti: string, now: Date, expiresAt: Date): string {
+    return signSessionJwt(
+      {
+        sub: userId,
+        jti,
+        iat: Math.floor(now.getTime() / 1000),
+        exp: Math.floor(expiresAt.getTime() / 1000),
+      },
+      this.config.userJwtSecret,
+    );
   }
 }

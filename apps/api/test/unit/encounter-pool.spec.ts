@@ -151,6 +151,12 @@ describe('候选池谓词（Stage 1 硬过滤）', () => {
     expect(isEncounterCandidate(viewer, candidate, relations({ declinedIds: new Set(['candidate']) }), NOW)).toBe(false);
     expect(isEncounterCandidate(viewer, candidate, relations({ recentShownIds: new Set(['candidate']) }), NOW)).toBe(false);
   });
+
+  it('有效限制单用户从候选池过滤；未提供 restrictedIds 时不影响既有行为', () => {
+    expect(isEncounterCandidate(viewer, candidate, relations({ restrictedIds: new Set(['candidate']) }), NOW)).toBe(false);
+    expect(isEncounterCandidate(viewer, candidate, relations({ restrictedIds: new Set(['someone-else']) }), NOW)).toBe(true);
+    expect(isEncounterCandidate(viewer, candidate, relations(), NOW)).toBe(true);
+  });
 });
 
 describe('两阶段匹配引擎（Stage 2 软排序）', () => {

@@ -1,4 +1,4 @@
-import type { User, UserRole } from '@prisma/client';
+import type { User } from '@prisma/client';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 
 export interface RegisterInput {
@@ -19,13 +19,12 @@ export interface IssuedSession {
   sessionId: string;
 }
 
-/** 注册/登录响应只包含会话用户字段，不包含 email。 */
+/** 注册/登录响应只包含会话用户字段，不包含 email；C 端账号不再携带后台角色。 */
 export interface AuthSessionUser {
   id: string;
   nickname: string;
   emailVerified: boolean;
   cityId: string | null;
-  role: UserRole;
 }
 
 export interface ResolvedSession {
@@ -39,7 +38,6 @@ export function toSessionUser(user: User): AuthSessionUser {
     nickname: user.nickname,
     emailVerified: user.emailVerifiedAt !== null,
     cityId: null,
-    role: user.role,
   };
 }
 
@@ -50,6 +48,5 @@ export function toAuthenticatedUser(user: User): AuthenticatedUser {
     email: user.emailNormalized,
     emailVerified: user.emailVerifiedAt !== null,
     cityId: null,
-    role: user.role,
   };
 }

@@ -14,10 +14,12 @@ if (!testDatabaseUrl) {
   throw new Error('E2E 需要 TEST_DATABASE_URL（apps/api/.env），并指向隔离测试库');
 }
 
-const API_PORT = 4301;
-const WEB_PORT = 5273;
+// 端口可用环境变量override：本机开发进程占用默认端口时，验收走备用端口（UI-TW-01）。
+const API_PORT = Number(process.env.E2E_API_PORT ?? 4301);
+const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 5273);
 const apiUrl = `http://127.0.0.1:${API_PORT}`;
 const webUrl = `http://127.0.0.1:${WEB_PORT}`;
+process.env.E2E_API_URL = apiUrl;
 const runStamp = new Date().toISOString().replace(/[:.]/g, '-');
 // 固定虚构邮箱：每次 E2E 启动前都会迁移并清空测试库，避免配置在多个进程里生成不同时间戳。
 const demoRecipientEmail = 'postcard.recipient.e2e@example.test';
@@ -63,13 +65,16 @@ export default defineConfig({
         DATABASE_URL: testDatabaseUrl,
         TEST_DATABASE_URL: testDatabaseUrl,
         WEB_ORIGINS: `${webUrl},http://localhost:${WEB_PORT}`,
-        SESSION_COOKIE_NAME: 'sw_session',
         SESSION_TTL_HOURS: '168',
         AUTH_REGISTER_MAX_PER_IP: '1000',
         AUTH_LOGIN_MAX_PER_IP: '1000',
         AUTH_LOGIN_MAX_PER_IDENTITY: '1000',
         POSTCARD_DEMO_RECIPIENT_EMAILS: demoRecipientEmail,
         POSTCARD_MAX_SENDS_PER_DAY: '10',
+        // PASS3-04A：E2E 把受限通知延迟窗口设为 0/0（立即释放）；
+        // 随机延迟行为由 API 集成测试用独立配置应用验证。
+        POSTCARD_RESTRICTED_NOTICE_MIN_DELAY_MS: '0',
+        POSTCARD_RESTRICTED_NOTICE_MAX_DELAY_MS: '0',
         // RELEASE-01：上传闸门缺省关闭，E2E 必须显式开启才能覆盖真实上传链路。
         MEDIA_UPLOAD_ENABLED: 'true',
         STORY_MAX_ACTIVE_PER_CITY: '50',

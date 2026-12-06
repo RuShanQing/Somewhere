@@ -6,9 +6,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   sessionCookiePair,
   startTestApp,
 } from './helpers';
@@ -108,9 +108,10 @@ describe('SAFETY · 公开故事举报、队列与裁决（真实 PostgreSQL）'
     };
   }
 
-  async function makeAdmin(account: Account): Promise<Account> {
-    await promoteToAdmin(app, account.id);
-    return account;
+  /** 裁决员是独立 admins 账号（无 C 端身份），只持有 admin_token。 */
+  async function makeAdmin(): Promise<Account> {
+    const { admin, cookie } = await seedAdminSession(app);
+    return { id: admin.id, nickname: admin.displayName, email: admin.email, cookie };
   }
 
   async function cityAt(index: number): Promise<CityBody> {
@@ -209,7 +210,7 @@ describe('SAFETY · 公开故事举报、队列与裁决（真实 PostgreSQL）'
   it('AC-01 匿名 401；举报公开故事 201；故事仍然公开；响应无隐私字段', async () => {
     const author = await register('举报作者');
     const reporter = await register('举报人');
-    const admin = await makeAdmin(await register('举报管理员'));
+    const admin = await makeAdmin();
     const storyId = await publishStory(author, admin);
 
     await server()
@@ -244,7 +245,7 @@ describe('SAFETY · 公开故事举报、队列与裁决（真实 PostgreSQL）'
 
   it('AC-01 自举报 422；未公开故事 404；非法目标/原因/说明 422', async () => {
     const author = await register('自举报作者');
-    const admin = await makeAdmin(await register('自举报管理员'));
+    const admin = await makeAdmin();
     const storyId = await publishStory(author, admin);
 
     const city = await cityAt(0);
@@ -267,7 +268,7 @@ describe('SAFETY · 公开故事举报、队列与裁决（真实 PostgreSQL）'
     const author = await register('重复举报作者');
     const reporter = await register('重复举报人');
     const secondReporter = await register('第二举报人');
-    const admin = await makeAdmin(await register('重复举报管理员'));
+    const admin = await makeAdmin();
     const storyId = await publishStory(author, admin);
 
     const first = await report(reporter, storyId).expect(201);
@@ -284,7 +285,7 @@ describe('SAFETY · 公开故事举报、队列与裁决（真实 PostgreSQL）'
   it('AC-01 每账号 24 小时最多 5 次举报，第 6 次 429', async () => {
     const author = await register('限额作者');
     const reporter = await register('限额举报人');
-    const admin = await makeAdmin(await register('限额管理员'));
+    const admin = await makeAdmin();
     const storyId = await publishStory(author, admin);
 
     for (let index = 0; index < 5; index += 1) {
@@ -304,24 +305,26 @@ describe('SAFETY · 公开故事举报、队列与裁决（真实 PostgreSQL）'
     expect((limited.body as ApiErrorBody).code).toBe('RATE_LIMITED');
   });
 
-  it('AC-03 匿名 401；普通用户 403；ADMIN 队列只返回公开内容与最小字段', async () => {
+  it('AC-03 匿名与 C 端凭据均 401；管理员队列只返回公开内容与最小字段', async () => {
     const author = await register('队列作者');
     const reporter = await register('队列举报人');
     const normal = await register('队列普通用户');
-    const admin = await makeAdmin(await register('队列管理员'));
+    const admin = await makeAdmin();
     const storyId = await publishStory(author, admin);
 
     await server().post('/api/v1/safety/reports').send({}).expect(401);
     await server().get('/api/v1/moderation/reports').expect(401);
-    await server()
+    const deniedQueue = await server()
       .get('/api/v1/moderation/reports')
       .set('Cookie', normal.cookie)
-      .expect(403);
-    await server()
+      .expect(401);
+    expect((deniedQueue.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
+    const deniedDecision = await server()
       .post(`/api/v1/moderation/reports/${randomUUID()}/decision`)
       .set('Cookie', normal.cookie)
       .send({ action: 'DISMISS' })
-      .expect(403);
+      .expect(401);
+    expect((deniedDecision.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
 
     await report(reporter, storyId, {
       reason: 'PRIVACY',
@@ -347,7 +350,7 @@ describe('SAFETY · 公开故事举报、队列与裁决（真实 PostgreSQL）'
   it('AC-03 队列支持 OPEN/ALL 与分页；故事撤回后 story=null', async () => {
     const author = await register('撤回作者');
     const reporter = await register('撤回举报人');
-    const admin = await makeAdmin(await register('撤回管理员'));
+    const admin = await makeAdmin();
     const storyId = await publishStory(author, admin);
     const reportResponse = await report(reporter, storyId).expect(201);
     const reportId = (reportResponse.body as { id: string }).id;
@@ -375,7 +378,7 @@ describe('SAFETY · 公开故事举报、队列与裁决（真实 PostgreSQL）'
   it('AC-04 驳回举报不改变故事；下架后故事站与地图同时消失并写审计', async () => {
     const author = await register('裁决作者');
     const reporter = await register('裁决举报人');
-    const admin = await makeAdmin(await register('裁决管理员'));
+    const admin = await makeAdmin();
     const storyId = await publishStory(author, admin);
 
     const dismissed = await report(reporter, storyId).expect(201);
@@ -424,28 +427,30 @@ describe('SAFETY · 公开故事举报、队列与裁决（真实 PostgreSQL）'
     expect((duplicate.body as ApiErrorBody).code).toBe('REPORT_STATE_CONFLICT');
   });
 
-  it('AC-04 管理员不能处理针对自己故事的举报；另一名管理员可以处理', async () => {
-    const authorAdmin = await makeAdmin(await register('作者管理员'));
-    const reviewerAdmin = await makeAdmin(await register('另一管理员'));
+  it('AC-04 故事作者的 C 端凭据无裁决权（401）；独立管理员可处理举报', async () => {
+    const author = await register('故事作者');
+    const reviewerAdmin = await makeAdmin();
     const reporter = await register('冲突举报人');
-    const storyId = await publishStory(authorAdmin, reviewerAdmin);
+    const storyId = await publishStory(author, reviewerAdmin);
 
     const created = await report(reporter, storyId).expect(201);
     const reportId = (created.body as { id: string }).id;
 
+    // 管理员没有 C 端账号，不可能举报自己的故事；
+    // 保留回归意图：故事作者本人的 user_token 访问裁决接口一律 401。
     const selfDismiss = await server()
       .post(`/api/v1/moderation/reports/${reportId}/decision`)
-      .set('Cookie', authorAdmin.cookie)
+      .set('Cookie', author.cookie)
       .send({ action: 'DISMISS' })
-      .expect(403);
-    expect((selfDismiss.body as ApiErrorBody).code).toBe('FORBIDDEN');
+      .expect(401);
+    expect((selfDismiss.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
 
     const selfRemove = await server()
       .post(`/api/v1/moderation/reports/${reportId}/decision`)
-      .set('Cookie', authorAdmin.cookie)
+      .set('Cookie', author.cookie)
       .send({ action: 'REMOVE_STORY' })
-      .expect(403);
-    expect((selfRemove.body as ApiErrorBody).code).toBe('FORBIDDEN');
+      .expect(401);
+    expect((selfRemove.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
 
     await decideReport(reviewerAdmin, reportId, 'DISMISS');
   });
@@ -453,7 +458,7 @@ describe('SAFETY · 公开故事举报、队列与裁决（真实 PostgreSQL）'
   it('AC-04 故事已不可见时只允许驳回；REMOVE_STORY 返回 409', async () => {
     const author = await register('不可见作者');
     const reporter = await register('不可见举报人');
-    const admin = await makeAdmin(await register('不可见管理员'));
+    const admin = await makeAdmin();
     const storyId = await publishStory(author, admin);
 
     const created = await report(reporter, storyId).expect(201);

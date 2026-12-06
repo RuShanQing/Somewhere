@@ -73,6 +73,11 @@ try {
     '/api/v1/auth/login',
     '/api/v1/auth/logout',
     '/api/v1/auth/me',
+    '/api/v1/auth/password/change',
+    '/api/v1/auth/password/forgot',
+    '/api/v1/auth/password/reset',
+    '/api/v1/auth/email/verification/send',
+    '/api/v1/auth/email/verification/confirm',
     '/api/v1/cities',
     '/api/v1/profile/me',
     '/api/v1/avatar/catalog',
@@ -129,7 +134,7 @@ try {
     '/api/v1/penpals',
     '/api/v1/penpals/consent',
     '/api/v1/penpals/{counterpartId}/consent',
-    '/api/v1/penpals/{counterpartId}/passage-invitations',
+    '/api/v1/penpals/{counterpartId}/passages',
     '/api/v1/memories/personal',
     '/api/v1/memories/personal/{id}',
     '/api/v1/memories/diaries',
@@ -156,9 +161,14 @@ try {
     '/api/v1/notifications',
     '/api/v1/notifications/unread-count',
     '/api/v1/notifications/{id}/dismiss',
+    '/api/v1/admin/auth/login',
+    '/api/v1/admin/auth/logout',
+    '/api/v1/admin/auth/me',
+    '/api/v1/admin/accounts',
+    '/api/v1/admin/accounts/{id}',
     '/api/v1/admin/users',
-    '/api/v1/admin/users/{id}/role',
-    '/api/v1/admin/role-changes',
+    '/api/v1/admin/users/{id}/restrictions',
+    '/api/v1/admin/restrictions/{id}/lift',
     '/api/v1/media/uploads/stream',
     '/api/v1/media/quota',
     '/api/v1/media/assets/{id}/bytes',
@@ -181,6 +191,42 @@ try {
     fail(`/auth/me 成功响应必须使用 AuthUserDto，实际为 ${meSchema}`);
   }
 
+  const changeSchema = responseSchemaName(document, '/api/v1/auth/password/change', 'post', '200');
+  if (changeSchema !== 'AuthSessionUserDto') {
+    fail(`修改密码成功响应必须使用 AuthSessionUserDto，实际为 ${changeSchema}`);
+  }
+  const forgotSchema = responseSchemaName(document, '/api/v1/auth/password/forgot', 'post', '202');
+  const resetSchema = responseSchemaName(document, '/api/v1/auth/password/reset', 'post', '200');
+  const verifySendSchema = responseSchemaName(
+    document,
+    '/api/v1/auth/email/verification/send',
+    'post',
+    '202',
+  );
+  const verifyConfirmSchema = responseSchemaName(
+    document,
+    '/api/v1/auth/email/verification/confirm',
+    'post',
+    '200',
+  );
+  if (
+    forgotSchema !== 'AccountActionResponseDto' ||
+    resetSchema !== 'AccountActionResponseDto' ||
+    verifySendSchema !== 'AccountActionResponseDto'
+  ) {
+    fail('密码重置 / 邮箱核验发送必须使用脱敏一致的 AccountActionResponseDto');
+  }
+  if (verifyConfirmSchema !== 'EmailVerificationConfirmResponseDto') {
+    fail('邮箱核验确认必须使用 EmailVerificationConfirmResponseDto');
+  }
+  const actionSchema = JSON.stringify(document.components?.schemas?.AccountActionResponseDto ?? {});
+  if (!actionSchema.includes('"message"')) {
+    fail('AccountActionResponseDto 必须只承载中性 message 文案');
+  }
+  if (/token|email|password/i.test(actionSchema)) {
+    fail('AccountActionResponseDto 不能包含令牌、邮箱或密码字段');
+  }
+
   const sessionUserSchema = JSON.stringify(document.components?.schemas?.AuthSessionUserDto ?? {});
   if (!sessionUserSchema.includes('"nickname"') || !sessionUserSchema.includes('"emailVerified"')) {
     fail('AuthSessionUserDto 响应契约缺少必要字段');
@@ -188,13 +234,8 @@ try {
   if (/"email"\s*:/.test(sessionUserSchema)) {
     fail('AuthSessionUserDto 不能包含 email');
   }
-  for (const role of ['USER', 'MODERATOR', 'ADMIN']) {
-    if (!/"role"\s*:/.test(sessionUserSchema) || !sessionUserSchema.includes(role)) {
-      fail(`AuthSessionUserDto 必须包含 ${role} 角色`);
-    }
-  }
-  if (sessionUserSchema.includes('GUEST')) {
-    fail('GUEST 只表示未登录，不能写入角色枚举');
+  if (/"role"\s*:/.test(sessionUserSchema)) {
+    fail('C 端会话契约不能包含后台角色（四重物理隔离）');
   }
 
   const authUserSchema = JSON.stringify(document.components?.schemas?.AuthUserDto ?? {});
@@ -204,17 +245,18 @@ try {
   if (!/"email"\s*:/.test(authUserSchema)) {
     fail('AuthUserDto 必须包含本人 email');
   }
-  for (const role of ['USER', 'MODERATOR', 'ADMIN']) {
-    if (!/"role"\s*:/.test(authUserSchema) || !authUserSchema.includes(role)) {
-      fail(`AuthUserDto 必须包含 ${role} 角色`);
-    }
+  if (/"role"\s*:/.test(authUserSchema)) {
+    fail('AuthUserDto 不能包含后台角色（四重物理隔离）');
   }
   if (/password/i.test(`${sessionUserSchema}${authUserSchema}`)) {
     fail('认证响应契约不能包含任何密码字段');
   }
 
   const cookieScheme = JSON.stringify(document.components?.securitySchemes ?? {});
-  if (!cookieScheme.includes('sw_session') || !cookieScheme.includes('"in":"cookie"')) {
+  if (!cookieScheme.includes('user_token') || !cookieScheme.includes('admin_token')) {
+    fail('OpenAPI 必须同时声明 user_token 与 admin_token 两个互斥 Cookie 安全方案');
+  }
+  if (!cookieScheme.includes('"in":"cookie"')) {
     fail('OpenAPI 缺少会话 Cookie 安全方案');
   }
 
@@ -588,6 +630,43 @@ try {
     fail(`共途详情响应必须使用 PassageSummaryDto，实际为 ${passageDetailSchema}`);
   }
 
+  // PASS3-04B：来源故事降级标记与本程往来只读清单。
+  const passageSummarySchema = JSON.stringify(
+    document.components?.schemas?.PassageSummaryDto ?? {},
+  );
+  if (
+    !passageSummarySchema.includes('"sourceStoryAvailable"') ||
+    !passageSummarySchema.includes('"sourceStory"')
+  ) {
+    fail('PassageSummaryDto 缺少 sourceStoryAvailable / sourceStory 来源故事降级字段');
+  }
+  const deliveryProgressSchema = JSON.stringify(
+    document.components?.schemas?.DeliveryProgressDto ?? {},
+  );
+  if (
+    !deliveryProgressSchema.includes('"selfDeliveredCount"') ||
+    !deliveryProgressSchema.includes('"counterpartDeliveredCount"')
+  ) {
+    fail('DeliveryProgressDto 缺少客观抵达计数 selfDeliveredCount / counterpartDeliveredCount');
+  }
+  const exchangeItemSchema = document.components?.schemas?.JourneyExchangeItemDto;
+  if (!exchangeItemSchema) {
+    fail('缺少 JourneyExchangeItemDto（本程往来只读清单）');
+  }
+  const exchangeItemText = JSON.stringify(exchangeItemSchema);
+  for (const field of ['"direction"', '"status"', '"sentAt"', '"deliveredAt"', '"canOpen"', '"postcardId"', '"canReply"', '"hasReply"']) {
+    if (!exchangeItemText.includes(field)) {
+      fail(`JourneyExchangeItemDto 缺少 ${field}`);
+    }
+  }
+  if (/"body"\s*:|"nickname"\s*:|"email"\s*:|"city"\s*:/i.test(exchangeItemText)) {
+    fail('JourneyExchangeItemDto 不能包含正文、昵称、email 或城市');
+  }
+  const journeySchema = JSON.stringify(document.components?.schemas?.PassageJourneyDto ?? {});
+  if (!journeySchema.includes('"exchanges"')) {
+    fail('PassageJourneyDto 缺少 exchanges 本程往来清单');
+  }
+
   const blockListSchema = JSON.stringify(
     document.components?.schemas?.BlockListDto ?? {},
   );
@@ -665,42 +744,35 @@ try {
   }
 
   const penpalPassageStartInputSchema = JSON.stringify(
-    document.components?.schemas?.CreatePenpalPassageInvitationDto ?? {},
-  );
-  const penpalPassageStartResponseSchema = JSON.stringify(
-    document.components?.schemas?.PenpalPassageInvitationDto ?? {},
+    document.components?.schemas?.CreatePenpalPassageDto ?? {},
   );
   if (!penpalPassageStartInputSchema.includes('"topic"')) {
-    fail('CreatePenpalPassageInvitationDto 缺少 topic');
+    fail('CreatePenpalPassageDto 缺少 topic');
+  }
+  for (const field of ['"kind"', '"previousPassageId"', '"firstLetterBody"']) {
+    if (!penpalPassageStartInputSchema.includes(field)) {
+      fail(`CreatePenpalPassageDto 缺少可选字段 ${field}`);
+    }
+  }
+  if (/counterpartId|receiverId|storyId/i.test(penpalPassageStartInputSchema)) {
+    fail('CreatePenpalPassageDto 不能接受 counterpartId/receiverId/storyId，对方由路径解析');
   }
   if (
-    /counterpartId|receiverId|previousPassageId|storyId/i.test(
+    /"email"\s*:|"body"\s*:|centroidLat|centroidLon|password|session/i.test(
       penpalPassageStartInputSchema,
     )
   ) {
-    fail('CreatePenpalPassageInvitationDto 只能接受 topic，来源由服务端解析');
-  }
-  for (const field of ['"id"', '"state"', '"expiresAt"']) {
-    if (!penpalPassageStartResponseSchema.includes(field)) {
-      fail(`PenpalPassageInvitationDto 缺少 ${field}`);
-    }
-  }
-  if (
-    /"email"\s*:|"body"\s*:|nickname|centroidLat|centroidLon|password|session/i.test(
-      `${penpalPassageStartInputSchema}${penpalPassageStartResponseSchema}`,
-    )
-  ) {
-    fail('信友发起新共途契约不能包含 email、正文、昵称、坐标、密码或会话字段');
+    fail('信友直开新共途入参不能包含 email、坐标、密码或会话字段');
   }
   const penpalPassageStartSchemaName = responseSchemaName(
     document,
-    '/api/v1/penpals/{counterpartId}/passage-invitations',
+    '/api/v1/penpals/{counterpartId}/passages',
     'post',
     '201',
   );
-  if (penpalPassageStartSchemaName !== 'PenpalPassageInvitationDto') {
+  if (penpalPassageStartSchemaName !== 'PassageSummaryDto') {
     fail(
-      `信友发起新共途响应必须使用 PenpalPassageInvitationDto，实际为 ${penpalPassageStartSchemaName}`,
+      `信友直开新共途响应必须使用 PassageSummaryDto，实际为 ${penpalPassageStartSchemaName}`,
     );
   }
 
@@ -1439,6 +1511,38 @@ try {
   if (!notificationSchema.includes('POSTCARD_RESTRICTED')) {
     fail('NotificationDto 的 kind 必须包含 POSTCARD_RESTRICTED');
   }
+  // PASS3-04A：12 种通知类型与 11 种目标类型全部进入契约。
+  for (const kind of [
+    'PASSAGE_INVITATION_RECEIVED',
+    'PASSAGE_INVITATION_RESPONDED',
+    'INVITATION_CANCELLED_SOURCE_INVALID',
+    'PENPAL_CONSENT_REQUESTED',
+    'SHARED_SPACE_INVITED',
+    'VOLUME_SEAL_INVALIDATED',
+    'DIARY_PAGE_CREATED',
+    'REPORT_RESOLVED',
+  ]) {
+    if (!notificationSchema.includes(kind)) {
+      fail(`NotificationDto 的 kind 必须包含 ${kind}`);
+    }
+  }
+  for (const targetType of [
+    'SYSTEM',
+    'PASSAGE',
+    'INVITATION',
+    'PENPAL',
+    'SHARED_SPACE',
+    'ANNUAL_VOLUME',
+    'DIARY',
+    'REPORT',
+  ]) {
+    if (!notificationTargetSchema.includes(targetType)) {
+      fail(`NotificationTargetDto 的 type 必须包含 ${targetType}`);
+    }
+  }
+  if (notificationSchema.includes('deliverAfter') || notificationSchema.includes('eventKey')) {
+    fail('NotificationDto 不得暴露 deliverAfter 或 eventKey（防侧信道与去重键仅库内使用）');
+  }
   if (
     /"body"\s*:|"nickname"\s*:|"senderId"\s*:|"sender"\s*:|"email"\s*:|"city"\s*:|centroidLat|centroidLon|password|session|token/i.test(
       notificationAll,
@@ -1451,21 +1555,26 @@ try {
   const adminUserListSchema = JSON.stringify(
     document.components?.schemas?.AdminUserListDto ?? {},
   );
-  const updateRoleSchema = JSON.stringify(
-    document.components?.schemas?.UpdateUserRoleDto ?? {},
+  const adminSessionSchema = JSON.stringify(document.components?.schemas?.AdminSessionDto ?? {});
+  const adminMeSchema = JSON.stringify(document.components?.schemas?.AdminMeDto ?? {});
+  const adminAccountSchema = JSON.stringify(document.components?.schemas?.AdminAccountDto ?? {});
+  const adminAccountListSchema = JSON.stringify(
+    document.components?.schemas?.AdminAccountListDto ?? {},
   );
-  const roleChangeSchema = JSON.stringify(document.components?.schemas?.RoleChangeDto ?? {});
-  const roleChangeActorSchema = JSON.stringify(
-    document.components?.schemas?.RoleChangeActorDto ?? {},
+  const createAdminSchema = JSON.stringify(
+    document.components?.schemas?.CreateAdminAccountDto ?? {},
   );
-  const roleChangeListSchema = JSON.stringify(
-    document.components?.schemas?.RoleChangeListDto ?? {},
+  const updateAdminSchema = JSON.stringify(
+    document.components?.schemas?.UpdateAdminAccountDto ?? {},
   );
 
-  for (const field of ['"id"', '"nickname"', '"role"', '"createdAt"']) {
+  for (const field of ['"id"', '"nickname"', '"createdAt"']) {
     if (!adminUserSchema.includes(field)) {
       fail(`AdminUserDto 缺少 ${field}`);
     }
+  }
+  if (/"role"\s*:/.test(adminUserSchema)) {
+    fail('后台前台用户检索契约不能包含角色（C 端已无角色）');
   }
   if (/"email"/i.test(adminUserSchema) || /"email"/i.test(adminUserListSchema)) {
     fail('后台用户列表契约不能包含 email');
@@ -1473,32 +1582,95 @@ try {
   if (!adminUserListSchema.includes('"nextCursor"')) {
     fail('AdminUserListDto 缺少 nextCursor');
   }
-  for (const role of ['USER', 'MODERATOR', 'ADMIN']) {
-    if (!updateRoleSchema.includes(role)) {
-      fail(`UpdateUserRoleDto 必须包含 ${role} 角色`);
+
+  const restrictionOrderSchema = JSON.stringify(
+    document.components?.schemas?.RestrictionOrderDto ?? {},
+  );
+  const userRestrictionsSchema = JSON.stringify(
+    document.components?.schemas?.UserRestrictionsDto ?? {},
+  );
+  for (const field of [
+    '"id"',
+    '"userId"',
+    '"type"',
+    '"reasonCode"',
+    '"startsAt"',
+    '"expiresAt"',
+    '"liftedAt"',
+    '"liftedReason"',
+    '"actorAdminId"',
+    '"actorAdminName"',
+    '"liftedByAdminId"',
+    '"liftedByAdminName"',
+    '"createdAt"',
+  ]) {
+    if (!restrictionOrderSchema.includes(field)) {
+      fail(`RestrictionOrderDto 缺少 ${field}`);
     }
   }
-  if (/"enum":\s*\[[^\]]*"GUEST"/.test(updateRoleSchema)) {
-    fail('UpdateUserRoleDto 不能接受 GUEST');
-  }
-  for (const field of ['"actor"', '"target"', '"fromRole"', '"toRole"', '"source"', '"createdAt"']) {
-    if (!roleChangeSchema.includes(field)) {
-      fail(`RoleChangeDto 缺少 ${field}`);
+  for (const type of ['POSTING_RESTRICTED', 'INVITE_RESTRICTED', 'LOGIN_SUSPENDED']) {
+    if (!restrictionOrderSchema.includes(type)) {
+      fail(`RestrictionOrderDto 类型枚举缺少 ${type}`);
     }
   }
-  for (const source of ['API', 'SCRIPT']) {
-    if (!roleChangeSchema.includes(source)) {
-      fail(`RoleChangeDto 的 source 必须包含 ${source}`);
+  if (/"email"/i.test(restrictionOrderSchema) || /passwordHash/i.test(restrictionOrderSchema)) {
+    fail('限制单契约不能包含 email 或 passwordHash');
+  }
+  for (const field of ['"active"', '"history"']) {
+    if (!userRestrictionsSchema.includes(field)) {
+      fail(`UserRestrictionsDto 缺少 ${field}`);
     }
   }
-  if (!roleChangeActorSchema.includes('"nickname"')) {
-    fail('RoleChangeActorDto 缺少 nickname');
+  const liftPath = document.paths['/api/v1/admin/restrictions/{id}/lift'];
+  if (!liftPath?.post) {
+    fail('限制单解除必须是 POST /api/v1/admin/restrictions/{id}/lift');
   }
-  if (!roleChangeListSchema.includes('"nextCursor"')) {
-    fail('RoleChangeListDto 缺少 nextCursor');
+  const restrictionsPath = document.paths['/api/v1/admin/users/{id}/restrictions'];
+  if (!restrictionsPath?.get || !restrictionsPath?.post) {
+    fail('限制单读取与签发必须共用 /api/v1/admin/users/{id}/restrictions 的 GET/POST');
   }
-  if (/"email"/i.test(roleChangeSchema) || /"email"/i.test(roleChangeActorSchema)) {
-    fail('角色审计契约不能包含 email');
+
+  for (const field of ['"id"', '"displayName"', '"role"']) {
+    if (!adminSessionSchema.includes(field)) {
+      fail(`AdminSessionDto 缺少 ${field}`);
+    }
+  }
+  if (/"email"\s*:/.test(adminSessionSchema)) {
+    fail('AdminSessionDto 不能包含 email（只有 /admin/auth/me 返回本人邮箱）');
+  }
+  for (const role of ['SUPER_ADMIN', 'CONTENT_MODERATOR']) {
+    if (!adminSessionSchema.includes(role) || !adminAccountSchema.includes(role)) {
+      fail(`管理员契约必须包含 ${role} 角色`);
+    }
+  }
+  if (/"enum":\s*\[[^\]]*"ADMIN"/.test(adminSessionSchema + adminAccountSchema)) {
+    fail('管理员角色枚举不能再包含旧的 ADMIN');
+  }
+  if (!/"email"\s*:/.test(adminMeSchema)) {
+    fail('AdminMeDto 必须包含本人 email');
+  }
+  for (const field of ['"id"', '"displayName"', '"role"', '"isActive"', '"createdAt"']) {
+    if (!adminAccountSchema.includes(field)) {
+      fail(`AdminAccountDto 缺少 ${field}`);
+    }
+  }
+  if (/"email"\s*:|passwordHash/i.test(adminAccountSchema + adminAccountListSchema)) {
+    fail('管理员账号池契约不能包含 email 或 passwordHash');
+  }
+  for (const field of ['"email"', '"password"', '"displayName"']) {
+    if (!createAdminSchema.includes(field)) {
+      fail(`CreateAdminAccountDto 缺少 ${field}`);
+    }
+  }
+  for (const field of ['"role"', '"isActive"']) {
+    if (!updateAdminSchema.includes(field)) {
+      fail(`UpdateAdminAccountDto 缺少 ${field}`);
+    }
+  }
+  for (const legacy of ['UpdateUserRoleDto', 'RoleChangeDto', 'RoleChangeActorDto', 'RoleChangeListDto']) {
+    if (document.components?.schemas?.[legacy]) {
+      fail(`旧角色契约 ${legacy} 必须随单表角色一起移除`);
+    }
   }
 
   const adminUserParams = (
@@ -1508,15 +1680,6 @@ try {
   for (const name of ['query', 'cursor', 'limit']) {
     if (!adminUserParamNames.includes(name)) {
       fail(`后台用户列表缺少 ${name} 查询参数`);
-    }
-  }
-  const roleChangeParams = (
-    document.paths['/api/v1/admin/role-changes']?.get as OpenApiOperation | undefined
-  )?.parameters;
-  const roleChangeParamNames = (roleChangeParams ?? []).map((param) => param.name);
-  for (const name of ['cursor', 'limit']) {
-    if (!roleChangeParamNames.includes(name)) {
-      fail(`角色审计列表缺少 ${name} 查询参数`);
     }
   }
 

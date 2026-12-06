@@ -1,0 +1,57 @@
+/*
+ * Tailwind v4 入口（UI-TW-01）。
+ *
+ * 只引入 theme 与 utilities 两层，不引入 preflight：全局 reset 由 tokens.css 承担，
+ * 避免双重 reset 破坏既有组件。@theme inline 把现有邮局 token 映射为工具类，
+ * 不另立色板；token 的唯一事实源仍是 tokens.css。
+ *
+ * 本文件由 main.ts 在 index.css 之前引入，scripts/check-web-css.mjs 单独校验。
+ * 层序 theme < base < utilities：tokens.css 的元素 reset 在 base 层，
+ * 工具类可以覆盖 reset（如按钮字色）；既有全局 class 与 <style scoped> 在层外，
+ * 优先级仍高于 utilities；迁移组件时须移除对应 scoped 样式，工具类才生效。
+ */
+@layer theme, base, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@theme inline {
+  /* 纸与墨 */
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  /* 三色与鼠尾草绿 */
+  --color-indigo: var(--indigo);
+  --color-indigo-deep: var(--indigo-deep);
+  --color-indigo-soft: var(--indigo-soft);
+  --color-ochre: var(--ochre);
+  --color-ochre-ink: var(--ochre-ink);
+  --color-red: var(--red);
+  --color-red-soft: var(--red-soft);
+  --color-sage: var(--sage);
+  --color-sage-ink: var(--sage-ink);
+  --color-sage-soft: var(--sage-soft);
+
+  /* 邮局复古表面 */
+  --color-post-navy: var(--post-navy);
+  --color-post-cream: var(--post-cream);
+  --color-post-paper: var(--post-paper);
+  --color-post-gold: var(--post-gold);
+  --color-post-parchment: var(--post-parchment);
+  --color-post-apricot: var(--post-apricot);
+
+  /* 形状：近乎直角（tokens.css 的 --radius 系列） */
+  --radius-xs: var(--radius);
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius-lg);
+
+  /* 字体：正文 / 页边注 / 数字 / 封面章题（避免与 token 同名自引用） */
+  --font-body: var(--font-sans);
+  --font-note: var(--font-kai);
+  --font-num: var(--font-mono);
+  --font-cover: var(--post-serif);
+}

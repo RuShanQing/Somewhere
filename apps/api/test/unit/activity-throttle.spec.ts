@@ -2,13 +2,15 @@ import { describe, expect, it, vi } from 'vitest';
 import type { User } from '@prisma/client';
 import type { AppConfig } from '../../src/config/app-config';
 import { shouldTouchLastActive } from '../../src/modules/auth/domain/activity';
+import { signSessionJwt } from '../../src/modules/auth/domain/jwt';
 import { SessionService } from '../../src/modules/auth/session.service';
 import type { SessionRepository, SessionWithUser } from '../../src/modules/auth/repositories/session.repository';
 import type { UserRepository } from '../../src/modules/auth/repositories/user.repository';
-import { createSessionToken } from '../../src/modules/auth/domain/session-token';
 
 const NOW = new Date('2026-12-01T12:00:00.000Z');
 const MIN_MS = 60 * 1000;
+const USER_SECRET = 'unit-test-user-secret';
+const JTI = '22222222-2222-4222-8222-222222222222';
 
 function fakeSessionRecord(lastActiveAt: Date | null): SessionWithUser {
   const user: User = {
@@ -16,7 +18,6 @@ function fakeSessionRecord(lastActiveAt: Date | null): SessionWithUser {
     emailNormalized: 'active@example.test',
     passwordHash: '$argon2id$stub',
     nickname: '测试旅人',
-    role: 'USER',
     adultConfirmedAt: NOW,
     emailVerifiedAt: null,
     lastActiveAt,
@@ -26,12 +27,24 @@ function fakeSessionRecord(lastActiveAt: Date | null): SessionWithUser {
   return {
     id: '11111111-1111-4111-8111-111111111111',
     userId: user.id,
-    sessionHash: '0'.repeat(64),
+    jti: JTI,
     createdAt: NOW,
     expiresAt: new Date(NOW.getTime() + 60 * MIN_MS),
     revokedAt: null,
     user,
   };
+}
+
+function tokenFor(record: SessionWithUser): string {
+  return signSessionJwt(
+    {
+      sub: record.userId,
+      jti: record.jti,
+      iat: Math.floor(NOW.getTime() / 1000),
+      exp: Math.floor(record.expiresAt.getTime() / 1000),
+    },
+    USER_SECRET,
+  );
 }
 
 describe('活跃时间节流判断（OL-01）', () => {
@@ -46,34 +59,32 @@ describe('活跃时间节流判断（OL-01）', () => {
 });
 
 describe('SessionService 异步节流更新 last_active_at', () => {
-  const config = { sessionTtlMs: 60 * MIN_MS } as AppConfig;
+  const config = { sessionTtlMs: 60 * MIN_MS, userJwtSecret: USER_SECRET } as AppConfig;
 
   it('15 分钟内活跃时不触发数据库写入', async () => {
-    const token = createSessionToken();
     const record = fakeSessionRecord(new Date(NOW.getTime() - 5 * MIN_MS));
     const sessions = {
-      findByHash: vi.fn().mockResolvedValue(record),
+      findByJti: vi.fn().mockResolvedValue(record),
     } as unknown as SessionRepository;
     const touchLastActiveIfStale = vi.fn().mockResolvedValue(true);
     const users = { touchLastActiveIfStale } as unknown as UserRepository;
 
     const service = new SessionService(config, sessions, users);
-    const resolved = await service.resolve(token, NOW);
+    const resolved = await service.resolve(tokenFor(record), NOW);
     expect(resolved?.user.id).toBe(record.userId);
     expect(touchLastActiveIfStale).not.toHaveBeenCalled();
   });
 
   it('超过 15 分钟或 null 时异步触发节流写入，且写入失败不阻塞鉴权', async () => {
-    const token = createSessionToken();
     const record = fakeSessionRecord(new Date(NOW.getTime() - 16 * MIN_MS));
     const sessions = {
-      findByHash: vi.fn().mockResolvedValue(record),
+      findByJti: vi.fn().mockResolvedValue(record),
     } as unknown as SessionRepository;
     const touchLastActiveIfStale = vi.fn().mockRejectedValue(new Error('db write unavailable'));
     const users = { touchLastActiveIfStale } as unknown as UserRepository;
 
     const service = new SessionService(config, sessions, users);
-    const resolved = await service.resolve(token, NOW);
+    const resolved = await service.resolve(tokenFor(record), NOW);
     expect(resolved?.user.id).toBe(record.userId);
     expect(touchLastActiveIfStale).toHaveBeenCalledWith(record.userId, NOW, 15 * MIN_MS);
     await service.onModuleDestroy();

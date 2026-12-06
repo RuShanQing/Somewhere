@@ -12,7 +12,16 @@ import type { PassageInvitationState } from '../domain/invitation';
 
 const LIST_LIMIT = 50;
 
-const CLOSED_STATES = ['ACCEPTED', 'DECLINED', 'CANCELLED', 'EXPIRED'] as const;
+/** 全来源统一的定向冷却窗口：同向被拒后 30 天内不得再邀。 */
+const DECLINE_COOLDOWN_MS = 30 * 24 * 3_600_000;
+
+const CLOSED_STATES = [
+  'ACCEPTED',
+  'DECLINED',
+  'CANCELLED',
+  'EXPIRED',
+  'CANCELLED_BY_RESTRICTION',
+] as const;
 
 function closedWindow(now: Date, since: Date): Prisma.PassageInvitationWhereInput {
   return {
@@ -53,6 +62,8 @@ export interface CreateInvitationInput {
 
 export interface AcceptInvitationCallbacks {
   onExpiredInTx?: (tx: unknown, invitationId: string) => Promise<void>;
+  /** 事务内复检封锁：受邀方已封锁发起方时隐匿为 NOT_FOUND，禁止接受。 */
+  isBlockedInTx?: (initiatorId: string, receiverId: string) => Promise<boolean>;
   onAcceptedInTx?: (
     tx: unknown,
     payload: {
@@ -82,6 +93,18 @@ export type InvitationRespondResult =
   | { outcome: 'NOT_FOUND' }
   | { outcome: 'CONFLICT'; state: PassageInvitationState }
   | { outcome: 'EXPIRED' };
+
+export type InvitationInvalidationTarget =
+  | { kind: 'PAIR'; initiatorId: string; receiverId: string }
+  | { kind: 'STORY'; storyId: string }
+  | { kind: 'INITIATOR'; initiatorId: string };
+
+export interface InvitationInvalidationInput {
+  target: InvitationInvalidationTarget;
+  state: 'CANCELLED' | 'CANCELLED_BY_RESTRICTION';
+  cancelReason: 'BLOCK' | 'RESTRICTION' | 'SOURCE_REMOVED';
+  now: Date;
+}
 
 /**
  * 邀请持久化与接受事务。
@@ -152,6 +175,19 @@ export class PassageInvitationRepository {
           throw AppError.invitationAlreadyPending();
         }
 
+        const declinedRecently = await tx.passageInvitation.findFirst({
+          where: {
+            initiatorId: input.initiatorId,
+            receiverId: input.receiverId,
+            state: 'DECLINED',
+            respondedAt: { gt: new Date(input.now.getTime() - DECLINE_COOLDOWN_MS) },
+          },
+          select: { id: true },
+        });
+        if (declinedRecently) {
+          throw AppError.invitationCooldown();
+        }
+
         const openPassages = await tx.passage.count({
           where: {
             progressStatus: 'ACTIVE',
@@ -199,12 +235,19 @@ export class PassageInvitationRepository {
     }
   }
 
-  async listPendingIncoming(userId: string, now: Date): Promise<PassageInvitation[]> {
+  async listPendingIncoming(
+    userId: string,
+    now: Date,
+    hiddenInitiatorIds: string[] = [],
+  ): Promise<PassageInvitation[]> {
     return this.prisma.passageInvitation.findMany({
       where: {
         receiverId: userId,
         state: 'PENDING',
         expiresAt: { gt: now },
+        ...(hiddenInitiatorIds.length > 0
+          ? { initiatorId: { notIn: hiddenInitiatorIds } }
+          : {}),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: LIST_LIMIT,
@@ -231,9 +274,16 @@ export class PassageInvitationRepository {
     userId: string,
     now: Date,
     since: Date,
+    hiddenInitiatorIds: string[] = [],
   ): Promise<PassageInvitation[]> {
     return this.prisma.passageInvitation.findMany({
-      where: { receiverId: userId, ...closedWindow(now, since) },
+      where: {
+        receiverId: userId,
+        ...closedWindow(now, since),
+        ...(hiddenInitiatorIds.length > 0
+          ? { initiatorId: { notIn: hiddenInitiatorIds } }
+          : {}),
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: LIST_LIMIT,
     });
@@ -295,6 +345,12 @@ export class PassageInvitationRepository {
         });
         await callbacks?.onExpiredInTx?.(tx, id);
         return { outcome: 'EXPIRED' };
+      }
+      if (
+        callbacks?.isBlockedInTx &&
+        (await callbacks.isBlockedInTx(invitation.initiatorId, receiverId))
+      ) {
+        return { outcome: 'NOT_FOUND' };
       }
 
       const passage = await tx.passage.create({
@@ -380,7 +436,7 @@ export class PassageInvitationRepository {
         WHERE "id" IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
           AND (
             ("state" = 'PENDING' AND "expires_at" <= ${now})
-            OR "state" IN ('DECLINED', 'CANCELLED', 'EXPIRED')
+            OR "state" IN ('DECLINED', 'CANCELLED', 'EXPIRED', 'CANCELLED_BY_RESTRICTION')
           )
         FOR UPDATE SKIP LOCKED
       `);
@@ -404,6 +460,50 @@ export class PassageInvitationRepository {
         tx,
         locked.map((row) => row.id),
       );
+    });
+  }
+
+  /**
+   * 三类异步失效（封锁 / 限制单 / 源故事失效）共用的批量作废：
+   * 只触碰 PENDING 行，置终态、记录 cancel_reason 并清空 pending_pair_key 释放互斥约束。
+   * 返回被作废邀请的 { id, initiatorId }，供调用方退回托管草稿并通知发起人。
+   */
+  async invalidatePendingInTx(
+    tx: unknown,
+    input: InvitationInvalidationInput,
+  ): Promise<Array<{ id: string; initiatorId: string }>> {
+    const client = tx as Prisma.TransactionClient;
+    const condition =
+      input.target.kind === 'PAIR'
+        ? Prisma.sql`"initiator_id" = ${input.target.initiatorId}::uuid AND "receiver_id" = ${input.target.receiverId}::uuid`
+        : input.target.kind === 'STORY'
+          ? Prisma.sql`"story_id" = ${input.target.storyId}::uuid`
+          : Prisma.sql`"initiator_id" = ${input.target.initiatorId}::uuid`;
+    const rows = await client.$queryRaw<Array<{ id: string; initiator_id: string }>>(Prisma.sql`
+      UPDATE "passage_invitations"
+      SET "state" = ${input.state}::"PassageInvitationState",
+          "cancel_reason" = ${input.cancelReason}::"PassageInvitationCancelReason",
+          "responded_at" = ${input.now},
+          "pending_pair_key" = NULL
+      WHERE ${condition}
+        AND "state" = 'PENDING'
+      RETURNING "id", "initiator_id"
+    `);
+    return rows.map((row) => ({ id: row.id, initiatorId: row.initiator_id }));
+  }
+
+  /** 独立事务版本：供限制单签发等没有上游事务的调用方使用。 */
+  async invalidatePending(
+    input: InvitationInvalidationInput,
+    releaseInTx: (tx: unknown, invitationIds: string[]) => Promise<number>,
+  ): Promise<string[]> {
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await this.invalidatePendingInTx(tx, input);
+      const ids = rows.map((row) => row.id);
+      if (ids.length > 0) {
+        await releaseInTx(tx, ids);
+      }
+      return ids;
     });
   }
 

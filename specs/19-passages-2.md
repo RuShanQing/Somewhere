@@ -230,7 +230,7 @@ DTO 目标契约：
 
 ## PASSAGE2-12 权限与异常
 
-- 非参与者访问 `journey` / `timeline` / `lineage` 一律 404，不区分存在与无权；`ADMIN` / `MODERATOR` 不构成例外。
+- 非参与者访问 `journey` / `timeline` / `lineage` 一律 404，不区分存在与无权；`ADMIN` 不构成例外。
 - 邀请的接受、拒绝、撤回必须由服务端重新校验状态、有效期、封锁与限额；旧页面不得凭本地状态创建共途。
 - 不泄露：未送达正文、审核内部原因、事件 `metadata`、无权访问的续程段落、邀请的存在性。
 - 不依赖客户端时间：投递、完成、过期全部以服务端时间为准。
@@ -278,3 +278,20 @@ DTO 目标契约：
 - 新样式一律写在组件 `<style scoped>`，不进入 `shared/styles/*.css`。
 - `JourneyModule` 落地时须同步登记 `tests/architecture/check-boundaries.mjs` 的跨模块白名单，并更新 `docs/architecture.md` 与 `docs/testing.md`。
 - 已知约束：`GET /passages` 不分页；若未来改为分页，`lineage` 必须承担完整树形查询，本文件的首页策略需重新评估。
+
+## PASSAGE2-15 共途 3.0 旅程呈现补充（PASS3-01 / PASS3-04B 已落地）
+
+> 2026-11-30 批准，与 [09-shared-passage.md](09-shared-passage.md) PASSAGE-14 配套。仍遵守 ADR-0003「旅程只读聚合、不落表、不接触明信片正文」。
+
+- **本程往来只读清单（`PASS3-04`，`PASS3-04B` 已落地）**：
+  - 单段详情端点 `GET /api/v1/passages/:id/journey` 返回 `exchanges: JourneyExchangeItemDto[]`（列表批量接口 `GET /api/v1/journeys` 不返回，避免 N+1）。
+  - 字段仅含 `direction: 'SENT' | 'RECEIVED'`、`status: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED'`、`sentAt`、`deliveredAt`、`canOpen: boolean`、`postcardId: string`、`canReply: boolean`、`hasReply: boolean`；`PostcardReader.listPassageExchanges` 查询 SQL 不选 `body` 列。
+  - **在途与抑止绝对隔离（U-05 / U-12）**：收件人视角**整条过滤**对方 `IN_TRANSIT` 与 `DELIVERED_SUPPRESSED` 记录，不返回 `postcardId = null` 占位行，也不泄露信件 ID；`hasReply` 只在过滤后的可见集合内判定，对方在途或被抑止的回信不计入。本人寄出的 `IN_TRANSIT` / `DELIVERED` / `RESTRICTED` 与已抵达/受限来信均可见；`canReply` 仅对已送达、未回过的来信开放，且随封锁/停泊/结束（`canSend`）收敛为 `false`。
+  - 详情页 `JourneyExchanges` 清单为可打开信件提供「查看这封信」、为 `canReply = true` 的信件提供「去回信」（`compose?replyToPostcardId=...`）直达入口；正文读写仍全部在邮局完成。
+- **时间轴与双邮戳在途隔离（`PASS3-04B` 已落地）**：对方寄出未送达（`IN_TRANSIT`，含托管首信）或 `DELIVERED_SUPPRESSED` 的信件，不向收件人生成任何 `SENT` / `DELIVERED` 时间轴节点；双邮戳对方方向绝不返回 `IN_TRANSIT`（`DELIVERED > UNAVAILABLE > NONE`），抑止信件整条剔除。
+- **`ONGOING` 双邮戳计数（`PASS3-04`，`PASS3-04B` 已落地）**：`DeliveryProgressDto` 含 `selfDeliveredCount` 与 `counterpartDeliveredCount` 客观已抵达计数（只数 `DELIVERED`）；仅在 `ONGOING` 详情下以平实文案辅助呈现，不构成打卡、排名或亲密度指标。
+- **单向封锁伪装与来源解耦（`PASS3-04B` 已落地）**：对方单向封锁本人且共途仍 `ACTIVE` 时，摘要对外伪装 `counterpart.consentState = 'PAUSED'` 且 `canSend = false`（数据库行不变，解封自动恢复）；共途内写信/改草稿/发送/回信拦截返回与对方主动停泊一致的 `409 PASSAGE_STATE_CONFLICT`，本人主动封锁仍 `403 CONTACT_BLOCKED`。来源故事撤回/下架/关闭邀请不中断既有共途；摘要返回 `sourceStoryAvailable`（无来源 `null` / 公开 `true` / 非公开 `false`）与 `sourceStory`（仅公开时 `{ id, title }`），详情统一显示「原来源故事已不可访问」。
+- **`ENDED` 与个人收纳呈现（`PASS3-01`）**：
+  - 时间轴支持 `ENDED` 事件（「这一程提前结束了」）；完成票根仍只看 `completedAt !== null`，`ENDED` 绝不生成票根。
+  - 首页「走过的路」展示已完成与已提前结束的共途，个人收纳（`me.archivedAt !== null`）归入可展开的「已收纳」分组，不影响对方视图。
+  - 邀请抽屉卡片补充展示 `kind`（一次交换 / 持续共途）及 `hasEscrowedLetter` 中性标识（「对方已附首封明信片，接受后寄出」），绝不展示草稿正文。

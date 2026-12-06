@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
-import { RolesGuard } from '../../common/http/roles.guard';
+import { AdminModule } from '../admin/admin.module';
 import { AuthModule } from '../auth/auth.module';
 import { NotificationWriterModule } from '../notification/writer/notification-writer.module';
+import { PassageInvitationInvalidatorModule } from '../passage/invalidation/passage-invitation-invalidator.module';
 import { PostcardSafetyModule } from '../postcard/safety/postcard-safety.module';
 import { StoryModule } from '../story/story.module';
 import { BlockPolicy } from './block-policy.service';
@@ -14,7 +15,7 @@ import { SafetyController } from './safety.controller';
 import { SafetyService } from './safety.service';
 
 @Module({
-  imports: [AuthModule, StoryModule, PostcardSafetyModule, NotificationWriterModule],
+  imports: [AuthModule, AdminModule, StoryModule, PostcardSafetyModule, NotificationWriterModule, PassageInvitationInvalidatorModule],
   controllers: [SafetyController, ReportsModerationController],
   providers: [
     SafetyService,
@@ -23,7 +24,6 @@ import { SafetyService } from './safety.service';
     ReportRepository,
     ReportEvidenceRepository,
     ReportService,
-    RolesGuard,
   ],
   exports: [BlockPolicy],
 })

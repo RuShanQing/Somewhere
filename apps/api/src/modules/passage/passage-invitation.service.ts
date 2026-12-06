@@ -1,9 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { InvitationSource, PassageKind } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { ProfileReader, type MailProfile } from '../profile/profile-reader.service';
+import { AccountRestrictionReaderService } from '../admin/restriction/account-restriction-reader.service';
+import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { PostcardEscrowService } from '../postcard/escrow/postcard-escrow.service';
 import { BlockPolicy } from '../safety/block-policy.service';
 import { ApprovedStoryReader } from '../story/approved-story-reader.service';
@@ -59,6 +61,8 @@ interface InvitationRow {
 
 @Injectable()
 export class PassageInvitationService {
+  private readonly logger = new Logger(PassageInvitationService.name);
+
   constructor(
     private readonly invitations: PassageInvitationRepository,
     private readonly profiles: ProfileReader,
@@ -67,8 +71,17 @@ export class PassageInvitationService {
     private readonly passages: PassageService,
     private readonly passageRecords: PassageRepository,
     private readonly escrow: PostcardEscrowService,
+    private readonly restrictions: AccountRestrictionReaderService,
+    private readonly notificationWriter: NotificationWriter,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
+
+  /** U-08：全部发起入口（故事 / 续程 / 相遇 / 信友直启）统一拒绝有效 INVITE_RESTRICTED / LOGIN_SUSPENDED。 */
+  private async ensureCanInitiate(userId: string): Promise<void> {
+    if (await this.restrictions.hasActive(userId, ['INVITE_RESTRICTED', 'LOGIN_SUSPENDED'])) {
+      throw AppError.accountRestricted('账号当前处于受限状态，暂时无法发起共途邀请');
+    }
+  }
 
   async create(
     user: AuthenticatedUser,
@@ -81,6 +94,7 @@ export class PassageInvitationService {
       ]);
     }
     const firstLetterBody = this.validateOptionalFirstLetter(input.firstLetterBody);
+    await this.ensureCanInitiate(user.id);
 
     const story = await this.stories.readInvitationTarget(input.storyId);
     const receiverProfile = story
@@ -129,6 +143,7 @@ export class PassageInvitationService {
       pendingPairKey: pairKey,
       ...this.escrowHooks(user.id, story.authorId, firstLetterBody),
     });
+    await this.notifyInvitationReceived(record);
 
     return this.toDto(
       record,
@@ -153,6 +168,7 @@ export class PassageInvitationService {
       ]);
     }
     const firstLetterBody = this.validateOptionalFirstLetter(input.firstLetterBody);
+    await this.ensureCanInitiate(user.id);
 
     const previous = await this.passageRecords.findForUser(previousPassageId, user.id);
     if (!previous) {
@@ -211,6 +227,7 @@ export class PassageInvitationService {
       excludePassageId: previous.id,
       ...this.escrowHooks(user.id, counterpart.userId, firstLetterBody),
     });
+    await this.notifyInvitationReceived(record);
 
     return this.toDto(
       record,
@@ -243,16 +260,17 @@ export class PassageInvitationService {
     if (counterpartId === user.id) {
       throw AppError.validation(['counterpartId:self']);
     }
+    await this.ensureCanInitiate(user.id);
 
     const receiverProfile = await this.profiles.findEncounterProfile(counterpartId);
     if (!receiverProfile) {
       throw AppError.resourceNotAccessible();
     }
     if (await this.blocks.isBlockedEitherDirection(user.id, counterpartId)) {
-      throw AppError.contactBlocked();
+      throw this.neutralUnreachable();
     }
     if (!receiverProfile.participate || receiverProfile.receptionMode !== 'OPEN') {
-      throw AppError.invitationNotAllowed('对方当前不接收新的相遇邀请');
+      throw this.neutralUnreachable();
     }
 
     const now = new Date();
@@ -279,6 +297,7 @@ export class PassageInvitationService {
       pendingPairKey: pairKey,
       ...this.escrowHooks(user.id, counterpartId, firstLetterBody),
     });
+    await this.notifyInvitationReceived(record);
 
     return this.toDto(
       record,
@@ -297,23 +316,20 @@ export class PassageInvitationService {
   ): Promise<InvitationListDto> {
     const now = new Date();
     const since = new Date(now.getTime() - CLOSED_WINDOW_MS);
-    const [incoming, outgoing, blockedIds] = await Promise.all([
+    // U-11/U-20：受邀方封锁发起方后，incoming 立即隐匿；
+    // outgoing 不因此隐匿——发起方维持等待至自然 EXPIRED，不即时暴露拒收。
+    const blockedByMe = await this.blocks.listBlockedIds(user.id);
+    const hiddenInitiatorIds = Array.from(blockedByMe);
+    const [incoming, outgoing] = await Promise.all([
       state === 'CLOSED'
-        ? this.invitations.listClosedIncoming(user.id, now, since)
-        : this.invitations.listPendingIncoming(user.id, now),
+        ? this.invitations.listClosedIncoming(user.id, now, since, hiddenInitiatorIds)
+        : this.invitations.listPendingIncoming(user.id, now, hiddenInitiatorIds),
       state === 'CLOSED'
         ? this.invitations.listClosedOutgoing(user.id, now, since)
         : this.invitations.listPendingOutgoing(user.id, now),
-      this.blocks.listRelatedBlockedIds(user.id),
     ]);
 
-    const visibleIncoming = incoming.filter(
-      (row) => !blockedIds.has(row.initiatorId),
-    );
-    const visibleOutgoing = outgoing.filter(
-      (row) => !blockedIds.has(row.receiverId),
-    );
-    const visible = [...visibleIncoming, ...visibleOutgoing];
+    const visible = [...incoming, ...outgoing];
 
     const counterpartIds = visible.map((row) =>
       row.receiverId === user.id ? row.initiatorId : row.receiverId,
@@ -341,7 +357,7 @@ export class PassageInvitationService {
     );
 
     return {
-      incoming: visibleIncoming.map((row) =>
+      incoming: incoming.map((row) =>
         this.toDto(
           row,
           user.id,
@@ -352,7 +368,7 @@ export class PassageInvitationService {
           now,
         ),
       ),
-      outgoing: visibleOutgoing.map((row) =>
+      outgoing: outgoing.map((row) =>
         this.toDto(
           row,
           user.id,
@@ -371,7 +387,12 @@ export class PassageInvitationService {
     if (!invitation || invitation.receiverId !== user.id) {
       throw AppError.resourceNotAccessible();
     }
-    if (await this.blocks.isBlockedEitherDirection(user.id, invitation.initiatorId)) {
+    // 已失效的邀请只回中性状态冲突，不通过封锁错误暴露对方行为；
+    // 仅当邀请仍 PENDING 且本人是封锁方时才回 CONTACT_BLOCKED。
+    if (
+      invitation.state === 'PENDING' &&
+      (await this.blocks.listBlockedIds(user.id)).has(invitation.initiatorId)
+    ) {
       throw AppError.contactBlocked();
     }
 
@@ -379,6 +400,8 @@ export class PassageInvitationService {
       onExpiredInTx: async (tx, invitationId) => {
         await this.escrow.releaseEscrowedDraftsForInvitations(tx, [invitationId]);
       },
+      isBlockedInTx: (initiatorId, receiverId) =>
+        this.blocks.isBlockedEitherDirection(receiverId, initiatorId),
       onAcceptedInTx: async (tx, payload) => {
         await this.escrow.dispatchOnPassageStart(tx, {
           invitationId: payload.invitationId,
@@ -391,6 +414,10 @@ export class PassageInvitationService {
     });
     switch (result.outcome) {
       case 'APPLIED':
+        await this.notifyInvitationResponded(invitation.initiatorId, id, {
+          targetType: 'PASSAGE',
+          targetId: result.passage.id,
+        });
         return this.passages.get(user, result.passage.id);
       case 'ALREADY_ACCEPTED':
         return this.passages.get(user, result.passageId);
@@ -419,6 +446,11 @@ export class PassageInvitationService {
     });
     switch (result.outcome) {
       case 'APPLIED':
+        await this.notifyInvitationResponded(invitation.initiatorId, id, {
+          targetType: 'INVITATION',
+          targetId: id,
+        });
+        return { id, state: result.state };
       case 'NOOP':
         return { id, state: result.state };
       case 'NOT_FOUND':
@@ -487,6 +519,40 @@ export class PassageInvitationService {
     return this.escrow.validateBody(raw);
   }
 
+  /** 主事务提交后 best-effort 写入；失败只记结构化 ID 日志，不回滚邀请。 */
+  private async notifyInvitationReceived(record: InvitationRow): Promise<void> {
+    try {
+      await this.notificationWriter.createPassageInvitationReceived({
+        userId: record.receiverId,
+        invitationId: record.id,
+      });
+    } catch (error) {
+      this.logger.error(
+        `passage_invitation_received_notification_failed invitationId=${record.id}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+  }
+
+  private async notifyInvitationResponded(
+    initiatorId: string,
+    invitationId: string,
+    target: { targetType: 'PASSAGE' | 'INVITATION'; targetId: string },
+  ): Promise<void> {
+    try {
+      await this.notificationWriter.createPassageInvitationResponded({
+        userId: initiatorId,
+        invitationId,
+        ...target,
+      });
+    } catch (error) {
+      this.logger.error(
+        `passage_invitation_responded_notification_failed invitationId=${invitationId}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+  }
+
   private escrowHooks(
     initiatorId: string,
     receiverId: string,
@@ -522,9 +588,8 @@ export class PassageInvitationService {
       case 'INVITE_NOT_ALLOWED':
         return AppError.invitationNotAllowed('作者还没有开放共途邀请');
       case 'RECEIVER_NOT_OPEN':
-        return AppError.invitationNotAllowed('对方当前不接收新的共途邀请');
       case 'BLOCKED':
-        return AppError.contactBlocked();
+        return this.neutralUnreachable();
       case 'ALREADY_PENDING':
         return AppError.invitationAlreadyPending();
       case 'OPEN_PASSAGE_EXISTS':
@@ -547,12 +612,16 @@ export class PassageInvitationService {
           '这段共途还在进行中，完成或结束后才能续程',
         );
       case 'COUNTERPART_NOT_OPEN':
-        return AppError.invitationNotAllowed('对方当前不接收新的共途邀请');
       case 'BLOCKED':
-        return AppError.contactBlocked();
+        return this.neutralUnreachable();
       default:
         return AppError.invitationNotAllowed();
     }
+  }
+
+  /** U-11 抗探测：封锁与对方非 OPEN 对外完全一致，不区分原因。 */
+  private neutralUnreachable(): AppError {
+    return AppError.invitationNotAllowed('对方当前不接收新的共途邀请');
   }
 
   private toDto(
@@ -578,7 +647,8 @@ export class PassageInvitationService {
       source: row.source,
       kind: row.kind,
       topic: row.topic,
-      hasEscrowedLetter,
+      // U-11：托管首信只有发起方本人可见；受邀方在送达前不得获知是否附信。
+      hasEscrowedLetter: isIncoming ? false : hasEscrowedLetter,
       story:
         row.storyId && storyTitle !== undefined
           ? { id: row.storyId, title: storyTitle }

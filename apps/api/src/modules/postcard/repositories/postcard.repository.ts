@@ -209,6 +209,33 @@ export class PostcardRepository {
     });
   }
 
+  /** 本程往来只读事实：select 绝不包含 body，回信关系供可见集合内判定。 */
+  async listExchangeFactsByPassage(passageId: string): Promise<
+    Array<{
+      id: string;
+      senderId: string;
+      receiverId: string;
+      status: PostcardStatus;
+      sentAt: Date;
+      deliveredAt: Date | null;
+      replyToPostcardId: string | null;
+    }>
+  > {
+    return this.prisma.postcard.findMany({
+      where: { passageId },
+      select: {
+        id: true,
+        senderId: true,
+        receiverId: true,
+        status: true,
+        sentAt: true,
+        deliveredAt: true,
+        replyToPostcardId: true,
+      },
+      orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
   async listDeliveredBetween(
     from: Date,
     to: Date,

@@ -4,6 +4,7 @@ import { api, type LiteratureCalendar, type LiteratureIssue } from '../../../sha
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import DiscoverNav from '../../../shared/ui/DiscoverNav.vue';
+import { Button } from '../../../shared/ui/button';
 import LiteratureCalendarPanel from '../components/LiteratureCalendar.vue';
 import LiteratureCard from '../components/LiteratureCard.vue';
 import LiteratureCover from '../components/LiteratureCover.vue';
@@ -123,9 +124,11 @@ onMounted(loadInitial);
       description="每天至多一封，经人工审定的文学来信。期刊按 UTC 日期编排。"
     >
       <template #actions>
-        <RouterLink class="button button-quiet" :to="{ name: 'literature-archive' }">
-          进入文学档案
-        </RouterLink>
+        <Button as-child>
+          <RouterLink :to="{ name: 'literature-archive' }">
+            进入文学档案
+          </RouterLink>
+        </Button>
       </template>
     </PageHeader>
 

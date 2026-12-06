@@ -3,7 +3,7 @@ import {
   advancePostcardDelivery,
   capture,
   chooseFirstCityAndSave,
-  grantRole,
+  createAndLoginAdmin,
   loginViaUi,
   registerViaUi,
   seedPassageForEmails,
@@ -58,14 +58,10 @@ test('SAFETY AC-01～06 收件人举报私人明信片、证据审阅与受限�
   await expect(page.getByText('已提交。工作人员只能看到举报时冻结的前 300 字证据')).toBeVisible();
   await capture(page, 'postcard-report-submitted');
 
-  // ---- 审核员打开证据并限制 ----
+  // ---- 管理员打开证据并限制 ----
   await page.getByRole('button', { name: '退出' }).click();
-  const moderatorEmail = uniqueEmail('report-moderator');
-  await registerViaUi(page, { email: moderatorEmail, nickname: '审核员' });
-  grantRole(moderatorEmail, 'MODERATOR');
-  await page.getByRole('button', { name: '退出' }).click();
-  await loginViaUi(page, moderatorEmail);
-  await expect(page).toHaveURL(/\/post-office$/);
+  const moderatorEmail = uniqueEmail('report-admin');
+  await createAndLoginAdmin(page, { email: moderatorEmail, name: '管理员' });
 
   await page.goto('/admin/moderation/reports');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('举报处理');
@@ -82,15 +78,17 @@ test('SAFETY AC-01～06 收件人举报私人明信片、证据审阅与受限�
   await page.getByRole('button', { name: '限制这封信' }).click();
   await expect(page.getByText('已把这封信置为受限；正文对双方都不再返回。')).toBeVisible();
 
-  // ---- 被举报人收到匿名通知，正文不再可见 ----
+  // ---- 被举报人收到脱敏延迟通知（E2E 窗口 0/0 立即释放），正文不再可见 ----
   await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
   await loginViaUi(page, senderEmail);
   await expect(page).toHaveURL(/\/post-office$/);
   await page.goto('/notifications');
-  const notice = page.getByRole('link', { name: '一张明信片因安全处理已受限' });
+  // PASS3-04A：受限通知是 SYSTEM 脱敏提示，纯文本、不携带信件 ID、不可点击跳转。
+  const notice = page.getByText('一张明信片因安全处理已受限');
   await expect(notice).toBeVisible();
-  await notice.click();
-  await expect(page).toHaveURL(new RegExp(`/postcards/${postcardId}$`));
+  await expect(page.getByRole('link', { name: '一张明信片因安全处理已受限' })).toHaveCount(0);
+  await page.goto(`/postcards/${postcardId}`);
   await expect(page.locator('.letter-body')).toHaveCount(0);
   await expect(page.locator('.status-pill')).toHaveText('暂时受限');
   await expect(page.getByText('这封信目前只显示受限提示。')).toBeVisible();

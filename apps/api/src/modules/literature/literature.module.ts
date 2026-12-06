@@ -3,7 +3,6 @@ import { LiteratureIssueController } from './literature-issue.controller';
 import { LiteraturePublicController } from './literature-public.controller';
 import { LiteraturePublicService } from './literature-public.service';
 import { LiteratureRotationService } from './literature-rotation.service';
-import { LiteratureAdminRepository } from './repositories/literature-admin.repository';
 import { LiteraturePublicRepository } from './repositories/literature-public.repository';
 import { LiteratureRotationRepository } from './repositories/literature-rotation.repository';
 import { LiteratureSyncRepository } from './repositories/literature-sync.repository';
@@ -18,7 +17,6 @@ import { LiteratureSyncService } from './sync/literature-sync.service';
   controllers: [LiteraturePublicController, LiteratureIssueController],
   providers: [
     LiteraryWorkRepository,
-    LiteratureAdminRepository,
     LiteraturePublicRepository,
     LiteratureRotationRepository,
     LiteratureSyncRepository,
@@ -28,7 +26,6 @@ import { LiteratureSyncService } from './sync/literature-sync.service';
   ],
   exports: [
     LiteraryWorkRepository,
-    LiteratureAdminRepository,
     LiteraturePublicRepository,
     LiteratureRotationRepository,
     LiteratureRotationService,

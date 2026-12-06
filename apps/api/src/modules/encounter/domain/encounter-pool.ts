@@ -15,7 +15,7 @@ export const REPLY_HEALTH_PRIOR = 0.5;
 export const REPLY_HEALTH_PRIOR_STRENGTH = 2;
 export const ACTIVITY_DECAY_HALF_LIFE_DAYS = 7;
 
-export type EncounterActiveReason = 'NOT_PARTICIPATING' | 'NOT_OPEN' | 'NO_CITY';
+export type EncounterActiveReason = 'NOT_PARTICIPATING' | 'NOT_OPEN' | 'NO_CITY' | 'RESTRICTED';
 
 export interface EncounterProfile {
   userId: string;
@@ -61,6 +61,8 @@ export interface EncounterRelations {
   pendingInvitationIds: Set<string>;
   declinedIds: Set<string>;
   recentShownIds: Set<string>;
+  /** 有效 INVITE_RESTRICTED / LOGIN_SUSPENDED 用户（限制单 Reader 提供）。 */
+  restrictedIds?: Set<string>;
 }
 
 /** 浏览资格前置：未参与 / 非 OPEN / 无城市时休眠。 */
@@ -167,6 +169,9 @@ export function isEncounterCandidate(
     return false;
   }
   if (relations.blockedIds.has(candidate.userId)) {
+    return false;
+  }
+  if (relations.restrictedIds?.has(candidate.userId)) {
     return false;
   }
   if (relations.unarchivedPassageIds.has(candidate.userId)) {

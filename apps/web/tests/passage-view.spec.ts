@@ -23,6 +23,8 @@ function passage(overrides: Partial<PassageSummary> = {}): PassageSummary {
       avatar: null,
     },
     permissions: { canSend: true },
+    sourceStoryAvailable: null,
+    sourceStory: null,
     ...overrides,
   };
 }

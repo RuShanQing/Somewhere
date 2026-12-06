@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { letterStatusLabel } from '../format/postcard';
+import { Badge } from './badge';
 import type { LetterStatus } from './letter-types';
 
 const props = withDefaults(
@@ -12,58 +13,34 @@ const props = withDefaults(
 );
 
 const label = computed(() => letterStatusLabel(props.status));
+
+const variant = computed(() => {
+  switch (props.status) {
+    case 'DELIVERED':
+      return 'sage';
+    case 'IN_TRANSIT':
+      return 'indigo';
+    case 'RESTRICTED':
+      return 'red';
+    default:
+      return 'neutral';
+  }
+});
 </script>
 
 <template>
-  <span class="letter-status" :data-status="status" :data-size="size">
-    <span class="letter-status-dot" aria-hidden="true"></span>
+  <Badge
+    :variant="variant"
+    :data-status="status"
+    :data-size="size"
+    :class="size === 'sm' ? 'text-[10.5px] tracking-[0.1em]' : undefined"
+  >
+    <!-- 状态不只用颜色区分：草稿是空心点，其余是实心点 -->
+    <span
+      class="size-[5px] rounded-full"
+      :class="status === 'DRAFT' ? 'border border-current bg-transparent' : 'bg-current'"
+      aria-hidden="true"
+    ></span>
     {{ label }}
-  </span>
+  </Badge>
 </template>
-
-<style scoped>
-.letter-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 11.5px;
-  letter-spacing: 0.12em;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
-.letter-status[data-size='sm'] {
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-}
-
-.letter-status-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-/* 状态不只用颜色区分：草稿是空心点，其余是实心点 */
-.letter-status[data-status='DELIVERED'] {
-  color: var(--sage-ink);
-}
-
-.letter-status[data-status='IN_TRANSIT'] {
-  color: var(--indigo);
-}
-
-.letter-status[data-status='DRAFT'] {
-  color: var(--muted);
-}
-
-.letter-status[data-status='DRAFT'] .letter-status-dot {
-  background: transparent;
-  border: 1px solid currentColor;
-}
-
-.letter-status[data-status='RESTRICTED'] {
-  color: var(--red);
-}
-</style>

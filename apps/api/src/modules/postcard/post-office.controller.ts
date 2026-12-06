@@ -9,14 +9,14 @@ import {
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import { PostOfficeSummaryDto } from './dto/postcard-response.dto';
 import { PostcardService } from './postcard.service';
 
 @ApiTags('post-office')
 @ApiCookieAuth()
 @Controller('post-office')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class PostOfficeController {
   constructor(private readonly postcards: PostcardService) {}
 

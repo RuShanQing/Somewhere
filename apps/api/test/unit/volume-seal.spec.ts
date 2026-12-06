@@ -13,6 +13,8 @@ function facts(overrides: Partial<VolumeManifestFacts> = {}): VolumeManifestFact
       spaceId: '22222222-2222-4222-8222-222222222222',
       year: 2028,
       coverPreset: 'ivory',
+      coverTitle: '2028 年 · 我们的书',
+      coverEpigraph: null,
     },
     chapters: [
       { id: '33333333-3333-4333-8333-333333333331', quarter: 1, title: '一月至三月' },
@@ -144,5 +146,22 @@ describe('MEM2-09 · 合册 manifest 与双确认纯策略', () => {
     // manifest 绝不含秘密原文或可被离线猜测的裸摘要。
     expect(canonical).not.toContain('SECRET_MARKER_NEVER_LEAK_123');
     expect(canonical).not.toContain('payload');
+  });
+
+  it('O-06：封面预设、书名、题词与章节名称任一变化都会改变 manifestHash', () => {
+    const base = facts();
+    const baseHash = hashVolumeManifest(base);
+
+    const diffPreset = facts({ volume: { ...base.volume, coverPreset: 'sage' } });
+    const diffTitle = facts({ volume: { ...base.volume, coverTitle: '山海来信集' } });
+    const diffEpigraph = facts({ volume: { ...base.volume, coverEpigraph: '写给慢下来的日子' } });
+    const diffChapter = facts({
+      chapters: [{ ...base.chapters[0]!, title: '春日信笺' }, ...base.chapters.slice(1)],
+    });
+
+    expect(hashVolumeManifest(diffPreset)).not.toBe(baseHash);
+    expect(hashVolumeManifest(diffTitle)).not.toBe(baseHash);
+    expect(hashVolumeManifest(diffEpigraph)).not.toBe(baseHash);
+    expect(hashVolumeManifest(diffChapter)).not.toBe(baseHash);
   });
 });

@@ -82,7 +82,7 @@ export async function captureViewport(page: Page, name: string): Promise<void> {
 export function sessionCookieFrom(
   cookies: Array<{ name: string; value: string; httpOnly: boolean; sameSite?: string }>,
 ): { name: string; value: string; httpOnly: boolean; sameSite?: string } {
-  const cookie = cookies.find((item) => item.name === 'sw_session');
+  const cookie = cookies.find((item) => item.name === 'user_token');
   if (!cookie) {
     throw new Error('浏览器中没有会话 Cookie');
   }
@@ -103,28 +103,81 @@ export async function chooseFirstCityAndSave(page: Page): Promise<string> {
   return cityId;
 }
 
-/** 测试专用：通过受控脚本设置平台角色，不通过隐藏 HTTP 接口。 */
-export function grantRole(email: string, role: 'MODERATOR' | 'ADMIN' = 'ADMIN'): void {
+/** 测试专用：通过受控脚本在独立 admins 账号池初始化管理员，不触碰 C 端 users 表。 */
+export function createAdminViaScript(options: {
+  email: string;
+  password?: string;
+  name?: string;
+  role?: 'SUPER_ADMIN' | 'CONTENT_MODERATOR';
+}): void {
   const apiRoot = resolve(__dirname, '../../apps/api');
   const testDatabaseUrl = process.env.E2E_TEST_DATABASE_URL;
   if (!testDatabaseUrl) {
     throw new Error('E2E 缺少 E2E_TEST_DATABASE_URL');
   }
-  execFileSync('node', ['scripts/grant-role.mjs', '--email', email, '--role', role], {
-    cwd: apiRoot,
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-      DATABASE_URL: testDatabaseUrl,
-      TEST_DATABASE_URL: testDatabaseUrl,
+  execFileSync(
+    'node',
+    [
+      'scripts/init-admin.mjs',
+      '--email',
+      options.email,
+      '--password',
+      options.password ?? E2E_PASSWORD,
+      '--name',
+      options.name ?? '端到端管理员',
+      '--role',
+      options.role ?? 'SUPER_ADMIN',
+    ],
+    {
+      cwd: apiRoot,
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        DATABASE_URL: testDatabaseUrl,
+        TEST_DATABASE_URL: testDatabaseUrl,
+      },
+      stdio: 'pipe',
     },
-    stdio: 'pipe',
-  });
+  );
 }
 
-/** 兼容旧调用：授予 ADMIN。 */
-export function grantAdmin(email: string): void {
-  grantRole(email, 'ADMIN');
+/** 经独立管理台登录页认证（不进入 C 端 /onboarding）。 */
+export async function loginAdminViaUi(
+  page: Page,
+  email: string,
+  password = E2E_PASSWORD,
+): Promise<void> {
+  await page.goto('/admin/login');
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    if (await page.getByLabel('邮箱').isVisible()) {
+      break;
+    }
+    const status = (await page.request.get(`${API_URL}/api/v1/admin/auth/me`)).status();
+    if (status === 401) {
+      await page.goto('/admin/login');
+      break;
+    }
+    await page.waitForTimeout(100);
+  }
+  await expect(page.getByLabel('邮箱')).toBeVisible({ timeout: 10_000 });
+  await page.getByLabel('邮箱').fill(email);
+  await page.getByLabel('密码').fill(password);
+  await page.getByRole('button', { name: '登录管理台' }).click();
+  await expect(page).toHaveURL(/\/admin\/(?!login)/);
+}
+
+/** 创建独立管理员并通过管理台登录。 */
+export async function createAndLoginAdmin(
+  page: Page,
+  options: {
+    email: string;
+    name?: string;
+    password?: string;
+    role?: 'SUPER_ADMIN' | 'CONTENT_MODERATOR';
+  },
+): Promise<void> {
+  createAdminViaScript(options);
+  await loginAdminViaUi(page, options.email, options.password);
 }
 
 /**

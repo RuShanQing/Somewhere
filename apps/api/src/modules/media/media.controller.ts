@@ -33,7 +33,7 @@ import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { resolveUploadCeiling } from '../../common/media-upload';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import {
   CreateMediaTicketDto,
   MediaQuotaDto,
@@ -50,7 +50,7 @@ const uuidPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
 @ApiTags('media')
 @ApiCookieAuth()
 @Controller()
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class MediaController {
   constructor(
     private readonly media: MediaService,

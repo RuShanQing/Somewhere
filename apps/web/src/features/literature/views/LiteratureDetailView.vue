@@ -8,6 +8,7 @@ import {
 } from '../../../shared/api/client';
 import LiteratureMarkdown from '../components/LiteratureMarkdown.vue';
 import StoryWindow from '../components/StoryWindow.vue';
+import ContentUnavailableState from '../../../shared/ui/ContentUnavailableState.vue';
 import { formLabel, moodLabel } from '../options';
 import { parseLiteratureBody } from '../markdown';
 
@@ -28,7 +29,7 @@ const isTranslation = computed(
 const archiveTarget = computed(() => ({
   name: 'literature-archive' as const,
   query:
-    route.query.from === 'archive'
+    errorType.value !== 'not-found' && route.query.from === 'archive'
       ? {
           ...(typeof route.query.form === 'string' ? { form: route.query.form } : {}),
           ...(typeof route.query.mood === 'string' ? { mood: route.query.mood } : {}),
@@ -61,14 +62,14 @@ onMounted(load);
 
     <p v-if="loading" class="form-status" role="status">正在展开这一页…</p>
 
-    <div v-else-if="errorType === 'not-found'" class="reading-error" role="alert">
-      <p class="error-kicker">Unavailable</p>
-      <h1>这篇作品现在不可公开阅读</h1>
-      <p>
-        它可能已经撤回、授权到期，或从未获得公开资格。这里不会显示旧版本正文，也不会用其他作品替代。
-      </p>
-      <RouterLink class="button button-quiet" :to="archiveTarget">去读别的作品</RouterLink>
-    </div>
+    <ContentUnavailableState
+      v-else-if="errorType === 'not-found'"
+      heading-tag="h1"
+      title="这篇作品现在不可公开阅读"
+      description="这个链接指向的作品现在无法公开阅读；不会显示旧版本正文，也不会用其他作品替代。"
+      root-target="/discover/literature/archive"
+      root-label="返回文学档案"
+    />
 
     <div v-else-if="errorType === 'network'" class="reading-error" role="alert">
       <p class="error-kicker">Connection</p>

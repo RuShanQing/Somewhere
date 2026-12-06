@@ -78,8 +78,15 @@ const props = withDefaults(
     modelValue: string;
     id?: string;
     disabled?: boolean;
+    placeholder?: string;
+    hint?: string;
   }>(),
-  { id: 'first-letter-body', disabled: false },
+  {
+    id: 'first-letter-body',
+    disabled: false,
+    placeholder: '接受前不可见，接受后寄出。',
+    hint: '1–2000 字；锁定只读，未接受退回草稿箱。',
+  },
 );
 
 defineEmits<{
@@ -99,12 +106,12 @@ const count = computed(() => countPostcardCharacters(props.modelValue.trim()));
       :disabled="disabled"
       :aria-describedby="`${id}-hint`"
       :aria-invalid="count > FIRST_LETTER_MAX ? 'true' : undefined"
-      placeholder="接受前不可见，接受后寄出。"
+      :placeholder="placeholder"
       @input="$emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
     />
     <p class="compose-foot">
       <span :id="`${id}-hint`" class="field-hint">
-        1–2000 字；锁定只读，未接受退回草稿箱。
+        {{ hint }}
       </span>
       <span class="character-count" :class="{ 'character-count-over': count > FIRST_LETTER_MAX }">
         {{ count }} / {{ FIRST_LETTER_MAX }}

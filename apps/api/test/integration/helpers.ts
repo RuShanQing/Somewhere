@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import request from 'supertest';
 import { createApp } from '../../src/app.factory';
+import { hashPassword } from '../../src/modules/auth/domain/password-hashing';
 import { PrismaService } from '../../src/prisma/prisma.service';
 
 interface CitySeed {
@@ -13,7 +14,8 @@ interface CitySeed {
   lon: number;
 }
 
-export const SESSION_COOKIE_NAME = 'sw_session';
+export const SESSION_COOKIE_NAME = 'user_token';
+export const ADMIN_COOKIE_NAME = 'admin_token';
 
 export interface RegisterPayload {
   email: string;
@@ -80,23 +82,63 @@ export async function resetDatabase(app: INestApplication): Promise<void> {
   const prisma = app.get(PrismaService);
   // cities 是静态目录，跨测试保留；只清空用户、故事、邮局、共途、信友与书房相关数据
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "literature_audit_records", "literature_sync_records", "literary_daily_issue_revisions", "literary_daily_issues", "literary_public_grants", "literary_approvals", "literary_versions", "literary_works", "role_changes", "notifications", "reports", "diary_pages", "passage_invitations", "personal_memories", "penpal_consents", "user_blocks", "passage_events", "passage_participants", "passages", "story_review_actions", "stories", "postcard_drafts", "postcards", "media_contexts", "media_reservations", "media_usage", "media_assets", "postcard_references", "notebook_surprises", "notebook_entries", "volume_seal_confirmations", "volume_chapters", "annual_volumes", "shared_space_invitations", "shared_space_memberships", "shared_spaces", "profiles", "sessions", "users" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "literature_audit_records", "literature_sync_records", "literary_daily_issue_revisions", "literary_daily_issues", "literary_public_grants", "literary_approvals", "literary_versions", "literary_works", "account_restriction_orders", "admin_account_audit_logs", "admins", "notifications", "reports", "diary_pages", "passage_invitations", "personal_memories", "penpal_consents", "user_blocks", "passage_events", "passage_participants", "passages", "story_review_actions", "stories", "postcard_drafts", "postcards", "media_contexts", "media_reservations", "media_usage", "media_assets", "postcard_references", "notebook_surprises", "notebook_entries", "volume_seal_confirmations", "volume_chapters", "annual_volumes", "shared_space_invitations", "shared_space_memberships", "shared_spaces", "profiles", "account_tokens", "sessions", "users" RESTART IDENTITY CASCADE',
   );
 }
 
-/** 测试夹具：把已注册用户提升为 ADMIN；不通过公开接口绕过角色限制。 */
-export async function promoteToAdmin(app: INestApplication, userId: string): Promise<void> {
-  await promoteToRole(app, userId, 'ADMIN');
+export interface AdminFixture {
+  id: string;
+  email: string;
+  password: string;
+  displayName: string;
+  role: 'SUPER_ADMIN' | 'CONTENT_MODERATOR';
 }
 
-/** 测试夹具：设置平台角色；TASK-020 起支持 MODERATOR。 */
-export async function promoteToRole(
+/**
+ * 测试夹具：直接写入独立 admins 账号池（不经过 HTTP，避免依赖账号池接口本身）。
+ * 管理员没有 C 端账号；需要后台请求时用 loginAsAdmin 换取 admin_token。
+ */
+export async function createAdmin(
   app: INestApplication,
-  userId: string,
-  role: 'USER' | 'MODERATOR' | 'ADMIN',
-): Promise<void> {
+  overrides: Partial<Omit<AdminFixture, 'id'>> & { isActive?: boolean } = {},
+): Promise<AdminFixture> {
   const prisma = app.get(PrismaService);
-  await prisma.user.update({ where: { id: userId }, data: { role } });
+  const email = overrides.email ?? `admin.${randomUUID().slice(0, 8)}@example.test`;
+  const password = overrides.password ?? 'fictional-admin-passphrase';
+  const displayName = overrides.displayName ?? '测试管理员';
+  const role = overrides.role ?? 'SUPER_ADMIN';
+  const admin = await prisma.admin.create({
+    data: {
+      emailNormalized: email,
+      displayName,
+      passwordHash: await hashPassword(password),
+      role,
+      isActive: overrides.isActive ?? true,
+    },
+  });
+  return { id: admin.id, email, password, displayName, role };
+}
+
+/** 通过真实登录端点换取 admin_token Cookie 片段。 */
+export async function loginAsAdmin(
+  app: INestApplication,
+  admin: Pick<AdminFixture, 'email' | 'password'>,
+): Promise<string> {
+  const response = await request(app.getHttpServer())
+    .post('/api/v1/admin/auth/login')
+    .send({ email: admin.email, password: admin.password })
+    .expect(200);
+  return adminCookiePair(response);
+}
+
+/** 一步创建管理员并登录，返回账号与 Cookie。 */
+export async function seedAdminSession(
+  app: INestApplication,
+  overrides: Partial<Omit<AdminFixture, 'id'>> & { isActive?: boolean } = {},
+): Promise<{ admin: AdminFixture; cookie: string }> {
+  const admin = await createAdmin(app, overrides);
+  const cookie = await loginAsAdmin(app, admin);
+  return { admin, cookie };
 }
 
 /** 直接运行 vitest 时也能保证城市目录存在（正常由 prepare-test-db 写入）。 */
@@ -219,6 +261,19 @@ export function sessionCookiePair(response: SetCookieCarrier): string {
 
 export function findSessionCookie(response: SetCookieCarrier): string | undefined {
   return readSetCookies(response).find((item) => item.startsWith(`${SESSION_COOKIE_NAME}=`));
+}
+
+/** 返回可直接放入 Cookie 请求头的 admin_token 片段。 */
+export function adminCookiePair(response: SetCookieCarrier): string {
+  const cookie = readSetCookies(response).find((item) => item.startsWith(`${ADMIN_COOKIE_NAME}=`));
+  if (!cookie) {
+    throw new Error('响应中没有管理台 Cookie');
+  }
+  return cookie.split(';')[0] ?? '';
+}
+
+export function findAdminCookie(response: SetCookieCarrier): string | undefined {
+  return readSetCookies(response).find((item) => item.startsWith(`${ADMIN_COOKIE_NAME}=`));
 }
 
 export function isClearingCookie(setCookie: string | undefined): boolean {

@@ -29,7 +29,7 @@
 
 界面像一页正在使用的稿纸：左侧留白放页边注，正文一行行排开，只用三支笔——靛蓝写字、赭石标数、朱红盖章。每一屏都要回答：谁、从哪里、走了多久。
 
-非目标：不改业务语义、接口、DOM 契约、路由、权限与文案；不引入 UI 框架、webfont、图标库；不用盒子和阴影堆层次。
+非目标：不改业务语义、接口、DOM 契约、路由、权限与文案；不引入 webfont；不用盒子和阴影堆层次。UI-TW-01（用户 2026-11-24 批准）后允许 Tailwind v4 + shadcn-vue 原语与 @lucide/vue 图标，见 §11；自绘 SVG（邮票、邮戳、头像）仍是产品特色图形的事实源。
 
 ## 2. 色彩
 
@@ -76,11 +76,11 @@
 
 | 控件 | 规格 |
 |---|---|
-| 主按钮 | 靛底、纸字、高 36、圆角 2px、按下下沉 1px |
-| 次按钮 | 透明底、`--line-strong` 描边，hover 转墨 |
+| 主按钮 | 靛底、纸字、高 36、圆角 2px；hover 抬起 1px（拿起纸片）、按下归位（UI-TW-03 升级，取代旧按下下沉）；新代码用 `shared/ui/button` 原语 |
+| 次按钮 | 透明底、`--line-strong` 描边，hover 转墨 + 5% 墨色洗底；对应 Button 的 `quiet` 变体 |
 | 输入 | 2px 圆角、`--line-strong` 描边，focus 转墨；聚焦环 2px `--indigo` |
 | 台账行 | `.record-row`：邮局、通知、后台共用同一行高与下线 |
-| 状态标签 | `.status-pill` 中性；在途 / 抵达靠 `DeliveryRoute` 与邮戳表达，不加彩色胶囊 |
+| 状态标签 | 中性签用 Badge `pill`（纸面洗底 + 浅描边）；审核等语义状态用 `pill-sage` / `pill-ochre` / `pill-red` 淡底签（UI-TW-03 升级）；在途 / 抵达仍靠 `DeliveryRoute` 与邮戳表达；信件状态用 `LetterStatusLabel`（状态色只落在文字与点上） |
 | 链接 | 1px 下划线（40% 靛），hover 加深 |
 
 ## 6. 动效
@@ -102,7 +102,9 @@
 
 ## 8. 禁用清单
 
-渐变文字、玻璃拟态、彩色阴影、卡片套卡片、彩色底 + 彩色字、图标库、webfont、`#id` 选择器、`!important`（reduced-motion 除外）、用动效承担唯一状态。
+渐变文字、玻璃拟态、彩色阴影、卡片套卡片、彩色底 + 彩色字、webfont、`#id` 选择器、`!important`（reduced-motion 除外）、用动效承担唯一状态。图标只允许两处来源：产品自绘 SVG（邮票 / 邮戳 / 头像 / 编辑器工具 / 共同手帐书封线稿与快捷卡插画）与 @lucide/vue（通用界面图标，UI-TW-01 批准）；不引入第二套图标库。
+
+局部视觉豁免（NOTEBOOK-HOME-REDESIGN，用户 2026-11-29 批准）：共同手帐页（`/memories/notebooks/:id`）桌面列宽放宽至 `1200px` 居中，允许实体精装书封与纸面卡片使用柔和落桌投影、书脊柱面渐变高光与圆角（8–12px），配色严格限定在标准六色（深海蓝 / 羊皮纸 / 古典金 / 紫罗兰 / 鼠尾草绿 / 日光杏）及朱红火漆印章内，不得外溢为玻璃拟态或彩色发光。
 
 位图只允许两处：送信人精灵图与抵达动画精灵图（它们是内容，不是纹理），均在 `apps/web/src/assets/`。
 
@@ -110,13 +112,13 @@
 
 | 约束 | 检查位置 | 现状 |
 |---|---|---|
-| 入口只 `@import`，分片 ≤300 行 | `scripts/check-web-css.mjs` | 通过 |
+| 入口只 `@import`，分片 ≤300 行；Tailwind 入口由 main.ts 引入并单独受控 | `scripts/check-web-css.mjs` | 通过 |
 | 单组件 class 不留全局层 | 同上 | 通过（allowlist 已归零） |
-| CSS 总量 ≤80 KB、JS ≤720 KB、entry ≤160 KB | `scripts/check-web-bundle.mjs` | 预算未放宽；实测见 `tasks/current.md` |
+| CSS 总量 ≤120 KB、JS ≤820 KB、entry ≤160 KB（UI-TW-01、NOTEBOOK-HOME-REDESIGN 与 NOTEBOOK-CRAFT-W1/W2 经用户按实测批准上调） | `scripts/check-web-bundle.mjs` | 实测见 `tasks/current.md` |
 | 禁止 `localStorage` / `sessionStorage` | `tests/architecture/check-boundaries.mjs` | 通过 |
 | 视觉基线 | `tests/e2e/visual.spec.ts`、`passages-visual.spec.ts` | `pnpm test:visual` 9 个用例 / 12 张图，手动运行、不进 verify |
 
-样式分层：`shared/styles/index.css` 是唯一入口，只允许 `@import`；分片为 `tokens.css`、`layout.css`、`components/`、`features/`、`responsive.css`；全局层只放被两个以上组件使用的选择器，单组件样式写进 SFC `<style scoped>`。
+样式分层：`shared/styles/index.css` 是自有样式唯一入口，只允许 `@import`；分片为 `tokens.css`、`layout.css`、`components/`、`features/`、`responsive.css`；全局层只放被两个以上组件使用的选择器，单组件样式写进 SFC `<style scoped>` 或 Tailwind 工具类。`shared/styles/tailwind.css` 是 Tailwind 独立入口，由 `main.ts` 在 `index.css` 之前引入，不走分片链。
 
 ## 10. 邮局视觉层
 
@@ -125,3 +127,15 @@
 - 暖纸白、深蓝灰、暖陶土复用 `--paper` / `--surface`、`--indigo`、`--red`，只新增鼠尾草绿 `--sage` / `--sage-ink` / `--sage-soft`；
 - `tokens.css` 保留了 `[data-surface='post-office']` 作用域钩子（把 `--ochre` / `--ochre-ink` 指向鼠尾草绿），但**当前没有视图挂载该属性**；邮局的绿色实际由 `PostageStamp`、`DeliveryRoute`、`LetterStatusLabel`、`ReceptionStatus`、`ComposeView` 的 scoped 样式直接引用 `--sage*` 系列 token。新增邮局样式沿用这一直接引用方式，不要再假设根节点属性已存在；
 - §2 的对比度数值按 WCAG 2.1 相对亮度公式对 `--paper` 复算；`--line-strong` 作输入描边约 1.9:1 低于 3:1，属既有差距，邮局侧改用 `--muted`。
+
+## 11. Tailwind / shadcn-vue 层（UI-TW-01，渐进迁移中）
+
+用户 2026-11-24 批准引入 Tailwind v4 + shadcn-vue + @lucide/vue，替换自研基础控件与图标来源；邮局视觉风格不变。
+
+- **token 桥接**：`shared/styles/tailwind.css` 用 `@theme inline` 把 `tokens.css` 的现有变量映射为工具类（`bg-indigo`、`text-muted`、`rounded-xs` 等），不另立色板；字体工具类为 `font-body` / `font-note` / `font-num` / `font-cover`。只引入 theme + utilities 两层，**不引入 preflight**（全局 reset 由 `tokens.css` 承担）。
+- **层叠优先级**：既有全局样式与 `<style scoped>` 都在层外，优先级高于 utilities 层；迁移组件时必须移除对应 scoped 样式，工具类才生效。
+- **原语**：`shared/ui/button`、`shared/ui/badge` 按 shadcn-vue new-york-v4 结构（cva 变体 + reka-ui Primitive + `cn()`）实现，取值对齐 §5 控件规格；`components.json` 记录别名与入口，`@` 指向 `src/`。
+- **已迁移**：`SectionCard`、`EmptyState`、`LetterStatusLabel`（基于 Badge）、信友页 PenpalsView、通知页、设置页、邮局首页控件与布局、共同手帐首页与装帧区（`NotebookBindingDeck` / `NotebookChapterShelf` / `NotebookReader` / `NotebookSpaceView` / `MemoriesView` 书房与历史书房入口；共同手帐桌面列宽 1200px 居中，采用欧式复古与书信文学美学、标准六色 3D 实体书封与内联 SVG 线稿插画）、`.status-pill` 全部使用点（StoryCard / MyStoriesView / AdminUsersView / PostcardDetailView / NotificationsView，保留 `.status-pill` 类钩子供 E2E）；图标首例为信友页「发起新共途」的 Send（aria-hidden，不改变无障碍名称）。
+- **升级方向（用户 2026-11-24 指示：不复刻旧规格，升级效果）**：Button hover 抬起 / quiet 洗底；Badge 语义淡底签；邮局计数等宽数字淡底芯片、在途切换圆角芯片带 hover、邮路纸板微圆角、封面主按钮 hover 转奶油色。升级仍守纸面语言：不用阴影 / 渐变 / 玻璃拟态，淡底一律取自现有 token 的 soft 系或 ≤10% 透明度。
+- **未迁移（保持自研）**：PageHeader、EnvelopeCard、PostageStamp、PostalMark、UserAvatar、DeliveryRoute、LetterCardMeta、DiscoverNav 及其余页面；后续按任务分批迁移，新旧样式共存期间不得用工具类覆盖未迁移组件的 scoped 样式。
+- **边界**：不引入第二套图标库 / webfont；新组件不得改变 DOM 契约与无障碍名称；体积预算见 §9。

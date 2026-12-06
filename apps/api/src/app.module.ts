@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { OriginGuard } from './common/http/origin.guard';
 import { JsonLogger } from './common/logging/json-logger';
 import { ConfigModule } from './config/config.module';
+import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { EncounterModule } from './modules/encounter/encounter.module';
@@ -26,6 +27,7 @@ import { PrismaModule } from './prisma/prisma.module';
     ConfigModule,
     PrismaModule,
     AuthModule,
+    AdminModule,
     ProfileModule,
     PostcardModule,
     StoryModule,

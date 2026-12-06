@@ -46,38 +46,59 @@ export class PenpalRepository {
     });
   }
 
-  /** 幂等同意：已 ALLOW 时不更新时间；REVOKED 时重新打开。 */
-  async allow(ownerId: string, counterpartId: string, now: Date): Promise<void> {
+  /**
+   * 幂等同意：已 ALLOW 时不更新时间并返回 changed=false；
+   * 从未同意 / 已撤销新变为 ALLOW 时返回 changed=true 与本次生效时间。
+   */
+  async allow(
+    ownerId: string,
+    counterpartId: string,
+    now: Date,
+  ): Promise<{ changed: boolean; consentedAt: Date }> {
     const key = { ownerId_counterpartId: { ownerId, counterpartId } };
     const existing = await this.prisma.penpalConsent.findUnique({
       where: key,
-      select: { consentState: true },
+      select: { consentState: true, consentedAt: true },
     });
     if (existing?.consentState === 'ALLOW') {
-      return;
+      return { changed: false, consentedAt: existing.consentedAt ?? now };
     }
     if (existing) {
-      await this.prisma.penpalConsent.updateMany({
-        where: { ownerId, counterpartId, consentState: 'REVOKED' },
-        data: { consentState: 'ALLOW', consentedAt: now, revokedAt: null },
-      });
-      return;
+      const reopened = await this.reopenRevoked(ownerId, counterpartId, now);
+      return reopened;
     }
 
     try {
       await this.prisma.penpalConsent.create({
         data: { ownerId, counterpartId, consentState: 'ALLOW', consentedAt: now },
       });
+      return { changed: true, consentedAt: now };
     } catch (error) {
       if (!this.isUniqueViolation(error)) {
         throw error;
       }
       // 并发同意已经写入：即使对方刚撤销，也以本次明确同意为准。
-      await this.prisma.penpalConsent.updateMany({
-        where: { ownerId, counterpartId, consentState: 'REVOKED' },
-        data: { consentState: 'ALLOW', consentedAt: now, revokedAt: null },
-      });
+      return this.reopenRevoked(ownerId, counterpartId, now);
     }
+  }
+
+  private async reopenRevoked(
+    ownerId: string,
+    counterpartId: string,
+    now: Date,
+  ): Promise<{ changed: boolean; consentedAt: Date }> {
+    const updated = await this.prisma.penpalConsent.updateMany({
+      where: { ownerId, counterpartId, consentState: 'REVOKED' },
+      data: { consentState: 'ALLOW', consentedAt: now, revokedAt: null },
+    });
+    if (updated.count > 0) {
+      return { changed: true, consentedAt: now };
+    }
+    const current = await this.prisma.penpalConsent.findUniqueOrThrow({
+      where: { ownerId_counterpartId: { ownerId, counterpartId } },
+      select: { consentedAt: true },
+    });
+    return { changed: false, consentedAt: current.consentedAt ?? now };
   }
 
   /**

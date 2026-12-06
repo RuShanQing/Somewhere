@@ -1,11 +1,13 @@
 /**
  * 站内通知的纯领域规则。
  *
- * 四种通知都不保存、不返回正文、昵称、城市、寄件人、邮箱或会话值：
+ * 所有通知都不保存、不返回正文、昵称、城市、寄件人、邮箱或会话值：
  * - `POSTCARD_DELIVERED` 指向明信片 ID；
  * - `STORY_REVIEW_DECIDED` 指向故事 ID；
  * - `ACCOUNT_SECURITY` 只指向本人用户 ID，说明账号在别处登录；
- * - `POSTCARD_RESTRICTED` 指向被安全处置的明信片 ID，只通知收件双方，不说明举报人。
+ * - `POSTCARD_RESTRICTED` 是脱敏合规提示：targetType=SYSTEM、targetId 为随机 UUID，
+ *   经随机延迟窗口释放，严禁携带明信片 ID、送达时间或收件人标识（U-19 防侧信道）；
+ * - 协作事件（邀请 / 信友 / 书房 / 年册 / 日记 / 举报）只存枚举与最小资源索引。
  * 本文件不依赖 NestJS / Prisma / 数据库。
  */
 
@@ -14,8 +16,28 @@ export const NOTIFICATION_KINDS = [
   'STORY_REVIEW_DECIDED',
   'ACCOUNT_SECURITY',
   'POSTCARD_RESTRICTED',
+  'PASSAGE_INVITATION_RECEIVED',
+  'PASSAGE_INVITATION_RESPONDED',
+  'INVITATION_CANCELLED_SOURCE_INVALID',
+  'PENPAL_CONSENT_REQUESTED',
+  'SHARED_SPACE_INVITED',
+  'VOLUME_SEAL_INVALIDATED',
+  'DIARY_PAGE_CREATED',
+  'REPORT_RESOLVED',
 ] as const;
-export const NOTIFICATION_TARGET_TYPES = ['POSTCARD', 'STORY', 'ACCOUNT'] as const;
+export const NOTIFICATION_TARGET_TYPES = [
+  'POSTCARD',
+  'STORY',
+  'ACCOUNT',
+  'SYSTEM',
+  'PASSAGE',
+  'INVITATION',
+  'PENPAL',
+  'SHARED_SPACE',
+  'ANNUAL_VOLUME',
+  'DIARY',
+  'REPORT',
+] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 export type NotificationTargetType = (typeof NOTIFICATION_TARGET_TYPES)[number];
@@ -55,9 +77,79 @@ export function accountSecuritySessionReplacedEventKey(sessionId: string): strin
   return `${ACCOUNT_SECURITY_EVENT_PREFIX}:${sessionId}`;
 }
 
-/** 一张明信片被安全处置只产生一条通知；键里只有明信片 ID。 */
+/** 一张明信片被安全处置只产生一条通知；键里只有明信片 ID，仅作库内去重，API 永不返回。 */
 export function postcardRestrictedEventKey(postcardId: string): string {
   return `${POSTCARD_RESTRICTED_EVENT_PREFIX}:${postcardId}`;
+}
+
+/** 一封共途邀请只产生一条「收到邀请」通知。 */
+export function passageInvitationReceivedEventKey(invitationId: string): string {
+  return `passage_inv_recv:${invitationId}`;
+}
+
+/** 一封邀请的回应（接受或拒绝）只通知发起人一次。 */
+export function passageInvitationRespondedEventKey(invitationId: string): string {
+  return `passage_inv_resp:${invitationId}`;
+}
+
+/** 源故事撤回与管理员下架共用同一取消通知类型与文案，不区分来源。 */
+export function invitationCancelledSourceEventKey(invitationId: string): string {
+  return `inv_cancel_source:${invitationId}`;
+}
+
+/** 单方信友请求：键含本次生效时间，撤销后重新同意视为新请求。 */
+export function penpalConsentRequestedEventKey(
+  requesterId: string,
+  receiverId: string,
+  consentedAtMs: number,
+): string {
+  return `penpal_req:${requesterId}:${receiverId}:${consentedAtMs}`;
+}
+
+/** 一封书房邀请只产生一条通知。 */
+export function sharedSpaceInvitedEventKey(invitationId: string): string {
+  return `shared_space_inv:${invitationId}`;
+}
+
+/**
+ * 单方合册确认失效：invalidationKey 用新 manifestHash 的短前缀（16 位十六进制），
+ * 保证 eventKey 总长不超过 120 列宽；同一版本对同一成员只提醒一次。
+ */
+export function volumeSealInvalidatedEventKey(
+  volumeId: string,
+  userId: string,
+  invalidationKey: string,
+): string {
+  return `vol_seal_inv:${volumeId}:${userId}:${invalidationKey}`;
+}
+
+/** 一页双城日记对每位参与者只产生一条通知。 */
+export function diaryPageCreatedEventKey(diaryPageId: string, userId: string): string {
+  return `diary_created:${diaryPageId}:${userId}`;
+}
+
+/** 一次举报裁决只向举报人回传一次结果。 */
+export function reportResolvedEventKey(reportId: string): string {
+  return `report_resolved:${reportId}`;
+}
+
+/**
+ * POSTCARD_RESTRICTED 的随机延迟释放时间（U-19 防侧信道）：
+ * 在 [minDelayMs, maxDelayMs] 窗口内均匀取样，调用方同时把它写入 createdAt，
+ * 避免 createdAt 暴露裁决瞬时时间。
+ */
+export function computePostcardRestrictedDeliverAfter(
+  now: Date,
+  minDelayMs: number,
+  maxDelayMs: number,
+  random: () => number = Math.random,
+): Date {
+  if (minDelayMs < 0 || maxDelayMs < minDelayMs) {
+    throw new Error('invalid postcard restricted notice delay window');
+  }
+  const sample = Math.min(Math.max(random(), 0), 1);
+  const delay = minDelayMs + sample * (maxDelayMs - minDelayMs);
+  return new Date(now.getTime() + delay);
 }
 
 export function storyReviewNotificationWindow(

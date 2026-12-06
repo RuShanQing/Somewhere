@@ -5,9 +5,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   sessionCookiePair,
   startTestApp,
 } from './helpers';
@@ -225,7 +225,7 @@ describe('MEM2-03 · 年度书册、季度章节与书架（真实 PostgreSQL / 
     expect(serialized).not.toMatch(/draft|hidden|secret|"body"|"content"|email|otherMember/i);
   });
 
-  it('MEM2-03-AC-03 非成员、猜 ID、跨书房与后台角色一律 404，不暴露存在性', async () => {
+  it('MEM2-03-AC-03 非成员、猜 ID、跨书房一律 404 不暴露存在性，管理台凭据 401', async () => {
     const { owner, stranger, spaceId } = await establishSpace();
     const volume = (await createVolume(owner, spaceId).expect(201)).body as VolumeBody;
     const chapters = (await volumeDetail(owner, spaceId, volume.id).expect(200)).body as VolumeDetailBody;
@@ -243,8 +243,11 @@ describe('MEM2-03 · 年度书册、季度章节与书架（真实 PostgreSQL / 
       expect((attempt.body as { code: string }).code).toBe('RESOURCE_NOT_ACCESSIBLE');
     }
 
-    promoteToAdmin(app, stranger.id);
-    expect((await shelf(stranger, spaceId)).status).toBe(404);
+    // 管理台凭据访问 C 端书架一律 401
+    const { admin, cookie: adminCookie } = await seedAdminSession(app);
+    const adminShelf = await shelf({ id: admin.id, cookie: adminCookie }, spaceId);
+    expect(adminShelf.status).toBe(401);
+    expect((adminShelf.body as { code: string }).code).toBe('AUTH_REQUIRED');
 
     const another = await establishSpace();
     const anotherVolume = (await createVolume(another.owner, another.spaceId).expect(201))

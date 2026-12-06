@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { api, type CitySummary } from '../../../shared/api/client';
+import ContentUnavailableState from '../../../shared/ui/ContentUnavailableState.vue';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
@@ -49,7 +50,9 @@ async function loadCity(): Promise<void> {
 
 async function reload(): Promise<void> {
   await loadCity();
-  await loadStories();
+  if (!cityLookupFailed.value) {
+    await loadStories();
+  }
 }
 
 onMounted(reload);
@@ -62,20 +65,17 @@ watch(cityId, reload);
 
     <DiscoverNav active="map" />
 
-    <p v-if="isCityLoading || isFeedLoading" class="form-status" role="status">
+    <p v-if="isCityLoading || (!cityLookupFailed && isFeedLoading)" class="form-status" role="status">
       正在打开这座城市的故事…
     </p>
 
-    <div v-else-if="cityLookupFailed" class="section-card">
-      <EmptyState
-        title="没有找到这座城市"
-        description="城市链接可能已经失效。地图只使用静态城市目录，不会根据你的位置推测城市。"
-        hint="回到世界记忆地图，重新选一座城市。"
-      />
-      <RouterLink class="button button-quiet" :to="{ name: 'map' }">
-        回到世界记忆地图
-      </RouterLink>
-    </div>
+    <ContentUnavailableState
+      v-else-if="cityLookupFailed"
+      title="这座城市页面当前不可访问"
+      description="这个链接现在无法打开。地图只使用静态城市目录，不会根据你的位置推测城市。"
+      root-target="/discover"
+      root-label="回到发现首页"
+    />
 
     <div v-else-if="loadError" class="section-card">
       <p class="form-alert" role="alert">{{ loadError }}</p>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { safeRedirectTarget } from '../../../app/redirect';
+import { resolvePostAuthTarget, safeAuthQuery } from '../../../app/redirect';
 import { api, ApiError, type CitySummary, type Profile } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import { filterValidTopics, MAX_BIO_LENGTH, MAX_TOPIC_TAGS } from '../../../shared/profile/topics';
@@ -27,9 +27,9 @@ const form = reactive({
 });
 
 const bioLength = computed(() => Array.from(form.bio.trim()).length);
-const nextTarget = computed(() =>
-  safeRedirectTarget(typeof route.query.redirect === 'string' ? route.query.redirect : null),
-);
+const authQuery = computed(() => safeAuthQuery(route.query.redirect, route.query.intent));
+const activeIntent = computed(() => authQuery.value.intent ?? null);
+const nextTarget = computed(() => resolvePostAuthTarget(route.query.redirect, route.query.intent));
 
 async function load(): Promise<void> {
   isLoading.value = true;
@@ -43,7 +43,11 @@ async function load(): Promise<void> {
     form.topicTags = filterValidTopics(current.topicTags);
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      await router.replace({ name: 'login', query: { redirect: '/onboarding' } });
+      const q = authQuery.value;
+      const suffix = q.redirect
+        ? `?redirect=${encodeURIComponent(q.redirect)}${q.intent ? `&intent=${q.intent}` : ''}`
+        : '';
+      await router.replace({ name: 'login', query: { redirect: `/onboarding${suffix}` } });
       return;
     }
     loadError.value = toFriendlyAuthMessage(error);
@@ -92,6 +96,8 @@ onMounted(load);
       title="先留一张安静的名片"
       description="填一点城市与兴趣，方便遇到同频的人；也可以先跳过，随时到设置里补充。"
     />
+
+    <p v-if="activeIntent" class="field-hint">完成或跳过引导后，会回到原页面继续刚才的操作。</p>
 
     <p v-if="isLoading" class="form-status" role="status">正在准备你的名片…</p>
 

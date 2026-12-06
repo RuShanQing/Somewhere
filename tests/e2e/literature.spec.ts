@@ -145,6 +145,7 @@ test('LIT-06 键盘操作与 reduced-motion', async ({ page }) => {
 
 test('LIT-06 桌面与手机布局、截图与无横向溢出', async ({ page }) => {
   await registerViaUi(page, { email: uniqueEmail('lit-layout'), nickname: '期刊读者' });
+  const archiveEntry = page.getByRole('link', { name: '进入文学档案', exact: true });
   const viewports = [
     { width: 1440, height: 1000, name: 'lit-home-1440' },
     { width: 1280, height: 900, name: null },
@@ -158,6 +159,9 @@ test('LIT-06 桌面与手机布局、截图与无横向溢出', async ({ page })
     await page.goto('/discover/literature');
     await expect(page.locator('.cover')).toBeVisible();
     await expect(page.locator('.date-button')).toHaveCount(7);
+    await expect(archiveEntry).toBeVisible();
+    await expect(archiveEntry).toHaveCSS('background-color', 'rgb(237, 194, 141)');
+    await expect(archiveEntry).toHaveCSS('color', 'rgb(25, 42, 57)');
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -167,6 +171,11 @@ test('LIT-06 桌面与手机布局、截图与无横向溢出', async ({ page })
       await captureViewport(page, viewport.name);
     }
   }
+
+  await archiveEntry.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/discover\/literature\/archive$/);
+  await expect(page.getByRole('heading', { level: 1, name: '文学档案' })).toBeVisible();
 });
 
 test('LIT-06 原城市故事站与世界地图入口仍可用', async ({ page }) => {

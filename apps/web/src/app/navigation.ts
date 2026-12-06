@@ -21,7 +21,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     key: 'discover',
     label: '发现',
     to: '/discover',
-    description: '城市故事、善意接力、世界记忆地图',
+    description: '城市故事、世界记忆地图、世界来信、相遇推荐',
     requiresAuth: false,
   },
   {

@@ -291,7 +291,7 @@ describe('SAFETY-BLOCK · 最小封锁与通信拦截（真实 PostgreSQL）', (
     expect(await prisma.postcard.count()).toBe(1);
   });
 
-  it('AC-03 封锁使共途 canSend=false，发送返回 403 而不是 409，解除后恢复', async () => {
+  it('AC-03/U-12 被对方单向封锁时伪装为对方停泊：409 与主动停泊一致，数据库意愿不变，解除后恢复', async () => {
     const a = await register('甲');
     const b = await register('乙');
     const city = await cityAt(0);
@@ -315,39 +315,180 @@ describe('SAFETY-BLOCK · 最小封锁与通信拦截（真实 PostgreSQL）', (
 
     await block(b, a.id);
 
+    // 被封锁方视图与对方主动停泊完全一致：PAUSED + canSend=false，不暴露封锁。
     const after = await server()
       .get(`/api/v1/passages/${seeded.id}`)
       .set('Cookie', a.cookie)
       .expect(200);
-    expect((after.body as { permissions: { canSend: boolean } }).permissions.canSend).toBe(false);
+    const afterBody = after.body as {
+      permissions: { canSend: boolean };
+      counterpart: { consentState: string };
+    };
+    expect(afterBody.permissions.canSend).toBe(false);
+    expect(afterBody.counterpart.consentState).toBe('PAUSED');
 
+    // 共途内发送与新建草稿都返回与停泊一致的 409，而非 CONTACT_BLOCKED。
     const blocked = await server()
       .post(`/api/v1/postcards/drafts/${draft.id}/send`)
       .set('Cookie', a.cookie)
       .set('Idempotency-Key', `passage-blocked-${Date.now()}`)
-      .expect(403);
-    expect((blocked.body as ApiErrorBody).code).toBe('CONTACT_BLOCKED');
+      .expect(409);
+    expect((blocked.body as ApiErrorBody).code).toBe('PASSAGE_STATE_CONFLICT');
+    expect((blocked.body as ApiErrorBody).message).toBe('这段共途当前不允许新的通信');
     expect(await prisma.postcard.count()).toBe(0);
 
+    const blockedDraft = await server()
+      .post('/api/v1/postcards/drafts')
+      .set('Cookie', a.cookie)
+      .send({ body: '被封锁后不应建立。', passageId: seeded.id })
+      .expect(409);
+    expect((blockedDraft.body as ApiErrorBody).code).toBe('PASSAGE_STATE_CONFLICT');
+
+    // 数据库意愿仍是 ALLOW：伪装只改投影，不改行。
     const participants = await prisma.passageParticipant.findMany({
       where: { passageId: seeded.id },
       orderBy: { userId: 'asc' },
     });
     expect(participants.map((item) => item.consentState)).toEqual(['ALLOW', 'ALLOW']);
 
+    // 对照：解除封锁后自动恢复；对方主动停泊时提示与状态完全一致。
     await server()
       .delete(`/api/v1/safety/blocks/${a.id}`)
       .set('Cookie', b.cookie)
       .expect(204);
+    const unblocked = await server()
+      .get(`/api/v1/passages/${seeded.id}`)
+      .set('Cookie', a.cookie)
+      .expect(200);
+    const unblockedBody = unblocked.body as {
+      permissions: { canSend: boolean };
+      counterpart: { consentState: string };
+    };
+    expect(unblockedBody.permissions.canSend).toBe(true);
+    expect(unblockedBody.counterpart.consentState).toBe('ALLOW');
+
+    await server()
+      .post(`/api/v1/passages/${seeded.id}/pause`)
+      .set('Cookie', b.cookie)
+      .expect(200);
+    const pausedView = await server()
+      .get(`/api/v1/passages/${seeded.id}`)
+      .set('Cookie', a.cookie)
+      .expect(200);
+    const pausedBody = pausedView.body as {
+      permissions: { canSend: boolean };
+      counterpart: { consentState: string };
+    };
+    expect(pausedBody.counterpart.consentState).toBe('PAUSED');
+    expect(pausedBody.permissions.canSend).toBe(false);
+    const pausedSend = await server()
+      .post(`/api/v1/postcards/drafts/${draft.id}/send`)
+      .set('Cookie', a.cookie)
+      .set('Idempotency-Key', `passage-paused-${Date.now()}`)
+      .expect(409);
+    expect((pausedSend.body as ApiErrorBody).code).toBe('PASSAGE_STATE_CONFLICT');
+    expect((pausedSend.body as ApiErrorBody).message).toBe((blocked.body as ApiErrorBody).message);
+    await server()
+      .post(`/api/v1/passages/${seeded.id}/resume`)
+      .set('Cookie', b.cookie)
+      .expect(200);
 
     const restored = await server()
       .get(`/api/v1/passages/${seeded.id}`)
       .set('Cookie', a.cookie)
       .expect(200);
-    expect((restored.body as { permissions: { canSend: boolean } }).permissions.canSend).toBe(true);
+    const restoredBody = restored.body as {
+      permissions: { canSend: boolean };
+      counterpart: { consentState: string };
+    };
+    expect(restoredBody.permissions.canSend).toBe(true);
+    expect(restoredBody.counterpart.consentState).toBe('ALLOW');
 
     const sent = await sendDraft(a, draft.id, `passage-after-unblock-${Date.now()}`);
     expect(sent.postcardId).toBeTruthy();
+  });
+
+  it('AC-03/U-12 本人主动封锁对方时保留真实意愿并返回 403 CONTACT_BLOCKED', async () => {
+    const a = await register('甲');
+    const b = await register('乙');
+    const city = await cityAt(0);
+    await setCity(a, city.id);
+    await setCity(b, city.id);
+    const seeded = await seedPassage(app, {
+      topic: '本人封锁的一程',
+      participants: [{ userId: a.id }, { userId: b.id }],
+    });
+    const draft = await createDraft(a, { body: '封锁前保存。', passageId: seeded.id });
+
+    await block(a, b.id);
+
+    const view = await server()
+      .get(`/api/v1/passages/${seeded.id}`)
+      .set('Cookie', a.cookie)
+      .expect(200);
+    const body = view.body as {
+      permissions: { canSend: boolean };
+      counterpart: { consentState: string };
+    };
+    expect(body.permissions.canSend).toBe(false);
+    // 本人知道自己封锁了对方：不伪装，保留真实意愿。
+    expect(body.counterpart.consentState).toBe('ALLOW');
+
+    const blocked = await server()
+      .post(`/api/v1/postcards/drafts/${draft.id}/send`)
+      .set('Cookie', a.cookie)
+      .set('Idempotency-Key', `self-blocked-${Date.now()}`)
+      .expect(403);
+    expect((blocked.body as ApiErrorBody).code).toBe('CONTACT_BLOCKED');
+    expect(await prisma.postcard.count()).toBe(0);
+  });
+
+  it('AC-03/U-12 共途回信被对方单向封锁返回 409，本人主动封锁仍 403', async () => {
+    const a = await register('甲');
+    const b = await register('乙');
+    const city = await cityAt(0);
+    await setCity(a, city.id);
+    await setCity(b, city.id);
+    const seeded = await seedPassage(app, {
+      topic: '回信降级的一程',
+      participants: [{ userId: a.id }, { userId: b.id }],
+    });
+    const delivered = await prisma.postcard.create({
+      data: {
+        senderId: b.id,
+        receiverId: a.id,
+        passageId: seeded.id,
+        body: '已送达的来信。',
+        status: 'DELIVERED',
+        originCityId: city.id,
+        destinationCityId: city.id,
+        sentAt: new Date(Date.now() - 86_400_000),
+        deliverAt: new Date(Date.now() - 3_600_000),
+        deliveredAt: new Date(Date.now() - 3_600_000),
+      },
+      select: { id: true },
+    });
+
+    await block(b, a.id);
+    const peerBlocked = await server()
+      .post('/api/v1/postcards/drafts')
+      .set('Cookie', a.cookie)
+      .send({ body: '被封锁后的回信。', replyToPostcardId: delivered.id })
+      .expect(409);
+    expect((peerBlocked.body as ApiErrorBody).code).toBe('PASSAGE_STATE_CONFLICT');
+
+    await server()
+      .delete(`/api/v1/safety/blocks/${a.id}`)
+      .set('Cookie', b.cookie)
+      .expect(204);
+    await block(a, b.id);
+    const selfBlocked = await server()
+      .post('/api/v1/postcards/drafts')
+      .set('Cookie', a.cookie)
+      .send({ body: '本人封锁后的回信。', replyToPostcardId: delivered.id })
+      .expect(403);
+    expect((selfBlocked.body as ApiErrorBody).code).toBe('CONTACT_BLOCKED');
+    expect(await prisma.postcardDraft.count()).toBe(0);
   });
 
   it('AC-03 封锁不改变共途参与者行，也不删除既有草稿', async () => {

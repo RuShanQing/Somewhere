@@ -65,8 +65,9 @@ export class AnnualVolumeRepository {
     }
   }
 
-  async listChapters(volumeId: string): Promise<VolumeChapter[]> {
-    return this.prisma.volumeChapter.findMany({
+  async listChapters(volumeId: string, tx?: Prisma.TransactionClient): Promise<VolumeChapter[]> {
+    const db = tx ?? this.prisma;
+    return db.volumeChapter.findMany({
       where: { volumeId },
       orderBy: [{ quarter: 'asc' }, { id: 'asc' }],
     });
@@ -74,6 +75,53 @@ export class AnnualVolumeRepository {
 
   async findChapter(volumeId: string, chapterId: string): Promise<VolumeChapter | null> {
     return this.prisma.volumeChapter.findFirst({ where: { id: chapterId, volumeId } });
+  }
+
+  /**
+   * O-06：在调用方的 `shared_spaces → annual_volumes` 行锁事务内原子更新年册装帧与章名。
+   * 若传入 `expectedBindingRevision` 且已漂移，抛 409 `ANNUAL_VOLUME_CONFLICT` 回滚整笔事务。
+   */
+  async updateBinding(
+    input: {
+      volumeId: string;
+      expectedBindingRevision?: number;
+      coverPreset?: string;
+      coverTitle?: string | null;
+      coverEpigraph?: string | null;
+      chapters?: ReadonlyArray<{ chapterId: string; title: string | null }>;
+    },
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    const data: Prisma.AnnualVolumeUpdateManyMutationInput = {
+      bindingRevision: { increment: 1 },
+    };
+    if (input.coverPreset !== undefined) {
+      data.coverPreset = input.coverPreset;
+    }
+    if (input.coverTitle !== undefined) {
+      data.coverTitle = input.coverTitle;
+    }
+    if (input.coverEpigraph !== undefined) {
+      data.coverEpigraph = input.coverEpigraph;
+    }
+
+    const updated = await tx.annualVolume.updateMany({
+      where:
+        input.expectedBindingRevision !== undefined
+          ? { id: input.volumeId, bindingRevision: input.expectedBindingRevision }
+          : { id: input.volumeId },
+      data,
+    });
+    if (updated.count === 0) {
+      throw AppError.annualVolumeConflict('装帧已在别处被修改，请刷新后再试');
+    }
+
+    for (const chapter of input.chapters ?? []) {
+      await tx.volumeChapter.update({
+        where: { id: chapter.chapterId },
+        data: { title: chapter.title },
+      });
+    }
   }
 
 }

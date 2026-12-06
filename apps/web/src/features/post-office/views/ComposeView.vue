@@ -11,7 +11,7 @@ import {
 } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import { countPostcardCharacters } from '../../../shared/format/postcard';
-import { useAuthStore } from '../../../shared/stores/auth';
+import { useUserAuthStore } from '../../../shared/stores/user-auth';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import ComposePreview from '../components/ComposePreview.vue';
 import { useDraftAutosave } from '../composables/useDraftAutosave';
@@ -20,7 +20,7 @@ const BODY_MAX = 2000;
 
 const route = useRoute();
 const router = useRouter();
-const auth = useAuthStore();
+const auth = useUserAuthStore();
 
 const draftId = ref<string | null>(
   typeof route.params.id === 'string' ? route.params.id : null,
@@ -428,11 +428,11 @@ onBeforeUnmount(() => {
           >
             <p class="send-confirm-title">还没有可以直接寄信的收件人</p>
             <p class="field-hint">
-              邮局只寄给你的信友或进行中的共途对象，不提供陌生人直寄。可以先去「发现」看看公开信、主动探索或城市故事，开启第一段共途。
+              邮局只寄给你的信友或进行中的共途对象，不提供陌生人直寄。可以先去「发现」浏览城市故事或看看相遇推荐，开启第一段共途。
             </p>
             <div class="form-actions">
               <RouterLink class="button button-quiet" to="/discover/encounters">
-                前往发现 · 公开信与主动探索
+                前往相遇推荐
               </RouterLink>
               <RouterLink class="button button-quiet" to="/discover">
                 浏览城市故事

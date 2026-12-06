@@ -20,7 +20,7 @@ import {
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import {
   NotificationDismissResponseDto,
   NotificationListDto,
@@ -34,7 +34,7 @@ const notificationIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode
 @ApiTags('notifications')
 @ApiCookieAuth()
 @Controller('notifications')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class NotificationsController {
   constructor(private readonly notifications: NotificationService) {}
 
@@ -42,7 +42,7 @@ export class NotificationsController {
   @ApiOperation({
     summary: '我的站内通知',
     description:
-      '只返回本人通知，按创建时间倒序；不包含信件正文、寄件人、昵称、城市或坐标。',
+      '只返回本人已到释放时间的通知（deliverAfter 为空或已到期），按创建时间倒序；不包含信件正文、寄件人、昵称、城市或坐标。',
   })
   @ApiOkResponse({ type: NotificationListDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
@@ -57,7 +57,7 @@ export class NotificationsController {
   @Get('unread-count')
   @ApiOperation({
     summary: '未读通知数量',
-    description: '只统计本人未标记已处理的通知，用于页头未读红点。',
+    description: '只统计本人未标记已处理且已到释放时间的通知，用于页头未读红点。',
   })
   @ApiOkResponse({ type: NotificationUnreadCountDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
@@ -71,7 +71,8 @@ export class NotificationsController {
   @HttpCode(200)
   @ApiOperation({
     summary: '标记一条通知已处理',
-    description: '幂等；已处理的通知保留首次处理时间；他人或不存在统一 404。',
+    description:
+      '幂等；已处理的通知保留首次处理时间；他人、不存在或未到释放时间统一 404。',
   })
   @ApiOkResponse({ type: NotificationDismissResponseDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })

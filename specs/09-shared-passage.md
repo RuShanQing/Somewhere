@@ -2,9 +2,9 @@
 
 **优先级：P0** · 主导航：共途 · 归属：PassageModule
 
-> 实现状态（2026-11-13）：共途状态机、参与者许可、列表 / 详情、停泊 / 恢复 / 归档、故事来源邀请与接受 / 拒绝 / 取消、`canSend` 与发送链路、共途内回信、双方各一封送达后的 `ONE_OFF` 自动完成、从已完成 / 已归档共途发起续程（新 Passage ID）、从有效信友发起新共途均已实现。只读旅程视图另见 [19-passages-2.md](19-passages-2.md)。代码见 `apps/api/src/modules/{passage,journey}/` 与 `apps/web/src/features/passages/`。
+> 实现状态（2026-11-30）：共途 1.0/2.0 基础状态机、参与者许可、停泊 / 恢复 / 归档、故事与相遇与续程邀请、信友续程、`canSend` 与发送链路、回信、`ONE_OFF` 自动完成均已实现；只读旅程视图见 [19-passages-2.md](19-passages-2.md)。代码见 `apps/api/src/modules/{passage,journey}/` 与 `apps/web/src/features/passages/`。
 >
-> **没有 `POST /passages`**：邀请接受是唯一创建入口（故事 / 续程 / 相遇 / 信友）；**没有手动完成端点**，完成由 Worker 判定。未实现：共途专属通知、共途举报。共同手帐是独立的书房授权（`modules/notebook/`），不由共途完成自动产生。邀请专项测试只在 TASK-014 授权范围内，不重复展开。
+> **共途 3.0 规范已批准待实施（`tasks/passages-3/`，PASS3-01～04）**：包含类型收敛（开放 `ONE_OFF / ONGOING`、移除 `SEASONAL`）、`ONGOING` 手动完成（`bilateral_delivered_at` 硬校验）、经历级提前结束（`ENDED`）与参与者级个人收纳分离、可选首封明信片托管（`PostcardEscrowModule`，见 `docs/adr/0013`）、仅计 `ACTIVE` 并发上限（非信友 1 / 信友 3）、全来源 30 天拒绝冷却、有效信友免邀请直开新程，以及 4 类正向中性站内通知。未实现：共途举报。共同手帐书房仍是独立授权（`modules/notebook/`），不由共途完成自动产生。邀请专项压力矩阵不展开。
 
 ## PASSAGE-01 目标
 
@@ -344,4 +344,43 @@ A 寄出原信（DELIVERED）
 - 接受后新 Passage ID 与旧 ID 不同；`previousPassage` 正确、ACTIVE、两名参与者、`canSend=true`。
 - 旧共途的主题、进度、完成/归档时间、信件与日记不变；不自动归档旧共途。
 - 不新增迁移；数据库来源检查、自指检查与 `pending_pair_key` 唯一约束仍有效。
-- Web 入口、页面、邀请区域、接受路径与 390px 可用；既有信友、续程、邀请、邮局、回信、日记、封锁、故事与认证回归通过。
+## PASSAGE-14 共途 3.0 业务流程与规则演进（已批准待实施，PASS3-01～04）
+
+> 2026-11-30 经产品与架构评审批准，按 `tasks/passages-3/` 分四张票据实施；架构决策见 [ADR-0013](../docs/adr/0013-passage-escrow-and-lifecycle-split.md)。本节与前文历史条目冲突之处，以本节及对应票据实施后的新口径为准。
+
+### 14.1 类型收敛与完成判定（PASS3-01）
+
+- **类型集合**：收敛为 `ONE_OFF`（一次交换，默认）与 `ONGOING`（持续共途），移除无实际机制的 `SEASONAL`（历史 `SEASONAL` 行迁移映射为 `ONGOING`）。所有发起入口（城市故事、主动探索、续程、有效信友以及公开信发布设定）均支持选择 `ONE_OFF / ONGOING`，建程后类型固定、不中途切换。
+- **双向送达事实列**：`passages` 新增可空 `bilateral_delivered_at TIMESTAMPTZ(3)`。Worker 在投递后调用 `PassageCompletionService` 时，对 `ONE_OFF` 与 `ONGOING` 均幂等写入该时间戳（`ONE_OFF` 同时自动置为 `COMPLETED`，`ONGOING` 保持 `ACTIVE`）。历史已有 `completed_at` 的记录迁移回填 `bilateral_delivered_at = completed_at`。
+- **`ONGOING` 手动完成**：新增 `POST /api/v1/passages/:id/complete`。仅允许参与者对 `kind = ONGOING`、`progressStatus = ACTIVE` 且 `bilateral_delivered_at IS NOT NULL` 的共途触发；未满足双方各至少 1 封已送达明信片时返回 409 `PASSAGE_NOT_COMPLETABLE`。`ONE_OFF` 仍禁止手动完成（返回 409），仅由 Worker 自动完成。
+
+### 14.2 提前结束（`ENDED`）与个人收纳分离（PASS3-01）
+
+- **经历进度枚举**：`passages.progress_status` 演进为 `ACTIVE | COMPLETED | ENDED`，新增可空 `ended_at TIMESTAMPTZ(3)` 与事件类型 `PassageEventType.ENDED`。
+  - `POST /api/v1/passages/:id/end`：仅 `ACTIVE` 可由任一参与者触发（前端须二次确认并明确告知将停止双方新寄信且不可逆）。置为 `ENDED`、写 `ended_at` 与 `ENDED` 事件；**不写 `completed_at`、不发票根、不解锁信友资格**；已在途明信片按既定时间继续送达，历史记录与既有记忆保留。
+- **个人收纳（参与者维度）**：`passage_participants` 新增可空 `archived_at TIMESTAMPTZ(3)`。
+  - `POST /api/v1/passages/:id/archive` 写入本人 `archived_at`，`DELETE /api/v1/passages/:id/archive` 清空本人 `archived_at`（可逆）；仅影响本人列表收纳分组，**不改动 `passages.progress_status` 与对方视图**。
+- **历史数据无损映射**：原 `progress_status = 'ARCHIVED' AND completed_at IS NOT NULL` 迁移还原为 `COMPLETED` 并为双方写入 `passage_participants.archived_at = passages.archived_at`；原 `progress_status = 'ARCHIVED' AND completed_at IS NULL` 迁移为 `ENDED`（`ended_at = archived_at`）。
+
+### 14.3 可选首封明信片托管（PASS3-02）
+
+- 陌生人 / 非信友邀请入口（城市故事、受控主动探索、续程）支持可选字段 `firstLetterBody`（1–2000 Unicode 字符，拒绝全空白；`OL-03` 落地后陌生人首信同步适用首信质量护栏）。提交时同事务在 `postcard_drafts` 创建锁定草稿，通过可空唯一外键 `escrowed_invitation_id` 关联该邀请。
+- **公开信（Open Letter，`OL-02` / `OL-03`）分工**：公开信本身不创建 `ENCOUNTER` 邀请，而是在读者主动回信时经 `PassageService.createDirectForPair` 直接建立 `ACTIVE` 共途，并复用 `PostcardEscrowService.dispatchOnPassageStart` 将回信按城市距离投入 `IN_TRANSIT` 邮路（见 [18-encounters.md](18-encounters.md) ENC-14.3）。
+- **隐私与锁定**：`InvitationDto` 只返回布尔字段 `hasEscrowedLetter`，接受前**绝不向接收方返回正文或摘要**；托管期间发起人在邮局不可编辑、删除或手动发送该草稿（409 `DRAFT_ESCROWED`）。
+- **释放与投递**：邀请被撤回、拒绝或过期（含 Worker 定期释放已过期托管邀请）时，清空 `escrowed_invitation_id` 使草稿自动退回发起人邮局草稿箱；接收方接受时，由独立叶子模块 `PostcardEscrowModule` 在建程事务内以**接受时刻 `now`** 计算城市距离 ETA 并立即投递（不因发起人当日寄信额度已满而阻塞接收方接受；若任一方临时缺失城市则降级解锁并绑定新 `passageId` 退回草稿箱）。
+
+### 14.4 并发上限、30 天拒绝冷却与信友直开（PASS3-03）
+
+- **仅计 `ACTIVE` 并发上限**：并发检查从「未归档」改为仅统计双方之间 `progressStatus = ACTIVE` 的数量；`COMPLETED`（未收纳）与 `ENDED` 不再阻断新共途。非信友通过邀请路径同一对用户最多 **1** 段 `ACTIVE`；有效信友通过直开路径最多 **3** 段 `ACTIVE`。
+- **30 天定向拒绝冷却**：全邀请来源（故事、主动探索 / 相遇、续程）在创建时校验：若同一发起人向同一接收者在过去 30 天内存在 `state = DECLINED` 且 `responded_at > now - 30d` 的记录，返回 403 `INVITATION_COOLDOWN`。相遇 / 探索候选池维持单次拒绝后长期不重复推荐；滚动 24 小时最多 2 次邀请总额度与 7 天有效期保持不变。
+- **有效信友免邀请直开**：入口与详细规则见 [10-penpals.md](10-penpals.md) PENPAL-08；`PassageModule` 仅导出窄服务方法接收 `maxActivePassages` 与已校验的双方 ID，**不反向依赖 `PenpalModule`**。
+
+### 14.5 通知、本程往来与共同手帐轻量入口（PASS3-03 / PASS3-04）
+
+- 4 类克制的中性站内通知见 [13-notifications.md](13-notifications.md) 第 10 节；详情页「本程往来」只读清单见 [19-passages-2.md](19-passages-2.md) PASSAGE2-15。
+- 已完成共途页与有效信友卡片提供轻量「去纪念册共建共同手帐」跳转链接（指向 `/memories`），不改变书房独立邀请授权（ADR-0004），不新增反向模块依赖。
+
+### 14.6 当前边界
+
+- 共途举报、公开共途 / 票根导出、图片票根、共途中途切换类型仍属非目标。
+- `GET /api/v1/passages` 列表分页暂不纳入本轮，若单用户总量增长再单独评估。

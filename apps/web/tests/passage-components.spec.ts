@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Invitation, PassageSummary } from '../src/shared/api/client';
+import type { Invitation, JourneyExchangeItem, PassageSummary } from '../src/shared/api/client';
 
 const apiMocks = vi.hoisted(() => ({
   passages: vi.fn(),
@@ -39,6 +39,8 @@ vi.mock('../src/shared/api/client', async (importOriginal) => {
 });
 
 import InvitationDrawer from '../src/features/passages/components/InvitationDrawer.vue';
+import JourneyExchanges from '../src/features/passages/components/JourneyExchanges.vue';
+import JourneyStamps from '../src/features/passages/components/JourneyStamps.vue';
 import JourneyTimeline from '../src/features/passages/components/JourneyTimeline.vue';
 import PassageDetailView from '../src/features/passages/views/PassageDetailView.vue';
 import PassagesView from '../src/features/passages/views/PassagesView.vue';
@@ -67,6 +69,8 @@ function makePassage(overrides: Partial<PassageSummary> = {}): PassageSummary {
       avatar: null,
     },
     permissions: { canSend: true },
+    sourceStoryAvailable: null,
+    sourceStory: null,
     ...overrides,
   };
 }
@@ -132,6 +136,8 @@ beforeEach(() => {
       selfState: 'DELIVERED',
       counterpartState: 'DELIVERED',
       bilateralDelivered: true,
+      selfDeliveredCount: 1,
+      counterpartDeliveredCount: 1,
       asOf: '2026-11-02T00:00:00.000Z',
     },
     keepsake: null,
@@ -410,7 +416,7 @@ describe('PASS3-01 前端组件行为', () => {
 });
 
 describe('PASS3-02 首封明信片托管前端行为', () => {
-  it('InvitationDrawer 在 hasEscrowedLetter 为真时显示中性托管提示，绝不渲染任何正文', async () => {
+  it('InvitationDrawer 仅发起方可见托管提示；受邀方即使标志为真也不显示，绝不渲染任何正文', async () => {
     const router = await createTestRouter('/passages');
     const wrapper = mount(InvitationDrawer, {
       props: {
@@ -440,7 +446,7 @@ describe('PASS3-02 首封明信片托管前端行为', () => {
       global: { plugins: [router] },
     });
 
-    expect(wrapper.text()).toContain('对方已附首封明信片，接受后寄出');
+    expect(wrapper.text()).not.toContain('对方已附首封明信片');
     expect(wrapper.text()).toContain('已附托管首封信');
     wrapper.unmount();
   });
@@ -540,5 +546,180 @@ describe('PASS3-02 首封明信片托管前端行为', () => {
       kind: 'ONE_OFF',
       firstLetterBody: '相遇卡片上的托管首封信',
     });
+  });
+});
+
+describe('PASS3-04B 本程往来、双邮戳计数与降级呈现', () => {
+  function makeExchange(overrides: Partial<JourneyExchangeItem> = {}): JourneyExchangeItem {
+    return {
+      direction: 'SENT',
+      status: 'DELIVERED',
+      sentAt: '2026-11-01T00:00:00.000Z',
+      deliveredAt: '2026-11-02T00:00:00.000Z',
+      canOpen: true,
+      postcardId: 'card-1',
+      canReply: false,
+      hasReply: false,
+      ...overrides,
+    };
+  }
+
+  it('JourneyExchanges 呈现方向、状态与时间，去回信使用 replyToPostcardId 参数', async () => {
+    const router = await createTestRouter('/passages/p-1');
+    const wrapper = mount(JourneyExchanges, {
+      props: {
+        exchanges: [
+          makeExchange({ postcardId: 'card-1', status: 'IN_TRANSIT', deliveredAt: null }),
+          makeExchange({ postcardId: 'card-2', direction: 'RECEIVED', canReply: true }),
+          makeExchange({ postcardId: 'card-3', direction: 'RECEIVED', status: 'RESTRICTED' }),
+        ],
+      },
+      global: { plugins: [router] },
+    });
+
+    const text = wrapper.text();
+    expect(text).toContain('本程往来');
+    expect(text).toContain('我寄出 · 正在邮路上');
+    expect(text).toContain('对方寄出 · 已抵达');
+    expect(text).toContain('对方寄出 · 暂时受限');
+
+    const links = wrapper.findAll('a');
+    const openLinks = links.filter((link) => link.text() === '查看这封信');
+    expect(openLinks).toHaveLength(3);
+    expect(openLinks[0]!.attributes('href')).toBe('/postcards/card-1');
+    const replyLinks = links.filter((link) => link.text() === '去回信');
+    expect(replyLinks).toHaveLength(1);
+    expect(replyLinks[0]!.attributes('href')).toBe('/post-office/compose?replyToPostcardId=card-2');
+    wrapper.unmount();
+  });
+
+  it('JourneyExchanges 无记录时展示平实空态', async () => {
+    const router = await createTestRouter('/passages/p-1');
+    const wrapper = mount(JourneyExchanges, {
+      props: { exchanges: [] },
+      global: { plugins: [router] },
+    });
+    expect(wrapper.text()).toContain('这一程还没有往来信件');
+    expect(wrapper.findAll('a')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it('JourneyStamps ONGOING 展示双方客观已抵达数；ONE_OFF 不展示', async () => {
+    const progress = {
+      selfState: 'DELIVERED' as const,
+      counterpartState: 'NONE' as const,
+      bilateralDelivered: false,
+      selfDeliveredCount: 2,
+      counterpartDeliveredCount: 0,
+      asOf: '2026-11-02T00:00:00.000Z',
+    };
+    const ongoing = mount(JourneyStamps, {
+      props: { progress, showText: true, kind: 'ONGOING' },
+    });
+    expect(ongoing.text()).toContain('已抵达 2 封');
+    expect(ongoing.text()).toContain('已抵达 0 封');
+    expect(ongoing.text()).toContain('对方寄出 · 尚未寄出');
+    ongoing.unmount();
+
+    const oneOff = mount(JourneyStamps, {
+      props: { progress, showText: true, kind: 'ONE_OFF' },
+    });
+    expect(oneOff.text()).not.toContain('封');
+    oneOff.unmount();
+  });
+
+  it('PassageDetailView 来源故事公开时给链接，失效时统一降级文案，无来源不显示', async () => {
+    const router = await createTestRouter('/passages/p-1');
+    apiMocks.passageDetail.mockResolvedValue(
+      makePassage({
+        sourceStoryAvailable: true,
+        sourceStory: { id: 's-1', title: '雨夜书店' },
+      }),
+    );
+    const available = mount(PassageDetailView, { global: { plugins: [router] } });
+    await flushPromises();
+    const storyLink = available.findAll('a').find((link) => link.text() === '雨夜书店');
+    expect(storyLink?.attributes('href')).toBe('/discover/stories/s-1');
+    available.unmount();
+
+    apiMocks.passageDetail.mockResolvedValue(
+      makePassage({ sourceStoryAvailable: false, sourceStory: null }),
+    );
+    const degraded = mount(PassageDetailView, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(degraded.text()).toContain('来源故事');
+    expect(degraded.text()).toContain('原来源故事已不可访问');
+    expect(degraded.findAll('a').some((link) => link.attributes('href')?.startsWith('/discover/stories/'))).toBe(false);
+    degraded.unmount();
+
+    apiMocks.passageDetail.mockResolvedValue(makePassage());
+    const none = mount(PassageDetailView, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(none.text()).not.toContain('来源故事');
+    none.unmount();
+  });
+
+  it('PassageDetailView 被对方单向封锁时与对方停泊呈现一致，不提供写信入口', async () => {
+    const router = await createTestRouter('/passages/p-1');
+    apiMocks.passageDetail.mockResolvedValue(
+      makePassage({
+        permissions: { canSend: false },
+        counterpart: {
+          id: 'u-2',
+          nickname: '远方旅人',
+          city: { id: 'c-1', name: '里斯本', countryCode: 'PT' },
+          consentState: 'PAUSED',
+          avatar: null,
+        },
+      }),
+    );
+    const wrapper = mount(PassageDetailView, { global: { plugins: [router] } });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('对方暂时停泊，这段共途的通信暂停。');
+    expect(wrapper.get('[data-testid="passage-headline"]').text()).toBe(
+      '对方暂时停泊，这段共途的通信暂停。',
+    );
+    expect(wrapper.findAll('a').some((link) => link.text() === '写一张明信片')).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PassageDetailView 挂入本程往来清单并保留去回信入口', async () => {
+    const router = await createTestRouter('/passages/p-1');
+    apiMocks.passageDetail.mockResolvedValue(makePassage({ kind: 'ONGOING' }));
+    apiMocks.passageJourney.mockResolvedValue({
+      passageId: 'p-1',
+      kind: 'ONGOING',
+      progressStatus: 'ACTIVE',
+      deliveryProgress: {
+        selfState: 'NONE',
+        counterpartState: 'DELIVERED',
+        bilateralDelivered: false,
+        selfDeliveredCount: 0,
+        counterpartDeliveredCount: 1,
+        asOf: '2026-11-02T00:00:00.000Z',
+      },
+      exchanges: [
+        {
+          direction: 'RECEIVED',
+          status: 'DELIVERED',
+          sentAt: '2026-11-01T00:00:00.000Z',
+          deliveredAt: '2026-11-02T00:00:00.000Z',
+          canOpen: true,
+          postcardId: 'card-9',
+          canReply: true,
+          hasReply: false,
+        },
+      ],
+      keepsake: null,
+    });
+    const wrapper = mount(PassageDetailView, { global: { plugins: [router] } });
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('本程往来');
+    expect(wrapper.text()).toContain('已抵达 1 封');
+    const replyLink = wrapper.findAll('a').find((link) => link.text() === '去回信');
+    expect(replyLink?.attributes('href')).toBe('/post-office/compose?replyToPostcardId=card-9');
+    wrapper.unmount();
   });
 });

@@ -46,7 +46,7 @@ Web 优先的慢社交产品：用按城市距离延迟送达的明信片、城�
 
 ## 2. 技术路线与工程约定
 
-- Web：Vue 3 + TypeScript strict + Vite + Vue Router + Pinia；样式为自有 token + `<style scoped>`。
+- Web：Vue 3 + TypeScript strict + Vite + Vue Router + Pinia；样式为自有 token + Tailwind v4 工具层 + shadcn-vue 原语（UI-TW-01 起渐进迁移）+ `<style scoped>`；图标为自绘 SVG 与 @lucide/vue。
 - API：NestJS 11 模块化单体，REST `/api/v1`，DTO + Swagger 生成 OpenAPI，Web 类型自动生成，禁止手写另一套模型。
 - 数据：PostgreSQL 17 + Prisma 6 显式迁移；异步送达为数据库持久化 + 同仓库独立 Worker 进程（无 Redis / 消息队列）。
 - 测试：Vitest（单元 / HTTP 集成）、Playwright 黑盒 E2E、Node smoke；命令见 `package.json` 与 `docs/testing.md`。
@@ -81,10 +81,10 @@ Web 优先的慢社交产品：用按城市距离延迟送达的明信片、城�
 8. 善意接力**不要求回信、不建立债务**，也不能绕过封锁（当前未实现，实现时同样适用）。
 9. 用户位置只处理公开同意的城市级信息，不收集精确住址与实时定位。
 10. 所有公开内容都经历审核；封锁 / 举报 / 权限校验由后端执行。
-11. 角色集固定 `USER | MODERATOR | ADMIN`（不设 `CURATOR`），不构成私人内容直通权限：`ADMIN` 不得查看他人邮箱，`ADMIN / MODERATOR` 不得无条件读取私人明信片、共同日记或私人手记；角色变更必须审计。
+11. 角色与认证域采用**四重物理隔离**（roles-p0 基线，见 `specs/15-roles-and-permissions.md`、`docs/roles_dev_spec.md` 与 `docs/adr/0015`；核心底座已随 `roles-p0/02` 于 2026-12-04 落地，能力限制单与审计中心等仍待后续票据）：C 端 `users` 与后台 `admins` 物理分表，管理员细分 `SUPER_ADMIN | CONTENT_MODERATOR`；独立 JWT Secret（`USER_JWT_SECRET` / `ADMIN_JWT_SECRET`）、独立 Cookie（`user_token` / `admin_token`）、互斥守卫（`UserAuthGuard` / `AdminAuthGuard`）。管理员**禁止参与前台社交**（无个人名片、无寄收信 / 共途 / 纪念册能力），且不构成私人内容直通权限：不得查看他人邮箱，也不得无条件读取私人明信片、共同日记、私人手记或共同手帐；角色 / 权限变更必须审计。
 12. 共同手帐、私人手记、隐藏附页一律是**私人内容**：不进入公开故事 / 地图 / 世界来信数据源，不产生公开链接或分享；合册只固定当时的页面集合，不改变可见性。
 
-权威细则：`specs/05-postcards-delivery.md`、`09-shared-passage.md`、`11-memories.md`、`12-safety-and-moderation.md`、`15-roles-and-permissions.md`、`docs/adr/0004`～`0012`。
+权威细则：`specs/05-postcards-delivery.md`、`09-shared-passage.md`、`11-memories.md`、`12-safety-and-moderation.md`、`15-roles-and-permissions.md`、`docs/adr/0004`～`0012`、`0015`～`0016`。
 
 ## 5. 改动范围和审批门槛
 

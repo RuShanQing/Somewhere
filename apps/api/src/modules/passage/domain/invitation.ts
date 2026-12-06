@@ -12,7 +12,8 @@ export type PassageInvitationState =
   | 'ACCEPTED'
   | 'DECLINED'
   | 'CANCELLED'
-  | 'EXPIRED';
+  | 'EXPIRED'
+  | 'CANCELLED_BY_RESTRICTION';
 
 export type InvitationAction = 'ACCEPT' | 'DECLINE' | 'CANCEL';
 

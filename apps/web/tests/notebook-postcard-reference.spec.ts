@@ -142,6 +142,7 @@ vi.mock('../src/shared/api/client', () => {
 });
 
 import { api } from '../src/shared/api/client';
+import NotebookPostcardReferenceCard from '../src/features/memories/components/NotebookPostcardReferenceCard.vue';
 import NotebookSpaceView from '../src/features/memories/views/NotebookSpaceView.vue';
 
 function mountView() {
@@ -235,5 +236,44 @@ describe('MEM2-08 · 珍藏引用在阅读器里的表现', () => {
     );
     expect(wrapper.find('[data-treasure-done]').exists()).toBe(true);
     expect(api.listNotebookEntries).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('MEM2-08 · 珍藏明信片卡片视觉与失权边界', () => {
+  it('可读时渲染双线信卡、装饰圆形邮戳与等宽送达印记，且 SVG 保持 aria-hidden', () => {
+    const wrapper = mount(NotebookPostcardReferenceCard, {
+      props: { reference: fixtures.reference },
+    });
+    const root = wrapper.get('[data-postcard-reference]');
+    expect(root.attributes('data-available')).toBe('true');
+    expect(wrapper.text()).toContain('珍藏的信');
+    expect(wrapper.get('[data-postcard-postmark]').text()).toContain('送达于');
+    expect(wrapper.get('[data-postcard-body]').text()).toBe('海风把盐留在信封上。');
+    expect(wrapper.get('[data-postcard-emblem]').attributes('aria-hidden')).toBe('true');
+    expect(wrapper.find('[data-postcard-unavailable]').exists()).toBe(false);
+  });
+
+  it('不可读时即使对象误带正文也不泄露，且只渲染褪色信封占位', () => {
+    const wrapper = mount(NotebookPostcardReferenceCard, {
+      props: {
+        reference: {
+          ...fixtures.reference,
+          available: false,
+          body: 'LEAK_GUARD_BODY_999',
+          deliveredAt: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    });
+    const root = wrapper.get('[data-postcard-reference]');
+    expect(root.attributes('data-available')).toBe('false');
+    expect(wrapper.find('[data-postcard-body]').exists()).toBe(false);
+    expect(wrapper.find('[data-postcard-postmark]').exists()).toBe(false);
+    expect(wrapper.find('[data-postcard-emblem]').exists()).toBe(false);
+    expect(wrapper.find('[data-postcard-unavailable]').exists()).toBe(true);
+    expect(wrapper.get('[data-postcard-unavailable]').text()).toContain('不可读');
+    expect(wrapper.html()).not.toContain('LEAK_GUARD_BODY_999');
+    for (const svg of wrapper.findAll('svg')) {
+      expect(svg.attributes('aria-hidden')).toBe('true');
+    }
   });
 });

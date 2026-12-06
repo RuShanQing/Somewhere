@@ -6,9 +6,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   seedPassage,
   sessionCookiePair,
   startTestApp,
@@ -48,6 +48,8 @@ interface PassageBody {
   me: { consentState: ConsentState; pausedAt: string | null; archivedAt: string | null };
   counterpart: { id: string; nickname: string; city: CityBody | null; consentState: ConsentState };
   permissions: { canSend: boolean };
+  sourceStoryAvailable: boolean | null;
+  sourceStory: { id: string; title: string } | null;
 }
 
 interface PassageListBody {
@@ -199,19 +201,25 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
     }
   });
 
-  it('AC-01 非参与者列表不含、详情 404，管理员同样 404', async () => {
+  it('AC-01 非参与者列表不含、详情 404，管理台凭据一律 401', async () => {
     const { a, id } = await seedPair();
     const outsider = await register('局外');
-    const admin = await register('管理员');
-    await promoteToAdmin(app, admin.id);
 
     expect((await list(outsider)).items).toEqual([]);
-    for (const account of [outsider, admin]) {
-      const response = await server()
-        .get(`/api/v1/passages/${id}`)
-        .set('Cookie', account.cookie)
-        .expect(404);
-      expect((response.body as ApiErrorBody).code).toBe('RESOURCE_NOT_ACCESSIBLE');
+    const outsiderDetail = await server()
+      .get(`/api/v1/passages/${id}`)
+      .set('Cookie', outsider.cookie)
+      .expect(404);
+    expect((outsiderDetail.body as ApiErrorBody).code).toBe('RESOURCE_NOT_ACCESSIBLE');
+
+    // 管理台凭据访问 C 端共途接口一律 401
+    const { cookie: adminCookie } = await seedAdminSession(app);
+    for (const call of [
+      () => server().get('/api/v1/passages').set('Cookie', adminCookie),
+      () => server().get(`/api/v1/passages/${id}`).set('Cookie', adminCookie),
+    ]) {
+      const response = await call().expect(401);
+      expect((response.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
     }
 
     const own = await list(a);
@@ -255,9 +263,13 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
       'permissions',
       'previousPassage',
       'progressStatus',
+      'sourceStory',
+      'sourceStoryAvailable',
       'topic',
       'updatedAt',
     ]);
+    expect(passage.sourceStoryAvailable).toBeNull();
+    expect(passage.sourceStory).toBeNull();
     expect(Object.keys(passage.me).sort()).toEqual(['archivedAt', 'consentState', 'pausedAt']);
     expect(Object.keys(passage.counterpart).sort()).toEqual([
       'avatar',
@@ -495,11 +507,9 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
     expect((endAfterComplete.body as ApiErrorBody).code).toBe('PASSAGE_STATE_CONFLICT');
   });
 
-  it('PASS3-01 ONE_OFF 禁止手动完成（409 PASSAGE_NOT_COMPLETABLE），非参与者与 ADMIN 统一 404', async () => {
+  it('PASS3-01 ONE_OFF 禁止手动完成（409 PASSAGE_NOT_COMPLETABLE），非参与者 404、管理台凭据 401', async () => {
     const { a, id } = await seedPair({ kind: 'ONE_OFF' });
     const outsider = await register('局外完成');
-    const admin = await register('管理完成');
-    await promoteToAdmin(app, admin.id);
 
     const oneOffComplete = await server()
       .post(`/api/v1/passages/${id}/complete`)
@@ -508,11 +518,21 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
     expect((oneOffComplete.body as ApiErrorBody).code).toBe('PASSAGE_NOT_COMPLETABLE');
     expect((await detail(a, id)).progressStatus).toBe('ACTIVE');
 
-    for (const actor of [outsider, admin]) {
-      await server().post(`/api/v1/passages/${id}/complete`).set('Cookie', actor.cookie).expect(404);
-      await server().post(`/api/v1/passages/${id}/end`).set('Cookie', actor.cookie).expect(404);
-      await server().post(`/api/v1/passages/${id}/archive`).set('Cookie', actor.cookie).expect(404);
-      await server().delete(`/api/v1/passages/${id}/archive`).set('Cookie', actor.cookie).expect(404);
+    await server().post(`/api/v1/passages/${id}/complete`).set('Cookie', outsider.cookie).expect(404);
+    await server().post(`/api/v1/passages/${id}/end`).set('Cookie', outsider.cookie).expect(404);
+    await server().post(`/api/v1/passages/${id}/archive`).set('Cookie', outsider.cookie).expect(404);
+    await server().delete(`/api/v1/passages/${id}/archive`).set('Cookie', outsider.cookie).expect(404);
+
+    // 管理台凭据访问 C 端共途操作一律 401
+    const { cookie: adminCookie } = await seedAdminSession(app);
+    for (const call of [
+      () => server().post(`/api/v1/passages/${id}/complete`).set('Cookie', adminCookie),
+      () => server().post(`/api/v1/passages/${id}/end`).set('Cookie', adminCookie),
+      () => server().post(`/api/v1/passages/${id}/archive`).set('Cookie', adminCookie),
+      () => server().delete(`/api/v1/passages/${id}/archive`).set('Cookie', adminCookie),
+    ]) {
+      const response = await call().expect(401);
+      expect((response.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
     }
   });
 
@@ -672,5 +692,135 @@ describe('PASSAGE · 共途状态与参与者许可（真实 PostgreSQL）', () 
       where: { passageId: id, eventType: 'ENDED' },
     });
     expect(completedEvents + endedEvents).toBe(1);
+  });
+
+  async function seedStorySource(
+    author: Account,
+    counterpart: Account,
+    passageId: string,
+    title: string,
+  ): Promise<{ storyId: string }> {
+    const city = await prisma.city.findFirstOrThrow();
+    const now = new Date();
+    const { admin } = await seedAdminSession(app);
+    const story = await prisma.story.create({
+      data: {
+        authorId: author.id,
+        cityId: city.id,
+        title,
+        body: '一段已公开审核的来源故事正文，仅作为夹具使用。',
+        topicTags: ['雨天'],
+        reviewStatus: 'APPROVED',
+        inviteOptIn: true,
+        publicConsentAt: now,
+        submittedAt: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000),
+        reviewedAt: now,
+        reviewedById: admin.id,
+        publishedAt: now,
+      },
+      select: { id: true },
+    });
+    await prisma.passageInvitation.create({
+      data: {
+        initiatorId: counterpart.id,
+        receiverId: author.id,
+        storyId: story.id,
+        topic: '源自故事的一程',
+        kind: 'ONGOING',
+        state: 'ACCEPTED',
+        source: 'STORY',
+        expiresAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+        respondedAt: now,
+        passageId,
+      },
+    });
+    return { storyId: story.id };
+  }
+
+  it('PASS3-04B 来源故事关闭邀请与撤回后，既有共途通信与完成不受影响，摘要降级不回显标题', async () => {
+    const { a, b, id } = await seedPair({ kind: 'ONGOING', topic: '源自故事的一程' });
+    const { storyId } = await seedStorySource(a, b, id, '雨夜书店来源');
+    const city = await prisma.city.findFirstOrThrow();
+    for (const account of [a, b]) {
+      await server()
+        .patch('/api/v1/profile/me')
+        .set('Cookie', account.cookie)
+        .send({ cityId: city.id, receptionMode: 'OPEN' })
+        .expect(200);
+    }
+
+    const before = await detail(a, id);
+    expect(before.sourceStoryAvailable).toBe(true);
+    expect(before.sourceStory).toEqual({ id: storyId, title: '雨夜书店来源' });
+
+    // 关闭邀请开关只拦截新邀请：故事仍公开，既有共途照常写信寄出。
+    await server()
+      .patch(`/api/v1/stories/${storyId}/invite-opt-in`)
+      .set('Cookie', a.cookie)
+      .send({ acceptsPassageInvites: false })
+      .expect(200);
+    expect((await detail(a, id)).sourceStoryAvailable).toBe(true);
+
+    const draftRes = await server()
+      .post('/api/v1/postcards/drafts')
+      .set('Cookie', a.cookie)
+      .send({ body: '关闭开关后照常写信。', passageId: id })
+      .expect(201);
+    const draftId = (draftRes.body as { id: string }).id;
+    await server()
+      .post(`/api/v1/postcards/drafts/${draftId}/send`)
+      .set('Cookie', a.cookie)
+      .set('Idempotency-Key', `story-optout-${Date.now()}`)
+      .expect(201);
+
+    // 作者撤回后：摘要统一降级，不回显失效标题；送达、停泊、恢复与手动完成不受影响。
+    await server()
+      .post(`/api/v1/stories/${storyId}/withdraw`)
+      .set('Cookie', a.cookie)
+      .expect(200);
+    const after = await detail(a, id);
+    expect(after.sourceStoryAvailable).toBe(false);
+    expect(after.sourceStory).toBeNull();
+    expect(JSON.stringify(after)).not.toContain('雨夜书店来源');
+    const listed = (await list(a)).items.find((item) => item.id === id);
+    expect(listed?.sourceStoryAvailable).toBe(false);
+    expect(listed?.sourceStory).toBeNull();
+
+    await seedPostcard({ passageId: id, senderId: a.id, receiverId: b.id });
+    await seedPostcard({ passageId: id, senderId: b.id, receiverId: a.id });
+    expect(await app.get(PostcardDeliveryService).deliverDue()).toBe(2);
+    expect((await detail(a, id)).bilateralDeliveredAt).not.toBeNull();
+
+    expect((await act(a, id, 'pause')).me.consentState).toBe('PAUSED');
+    expect((await act(a, id, 'resume')).me.consentState).toBe('ALLOW');
+    const completed = await act(a, id, 'complete');
+    expect(completed.progressStatus).toBe('COMPLETED');
+    expect(completed.sourceStoryAvailable).toBe(false);
+    expect(completed.sourceStory).toBeNull();
+  });
+
+  it('PASS3-04B 管理员下架来源故事后，ONE_OFF 共途照常自动完成且双方摘要统一降级', async () => {
+    const { a, b, id } = await seedPair({ kind: 'ONE_OFF', topic: '下架后的一次交换' });
+    const { storyId } = await seedStorySource(a, b, id, '待下架的来源故事');
+    expect((await detail(b, id)).sourceStoryAvailable).toBe(true);
+
+    const { cookie: adminCookie } = await seedAdminSession(app);
+    await server()
+      .post(`/api/v1/moderation/stories/${storyId}/decision`)
+      .set('Cookie', adminCookie)
+      .send({ action: 'REMOVE', reasonCode: 'OTHER' })
+      .expect(200);
+
+    for (const account of [a, b]) {
+      const view = await detail(account, id);
+      expect(view.sourceStoryAvailable).toBe(false);
+      expect(view.sourceStory).toBeNull();
+      expect(JSON.stringify(view)).not.toContain('待下架的来源故事');
+    }
+
+    await seedPostcard({ passageId: id, senderId: a.id, receiverId: b.id });
+    await seedPostcard({ passageId: id, senderId: b.id, receiverId: a.id });
+    expect(await app.get(PostcardDeliveryService).deliverDue()).toBe(2);
+    expect((await detail(a, id)).progressStatus).toBe('COMPLETED');
   });
 });

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   capture,
+  captureViewport,
   loginViaUi,
   registerViaUi,
   seedPassageForEmails,
@@ -76,9 +77,14 @@ test('PASS2-08 长列表、无续程关联、键盘与减少动画', async ({ pa
     await capture(page, `passages-acceptance-detail-${width}`);
   }
 
+  await page.setViewportSize({ width: 588, height: 828 });
+
   // 键盘可达与焦点管理：Enter 打开抽屉，焦点进入面板，Esc 关闭并归还焦点。
   await page.goto('/passages');
   const inviteEntry = page.getByRole('button', { name: /^邀请/ });
+  await expect(inviteEntry).toHaveCSS('background-color', 'rgb(237, 194, 141)');
+  await expect(inviteEntry).toHaveCSS('color', 'rgb(25, 42, 57)');
+  await captureViewport(page, 'passages-invite-cover-588');
   await inviteEntry.focus();
   await expect(inviteEntry).toBeFocused();
   await page.keyboard.press('Enter');
@@ -91,16 +97,13 @@ test('PASS2-08 长列表、无续程关联、键盘与减少动画', async ({ pa
 
   // 减少动画偏好：全局规则把过渡与动画压到 0.01ms。
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const durations = await page
-    .locator('.button')
-    .first()
-    .evaluate((node) => {
-      const style = getComputedStyle(node);
-      return {
-        transition: style.transitionDuration,
-        animation: style.animationDuration,
-      };
-    });
+  const durations = await inviteEntry.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return {
+      transition: style.transitionDuration,
+      animation: style.animationDuration,
+    };
+  });
   expect(parseFloat(durations.transition)).toBeLessThanOrEqual(0.001);
   expect(parseFloat(durations.animation)).toBeLessThanOrEqual(0.001);
 });

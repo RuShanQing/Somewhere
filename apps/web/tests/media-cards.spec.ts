@@ -14,6 +14,7 @@ import {
 const MEDIA_ID = '11111111-1111-4111-8111-111111111111';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -86,8 +87,88 @@ describe('MEM2-07 · 媒体卡受控渲染', () => {
       props: { node: mediaCard('imageCard', MEDIA_ID)! },
     });
     await wrapper.find('img').trigger('error');
-    expect(wrapper.text()).toContain('图片暂不可见');
+    expect(wrapper.find('[role="status"]').text()).toContain('图片暂不可见');
     expect(wrapper.find('img').exists()).toBe(false);
+  });
+
+  it('照片卡带衬纸相框与说明，装饰图形不抢占 img 语义角色', () => {
+    const wrapper = mount(NotebookContentNode, {
+      props: { node: mediaCard('imageCard', MEDIA_ID, '傍晚的海堤')!, entryId: MEDIA_ID },
+    });
+    expect(wrapper.find('[data-media-card]').attributes('data-media-card')).toBe(MEDIA_ID);
+    expect(wrapper.find('[data-photo-frame]').exists()).toBe(true);
+    expect(wrapper.find('img').attributes('loading')).toBe('lazy');
+    expect(wrapper.find('img').attributes('decoding')).toBe('async');
+    expect(wrapper.find('figcaption').text()).toBe('傍晚的海堤');
+    expect(wrapper.findAll('[role="img"]')).toHaveLength(0);
+  });
+
+  it('音频纸条卡同步原生 audio 播放、时间进度、失败回落并在卸载时暂停', async () => {
+    const playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const pauseSpy = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    const wrapper = mount(NotebookContentNode, {
+      props: { node: mediaCard('audioCard', MEDIA_ID, '雨声留声')! },
+    });
+
+    const audioEl = wrapper.get('audio').element as HTMLAudioElement;
+    expect(wrapper.find('[data-audio-strip]').exists()).toBe(true);
+    expect(wrapper.find('[data-audio-time]').text()).toBe('00:00 / --:--');
+    expect(wrapper.find('[data-audio-progress]').attributes('aria-valuenow')).toBe('0');
+    for (const svg of wrapper.findAll('svg')) {
+      expect(svg.attributes('aria-hidden')).toBe('true');
+    }
+
+    Object.defineProperty(audioEl, 'duration', { value: 95, configurable: true });
+    Object.defineProperty(audioEl, 'currentTime', { value: 32, writable: true, configurable: true });
+    await wrapper.get('audio').trigger('loadedmetadata');
+    await wrapper.get('audio').trigger('timeupdate');
+    expect(wrapper.find('[data-audio-time]').text()).toBe('00:32 / 01:35');
+    expect(Number(wrapper.find('[data-audio-progress]').attributes('aria-valuenow'))).toBe(34);
+
+    const toggle = wrapper.get('[data-audio-toggle]');
+    expect(toggle.attributes('aria-pressed')).toBe('false');
+    await toggle.trigger('click');
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(toggle.attributes('aria-pressed')).toBe('true');
+
+    const progress = wrapper.get('[data-audio-progress]');
+    vi.spyOn(progress.element, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      width: 100,
+    } as DOMRect);
+    await progress.trigger('click', { clientX: 50 });
+    expect(audioEl.currentTime).toBeCloseTo(47.5, 1);
+
+    await toggle.trigger('click');
+    expect(toggle.attributes('aria-pressed')).toBe('false');
+
+    wrapper.unmount();
+    expect(pauseSpy).toHaveBeenCalled();
+
+    playSpy.mockRejectedValueOnce(new Error('blocked'));
+    const blocked = mount(NotebookContentNode, {
+      props: { node: mediaCard('audioCard', MEDIA_ID)! },
+    });
+    await blocked.get('[data-audio-toggle]').trigger('click');
+    await Promise.resolve();
+    expect(blocked.get('[data-audio-toggle]').attributes('aria-pressed')).toBe('false');
+
+    const broken = mount(NotebookContentNode, {
+      props: { node: mediaCard('audioCard', MEDIA_ID)! },
+    });
+    await broken.get('audio').trigger('error');
+    expect(broken.find('[role="status"]').text()).toContain('音频暂不可播放');
+    expect(broken.find('audio').exists()).toBe(false);
+    expect(broken.find('[data-audio-strip]').exists()).toBe(false);
+
+    const missingImg = mount(NotebookContentNode, {
+      props: { node: { type: 'imageCard', attrs: {} } },
+    });
+    expect(missingImg.find('[role="status"]').text()).toContain('图片暂不可见');
+    const missingAudio = mount(NotebookContentNode, {
+      props: { node: { type: 'audioCard', attrs: {} } },
+    });
+    expect(missingAudio.find('[role="status"]').text()).toContain('音频暂不可播放');
   });
 });
 

@@ -174,48 +174,60 @@ onBeforeUnmount(() => {
 .memory-editor {
   display: flex;
   flex-direction: column-reverse;
-  border: 1px solid var(--line-strong);
+  border: 1px solid rgba(185, 154, 97, .48);
   border-radius: 10px;
   background: var(--surface);
+  box-shadow: 0 8px 20px -18px rgba(25, 42, 57, .36);
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
-
+.memory-editor:focus-within {
+  border-color: var(--post-gold);
+  box-shadow: 0 0 0 2px rgba(185, 154, 97, .28);
+}
 .memory-editor-toolbar, .editor-extra {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
-
 .memory-editor-toolbar {
   padding: 8px;
-  border-bottom: 1px solid var(--line);
+  background: var(--post-paper);
+  border-bottom: 1px solid rgba(185, 154, 97, .42);
+  border-radius: 9px 9px 0 0;
 }
-
 .memory-editor-toolbar :deep(.button) { padding-inline: 10px; }
-
+.memory-editor:not(.writing-editor) .memory-editor-toolbar :deep(.button) { border-radius: 6px; }
+.memory-editor-toolbar :deep(.button-quiet) { border-color: transparent; }
+.memory-editor-toolbar :deep(.button-quiet:hover) { background: var(--post-parchment); }
+.memory-editor-toolbar :deep(.button[aria-pressed='true']) { background: var(--post-lavender); color: var(--post-violet); }
 .memory-editor-surface :deep(.memory-editor-content) {
-  min-height: var(--editor-height, 140px);
-  padding: 12px 14px;
-  outline-offset: -3px;
-  line-height: 1.8;
+  min-height: var(--editor-height, 148px);
+  padding: 14px 16px;
+  outline: none;
+  font-size: 15px;
+  line-height: 1.85;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
 /* 全局将 ul 作为界面列表重置，正文需要原生项目符号与缩进。 */
-.memory-editor-surface :deep(ul) {
-  padding-inline-start: 1.5em;
-  list-style: disc;
+.memory-editor-surface :deep(ul) { padding-inline-start: 1.5em; list-style: disc; }
+.memory-editor-surface :deep(:is(h1, h2, h3)) { font-family: var(--post-serif); color: var(--post-navy); }
+.memory-editor :deep(blockquote) {
+  border-inline-start: 2px solid var(--post-gold);
+  padding-inline-start: 12px;
+  color: var(--ink-soft);
+  font-family: var(--font-kai);
 }
-
-.memory-editor :deep(blockquote) { border-inline-start: 2px solid var(--line); padding-inline-start: 12px; }
 .writing-editor {
   flex-direction: column;
   --editor-height: var(--notes-height, max(240px, 37vh));
 }
-.writing-editor .memory-editor-toolbar { border: 0; gap: 2px; }
-.writing-editor :deep(.button-quiet) { border-color: transparent; }
-.writing-editor :deep(.button-quiet:hover) { background: var(--post-parchment); }
-.writing-editor :deep(.button[aria-pressed='true']) { background: var(--post-lavender); }
+.writing-editor .memory-editor-toolbar {
+  border: 0;
+  border-top: 1px solid rgba(185, 154, 97, .36);
+  border-radius: 0 0 9px 9px;
+  gap: 2px;
+}
 .writing-editor :deep(svg) {
   width: 21px;
   height: 21px;
@@ -229,7 +241,7 @@ onBeforeUnmount(() => {
 [data-empty='true'] { position: relative; }
 [data-empty='true']::before {
   position: absolute;
-  inset: 12px auto auto 14px;
+  inset: 14px auto auto 16px;
   color: var(--muted);
   content: '现在的想法是…';
   pointer-events: none;
@@ -243,6 +255,7 @@ onBeforeUnmount(() => {
   width: max-content;
   flex-direction: column;
   background: var(--surface);
-  border: 1px solid var(--line-strong);
+  border: 1px solid rgba(185, 154, 97, .48);
+  border-radius: 8px;
 }
 </style>

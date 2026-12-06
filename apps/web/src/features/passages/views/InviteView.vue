@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { api, type PublicStoryDetail } from '../../../shared/api/client';
+import { api, ApiError, type PublicStoryDetail } from '../../../shared/api/client';
+import ContentUnavailableState from '../../../shared/ui/ContentUnavailableState.vue';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import FirstLetterEscrowField, {
   useEscrowInviteForm,
@@ -18,6 +19,7 @@ const storyId = computed(() =>
 
 const story = ref<PublicStoryDetail | null>(null);
 const isLoading = ref(true);
+const notFound = ref(false);
 const loadError = ref<string | null>(null);
 
 const { form, isSubmitting, formError, formSuccess, topicLength, submit } = useEscrowInviteForm(
@@ -36,6 +38,7 @@ const { form, isSubmitting, formError, formSuccess, topicLength, submit } = useE
 
 async function load(): Promise<void> {
   isLoading.value = true;
+  notFound.value = false;
   loadError.value = null;
   try {
     const value = await api.storyDetail(storyId.value);
@@ -45,7 +48,8 @@ async function load(): Promise<void> {
     }
   } catch (error) {
     story.value = null;
-    loadError.value = toFriendlyInvitationMessage(error);
+    notFound.value = error instanceof ApiError && error.status === 404;
+    loadError.value = notFound.value ? null : toFriendlyInvitationMessage(error);
   } finally {
     isLoading.value = false;
   }
@@ -64,12 +68,15 @@ onMounted(load);
 
     <p v-if="isLoading" class="form-status" role="status">正在打开这段故事…</p>
 
+    <ContentUnavailableState
+      v-else-if="notFound"
+      title="这段故事现在不可邀请"
+      description="这个链接指向的内容现在无法公开访问。你可以回到发现首页，继续读其他故事。"
+      root-target="/discover"
+      root-label="回到发现首页"
+    />
+
     <div v-else-if="loadError" class="section-card">
-      <EmptyState
-        title="这段故事现在不可邀请"
-        description="它可能尚未通过审核、已经被作者撤回，或已由管理员下架。"
-        hint="你可以回到故事站，继续读其他已审核的内容。"
-      />
       <p class="form-alert" role="alert">{{ loadError }}</p>
       <RouterLink class="button button-quiet" :to="{ name: 'discover' }">回到故事站</RouterLink>
     </div>

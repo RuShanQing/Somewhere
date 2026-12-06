@@ -63,6 +63,14 @@ export class PassagePermissionsDto {
   canSend!: boolean;
 }
 
+export class PassageSourceStoryDto {
+  @ApiProperty({ description: '来源故事 ID；仅故事仍公开时返回' })
+  id!: string;
+
+  @ApiProperty({ description: '来源故事标题；仅故事仍公开时返回，绝不回显失效故事标题' })
+  title!: string;
+}
+
 export class PassageSummaryDto {
   @ApiProperty({ description: '共途 ID' })
   id!: string;
@@ -114,6 +122,20 @@ export class PassageSummaryDto {
 
   @ApiProperty({ type: () => PassagePermissionsDto })
   permissions!: PassagePermissionsDto;
+
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description: '无来源故事为 null；源自故事且仍公开为 true；撤回/下架等非公开态为 false',
+  })
+  sourceStoryAvailable!: boolean | null;
+
+  @ApiProperty({
+    type: () => PassageSourceStoryDto,
+    nullable: true,
+    description: '仅 sourceStoryAvailable=true 时返回 { id, title }；其余为 null',
+  })
+  sourceStory!: PassageSourceStoryDto | null;
 }
 
 export class PassageListDto {

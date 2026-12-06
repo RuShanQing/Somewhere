@@ -161,7 +161,12 @@ export class StoryRepository {
     });
   }
 
-  async withdrawOwned(id: string, authorId: string, now: Date): Promise<Story> {
+  async withdrawOwned(
+    id: string,
+    authorId: string,
+    now: Date,
+    onRemovedInTx?: (tx: Prisma.TransactionClient, storyId: string) => Promise<void>,
+  ): Promise<Story> {
     return this.prisma.$transaction(async (tx) => {
       const story = await tx.story.findFirst({ where: { id, authorId } });
       if (!story) {
@@ -181,6 +186,7 @@ export class StoryRepository {
           removedBy: 'AUTHOR',
         },
       });
+      await onRemovedInTx?.(tx, story.id);
       if (story.publishedAt !== null) {
         await this.promoteNextLocked(tx, story.cityId, now);
       }
@@ -321,6 +327,7 @@ export class StoryRepository {
     reasonCode: 'PRIVACY' | 'CONTACT_INFO' | 'HARASSMENT' | 'ILLEGAL' | 'OTHER' | null;
     now: Date;
     maxActivePerCity: number;
+    onRemovedInTx?: (tx: Prisma.TransactionClient, storyId: string) => Promise<void>;
   }): Promise<{ story: Story; reviewActionId: string }> {
     return this.prisma.$transaction(async (tx) => {
       const story = await tx.story.findUnique({ where: { id: input.storyId } });
@@ -359,7 +366,7 @@ export class StoryRepository {
       } else {
         reviewStatus = 'REMOVED';
         archivedAt = input.now;
-        removedBy = 'MODERATOR';
+        removedBy = 'ADMIN';
       }
 
       const updated = await tx.story.updateMany({
@@ -386,6 +393,10 @@ export class StoryRepository {
           createdAt: input.now,
         },
       });
+
+      if (input.decision === 'REMOVE') {
+        await input.onRemovedInTx?.(tx, story.id);
+      }
 
       if (input.decision === 'REMOVE' && story.publishedAt !== null) {
         await this.promoteNextLocked(tx, story.cityId, input.now);

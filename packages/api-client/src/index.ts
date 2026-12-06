@@ -6,6 +6,14 @@ export type AuthSessionUser = components['schemas']['AuthSessionUserDto'];
 export type AuthUser = components['schemas']['AuthUserDto'];
 export type RegisterInput = components['schemas']['RegisterDto'];
 export type LoginInput = components['schemas']['LoginDto'];
+export type ChangePasswordInput = components['schemas']['ChangePasswordDto'];
+export type ForgotPasswordInput = components['schemas']['ForgotPasswordDto'];
+export type ResetPasswordInput = components['schemas']['ResetPasswordDto'];
+export type ConfirmEmailVerificationInput = components['schemas']['ConfirmEmailVerificationDto'];
+/** 密码 / 邮箱核验的脱敏一致响应：不含邮箱存在性或令牌。 */
+export type AccountActionResponse = components['schemas']['AccountActionResponseDto'];
+export type EmailVerificationConfirmResponse =
+  components['schemas']['EmailVerificationConfirmResponseDto'];
 export type ApiErrorBody = components['schemas']['ErrorResponseDto'];
 export type HealthStatus = components['schemas']['HealthResponseDto'];
 export type CitySummary = components['schemas']['CitySummaryDto'];
@@ -54,6 +62,7 @@ export type DiscoveryCity = components['schemas']['DiscoveryCityDto'];
 export type CityMemoryItem = components['schemas']['CityMemoryItemDto'];
 export type CityMemoryList = components['schemas']['CityMemoryListDto'];
 export type PassageSummary = components['schemas']['PassageSummaryDto'];
+export type PassageSourceStory = components['schemas']['PassageSourceStoryDto'];
 export type PassageList = components['schemas']['PassageListDto'];
 export type PassageKind = PassageSummary['kind'];
 export type PassageProgressStatus = PassageSummary['progressStatus'];
@@ -66,6 +75,7 @@ export type PassageJourney = components['schemas']['PassageJourneyDto'];
 export type PassageJourneyList = components['schemas']['PassageJourneyListDto'];
 export type JourneyTimeline = components['schemas']['JourneyTimelineDto'];
 export type JourneyEvent = components['schemas']['JourneyEventDto'];
+export type JourneyExchangeItem = components['schemas']['JourneyExchangeItemDto'];
 export type PassageLineage = components['schemas']['PassageLineageDto'];
 export type DeliveryProgress = components['schemas']['DeliveryProgressDto'];
 export type DeliveryDirectionState = DeliveryProgress['selfState'];
@@ -88,9 +98,7 @@ export type PenpalPending = components['schemas']['PenpalPendingDto'];
 export type PenpalOverview = components['schemas']['PenpalOverviewDto'];
 export type PenpalConsentInput = components['schemas']['PenpalConsentDto'];
 export type PenpalConsentResult = components['schemas']['PenpalConsentResultDto'];
-export type CreatePenpalPassageInvitationInput =
-  components['schemas']['CreatePenpalPassageInvitationDto'];
-export type PenpalPassageInvitation = components['schemas']['PenpalPassageInvitationDto'];
+export type CreatePenpalPassageInput = components['schemas']['CreatePenpalPassageDto'];
 export type CreateReportInput = components['schemas']['CreateReportDto'];
 export type ReportCreated = components['schemas']['ReportCreatedDto'];
 export type ReportStory = components['schemas']['ReportStoryDto'];
@@ -152,11 +160,23 @@ export type NotificationDismissResult =
   components['schemas']['NotificationDismissResponseDto'];
 export type AdminUser = components['schemas']['AdminUserDto'];
 export type AdminUserList = components['schemas']['AdminUserListDto'];
-export type UpdateUserRoleInput = components['schemas']['UpdateUserRoleDto'];
-export type RoleChangeActor = components['schemas']['RoleChangeActorDto'];
-export type RoleChangeTarget = components['schemas']['RoleChangeTargetDto'];
-export type RoleChange = components['schemas']['RoleChangeDto'];
-export type RoleChangeList = components['schemas']['RoleChangeListDto'];
+/** 管理台登录请求：独立 admins 账号池，与 C 端 users 无关。 */
+export type AdminLoginInput = components['schemas']['AdminLoginDto'];
+/** 管理台登录响应：不包含 email。 */
+export type AdminSession = components['schemas']['AdminSessionDto'];
+/** `/admin/auth/me` 响应：唯一返回管理员本人 email 的接口。 */
+export type AdminMe = components['schemas']['AdminMeDto'];
+export type AdminRole = AdminSession['role'];
+export type AdminAccount = components['schemas']['AdminAccountDto'];
+export type AdminAccountList = components['schemas']['AdminAccountListDto'];
+export type CreateAdminAccountInput = components['schemas']['CreateAdminAccountDto'];
+export type UpdateAdminAccountInput = components['schemas']['UpdateAdminAccountDto'];
+/** 账号能力限制单（不可变追加，解除只写 lifted* 字段）。 */
+export type AccountRestrictionOrder = components['schemas']['RestrictionOrderDto'];
+export type AccountRestrictionType = AccountRestrictionOrder['type'];
+export type UserRestrictions = components['schemas']['UserRestrictionsDto'];
+export type IssueRestrictionInput = components['schemas']['IssueRestrictionDto'];
+export type LiftRestrictionInput = components['schemas']['LiftRestrictionDto'];
 
 export interface PostcardListParams {
   limit?: number;
@@ -221,11 +241,6 @@ export interface AdminUserListParams {
   limit?: number;
 }
 
-export interface RoleChangeListParams {
-  cursor?: string;
-  limit?: number;
-}
-
 /** 服务端错误码在前端唯一映射；未知状态仍保留 HTTP 状态码用于诊断。 */
 export class ApiError extends Error {
   readonly code: string;
@@ -258,6 +273,13 @@ export interface ApiClient {
   register(input: RegisterInput): Promise<AuthSessionUser>;
   login(input: LoginInput): Promise<AuthSessionUser>;
   logout(): Promise<void>;
+  /** 修改密码：成功后服务端轮换会话 Cookie，其他活动会话全部失效。 */
+  changePassword(input: ChangePasswordInput): Promise<AuthSessionUser>;
+  /** 忘记密码：对已注册与未注册邮箱返回一致脱敏响应。 */
+  forgotPassword(input: ForgotPasswordInput): Promise<AccountActionResponse>;
+  resetPassword(input: ResetPasswordInput): Promise<AccountActionResponse>;
+  sendEmailVerification(): Promise<AccountActionResponse>;
+  confirmEmailVerification(input: ConfirmEmailVerificationInput): Promise<EmailVerificationConfirmResponse>;
   health(): Promise<HealthStatus>;
   cities(query?: string): Promise<CitySummary[]>;
   profileMe(): Promise<Profile>;
@@ -333,10 +355,10 @@ export interface ApiClient {
   penpals(): Promise<PenpalOverview>;
   consentPenpal(input: PenpalConsentInput): Promise<PenpalConsentResult>;
   revokePenpalConsent(counterpartId: string): Promise<void>;
-  createPenpalPassageInvitation(
+  createPenpalPassage(
     counterpartId: string,
-    input: CreatePenpalPassageInvitationInput,
-  ): Promise<PenpalPassageInvitation>;
+    input: CreatePenpalPassageInput,
+  ): Promise<PassageSummary>;
   personalMemories(query?: { limit?: number; offset?: number }): Promise<PersonalMemoryList>;
   createPersonalMemory(input: CreatePersonalMemoryInput): Promise<PersonalMemory>;
   updatePersonalMemory(
@@ -439,8 +461,15 @@ export interface ApiClient {
   notificationUnreadCount(): Promise<NotificationUnreadCount>;
   dismissNotification(id: string): Promise<NotificationDismissResult>;
   adminUsers(params?: AdminUserListParams): Promise<AdminUserList>;
-  updateUserRole(id: string, input: UpdateUserRoleInput): Promise<AdminUser>;
-  roleChanges(params?: RoleChangeListParams): Promise<RoleChangeList>;
+  adminUserRestrictions(userId: string): Promise<UserRestrictions>;
+  issueAdminRestriction(userId: string, input: IssueRestrictionInput): Promise<AccountRestrictionOrder>;
+  liftAdminRestriction(id: string, input: LiftRestrictionInput): Promise<AccountRestrictionOrder>;
+  adminLogin(input: AdminLoginInput): Promise<AdminSession>;
+  adminLogout(): Promise<void>;
+  adminMe(): Promise<AdminMe>;
+  adminAccounts(): Promise<AdminAccountList>;
+  createAdminAccount(input: CreateAdminAccountInput): Promise<AdminAccount>;
+  updateAdminAccount(id: string, input: UpdateAdminAccountInput): Promise<AdminAccount>;
 }
 
 interface RequestOptions {
@@ -515,6 +544,19 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<AuthSessionUser>('/api/v1/auth/register', { method: 'POST', body: input }),
     login: (input) => request<AuthSessionUser>('/api/v1/auth/login', { method: 'POST', body: input }),
     logout: () => request<void>('/api/v1/auth/logout', { method: 'POST' }),
+    changePassword: (input) =>
+      request<AuthSessionUser>('/api/v1/auth/password/change', { method: 'POST', body: input }),
+    forgotPassword: (input) =>
+      request<AccountActionResponse>('/api/v1/auth/password/forgot', { method: 'POST', body: input }),
+    resetPassword: (input) =>
+      request<AccountActionResponse>('/api/v1/auth/password/reset', { method: 'POST', body: input }),
+    sendEmailVerification: () =>
+      request<AccountActionResponse>('/api/v1/auth/email/verification/send', { method: 'POST' }),
+    confirmEmailVerification: (input) =>
+      request<EmailVerificationConfirmResponse>('/api/v1/auth/email/verification/confirm', {
+        method: 'POST',
+        body: input,
+      }),
     health: () => request<HealthStatus>('/api/v1/health'),
     cities: (query) => {
       const trimmed = query?.trim();
@@ -724,9 +766,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<void>(`/api/v1/penpals/${encodeURIComponent(counterpartId)}/consent`, {
         method: 'DELETE',
       }),
-    createPenpalPassageInvitation: (counterpartId, input) =>
-      request<PenpalPassageInvitation>(
-        `/api/v1/penpals/${encodeURIComponent(counterpartId)}/passage-invitations`,
+    createPenpalPassage: (counterpartId, input) =>
+      request<PassageSummary>(
+        `/api/v1/penpals/${encodeURIComponent(counterpartId)}/passages`,
         { method: 'POST', body: input },
       ),
     personalMemories: (query) => {
@@ -858,13 +900,30 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         { method: 'POST' },
       ),
     adminUsers: (params) => request<AdminUserList>(withQuery('/api/v1/admin/users', params)),
-    updateUserRole: (id, input) =>
-      request<AdminUser>(`/api/v1/admin/users/${encodeURIComponent(id)}/role`, {
+    adminUserRestrictions: (userId) =>
+      request<UserRestrictions>(`/api/v1/admin/users/${encodeURIComponent(userId)}/restrictions`),
+    issueAdminRestriction: (userId, input) =>
+      request<AccountRestrictionOrder>(
+        `/api/v1/admin/users/${encodeURIComponent(userId)}/restrictions`,
+        { method: 'POST', body: input },
+      ),
+    liftAdminRestriction: (id, input) =>
+      request<AccountRestrictionOrder>(
+        `/api/v1/admin/restrictions/${encodeURIComponent(id)}/lift`,
+        { method: 'POST', body: input },
+      ),
+    adminLogin: (input) =>
+      request<AdminSession>('/api/v1/admin/auth/login', { method: 'POST', body: input }),
+    adminLogout: () => request<void>('/api/v1/admin/auth/logout', { method: 'POST' }),
+    adminMe: () => request<AdminMe>('/api/v1/admin/auth/me'),
+    adminAccounts: () => request<AdminAccountList>('/api/v1/admin/accounts'),
+    createAdminAccount: (input) =>
+      request<AdminAccount>('/api/v1/admin/accounts', { method: 'POST', body: input }),
+    updateAdminAccount: (id, input) =>
+      request<AdminAccount>(`/api/v1/admin/accounts/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         body: input,
       }),
-    roleChanges: (params) =>
-      request<RoleChangeList>(withQuery('/api/v1/admin/role-changes', params)),
   };
 }
 

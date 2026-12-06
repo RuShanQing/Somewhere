@@ -42,7 +42,7 @@ export interface PostcardTimelineRow {
   senderId: string;
   sentAt: Date;
   deliveredAt: Date | null;
-  status: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+  status: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED' | 'DELIVERED_SUPPRESSED';
 }
 
 export interface BuildTimelineInput {
@@ -108,20 +108,22 @@ export function buildTimeline(input: BuildTimelineInput): TimelineEvent[] {
   }
 
   for (const postcard of input.postcards) {
-    if (postcard.status === 'RESTRICTED') {
+    if (postcard.status === 'RESTRICTED' || postcard.status === 'DELIVERED_SUPPRESSED') {
       continue;
     }
-    // 只给确实能打开这封信的人附入口：寄件人总能读自己的信，收件人要等送达。
-    const readable = postcard.senderId === input.viewerId || postcard.deliveredAt !== null;
-    const resource = readable ? { type: 'POSTCARD' as const, id: postcard.id } : undefined;
+    // U-05/U-12 在途绝对隔离：对方未送达的信对收件人整条隐匿，连寄出事件也不生成。
+    const isSelf = postcard.senderId === input.viewerId;
+    if (!isSelf && (postcard.status === 'IN_TRANSIT' || postcard.deliveredAt === null)) {
+      continue;
+    }
     events.push({
       id: `sent:${postcard.id}`,
       kind: 'SENT',
       occurredAt: postcard.sentAt.toISOString(),
       source: 'POSTCARD',
-      ...(resource ? { relatedResource: resource } : {}),
+      relatedResource: { type: 'POSTCARD', id: postcard.id },
     });
-    if (postcard.deliveredAt) {
+    if (postcard.status === 'DELIVERED' && postcard.deliveredAt) {
       events.push({
         id: `delivered:${postcard.id}`,
         kind: 'DELIVERED',

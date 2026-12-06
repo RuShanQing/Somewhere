@@ -111,6 +111,19 @@ export const NOTEBOOK_SEAL_COPY = {
   stale: '内容已经变化，请重新读取后再确认。',
 } as const;
 
+/** O-06 装帧定制：仅开放期与整理期可编辑；整理期改动会刷新合册版次。 */
+export const NOTEBOOK_BINDING_COPY = {
+  toggle: '装帧定制',
+  close: '收起定制',
+  graceNotice: '整理期内保存装帧改动会刷新合册版次，既有单方确认需按新版重新确认。',
+  conflict: '装帧刚刚在别处被更新，未保存的修改已保留在表单里；请先重新读取最新装帧。',
+  reload: '重新读取最新装帧',
+  save: '保存装帧',
+  saving: '正在保存…',
+  cancel: '取消',
+  saved: '装帧已保存。',
+} as const;
+
 /**
  * 结束书房：任一方即可结束双方共同书写，不需要对方批准，也不可自动恢复。
  * 未合册不补造合册时间；已合册保留真实印章。

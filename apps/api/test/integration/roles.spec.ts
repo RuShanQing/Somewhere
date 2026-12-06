@@ -6,9 +6,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToRole,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   sessionCookiePair,
   startTestApp,
 } from './helpers';
@@ -39,7 +39,7 @@ function uniqueEmail(prefix: string): string {
   return `${prefix}.${Date.now()}.${sequence}@example.test`;
 }
 
-describe('ROLE · MODERATOR 最小切片（真实 PostgreSQL）', () => {
+describe('ROLE · 前后台隔离与后台权限（真实 PostgreSQL）', () => {
   let app: INestApplication;
   let prisma: PrismaService;
 
@@ -105,20 +105,20 @@ describe('ROLE · MODERATOR 最小切片（真实 PostgreSQL）', () => {
   }
 
   async function decideStory(
-    reviewer: Account,
+    adminCookie: string,
     storyId: string,
     action: 'APPROVE' | 'REJECT' | 'REMOVE',
   ): Promise<void> {
     await server()
       .post(`/api/v1/moderation/stories/${storyId}/decision`)
-      .set('Cookie', reviewer.cookie)
+      .set('Cookie', adminCookie)
       .send({ action })
       .expect(200);
   }
 
-  async function makePublicStory(author: Account, reviewer: Account, cityId: string): Promise<string> {
+  async function makePublicStory(author: Account, adminCookie: string, cityId: string): Promise<string> {
     const id = await createPendingStory(author, cityId);
-    await decideStory(reviewer, id, 'APPROVE');
+    await decideStory(adminCookie, id, 'APPROVE');
     return id;
   }
 
@@ -131,17 +131,20 @@ describe('ROLE · MODERATOR 最小切片（真实 PostgreSQL）', () => {
     return (response.body as { id: string }).id;
   }
 
-  it('数据库角色枚举与代码常量一致，且不包含 GUEST', async () => {
+  it('管理员角色枚举只有 SUPER_ADMIN 与 CONTENT_MODERATOR；users 表不再有 role 列', async () => {
     const rows = await prisma.$queryRaw<Array<{ label: string }>>(
-      Prisma.sql`SELECT unnest(enum_range(NULL::"UserRole"))::text AS label`,
+      Prisma.sql`SELECT unnest(enum_range(NULL::"AdminRole"))::text AS label`,
     );
-    const labels = rows.map((row) => row.label).sort();
-    expect(labels).toEqual(['ADMIN', 'MODERATOR', 'USER']);
-    expect(labels).not.toContain('GUEST');
+    expect(rows.map((row) => row.label).sort()).toEqual(['CONTENT_MODERATOR', 'SUPER_ADMIN']);
+
+    const userColumns = await prisma.$queryRaw<Array<{ column_name: string }>>(
+      Prisma.sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'users'`,
+    );
+    expect(userColumns.map((row) => row.column_name)).not.toContain('role');
   });
 
-  it('注册仍不可自选角色，MODERATOR 也会被拒绝', async () => {
-    for (const role of ['ADMIN', 'MODERATOR']) {
+  it('注册仍不可自选角色，任何 role 字段都会被拒绝', async () => {
+    for (const role of ['ADMIN', 'SUPER_ADMIN', 'MODERATOR']) {
       const response = await server()
         .post('/api/v1/auth/register')
         .send({
@@ -168,7 +171,7 @@ describe('ROLE · MODERATOR 最小切片（真实 PostgreSQL）', () => {
     }
   });
 
-  it('USER 访问 4 个后台接口均为 403', async () => {
+  it('C 端凭据访问后台接口一律 401（不再是 403）', async () => {
     const user = await register('普通用户');
     const id = '00000000-0000-4000-8000-000000000000';
     const calls = [
@@ -184,85 +187,78 @@ describe('ROLE · MODERATOR 最小切片（真实 PostgreSQL）', () => {
           .post(`/api/v1/moderation/reports/${id}/decision`)
           .set('Cookie', user.cookie)
           .send({ action: 'DISMISS' }),
+      () => server().get('/api/v1/admin/users').set('Cookie', user.cookie),
+      () => server().get('/api/v1/admin/accounts').set('Cookie', user.cookie),
     ];
     for (const call of calls) {
       const response = await call();
-      expect(response.status).toBe(403);
-      expect((response.body as ApiErrorBody).code).toBe('FORBIDDEN');
+      expect(response.status).toBe(401);
+      expect((response.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
     }
   });
 
-  it('MODERATOR 可读审核与举报队列，ADMIN 仍可读', async () => {
-    const moderator = await register('审核员');
-    const admin = await register('管理员');
-    await promoteToRole(app, moderator.id, 'MODERATOR');
-    await promoteToRole(app, admin.id, 'ADMIN');
+  it('两种管理员都可读审核与举报队列', async () => {
+    const superAdmin = await seedAdminSession(app, { role: 'SUPER_ADMIN' });
+    const moderator = await seedAdminSession(app, { role: 'CONTENT_MODERATOR' });
 
-    for (const account of [moderator, admin]) {
-      const queue = await server()
-        .get('/api/v1/moderation/queue')
-        .set('Cookie', account.cookie)
-        .expect(200);
+    for (const { cookie } of [superAdmin, moderator]) {
+      const queue = await server().get('/api/v1/moderation/queue').set('Cookie', cookie).expect(200);
       expect(queue.body).toHaveProperty('items');
-
       const reports = await server()
         .get('/api/v1/moderation/reports')
-        .set('Cookie', account.cookie)
+        .set('Cookie', cookie)
         .expect(200);
       expect(reports.body).toHaveProperty('items');
     }
   });
 
-  it('MODERATOR 可通过故事并写入审计，公开入口随即可见', async () => {
+  it('管理员通过故事并写入审计（moderator 为 admins 池 ID），公开入口随即可见', async () => {
     const author = await register('故事作者');
-    const moderator = await register('审核员');
+    const { admin, cookie } = await seedAdminSession(app, { role: 'CONTENT_MODERATOR' });
     const cityBody = await city();
     await setCity(author, cityBody.id);
-    await promoteToRole(app, moderator.id, 'MODERATOR');
 
     const storyId = await createPendingStory(author, cityBody.id);
     await server().get(`/api/v1/stories/${storyId}`).expect(404);
 
-    await decideStory(moderator, storyId, 'APPROVE');
+    await decideStory(cookie, storyId, 'APPROVE');
 
     await server().get(`/api/v1/stories/${storyId}`).expect(200);
     const actions = await prisma.storyReviewAction.findMany({ where: { storyId } });
     expect(actions).toHaveLength(1);
     expect(actions[0]?.action).toBe('APPROVE');
-    expect(actions[0]?.moderatorId).toBe(moderator.id);
+    expect(actions[0]?.moderatorId).toBe(admin.id);
   });
 
-  it('MODERATOR 审核自己的故事 403 且不写审计', async () => {
-    const moderator = await register('自审的人');
+  it('故事作者无法用自己的 C 端凭据自审：401 且不写审计', async () => {
+    const author = await register('自审的人');
     const cityBody = await city();
-    await setCity(moderator, cityBody.id);
-    await promoteToRole(app, moderator.id, 'MODERATOR');
+    await setCity(author, cityBody.id);
 
-    const storyId = await createPendingStory(moderator, cityBody.id);
+    const storyId = await createPendingStory(author, cityBody.id);
     const response = await server()
       .post(`/api/v1/moderation/stories/${storyId}/decision`)
-      .set('Cookie', moderator.cookie)
+      .set('Cookie', author.cookie)
       .send({ action: 'APPROVE' })
-      .expect(403);
-    expect((response.body as ApiErrorBody).code).toBe('FORBIDDEN');
+      .expect(401);
+    expect((response.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
 
     expect(await prisma.storyReviewAction.count({ where: { storyId } })).toBe(0);
     await server().get(`/api/v1/stories/${storyId}`).expect(404);
   });
 
-  it('MODERATOR 处理举报：DISMISS 保留故事，REMOVE_STORY 下架并写审计', async () => {
+  it('管理员处理举报：DISMISS 保留故事，REMOVE_STORY 下架并写 ADMIN 来源审计', async () => {
     const author = await register('被举报作者');
     const reporter = await register('举报人');
-    const moderator = await register('审核员');
+    const { admin, cookie } = await seedAdminSession(app);
     const cityBody = await city();
     await setCity(author, cityBody.id);
-    await promoteToRole(app, moderator.id, 'MODERATOR');
 
-    const storyId = await makePublicStory(author, moderator, cityBody.id);
+    const storyId = await makePublicStory(author, cookie, cityBody.id);
     const firstReport = await report(reporter, storyId);
     await server()
       .post(`/api/v1/moderation/reports/${firstReport}/decision`)
-      .set('Cookie', moderator.cookie)
+      .set('Cookie', cookie)
       .send({ action: 'DISMISS' })
       .expect(200);
     await server().get(`/api/v1/stories/${storyId}`).expect(200);
@@ -270,91 +266,101 @@ describe('ROLE · MODERATOR 最小切片（真实 PostgreSQL）', () => {
     const secondReport = await report(reporter, storyId);
     await server()
       .post(`/api/v1/moderation/reports/${secondReport}/decision`)
-      .set('Cookie', moderator.cookie)
+      .set('Cookie', cookie)
       .send({ action: 'REMOVE_STORY' })
       .expect(200);
 
     await server().get(`/api/v1/stories/${storyId}`).expect(404);
+    const storyRow = await prisma.story.findUniqueOrThrow({ where: { id: storyId } });
+    expect(storyRow.removedBy).toBe('ADMIN');
     const removed = await prisma.storyReviewAction.findMany({
       where: { storyId, action: 'REMOVE' },
     });
     expect(removed).toHaveLength(1);
-    expect(removed[0]?.moderatorId).toBe(moderator.id);
+    expect(removed[0]?.moderatorId).toBe(admin.id);
 
     const reportRow = await prisma.report.findUniqueOrThrow({ where: { id: secondReport } });
     expect(reportRow.status).toBe('ACTIONED');
-    expect(reportRow.resolvedById).toBe(moderator.id);
+    expect(reportRow.resolvedById).toBe(admin.id);
   });
 
-  it('MODERATOR 不能处理针对自己故事的举报', async () => {
-    const moderator = await register('自举报的人');
-    const admin = await register('管理员');
+  it('举报目标作者无法用自己的 C 端凭据处理举报：401，举报保持 OPEN', async () => {
+    const author = await register('被举报作者');
     const reporter = await register('举报人');
+    const { cookie } = await seedAdminSession(app);
     const cityBody = await city();
-    await setCity(moderator, cityBody.id);
-    await promoteToRole(app, moderator.id, 'MODERATOR');
-    await promoteToRole(app, admin.id, 'ADMIN');
+    await setCity(author, cityBody.id);
 
-    const storyId = await makePublicStory(moderator, admin, cityBody.id);
+    const storyId = await makePublicStory(author, cookie, cityBody.id);
     const reportId = await report(reporter, storyId);
 
     const response = await server()
       .post(`/api/v1/moderation/reports/${reportId}/decision`)
-      .set('Cookie', moderator.cookie)
+      .set('Cookie', author.cookie)
       .send({ action: 'DISMISS' })
-      .expect(403);
-    expect((response.body as ApiErrorBody).code).toBe('FORBIDDEN');
+      .expect(401);
+    expect((response.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
 
     const row = await prisma.report.findUniqueOrThrow({ where: { id: reportId } });
     expect(row.status).toBe('OPEN');
     await server().get(`/api/v1/stories/${storyId}`).expect(200);
   });
 
-  it('MODERATOR 不获得他人私人内容的读取权', async () => {
+  it('管理台凭据不获得任何 C 端私人内容能力（一律 401）', async () => {
     const owner = await register('记忆主人');
-    const moderator = await register('审核员');
-    await promoteToRole(app, moderator.id, 'MODERATOR');
+    const { cookie } = await seedAdminSession(app);
 
     const created = await server()
       .post('/api/v1/memories/personal')
       .set('Cookie', owner.cookie)
-      .send({ title: '只给一个人看', body: '这段记忆不属于审核职责。' })
+      .send({ title: '只给一个人看', body: '这段记忆不属于后台职责。' })
       .expect(201);
     const memoryId = (created.body as { id: string }).id;
 
-    const moderatorList = await server()
-      .get('/api/v1/memories/personal')
-      .set('Cookie', moderator.cookie)
-      .expect(200);
-    expect((moderatorList.body as { items: unknown[] }).items).toHaveLength(0);
-
-    await server()
-      .patch(`/api/v1/memories/personal/${memoryId}`)
-      .set('Cookie', moderator.cookie)
-      .send({ title: '试图修改' })
-      .expect(404);
-    await server()
-      .delete(`/api/v1/memories/personal/${memoryId}`)
-      .set('Cookie', moderator.cookie)
-      .expect(404);
+    for (const call of [
+      () => server().get('/api/v1/memories/personal').set('Cookie', cookie),
+      () =>
+        server()
+          .patch(`/api/v1/memories/personal/${memoryId}`)
+          .set('Cookie', cookie)
+          .send({ title: '试图修改' }),
+      () => server().delete(`/api/v1/memories/personal/${memoryId}`).set('Cookie', cookie),
+      () => server().get('/api/v1/auth/me').set('Cookie', cookie),
+    ]) {
+      const response = await call();
+      expect(response.status).toBe(401);
+      expect((response.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
+    }
   });
 
-  it('角色变更在下一次请求立即生效，无需重新登录', async () => {
-    const account = await register('新审核员');
-    const before = await server()
-      .get('/api/v1/auth/me')
-      .set('Cookie', account.cookie)
-      .expect(200);
-    expect((before.body as { role: string }).role).toBe('USER');
-    await server().get('/api/v1/moderation/queue').set('Cookie', account.cookie).expect(403);
+  it('角色变更与停用在下一个请求立即生效，无需重新登录', async () => {
+    const superA = await seedAdminSession(app, { role: 'SUPER_ADMIN' });
+    const superB = await seedAdminSession(app, { role: 'SUPER_ADMIN' });
 
-    await promoteToRole(app, account.id, 'MODERATOR');
-
-    const after = await server()
-      .get('/api/v1/auth/me')
-      .set('Cookie', account.cookie)
+    await server().get('/api/v1/admin/accounts').set('Cookie', superB.cookie).expect(200);
+    await server()
+      .patch(`/api/v1/admin/accounts/${superB.admin.id}`)
+      .set('Cookie', superA.cookie)
+      .send({ role: 'CONTENT_MODERATOR' })
       .expect(200);
-    expect((after.body as { role: string }).role).toBe('MODERATOR');
-    await server().get('/api/v1/moderation/queue').set('Cookie', account.cookie).expect(200);
+
+    // 降级立即生效：账号池 403，但审核队列仍可访问
+    const accounts = await server()
+      .get('/api/v1/admin/accounts')
+      .set('Cookie', superB.cookie)
+      .expect(403);
+    expect((accounts.body as ApiErrorBody).code).toBe('FORBIDDEN');
+    await server().get('/api/v1/moderation/queue').set('Cookie', superB.cookie).expect(200);
+
+    await server()
+      .patch(`/api/v1/admin/accounts/${superB.admin.id}`)
+      .set('Cookie', superA.cookie)
+      .send({ isActive: false })
+      .expect(200);
+    const deactivated = await server()
+      .get('/api/v1/moderation/queue')
+      .set('Cookie', superB.cookie)
+      .expect(401);
+    expect((deactivated.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
   });
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { api, type CitySummary } from '../../../shared/api/client';
-import { useAuthStore } from '../../../shared/stores/auth';
+import { useUserAuthStore } from '../../../shared/stores/user-auth';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
@@ -9,7 +9,7 @@ import DiscoverNav from '../../../shared/ui/DiscoverNav.vue';
 import StoryCard from '../components/StoryCard.vue';
 import { usePublicFeed } from '../composables/usePublicFeed';
 
-const auth = useAuthStore();
+const auth = useUserAuthStore();
 const cities = ref<CitySummary[]>([]);
 const cityId = ref('');
 const topic = ref('');

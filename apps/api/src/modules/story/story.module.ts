@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
-import { RolesGuard } from '../../common/http/roles.guard';
+import { AdminModule } from '../admin/admin.module';
+import { AccountRestrictionReaderModule } from '../admin/restriction/account-restriction-reader.module';
 import { AuthModule } from '../auth/auth.module';
 import { NotificationWriterModule } from '../notification/writer/notification-writer.module';
+import { PassageInvitationInvalidatorModule } from '../passage/invalidation/passage-invitation-invalidator.module';
 import { ProfileModule } from '../profile/profile.module';
 import { ApprovedStoryReader } from './approved-story-reader.service';
 import { ModerationController } from './moderation.controller';
@@ -13,14 +15,14 @@ import { StoryReviewReader } from './story-review-reader.service';
 import { StoryService } from './story.service';
 
 @Module({
-  imports: [AuthModule, ProfileModule, NotificationWriterModule],
+  imports: [AuthModule, AdminModule, AccountRestrictionReaderModule, ProfileModule, NotificationWriterModule, PassageInvitationInvalidatorModule],
   controllers: [
     MyStoriesController,
     StoryActionsController,
     StoriesController,
     ModerationController,
   ],
-  providers: [StoryService, StoryRepository, ApprovedStoryReader, StoryReviewReader, RolesGuard],
+  providers: [StoryService, StoryRepository, ApprovedStoryReader, StoryReviewReader],
   exports: [StoryService, ApprovedStoryReader, StoryReviewReader],
 })
 export class StoryModule {}

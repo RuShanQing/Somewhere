@@ -37,12 +37,13 @@ export class NotificationService {
     user: AuthenticatedUser,
     query: NotificationListQueryDto,
   ): Promise<NotificationListDto> {
+    const now = new Date();
     const limit = query.limit ?? NOTIFICATION_PAGE_DEFAULT;
     const cursor = this.parseCursor(query.cursor);
-    const rows = await this.notifications.listByUser(user.id, limit + 1, cursor);
+    const rows = await this.notifications.listByUser(user.id, limit + 1, cursor, now);
     const hasMore = rows.length > limit;
     const visible = hasMore ? rows.slice(0, limit) : rows;
-    const unreadCount = await this.notifications.countUnread(user.id);
+    const unreadCount = await this.notifications.countUnread(user.id, now);
     const last = visible.at(-1);
 
     return {
@@ -56,7 +57,7 @@ export class NotificationService {
   }
 
   async unreadCount(user: AuthenticatedUser): Promise<NotificationUnreadCountDto> {
-    return { unreadCount: await this.notifications.countUnread(user.id) };
+    return { unreadCount: await this.notifications.countUnread(user.id, new Date()) };
   }
 
   async dismiss(

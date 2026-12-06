@@ -5,6 +5,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { AppError } from '../../common/errors/app-error';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import {
   PublicStoryListQueryDto,
@@ -15,7 +16,11 @@ import {
 } from './dto/story-response.dto';
 import { StoryService } from './story.service';
 
-const storyIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
+// 非法 UUID 与不存在/未公开故事返回同一不可访问响应，避免探测存在性。
+const storyIdPipe = new ParseUUIDPipe({
+  version: '4',
+  exceptionFactory: () => AppError.resourceNotAccessible(),
+});
 
 @ApiTags('stories')
 @Controller('stories')

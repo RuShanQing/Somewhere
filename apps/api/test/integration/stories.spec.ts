@@ -5,9 +5,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   sessionCookiePair,
   startTestApp,
 } from './helpers';
@@ -193,9 +193,10 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
     return response.body as DecisionBody;
   }
 
-  async function makeAdmin(account: Account): Promise<Account> {
-    await promoteToAdmin(app, account.id);
-    return account;
+  /** 审核员是独立 admins 账号（无 C 端身份），只持有 admin_token。 */
+  async function makeAdmin(): Promise<Account> {
+    const { admin, cookie } = await seedAdminSession(app);
+    return { id: admin.id, nickname: admin.displayName, email: admin.email, cookie };
   }
 
   it('AC-04 未登录访问作者与审核接口返回 401', async () => {
@@ -303,9 +304,9 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
     });
   });
 
-  it('AC-03 普通用户不能审核；管理员通过后公开，且自审被拒绝', async () => {
+  it('AC-03 C 端凭据无审核权（401）；独立管理员通过后公开', async () => {
     const author = await register('故事作者');
-    const admin = await makeAdmin(await register('管理员'));
+    const admin = await makeAdmin();
     const city = await cityAt(1);
 
     const draft = await createStory(author, { cityId: city.id, title: '清晨地铁' });
@@ -314,8 +315,20 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
     const denied = await server()
       .get('/api/v1/moderation/queue')
       .set('Cookie', author.cookie)
-      .expect(403);
-    expect((denied.body as ApiErrorBody).code).toBe('FORBIDDEN');
+      .expect(401);
+    expect((denied.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
+
+    // 管理员没有 C 端账号，自审在新模型下不可能发生；
+    // 保留回归意图：故事作者本人也不能给自己的故事下审核结论，且不落审计。
+    const selfReview = await server()
+      .post(`/api/v1/moderation/stories/${draft.id}/decision`)
+      .set('Cookie', author.cookie)
+      .send({ action: 'APPROVE' })
+      .expect(401);
+    expect((selfReview.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
+    expect(
+      await prisma.storyReviewAction.count({ where: { storyId: draft.id } }),
+    ).toBe(0);
 
     const pending = await queue(admin);
     expect(pending.items.map((item) => item.id)).toContain(draft.id);
@@ -335,18 +348,6 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
     expect(detailBody.id).toBe(draft.id);
     expect(detailBody.body).toContain('旧书店');
 
-    const ownDraft = await createStory(admin, { cityId: city.id, title: '管理员自己的故事' });
-    await submitStory(admin, ownDraft.id);
-    const selfReview = await server()
-      .post(`/api/v1/moderation/stories/${ownDraft.id}/decision`)
-      .set('Cookie', admin.cookie)
-      .send({ action: 'APPROVE' })
-      .expect(403);
-    expect((selfReview.body as ApiErrorBody).code).toBe('FORBIDDEN');
-    expect(
-      await prisma.storyReviewAction.count({ where: { storyId: ownDraft.id } }),
-    ).toBe(0);
-
     const repeated = await server()
       .post(`/api/v1/moderation/stories/${draft.id}/decision`)
       .set('Cookie', admin.cookie)
@@ -357,7 +358,7 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
 
   it('AC-03 并发审核同一条故事只成功一次，审计只写一条', async () => {
     const author = await register('并发作者');
-    const admin = await makeAdmin(await register('并发管理员'));
+    const admin = await makeAdmin();
     const city = await cityAt(9);
 
     const draft = await createStory(author, { cityId: city.id, title: '并发审核' });
@@ -379,7 +380,7 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
 
   it('AC-03 管理员可直接下架待审核故事', async () => {
     const author = await register('待审下架作者');
-    const admin = await makeAdmin(await register('待审下架管理员'));
+    const admin = await makeAdmin();
     const city = await cityAt(10);
 
     const draft = await createStory(author, { cityId: city.id, title: '待审下架' });
@@ -402,7 +403,7 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
 
   it('AC-03 驳回后作者可修改重提；管理员下架后公开入口消失', async () => {
     const author = await register('重提作者');
-    const admin = await makeAdmin(await register('审核管理员'));
+    const admin = await makeAdmin();
     const city = await cityAt(2);
 
     const draft = await createStory(author, { cityId: city.id, title: '一次温柔的偶遇' });
@@ -430,9 +431,62 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
     expect(publicList.items).toHaveLength(0);
   });
 
+  it('ROLES-P0-05 非法 ID、不存在、未过审、下架与撤回的 404 响应完全一致', async () => {
+    const author = await register('抗探测作者');
+    const admin = await makeAdmin();
+    const city = await cityAt(0);
+
+    const draft = await createStory(author, { cityId: city.id, title: '仍是草稿' });
+
+    const pending = await createStory(author, { cityId: city.id, title: '等待审核' });
+    await submitStory(author, pending.id);
+
+    const rejected = await createStory(author, { cityId: city.id, title: '被驳回' });
+    await submitStory(author, rejected.id);
+    await decide(admin, rejected.id, 'REJECT', 'PRIVACY');
+
+    const removed = await createStory(author, { cityId: city.id, title: '被下架' });
+    await submitStory(author, removed.id);
+    await decide(admin, removed.id, 'APPROVE');
+    await decide(admin, removed.id, 'REMOVE', 'OTHER');
+
+    // 每作者 7 天限 3 次提交，撤回样本用第二位作者。
+    const secondAuthor = await register('抗探测作者二');
+    const withdrawn = await createStory(secondAuthor, { cityId: city.id, title: '作者撤回' });
+    await submitStory(secondAuthor, withdrawn.id);
+    await decide(admin, withdrawn.id, 'APPROVE');
+    await server()
+      .post(`/api/v1/stories/${withdrawn.id}/withdraw`)
+      .set('Cookie', secondAuthor.cookie)
+      .expect(200);
+
+    const ids = [
+      'not-a-uuid',
+      '00000000-0000-4000-8000-000000000000',
+      draft.id,
+      pending.id,
+      rejected.id,
+      removed.id,
+      withdrawn.id,
+    ];
+    const shapes: Array<{ code: string; message: string }> = [];
+    for (const id of ids) {
+      const response = await server().get(`/api/v1/stories/${id}`).expect(404);
+      const body = response.body as ApiErrorBody;
+      expect(body.code).toBe('RESOURCE_NOT_ACCESSIBLE');
+      expect(body.message).toBe('当前内容不可访问');
+      expect(typeof body.requestId).toBe('string');
+      expect(Object.keys(body).sort()).toEqual(['code', 'message', 'requestId']);
+      shapes.push({ code: body.code, message: body.message });
+    }
+    for (const shape of shapes) {
+      expect(shape).toEqual(shapes[0]);
+    }
+  });
+
   it('AC-04 公开响应不包含 email、坐标、审核备注或作者 ID', async () => {
     const author = await register('隐私作者');
-    const admin = await makeAdmin(await register('隐私管理员'));
+    const admin = await makeAdmin();
     const city = await cityAt(3);
 
     const draft = await createStory(author, { cityId: city.id, title: '公开隐私检查' });
@@ -452,7 +506,7 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
 
   it('AC-04 城市与主题筛选只返回公开故事；游标分页不重复', async () => {
     const author = await register('筛选作者');
-    const admin = await makeAdmin(await register('筛选管理员'));
+    const admin = await makeAdmin();
     const cityA = await cityAt(4);
     const cityB = await cityAt(5);
 
@@ -488,7 +542,7 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
 
   it('AC-05 城市满 50 条时通过后排队，释放名额后提升最早排队故事', async () => {
     const author = await register('容量作者');
-    const admin = await makeAdmin(await register('容量管理员'));
+    const admin = await makeAdmin();
     const city = await cityAt(6);
     const now = new Date();
     const old = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
@@ -591,19 +645,27 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
     expect((response.body as ApiErrorBody).code).toBe('VALIDATION_ERROR');
   });
 
-  it('AC-03 /auth/me 返回本人角色，普通用户为 USER', async () => {
+  it('AC-03 C 端 /auth/me 不再返回角色；管理员身份走独立 /admin/auth/me', async () => {
     const author = await register('角色作者');
     const me = await server()
       .get('/api/v1/auth/me')
       .set('Cookie', author.cookie)
       .expect(200);
-    expect((me.body as { role: string }).role).toBe('USER');
+    expect((me.body as Record<string, unknown>).role).toBeUndefined();
 
-    await promoteToAdmin(app, author.id);
-    const promoted = await server()
-      .get('/api/v1/auth/me')
+    // C 端凭据访问后台身份接口一律 401
+    const denied = await server()
+      .get('/api/v1/admin/auth/me')
       .set('Cookie', author.cookie)
+      .expect(401);
+    expect((denied.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
+
+    const { admin, cookie } = await seedAdminSession(app, { role: 'CONTENT_MODERATOR' });
+    const adminMe = await server()
+      .get('/api/v1/admin/auth/me')
+      .set('Cookie', cookie)
       .expect(200);
-    expect((promoted.body as { role: string }).role).toBe('ADMIN');
+    expect((adminMe.body as { id: string }).id).toBe(admin.id);
+    expect((adminMe.body as { role: string }).role).toBe('CONTENT_MODERATOR');
   });
 });

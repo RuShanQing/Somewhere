@@ -4,6 +4,17 @@ import { AppError } from '../../../common/errors/app-error';
 
 const MAX_TRACKED_KEYS = 5_000;
 
+export type RateLimitBucketKind =
+  | 'register'
+  | 'login-ip'
+  | 'login-identity'
+  | 'password-change'
+  | 'password-forgot-ip'
+  | 'password-forgot-identity'
+  | 'password-reset'
+  | 'email-verification-send'
+  | 'email-verification-confirm';
+
 /**
  * 进程内固定窗口限流（单实例部署足够）。
  * key 只包含 IP / 邮箱（邮箱仅用于计算桶，不写日志，也不持久化）。
@@ -14,7 +25,7 @@ export class AuthRateLimiter {
 
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
 
-  consume(kind: 'register' | 'login-ip' | 'login-identity', key: string, now: number = Date.now()): void {
+  consume(kind: RateLimitBucketKind, key: string, now: number = Date.now()): void {
     const rule = this.ruleFor(kind);
     const bucketKey = `${kind}:${key}`;
     const existing = this.buckets.get(bucketKey) ?? [];
@@ -35,12 +46,28 @@ export class AuthRateLimiter {
     this.buckets.clear();
   }
 
-  private ruleFor(kind: 'register' | 'login-ip' | 'login-identity'): RateLimitRule {
+  private ruleFor(kind: RateLimitBucketKind): RateLimitRule {
     const limits = this.config.authRateLimits;
-    if (kind === 'register') {
-      return limits.registerPerIp;
+    switch (kind) {
+      case 'register':
+        return limits.registerPerIp;
+      case 'login-ip':
+        return limits.loginPerIp;
+      case 'login-identity':
+        return limits.loginPerIdentity;
+      case 'password-change':
+        return limits.passwordChangePerUser;
+      case 'password-forgot-ip':
+        return limits.passwordForgotPerIp;
+      case 'password-forgot-identity':
+        return limits.passwordForgotPerIdentity;
+      case 'password-reset':
+        return limits.passwordResetPerIp;
+      case 'email-verification-send':
+        return limits.emailVerificationSendPerUser;
+      case 'email-verification-confirm':
+        return limits.emailVerificationConfirmPerIp;
     }
-    return kind === 'login-ip' ? limits.loginPerIp : limits.loginPerIdentity;
   }
 
   private evictIfNeeded(): void {

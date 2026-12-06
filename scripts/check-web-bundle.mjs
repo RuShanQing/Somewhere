@@ -33,9 +33,15 @@ const assetsDir = resolve(root, 'apps/web/dist/assets');
 // 复用 TopicTagPicker 并收敛 EncounterPreferencesForm 后（SettingsView 15.5 → 14.8 KB），新增懒加载 /onboarding
 // 路由（5.0 KB）及 ComposeView 引导（+0.6 KB）；实测 entry 134.2 → 134.6 KB（+0.4 KB）、总 JS 818.3 → 825.0 KB、
 // 总 CSS 116.5 → 116.6 KB（+0.1 KB）；仅上调 JS 820 → 830 KB，entry 160 与 CSS 120 保持不动。
+// ROLES-P0-02/04 + PASS3-03A/03B（单仓双壳与管理员账号池、自助改密/重置/邮箱核验、信友直开新程）经用户 2026-12-04
+// 按实测批准：新增懒加载 AdminShell / AdminLoginView / AdminAccountsView 与 /auth/{forgot-password,reset-password,verify-email}
+// 分片及 api-client 新方法；实测 entry 134.6 → 136.3 KB、总 JS 829.8 → 846.1 KB（+16.3 KB）、总 CSS 116.7 → 117.6 KB；
+// 仅上调 JS 830 → 860 KB（余 13.9 KB），entry 160 与 CSS 120 保持不动。
+// ROLES-P0-03 + PASS3-04A/04B + ROLES-P0-05（能力限制抽屉、异步通知、共途往来与意图回跳/共用失效降级）经用户 2026-12-06 按实测批准：
+// 实测 entry 137.2 KB、总 JS 846.1 → 859.9 KB、总 CSS 118.8 KB；仅上调 JS 860 → 900 KB（余 ~40.1 KB），entry 160 与 CSS 120 保持不动。
 const BUDGETS = {
   entryKb: 160,
-  jsTotalKb: 830,
+  jsTotalKb: 900,
   cssTotalKb: 120,
 };
 

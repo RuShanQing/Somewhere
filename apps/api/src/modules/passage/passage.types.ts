@@ -4,6 +4,8 @@ import type { PassageKind, PassageProgressStatus, Prisma } from '@prisma/client'
 export const PASSAGE_RECORD_INCLUDE = {
   participants: true,
   previousPassage: { select: { id: true, topic: true } },
+  // 来源故事只取 ID；公开性与标题经 ApprovedStoryReader 判定，不读故事正文。
+  invitations: { where: { storyId: { not: null } }, select: { storyId: true }, take: 1 },
 } satisfies Prisma.PassageInclude;
 
 export type PassageRecord = Prisma.PassageGetPayload<{

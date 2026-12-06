@@ -5,9 +5,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   seedPassage,
   sessionCookiePair,
   startTestApp,
@@ -141,14 +141,19 @@ describe('PASSAGE-04 · 续程邀请与新的 Passage ID（真实 PostgreSQL）'
     expect(row.pendingPairKey).not.toBeNull();
   });
 
-  it('AC-02 非参与者与 ADMIN 访问不到续程入口', async () => {
+  it('AC-02 非参与者 404，管理台凭据一律 401，均访问不到续程入口', async () => {
     const { a, passageId } = await pairWithCompletedPassage();
     const outsider = await register('续程局外');
     await setCity(outsider);
 
     await continueRequest(outsider, passageId).expect(404);
-    await promoteToAdmin(app, outsider.id);
-    await continueRequest(outsider, passageId).expect(404);
+    // 管理台凭据访问 C 端续程入口一律 401
+    const { admin, cookie: adminCookie } = await seedAdminSession(app);
+    const adminAttempt = await continueRequest(
+      { id: admin.id, nickname: admin.displayName, email: admin.email, cookie: adminCookie },
+      passageId,
+    ).expect(401);
+    expect((adminAttempt.body as { code: string }).code).toBe('AUTH_REQUIRED');
     await continueRequest(a, passageId).expect(201);
   });
 
@@ -220,7 +225,11 @@ describe('PASSAGE-04 · 续程邀请与新的 Passage ID（真实 PostgreSQL）'
       .send({ userId: a.id })
       .expect(200);
     const blocked = await continueRequest(a, passageId).expect(403);
-    expect((blocked.body as { code: string }).code).toBe('CONTACT_BLOCKED');
+    // U-11：封锁与对方非 OPEN 返回完全一致的中性不可达错误
+    expect((blocked.body as { code: string }).code).toBe('INVITATION_NOT_ALLOWED');
+    expect((blocked.body as { message: string }).message).toBe(
+      (resting.body as { message: string }).message,
+    );
   });
 
   it('AC-05 同一对用户已有 PENDING 时拒绝重复续程', async () => {
@@ -312,6 +321,14 @@ describe('PASSAGE-04 · 续程邀请与新的 Passage ID（真实 PostgreSQL）'
       .set('Cookie', b.cookie)
       .expect(200);
     expect(await prisma.passage.count()).toBe(1);
+
+    // 被拒后 30 天内同向再邀触发定向冷却；把拒绝时间拨出窗口后继续验证取消分支
+    const cooldown = await continueRequest(a, passageId, '冷却中的一程').expect(403);
+    expect((cooldown.body as { code: string }).code).toBe('INVITATION_COOLDOWN');
+    await prisma.passageInvitation.update({
+      where: { id: declinedId },
+      data: { respondedAt: new Date(Date.now() - 31 * 24 * 3_600_000) },
+    });
 
     const cancelled = await continueRequest(a, passageId, '取消的一程').expect(201);
     const cancelledId = (cancelled.body as { id: string }).id;

@@ -8,9 +8,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   sessionCookiePair,
   startTestApp,
 } from './helpers';
@@ -402,6 +402,7 @@ describe('NOTICE · 明信片送达通知（真实 PostgreSQL）', () => {
     const rowKeys = Object.keys(row).sort();
     expect(rowKeys).toEqual([
       'createdAt',
+      'deliverAfter',
       'dismissedAt',
       'eventKey',
       'id',
@@ -412,27 +413,41 @@ describe('NOTICE · 明信片送达通知（真实 PostgreSQL）', () => {
     ]);
   });
 
-  it('ADMIN 不因角色获得他人通知', async () => {
-    const admin = await register('管理员');
-    await promoteToAdmin(app, admin.id);
+  it('管理台凭据访问 C 端通知接口一律 401；寄件人不获得收件人通知', async () => {
+    // 管理员没有 C 端账号，不能寄信；寄信流程由普通用户完成
+    const sender = await register('普通寄件人');
     const receiver = await register('普通收件人', DEMO_RECIPIENT_EMAIL);
     const city = await cityAt(0);
-    await setCity(admin, city.id);
+    await setCity(sender, city.id);
     await setCity(receiver, city.id);
 
-    const sent = await sendPostcard(admin, receiver);
+    const sent = await sendPostcard(sender, receiver);
     await deliver(sent.postcardId);
     await sync();
 
-    const adminList = await list(admin);
-    expect(adminList.items).toHaveLength(0);
-    expect(adminList.unreadCount).toBe(0);
+    const senderList = await list(sender);
+    expect(senderList.items).toHaveLength(0);
+    expect(senderList.unreadCount).toBe(0);
 
     const receiverTarget = (await list(receiver)).items[0];
     await server()
       .post(`/api/v1/notifications/${receiverTarget?.id}/dismiss`)
-      .set('Cookie', admin.cookie)
+      .set('Cookie', sender.cookie)
       .expect(404);
+
+    // 管理台凭据（admin_token）访问任何 C 端通知接口一律 401
+    const { cookie: adminCookie } = await seedAdminSession(app);
+    for (const call of [
+      () => server().get('/api/v1/notifications').set('Cookie', adminCookie),
+      () => server().get('/api/v1/notifications/unread-count').set('Cookie', adminCookie),
+      () =>
+        server()
+          .post(`/api/v1/notifications/${receiverTarget?.id}/dismiss`)
+          .set('Cookie', adminCookie),
+    ]) {
+      const response = await call().expect(401);
+      expect((response.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
+    }
   });
 
   it('数据库拒绝重复 event key 与倒置的 dismissed_at', async () => {

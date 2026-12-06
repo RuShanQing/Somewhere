@@ -29,6 +29,9 @@ vi.mock('../src/shared/api/client', () => {
       blockedUsers: vi.fn(),
       updateProfile: vi.fn(),
       unblockUser: vi.fn(),
+      me: vi.fn(),
+      changePassword: vi.fn(),
+      sendEmailVerification: vi.fn(),
     },
   };
 });
@@ -43,6 +46,16 @@ function makeRouter() {
       { path: '/settings/avatar', component: { template: '<div />' } },
       { path: '/postcards/:id', name: 'postcard-detail', component: { template: '<div />' } },
       { path: '/discover/my-stories', name: 'my-stories', component: { template: '<div />' } },
+      { path: '/passages', name: 'passages', component: { template: '<div />' } },
+      { path: '/passages/:id', name: 'passage-detail', component: { template: '<div />' } },
+      { path: '/penpals', name: 'penpals', component: { template: '<div />' } },
+      { path: '/memories', name: 'memories', component: { template: '<div />' } },
+      {
+        path: '/memories/notebooks/:id',
+        name: 'notebook-space',
+        component: { template: '<div />' },
+      },
+      { path: '/memories/diaries/:id', name: 'diary-detail', component: { template: '<div />' } },
       { path: '/auth/login', name: 'login', component: { template: '<div />' } },
     ],
   });
@@ -83,6 +96,13 @@ beforeEach(() => {
     },
   });
   vi.mocked(api.cities).mockResolvedValue([]);
+  vi.mocked(api.me).mockResolvedValue({
+    id: 'user_1',
+    email: 'traveler@example.test',
+    nickname: '虚构旅人',
+    emailVerified: false,
+    cityId: null,
+  });
   vi.mocked(api.blockedUsers).mockResolvedValue({
     items: [{ userId: 'user_2', nickname: '被封锁者', blockedAt: '2026-11-01T00:00:00.000Z' }],
   });
@@ -103,6 +123,94 @@ describe('通知页迁移到 Button 原语与工具类', () => {
     expect(more?.classes()).toContain('border-line-strong');
     expect(wrapper.find('.record-row').exists()).toBe(true);
     expect(wrapper.find('.notification-item').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('PASS3-04A：协作通知按安全路由跳转，SYSTEM 脱敏通知渲染纯文本不跳转', async () => {
+    vi.mocked(api.notifications).mockResolvedValue({
+      items: [
+        {
+          id: 'nt_system',
+          kind: 'POSTCARD_RESTRICTED',
+          createdAt: '2026-12-05T08:00:00.000Z',
+          dismissedAt: null,
+          target: { type: 'SYSTEM', id: 'random-uuid' },
+        },
+        {
+          id: 'nt_passage',
+          kind: 'PASSAGE_INVITATION_RESPONDED',
+          createdAt: '2026-12-05T07:00:00.000Z',
+          dismissedAt: null,
+          target: { type: 'PASSAGE', id: 'passage-1' },
+        },
+        {
+          id: 'nt_invitation',
+          kind: 'INVITATION_CANCELLED_SOURCE_INVALID',
+          createdAt: '2026-12-05T06:00:00.000Z',
+          dismissedAt: null,
+          target: { type: 'INVITATION', id: 'invitation-1' },
+        },
+        {
+          id: 'nt_penpal',
+          kind: 'PENPAL_CONSENT_REQUESTED',
+          createdAt: '2026-12-05T05:00:00.000Z',
+          dismissedAt: null,
+          target: { type: 'PENPAL', id: 'user-9' },
+        },
+        {
+          id: 'nt_space',
+          kind: 'SHARED_SPACE_INVITED',
+          createdAt: '2026-12-05T04:00:00.000Z',
+          dismissedAt: null,
+          target: { type: 'SHARED_SPACE', id: 'space-1' },
+        },
+        {
+          id: 'nt_volume',
+          kind: 'VOLUME_SEAL_INVALIDATED',
+          createdAt: '2026-12-05T03:00:00.000Z',
+          dismissedAt: null,
+          target: { type: 'ANNUAL_VOLUME', id: 'volume-1' },
+        },
+        {
+          id: 'nt_diary',
+          kind: 'DIARY_PAGE_CREATED',
+          createdAt: '2026-12-05T02:00:00.000Z',
+          dismissedAt: null,
+          target: { type: 'DIARY', id: 'diary-1' },
+        },
+        {
+          id: 'nt_report',
+          kind: 'REPORT_RESOLVED',
+          createdAt: '2026-12-05T01:00:00.000Z',
+          dismissedAt: null,
+          target: { type: 'REPORT', id: 'report-1' },
+        },
+      ],
+      nextCursor: null,
+      unreadCount: 8,
+    });
+    const router = makeRouter();
+    await router.push('/notifications');
+    await router.isReady();
+    const wrapper = mount(NotificationsView, { global: { plugins: [router, createPinia()] } });
+    await flushPromises();
+
+    const links = wrapper.findAll('a.delivery-link');
+    expect(links).toHaveLength(7);
+    const hrefs = links.map((link) => link.attributes('href'));
+    expect(hrefs).toContain('/passages/passage-1');
+    expect(hrefs).toContain('/passages');
+    expect(hrefs).toContain('/penpals');
+    expect(hrefs).toContain('/memories/notebooks/space-1');
+    expect(hrefs).toContain('/memories');
+    expect(hrefs).toContain('/memories/diaries/diary-1');
+    expect(hrefs).toContain('/settings');
+
+    // SYSTEM：纯文本 span，无链接、不泄露任何资源 ID。
+    const systemRow = wrapper.findAll('.record-row')[0];
+    expect(systemRow?.find('a').exists()).toBe(false);
+    expect(systemRow?.find('span').text()).toBe('一张明信片因安全处理已受限');
+    expect(wrapper.text()).not.toContain('random-uuid');
     wrapper.unmount();
   });
 });

@@ -44,15 +44,28 @@ enum PostcardStatus {
   RESTRICTED
 }
 
-enum UserRole {
-  USER
-  MODERATOR
-  ADMIN
+/// 后台管理员细分角色（admins 池专属，与前台 users 物理隔离，ADR 0015）。
+enum AdminRole {
+  SUPER_ADMIN
+  CONTENT_MODERATOR
 }
 
-enum RoleChangeSource {
+/// 管理员账号池变更审计动作：只追加。
+enum AdminAccountAuditAction {
+  CREATE
+  ROLE_CHANGE
+  STATUS_CHANGE
+}
+
+enum AdminAccountAuditSource {
   API
   SCRIPT
+}
+
+enum AccountRestrictionType {
+  POSTING_RESTRICTED
+  INVITE_RESTRICTED
+  LOGIN_SUSPENDED
 }
 
 enum StoryReviewStatus {
@@ -65,7 +78,7 @@ enum StoryReviewStatus {
 
 enum StoryRemovedBy {
   AUTHOR
-  MODERATOR
+  ADMIN
 }
 
 enum StoryReviewDecision {
@@ -119,6 +132,13 @@ enum PassageInvitationState {
   DECLINED
   CANCELLED
   EXPIRED
+  CANCELLED_BY_RESTRICTION
+}
+
+enum PassageInvitationCancelReason {
+  BLOCK
+  RESTRICTION
+  SOURCE_REMOVED
 }
 
 enum ReportTargetType {
@@ -156,12 +176,28 @@ enum NotificationKind {
   STORY_REVIEW_DECIDED
   ACCOUNT_SECURITY
   POSTCARD_RESTRICTED
+  PASSAGE_INVITATION_RECEIVED
+  PASSAGE_INVITATION_RESPONDED
+  INVITATION_CANCELLED_SOURCE_INVALID
+  PENPAL_CONSENT_REQUESTED
+  SHARED_SPACE_INVITED
+  VOLUME_SEAL_INVALIDATED
+  DIARY_PAGE_CREATED
+  REPORT_RESOLVED
 }
 
 enum NotificationTargetType {
   POSTCARD
   STORY
   ACCOUNT
+  SYSTEM
+  PASSAGE
+  INVITATION
+  PENPAL
+  SHARED_SPACE
+  ANNUAL_VOLUME
+  DIARY
+  REPORT
 }
 
 model User {
@@ -169,21 +205,19 @@ model User {
   emailNormalized            String               @unique @map("email_normalized") @db.VarChar(254)
   passwordHash               String               @map("password_hash") @db.VarChar(255)
   nickname                   String               @db.VarChar(32)
-  role                       UserRole             @default(USER)
   adultConfirmedAt           DateTime             @map("adult_confirmed_at") @db.Timestamptz(3)
   emailVerifiedAt            DateTime?            @map("email_verified_at") @db.Timestamptz(3)
   lastActiveAt               DateTime?            @map("last_active_at") @db.Timestamptz(3)
   createdAt                  DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                  DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
   sessions                   Session[]
+  accountTokens              AccountToken[]
   profile                    Profile?
   sentPostcards              Postcard[]           @relation("PostcardSender")
   receivedPostcards          Postcard[]           @relation("PostcardReceiver")
   draftOwner                 PostcardDraft[]      @relation("DraftOwner")
   draftRecipient             PostcardDraft[]      @relation("DraftRecipient")
   authoredStories            Story[]              @relation("StoryAuthor")
-  reviewedStories            Story[]              @relation("StoryReviewer")
-  storyReviewActions         StoryReviewAction[]
   passageParts               PassageParticipant[] @relation("PassageParticipant")
   passageEvents              PassageEvent[]       @relation("PassageEventActor")
   blocksCreated              UserBlock[]          @relation("UserBlockBlocker")
@@ -194,11 +228,7 @@ model User {
   passageInvitationsSent     PassageInvitation[]  @relation("PassageInvitationInitiator")
   passageInvitationsReceived PassageInvitation[]  @relation("PassageInvitationReceiver")
   reportsMade                Report[]             @relation("ReportReporter")
-  reportsResolved            Report[]             @relation("ReportResolver")
   notifications              Notification[]
-  roleChangesMade            RoleChange[]         @relation("RoleChangeActor")
-  roleChangesReceived        RoleChange[]         @relation("RoleChangeTarget")
-  evidenceAccesses           ReportEvidenceAccess[] @relation("EvidenceAccessActor")
   encounterPreference        EncounterPreference?
   encounterViewsAsViewer     EncounterView[]        @relation("EncounterViewer")
   encounterViewsAsCounterpart EncounterView[]       @relation("EncounterCounterpart")
@@ -216,23 +246,110 @@ model User {
   mediaUsages                     MediaUsage[]
   mediaReservations               MediaReservation[]
   mediaContexts                   MediaContext[]
+  restrictionOrders               AccountRestrictionOrder[]
 
   @@index([lastActiveAt])
   @@map("users")
 }
 
+/// C 端会话：JWT（USER_JWT_SECRET）携带 jti，本表只做吊销与过期校验。
 model Session {
-  id          String    @id @default(uuid()) @db.Uuid
-  userId      String    @map("user_id") @db.Uuid
-  sessionHash String    @unique @map("session_hash") @db.Char(64)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  jti       String    @unique @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, revokedAt])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+enum AccountTokenPurpose {
+  RESET_PASSWORD
+  VERIFY_EMAIL
+}
+
+/// 密码重置 / 邮箱核验令牌：只保存 SHA-256 哈希，短有效期且单次消费（U-02）。
+model AccountToken {
+  id         String              @id @default(uuid()) @db.Uuid
+  userId     String              @map("user_id") @db.Uuid
+  purpose    AccountTokenPurpose
+  tokenHash  String              @unique @map("token_hash") @db.VarChar(64)
+  expiresAt  DateTime            @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime?           @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("account_tokens")
+}
+
+/// 后台管理员账号池：与 users 物理分表，不做任何身份关联（ADR 0015）。
+model Admin {
+  id              String    @id @default(uuid()) @db.Uuid
+  emailNormalized String    @unique @map("email_normalized") @db.VarChar(254)
+  displayName     String    @map("display_name") @db.VarChar(32)
+  passwordHash    String    @map("password_hash") @db.VarChar(255)
+  role            AdminRole @default(CONTENT_MODERATOR)
+  isActive        Boolean   @default(true) @map("is_active")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  auditLogsMade    AdminAccountAuditLog[] @relation("AdminAccountAuditActor")
+  auditLogsTarget  AdminAccountAuditLog[] @relation("AdminAccountAuditTarget")
+  restrictionsIssued AccountRestrictionOrder[] @relation("AccountRestrictionActor")
+  restrictionsLifted AccountRestrictionOrder[] @relation("AccountRestrictionLifter")
+
+  @@map("admins")
+}
+
+/// 前台用户能力限制单（A-01）：签发字段不可篡改；提前解除只追加
+/// lifted_at / lifted_reason / lifted_by_admin_id，到期自动失效无需定时任务。
+model AccountRestrictionOrder {
+  id              String                 @id @default(uuid()) @db.Uuid
+  userId          String                 @map("user_id") @db.Uuid
+  type            AccountRestrictionType
+  reasonCode      String                 @map("reason_code") @db.VarChar(32)
+  startsAt        DateTime               @map("starts_at") @db.Timestamptz(3)
+  expiresAt       DateTime?              @map("expires_at") @db.Timestamptz(3)
+  liftedAt        DateTime?              @map("lifted_at") @db.Timestamptz(3)
+  liftedReason    String?                @map("lifted_reason") @db.VarChar(500)
+  actorAdminId    String                 @map("actor_admin_id") @db.Uuid
+  liftedByAdminId String?                @map("lifted_by_admin_id") @db.Uuid
+  createdAt       DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actor    Admin  @relation("AccountRestrictionActor", fields: [actorAdminId], references: [id], onDelete: Restrict)
+  liftedBy Admin? @relation("AccountRestrictionLifter", fields: [liftedByAdminId], references: [id], onDelete: Restrict)
+
+  @@index([userId, type, liftedAt, expiresAt])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("account_restriction_orders")
+}
+
+/// 管理员账号创建 / 启停 / 细分角色调整的只追加审计；与变更同事务写入。
+model AdminAccountAuditLog {
+  id            String                  @id @default(uuid()) @db.Uuid
+  actorAdminId  String?                 @map("actor_admin_id") @db.Uuid
+  targetAdminId String                  @map("target_admin_id") @db.Uuid
+  action        AdminAccountAuditAction
+  fromRole      AdminRole?              @map("from_role")
+  toRole        AdminRole?              @map("to_role")
+  fromActive    Boolean?                @map("from_active")
+  toActive      Boolean?                @map("to_active")
+  source        AdminAccountAuditSource
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor  Admin? @relation("AdminAccountAuditActor", fields: [actorAdminId], references: [id], onDelete: SetNull)
+  target Admin  @relation("AdminAccountAuditTarget", fields: [targetAdminId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([targetAdminId, createdAt(sort: Desc)])
+  @@map("admin_account_audit_logs")
 }
 
 model City {
@@ -378,6 +495,7 @@ model Story {
   publicConsentAt DateTime?         @map("public_consent_at") @db.Timestamptz(3)
   submittedAt     DateTime?         @map("submitted_at") @db.Timestamptz(3)
   reviewedAt      DateTime?         @map("reviewed_at") @db.Timestamptz(3)
+  /// admins 池 ID；不设外键以保留旧单表时期的历史审计值（ADR 0015）。
   reviewedById    String?           @map("reviewed_by_id") @db.Uuid
   publishedAt     DateTime?         @map("published_at") @db.Timestamptz(3)
   archivedAt      DateTime?         @map("archived_at") @db.Timestamptz(3)
@@ -387,7 +505,6 @@ model Story {
 
   author        User                @relation("StoryAuthor", fields: [authorId], references: [id], onDelete: Restrict)
   city          City                @relation(fields: [cityId], references: [id], onDelete: Restrict)
-  reviewedBy    User?               @relation("StoryReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   reviewActions StoryReviewAction[]
   invitations   PassageInvitation[]
 
@@ -401,13 +518,13 @@ model Story {
 model StoryReviewAction {
   id          String              @id @default(uuid()) @db.Uuid
   storyId     String              @map("story_id") @db.Uuid
+  /// admins 池 ID；不设外键以保留历史审计值（ADR 0015）。
   moderatorId String              @map("moderator_id") @db.Uuid
   action      StoryReviewDecision
   reasonCode  StoryReviewReason?  @map("reason_code")
   createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
 
   story     Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
-  moderator User  @relation(fields: [moderatorId], references: [id], onDelete: Restrict)
 
   @@index([storyId, createdAt])
   @@index([moderatorId, createdAt])
@@ -546,6 +663,7 @@ model PassageInvitation {
   topic             String                 @db.VarChar(80)
   kind              PassageKind            @default(ONE_OFF)
   state             PassageInvitationState @default(PENDING)
+  cancelReason      PassageInvitationCancelReason? @map("cancel_reason")
   source            InvitationSource       @default(STORY)
   createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   expiresAt         DateTime               @map("expires_at") @db.Timestamptz(3)
@@ -562,6 +680,7 @@ model PassageInvitation {
 
   @@index([receiverId, state, createdAt])
   @@index([initiatorId, state, createdAt])
+  @@index([initiatorId, receiverId, state, respondedAt], map: "passage_invitations_initiator_id_receiver_id_state_responded_at")
   @@index([state, expiresAt])
   @@index([previousPassageId])
   @@map("passage_invitations")
@@ -579,11 +698,11 @@ model Report {
   openKey          String?           @unique @map("open_key") @db.VarChar(100)
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   resolvedAt       DateTime?         @map("resolved_at") @db.Timestamptz(3)
+  /// admins 池 ID；不设外键以保留历史审计值（ADR 0015）。
   resolvedById     String?           @map("resolved_by_id") @db.Uuid
   resolutionAction ReportResolution? @map("resolution_action")
 
   reporter   User            @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  resolvedBy User?           @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
   evidence   ReportEvidence?
 
   @@index([status, createdAt])
@@ -614,53 +733,38 @@ model ReportEvidence {
 model ReportEvidenceAccess {
   id         String               @id @default(uuid()) @db.Uuid
   evidenceId String               @map("evidence_id") @db.Uuid
+  /// admins 池 ID；不设外键以保留历史审计值，且不随账号删除级联（ADR 0015）。
   actorId    String               @map("actor_id") @db.Uuid
   action     EvidenceAccessAction @default(VIEW)
   createdAt  DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
 
   evidence ReportEvidence @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
-  actor    User           @relation("EvidenceAccessActor", fields: [actorId], references: [id], onDelete: Cascade)
 
   @@index([evidenceId, createdAt])
   @@index([actorId, createdAt])
   @@map("evidence_access_log")
 }
 
-/// 站内送达通知：只指向明信片 ID，不复制正文、昵称、城市或寄件人。
+/// 站内通知：只存枚举事件与最小资源索引，不复制正文、昵称、城市或寄件人。
+/// deliverAfter 未到点的通知对列表 / 未读数 / dismiss 完全不可见（防侧信道延迟释放）。
 model Notification {
-  id          String                 @id @default(uuid()) @db.Uuid
-  userId      String                 @map("user_id") @db.Uuid
-  kind        NotificationKind
-  targetType  NotificationTargetType @map("target_type")
-  targetId    String                 @map("target_id") @db.Uuid
-  eventKey    String                 @map("event_key") @db.VarChar(120)
-  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
-  dismissedAt DateTime?              @map("dismissed_at") @db.Timestamptz(3)
+  id           String                 @id @default(uuid()) @db.Uuid
+  userId       String                 @map("user_id") @db.Uuid
+  kind         NotificationKind
+  targetType   NotificationTargetType @map("target_type")
+  targetId     String                 @map("target_id") @db.Uuid
+  eventKey     String                 @map("event_key") @db.VarChar(120)
+  deliverAfter DateTime?              @map("deliver_after") @db.Timestamptz(3)
+  createdAt    DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  dismissedAt  DateTime?              @map("dismissed_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, kind, eventKey])
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([userId, deliverAfter, createdAt(sort: Desc), id(sort: Desc)])
   @@map("notifications")
 }
-/// 角色变更审计：只追加；API 变更记录操作者，非生产脚本记录 source=SCRIPT。
-model RoleChange {
-  id           String           @id @default(uuid()) @db.Uuid
-  actorId      String?          @map("actor_id") @db.Uuid
-  targetUserId String           @map("target_user_id") @db.Uuid
-  fromRole     UserRole         @map("from_role")
-  toRole       UserRole         @map("to_role")
-  source       RoleChangeSource
-  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-
-  actor  User? @relation("RoleChangeActor", fields: [actorId], references: [id], onDelete: SetNull)
-  target User  @relation("RoleChangeTarget", fields: [targetUserId], references: [id], onDelete: Restrict)
-
-  @@index([createdAt(sort: Desc), id(sort: Desc)])
-  @@index([targetUserId, createdAt(sort: Desc)])
-  @@map("role_changes")
-}
-
 // ---------------------------------------------------------------------------
 // MEM2-02 · 双人书房：独立的共同创作授权（ADR 0004），不由共途 / 信友自动产生。
 // OWNER / PARTNER 是书房内对象属性；邀请定向、限时、单次消费，第三方一律不可见。

@@ -7,10 +7,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
-  promoteToRole,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   sessionCookiePair,
   startTestApp,
 } from './helpers';
@@ -138,14 +137,16 @@ describe('SAFETY · 私人明信片举报、证据与受限处置（真实 Postg
     };
   }
 
-  async function makeModerator(account: Account): Promise<Account> {
-    await promoteToRole(app, account.id, 'MODERATOR');
-    return account;
+  /** 审核员是独立 admins 账号（CONTENT_MODERATOR），只持有 admin_token。 */
+  async function makeModerator(): Promise<Account> {
+    const { admin, cookie } = await seedAdminSession(app, { role: 'CONTENT_MODERATOR' });
+    return { id: admin.id, nickname: admin.displayName, email: admin.email, cookie };
   }
 
-  async function makeAdmin(account: Account): Promise<Account> {
-    await promoteToAdmin(app, account.id);
-    return account;
+  /** 超级管理员同样是独立 admins 账号，与 C 端身份无关。 */
+  async function makeAdmin(): Promise<Account> {
+    const { admin, cookie } = await seedAdminSession(app, { role: 'SUPER_ADMIN' });
+    return { id: admin.id, nickname: admin.displayName, email: admin.email, cookie };
   }
 
   async function cityAt(index: number): Promise<CityBody> {
@@ -233,7 +234,7 @@ describe('SAFETY · 私人明信片举报、证据与受限处置（真实 Postg
 
   it('收件人可举报已送达明信片；队列只给最小摘要，不含正文与身份', async () => {
     const { receiver, postcardId } = await deliveredPair();
-    const moderator = await makeModerator(await register('审核员'));
+    const moderator = await makeModerator();
 
     const reportId = await openReport(receiver, postcardId);
     const list = await queue(moderator);
@@ -296,8 +297,8 @@ describe('SAFETY · 私人明信片举报、证据与受限处置（真实 Postg
 
   it('证据只保留前 300 字与白名单元数据，读取写审计且按账号计数', async () => {
     const { receiver, postcardId } = await deliveredPair(LONG_BODY);
-    const moderator = await makeModerator(await register('审核员'));
-    const admin = await makeAdmin(await register('管理员'));
+    const moderator = await makeModerator();
+    const admin = await makeAdmin();
     const reportId = await openReport(receiver, postcardId);
 
     const first = await server()
@@ -332,14 +333,15 @@ describe('SAFETY · 私人明信片举报、证据与受限处置（真实 Postg
 
   it('普通用户看不到证据；证据过期返回 410 且不再返回片段', async () => {
     const { receiver, postcardId } = await deliveredPair();
-    const moderator = await makeModerator(await register('审核员'));
+    const moderator = await makeModerator();
     const user = await register('普通用户');
     const reportId = await openReport(receiver, postcardId);
 
-    await server()
+    const denied = await server()
       .get(`/api/v1/moderation/reports/${reportId}/evidence`)
       .set('Cookie', user.cookie)
-      .expect(403);
+      .expect(401);
+    expect((denied.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
     await server()
       .get(`/api/v1/moderation/reports/${randomUUID()}/evidence`)
       .set('Cookie', moderator.cookie)
@@ -358,9 +360,9 @@ describe('SAFETY · 私人明信片举报、证据与受限处置（真实 Postg
     expect(JSON.stringify(expired.body)).not.toContain(SHORT_BODY);
   });
 
-  it('RESTRICT_POSTCARD 让双方都读不到正文，并只通知发件人', async () => {
+  it('RESTRICT_POSTCARD 让双方都读不到正文；发件人收脱敏通知，举报人收裁决结果', async () => {
     const { sender, receiver, postcardId } = await deliveredPair();
-    const moderator = await makeModerator(await register('审核员'));
+    const moderator = await makeModerator();
     const reportId = await openReport(receiver, postcardId);
 
     const decided = await server()
@@ -383,23 +385,40 @@ describe('SAFETY · 私人明信片举报、证据与受限处置（真实 Postg
       expect(body.body).toBeNull();
     }
 
+    // 测试环境延迟窗口为 0/0：通知立即可见，但完全脱敏（SYSTEM + 随机 UUID）。
     const senderNotifications = await server()
       .get('/api/v1/notifications')
       .set('Cookie', sender.cookie)
       .expect(200);
+    const senderText = JSON.stringify(senderNotifications.body);
     const senderItems = (senderNotifications.body as { items: NotificationBody[] }).items;
     expect(senderItems).toHaveLength(1);
-    expect(senderItems[0]).toEqual({
-      ...senderItems[0],
-      kind: 'POSTCARD_RESTRICTED',
-      target: { type: 'POSTCARD', id: postcardId },
-    });
+    expect(senderItems[0]?.kind).toBe('POSTCARD_RESTRICTED');
+    expect(senderItems[0]?.target.type).toBe('SYSTEM');
+    expect(senderItems[0]?.target.id).not.toBe(postcardId);
+    expect(senderText).not.toContain(postcardId);
+    expect(senderText).not.toContain(receiver.id);
+    expect(senderText).not.toContain(reportId);
 
+    // 库内行：createdAt 与 deliverAfter 同为延迟释放时间，不暴露裁决瞬时时间。
+    const restrictedRow = await prisma.notification.findFirstOrThrow({
+      where: { userId: sender.id, kind: 'POSTCARD_RESTRICTED' },
+    });
+    expect(restrictedRow.targetId).not.toBe(postcardId);
+    expect(restrictedRow.deliverAfter).not.toBeNull();
+    expect(restrictedRow.createdAt.toISOString()).toBe(
+      restrictedRow.deliverAfter?.toISOString(),
+    );
+
+    // 举报人只收到 REPORT_RESOLVED，绝不收到受限通知。
     const receiverNotifications = await server()
       .get('/api/v1/notifications')
       .set('Cookie', receiver.cookie)
       .expect(200);
-    expect((receiverNotifications.body as { items: NotificationBody[] }).items).toHaveLength(0);
+    const receiverItems = (receiverNotifications.body as { items: NotificationBody[] }).items;
+    expect(receiverItems).toHaveLength(1);
+    expect(receiverItems[0]?.kind).toBe('REPORT_RESOLVED');
+    expect(receiverItems[0]?.target).toEqual({ type: 'REPORT', id: reportId });
 
     const again = await server()
       .post(`/api/v1/moderation/reports/${reportId}/decision`)
@@ -407,11 +426,12 @@ describe('SAFETY · 私人明信片举报、证据与受限处置（真实 Postg
       .send({ action: 'RESTRICT_POSTCARD' })
       .expect(409);
     expect((again.body as ApiErrorBody).code).toBe('REPORT_STATE_CONFLICT');
+    expect(await prisma.notification.count()).toBe(2);
   });
 
-  it('DISMISS 不改动明信片，也不产生通知', async () => {
+  it('DISMISS 不改动明信片；举报人只收到一条裁决结果通知', async () => {
     const { receiver, postcardId } = await deliveredPair();
-    const moderator = await makeModerator(await register('审核员'));
+    const moderator = await makeModerator();
     const reportId = await openReport(receiver, postcardId);
 
     await server()
@@ -422,7 +442,14 @@ describe('SAFETY · 私人明信片举报、证据与受限处置（真实 Postg
 
     const stored = await prisma.postcard.findUniqueOrThrow({ where: { id: postcardId } });
     expect(stored.status).toBe('DELIVERED');
-    expect(await prisma.notification.count()).toBe(0);
+    const notices = await prisma.notification.findMany();
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({
+      userId: receiver.id,
+      kind: 'REPORT_RESOLVED',
+      targetType: 'REPORT',
+      targetId: reportId,
+    });
 
     const detail = await server()
       .get(`/api/v1/postcards/${postcardId}`)
@@ -431,7 +458,7 @@ describe('SAFETY · 私人明信片举报、证据与受限处置（真实 Postg
     expect((detail.body as PostcardDetailBody).body).toBe(SHORT_BODY);
   });
 
-  it('工作人员不能处理自己参与的举报，动作必须匹配目标类型', async () => {
+  it('当事人的 C 端凭据无裁决权（401），动作必须匹配目标类型', async () => {
     const sender = await register('当事寄件人');
     const reporter = await register('收件人二号', DEMO_RECIPIENT_EMAIL);
     const city = await cityAt(2);
@@ -440,17 +467,17 @@ describe('SAFETY · 私人明信片举报、证据与受限处置（真实 Postg
     const sent = await sendPostcard(sender, reporter);
     await deliver(sent.postcardId);
 
-    // 让发件人本人成为 MODERATOR，再处理针对自己的举报
-    await promoteToRole(app, sender.id, 'MODERATOR');
+    // 管理员没有 C 端账号，不可能参与明信片往来；
+    // 保留回归意图：当事发件人的 user_token 访问后台裁决接口一律 401。
     const reportId = await openReport(reporter, sent.postcardId);
     const conflict = await server()
       .post(`/api/v1/moderation/reports/${reportId}/decision`)
       .set('Cookie', sender.cookie)
       .send({ action: 'RESTRICT_POSTCARD' })
-      .expect(403);
-    expect((conflict.body as ApiErrorBody).code).toBe('FORBIDDEN');
+      .expect(401);
+    expect((conflict.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
 
-    const moderator = await makeModerator(await register('独立审核员'));
+    const moderator = await makeModerator();
     const wrongAction = await server()
       .post(`/api/v1/moderation/reports/${reportId}/decision`)
       .set('Cookie', moderator.cookie)
@@ -469,7 +496,7 @@ describe('SAFETY · 私人明信片举报、证据与受限处置（真实 Postg
       .expect(201);
     const storyId = (story.body as { id: string }).id;
     await server().post(`/api/v1/stories/${storyId}/submit`).set('Cookie', author.cookie).expect(200);
-    const admin = await makeAdmin(await register('审核管理员'));
+    const admin = await makeAdmin();
     await server()
       .post(`/api/v1/moderation/stories/${storyId}/decision`)
       .set('Cookie', admin.cookie)

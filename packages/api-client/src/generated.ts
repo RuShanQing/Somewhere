@@ -81,7 +81,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/users": {
+    "/api/v1/auth/password/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 修改密码并轮换当前会话
+         * @description 校验当前密码后更新；成功后吊销该用户全部其他活动会话，响应携带新的会话 Cookie。
+         */
+        post: operations["AuthController_changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 申请密码重置邮件
+         * @description 无论邮箱是否已注册都返回一致的脱敏 202 响应；令牌只以 SHA-256 哈希保存在服务端。
+         */
+        post: operations["AuthController_forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 使用重置令牌设置新密码
+         * @description 令牌短有效期且单次消费；成功后吊销该用户全部活动会话，需重新登录。
+         */
+        post: operations["AuthController_resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/email/verification/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 发送邮箱归属核验邮件
+         * @description 已验证的邮箱不再签发新令牌；令牌只以 SHA-256 哈希保存在服务端。
+         */
+        post: operations["AuthController_sendEmailVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/email/verification/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 确认邮箱归属核验令牌
+         * @description 单次消费；成功后回写 emailVerifiedAt。过期或已消费令牌返回一致 400。
+         */
+        post: operations["AuthController_confirmEmailVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 管理员登录
+         * @description 独立管理员账号池 + ADMIN_JWT_SECRET；失败与停用账号统一返回 AUTH_INVALID_CREDENTIALS。不影响 C 端会话。
+         */
+        post: operations["AdminAuthController_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 管理员退出
+         * @description 清理 admin_token Cookie；不影响 user_token。
+         */
+        post: operations["AdminAuthController_logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/auth/me": {
         parameters: {
             query?: never;
             header?: never;
@@ -89,10 +229,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 按 ID 或昵称查找用户
-         * @description 仅 ADMIN；只返回 id / nickname / role / createdAt，不返回 email、掩码邮箱或邮箱域名。留空 query 时浏览最新用户。
+         * 当前管理员资料
+         * @description 这是唯一返回管理员本人 email 的接口；账号池列表不返回 email。
          */
-        get: operations["AdminUsersController_listUsers"];
+        get: operations["AdminAuthController_me"];
         put?: never;
         post?: never;
         delete?: never;
@@ -101,7 +241,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/users/{id}/role": {
+    "/api/v1/admin/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 管理员账号池列表
+         * @description 仅 SUPER_ADMIN；返回 id / displayName / role / isActive / createdAt，不返回 email。
+         */
+        get: operations["AdminAccountsController_list"];
+        put?: never;
+        /**
+         * 创建管理员账号
+         * @description 仅 SUPER_ADMIN；邮箱池内唯一，密码只存 Argon2id 哈希；创建与 CREATE 审计同事务。
+         */
+        post: operations["AdminAccountsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -115,13 +279,13 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * 修改用户角色
-         * @description 仅 ADMIN；不能修改自己的角色，不能降级最后一名 ADMIN；重复设置同一角色幂等。变更与审计同事务写入。
+         * 调整管理员角色 / 启用状态
+         * @description 仅 SUPER_ADMIN；不能停用或降级自己，不能停用或降级最后一名启用的 SUPER_ADMIN；重复提交相同状态幂等且不新增审计；变更与审计同事务。
          */
-        patch: operations["AdminUsersController_updateRole"];
+        patch: operations["AdminAccountsController_update"];
         trace?: never;
     };
-    "/api/v1/admin/role-changes": {
+    "/api/v1/admin/users": {
         parameters: {
             query?: never;
             header?: never;
@@ -129,12 +293,56 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 角色变更审计
-         * @description 仅 ADMIN；按时间倒序游标分页。只追加，不提供修改或删除入口；不返回 email 或私人内容。
+         * 按 ID 或昵称查找前台用户
+         * @description 管理台凭据即可访问；只返回 id / nickname / createdAt，不返回 email、掩码邮箱或邮箱域名。留空 query 时浏览最新用户。
          */
-        get: operations["AdminUsersController_listRoleChanges"];
+        get: operations["AdminUsersController_listUsers"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/restrictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 用户能力限制单：当前有效 + 完整历史
+         * @description 脱敏只读：类型、规范原因码、生效/到期/解除时间、解除原因与操作管理员 ID/显示名；不返回邮箱或私人内容。
+         */
+        get: operations["AdminUsersController_getRestrictions"];
+        put?: never;
+        /**
+         * 签发能力限制单
+         * @description 三类限制正交叠加，只插入新行不覆盖历史；签发即生效的 INVITE_RESTRICTED / LOGIN_SUSPENDED 同事务作废该用户待回应发出邀请并退回托管草稿，不中断已在邮路的普通在途明信片。
+         */
+        post: operations["AdminUsersController_issueRestriction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restrictions/{id}/lift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 留痕提前解除有效限制单
+         * @description 必填解除原因；只追加 liftedAt / liftedReason / liftedByAdminId，原签发字段不可篡改。已解除或已失效返回 409。
+         */
+        post: operations["AdminUsersController_liftRestriction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -706,7 +914,7 @@ export interface paths {
         };
         /**
          * 公开故事举报队列
-         * @description 仅 ADMIN；只返回公开故事与举报最小字段，不读取私人明信片、共途、日记或个人记忆。默认只看待处理。
+         * @description 仅管理员；只返回公开故事与举报最小字段，不读取私人明信片、共途、日记或个人记忆。默认只看待处理。
          */
         get: operations["ReportsModerationController_list"];
         put?: never;
@@ -726,7 +934,7 @@ export interface paths {
         };
         /**
          * 读取私人明信片举报的冻结证据
-         * @description 仅 MODERATOR/ADMIN；只返回正文前 300 字与白名单元数据，每次读取写审计。证据超过 30 天返回 410。
+         * @description 仅管理员；只返回正文前 300 字与白名单元数据，每次读取写审计。证据超过 30 天返回 410。
          */
         get: operations["ReportsModerationController_evidence"];
         put?: never;
@@ -748,7 +956,7 @@ export interface paths {
         put?: never;
         /**
          * 驳回举报或下架被举报故事
-         * @description 仅 ADMIN；DISMISS 只关闭举报，REMOVE_STORY 复用故事下架事务。管理员不能处理针对自己故事的举报。
+         * @description 仅管理员；DISMISS 只关闭举报，REMOVE_STORY 复用故事下架事务。管理员不能处理针对自己故事的举报。
          */
         post: operations["ReportsModerationController_decide"];
         delete?: never;
@@ -909,7 +1117,7 @@ export interface paths {
         };
         /**
          * 故事审核队列
-         * @description 仅 ADMIN 可访问；只返回 PENDING，按提交时间升序。
+         * @description 仅管理员 可访问；只返回 PENDING，按提交时间升序。
          */
         get: operations["ModerationController_queue"];
         put?: never;
@@ -931,7 +1139,7 @@ export interface paths {
         put?: never;
         /**
          * 审核故事
-         * @description 仅 ADMIN；APPROVE/REJECT 只适用于 PENDING，REMOVE 适用于 PENDING/APPROVED；管理员不能审核自己的故事。
+         * @description 仅管理员；APPROVE/REJECT 只适用于 PENDING，REMOVE 适用于 PENDING/APPROVED；管理员不能审核自己的故事。
          */
         post: operations["ModerationController_decide"];
         delete?: never;
@@ -980,7 +1188,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/penpals/{counterpartId}/passage-invitations": {
+    "/api/v1/penpals/{counterpartId}/passages": {
         parameters: {
             query?: never;
             header?: never;
@@ -990,8 +1198,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 信友发起新共途
-         * @description 仅 ACTIVE 信友；服务端以双方最近一段已结束共途作为上一程，创建 PENDING 续程邀请。对方接受后才创建新的 Passage ID。
+         * 有效信友直开新共途
+         * @description 仅 ACTIVE 信友且对方开放接信、无封锁；直接创建进行中的新共途（同对最多 3 段 ACTIVE）。可选承接已结束旧共途、可选随建程寄出首封信；首信在送达前对收件人保持全链路在途隔离。
          */
         post: operations["PenpalsController_startPassage"];
         delete?: never;
@@ -1845,7 +2053,7 @@ export interface paths {
         };
         /**
          * 我的站内通知
-         * @description 只返回本人通知，按创建时间倒序；不包含信件正文、寄件人、昵称、城市或坐标。
+         * @description 只返回本人已到释放时间的通知（deliverAfter 为空或已到期），按创建时间倒序；不包含信件正文、寄件人、昵称、城市或坐标。
          */
         get: operations["NotificationsController_list"];
         put?: never;
@@ -1865,7 +2073,7 @@ export interface paths {
         };
         /**
          * 未读通知数量
-         * @description 只统计本人未标记已处理的通知，用于页头未读红点。
+         * @description 只统计本人未标记已处理且已到释放时间的通知，用于页头未读红点。
          */
         get: operations["NotificationsController_unreadCount"];
         put?: never;
@@ -1887,7 +2095,7 @@ export interface paths {
         put?: never;
         /**
          * 标记一条通知已处理
-         * @description 幂等；已处理的通知保留首次处理时间；他人或不存在统一 404。
+         * @description 幂等；已处理的通知保留首次处理时间；他人、不存在或未到释放时间统一 404。
          */
         post: operations["NotificationsController_dismiss"];
         delete?: never;
@@ -1960,12 +2168,6 @@ export interface components {
              * @example null
              */
             cityId?: string | null;
-            /**
-             * @description 当前账号的平台角色；MODERATOR 与 ADMIN 可访问审核与举报处理接口
-             * @example USER
-             * @enum {string}
-             */
-            role: "USER" | "MODERATOR" | "ADMIN";
         };
         ErrorResponseDto: {
             /**
@@ -2029,24 +2231,131 @@ export interface components {
              * @example null
              */
             cityId?: string | null;
+        };
+        ChangePasswordDto: {
             /**
-             * @description 当前账号的平台角色；MODERATOR 与 ADMIN 可访问审核与举报处理接口
-             * @example USER
+             * @description 当前使用的密码
+             * @example a-fictional-passphrase
+             */
+            currentPassword: string;
+            /**
+             * @description 新密码（12–256 字符）
+             * @example a-new-fictional-passphrase
+             */
+            newPassword: string;
+        };
+        ForgotPasswordDto: {
+            /**
+             * @description 注册时使用的邮箱
+             * @example traveler@example.test
+             */
+            email: string;
+        };
+        AccountActionResponseDto: {
+            /**
+             * @description 中性提示文案；忘记密码接口对已注册与未注册邮箱完全一致
+             * @example 如果这个邮箱已注册，我们已寄出一封重置邮件，请在有效期内使用其中的链接。
+             */
+            message: string;
+        };
+        ResetPasswordDto: {
+            /** @description 重置邮件中的一次性令牌 */
+            token: string;
+            /**
+             * @description 新密码（12–256 字符）
+             * @example a-new-fictional-passphrase
+             */
+            newPassword: string;
+        };
+        ConfirmEmailVerificationDto: {
+            /** @description 验证邮件中的一次性令牌 */
+            token: string;
+        };
+        EmailVerificationConfirmResponseDto: {
+            /**
+             * @description 确认成功后恒为 true
+             * @example true
+             */
+            emailVerified: boolean;
+        };
+        AdminLoginDto: {
+            /**
+             * @description 管理员账号邮箱
+             * @example admin@example.test
+             */
+            email: string;
+            /** @description 账号密码 */
+            password: string;
+        };
+        AdminSessionDto: {
+            /** @description 管理员 ID（UUID） */
+            id: string;
+            /** @description 展示名 */
+            displayName: string;
+            /**
+             * @description 管理员角色
              * @enum {string}
              */
-            role: "USER" | "MODERATOR" | "ADMIN";
+            role: "SUPER_ADMIN" | "CONTENT_MODERATOR";
+        };
+        AdminMeDto: {
+            /** @description 管理员 ID（UUID） */
+            id: string;
+            /** @description 展示名 */
+            displayName: string;
+            /**
+             * @description 管理员角色
+             * @enum {string}
+             */
+            role: "SUPER_ADMIN" | "CONTENT_MODERATOR";
+            /** @description 本人邮箱；这是唯一返回管理员 email 的接口 */
+            email: string;
+        };
+        AdminAccountDto: {
+            /** @description 管理员 ID（UUID） */
+            id: string;
+            /** @description 展示名 */
+            displayName: string;
+            /**
+             * @description 管理员角色
+             * @enum {string}
+             */
+            role: "SUPER_ADMIN" | "CONTENT_MODERATOR";
+            /** @description 是否启用；停用后立即无法登录与调用后台接口 */
+            isActive: boolean;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+        };
+        AdminAccountListDto: {
+            items: components["schemas"]["AdminAccountDto"][];
+        };
+        CreateAdminAccountDto: {
+            /** @description 管理员邮箱；账号池内唯一 */
+            email: string;
+            /** @description 初始密码，12–256 字符 */
+            password: string;
+            /** @description 展示名，1–32 字符 */
+            displayName: string;
+            /**
+             * @description 缺省 CONTENT_MODERATOR
+             * @enum {string}
+             */
+            role?: "SUPER_ADMIN" | "CONTENT_MODERATOR";
+        };
+        UpdateAdminAccountDto: {
+            /**
+             * @description 目标角色；缺省保持当前角色
+             * @enum {string}
+             */
+            role?: "SUPER_ADMIN" | "CONTENT_MODERATOR";
+            /** @description 目标启用状态；缺省保持当前状态 */
+            isActive?: boolean;
         };
         AdminUserDto: {
             /** @description 用户 ID（UUID） */
             id: string;
             /** @description 公开昵称 */
             nickname: string;
-            /**
-             * @description 当前账号的平台角色
-             * @example USER
-             * @enum {string}
-             */
-            role: "USER" | "MODERATOR" | "ADMIN";
             /** @description 账号创建时间（UTC ISO 8601） */
             createdAt: string;
         };
@@ -2055,54 +2364,59 @@ export interface components {
             /** @description 下一页游标 */
             nextCursor?: string | null;
         };
-        UpdateUserRoleDto: {
-            /**
-             * @description 目标角色；不接受 GUEST 或未知值
-             * @example MODERATOR
-             * @enum {string}
-             */
-            role: "USER" | "MODERATOR" | "ADMIN";
-        };
-        RoleChangeActorDto: {
-            /** @description 操作者 ID；脚本来源时为 null */
+        RestrictionOrderDto: {
+            /** @description 限制单 ID（UUID） */
             id: string;
-            /** @description 操作者当前昵称 */
-            nickname: string;
-        };
-        RoleChangeTargetDto: {
-            /** @description 目标用户 ID */
-            id: string;
-            /** @description 目标用户当前昵称 */
-            nickname: string;
-        };
-        RoleChangeDto: {
-            /** @description 审计 ID */
-            id: string;
-            /** @description 操作者；source=SCRIPT 时为 null */
-            actor?: components["schemas"]["RoleChangeActorDto"] | null;
-            target: components["schemas"]["RoleChangeTargetDto"];
-            /**
-             * @description 变更前角色
-             * @enum {string}
-             */
-            fromRole: "USER" | "MODERATOR" | "ADMIN";
-            /**
-             * @description 变更后角色
-             * @enum {string}
-             */
-            toRole: "USER" | "MODERATOR" | "ADMIN";
-            /**
-             * @description 变更来源
-             * @enum {string}
-             */
-            source: "API" | "SCRIPT";
-            /** @description 变更时间（UTC ISO 8601） */
+            /** @description 目标前台用户 ID */
+            userId: string;
+            /** @enum {string} */
+            type: "POSTING_RESTRICTED" | "INVITE_RESTRICTED" | "LOGIN_SUSPENDED";
+            /** @enum {string} */
+            reasonCode: "SPAM" | "HARASSMENT" | "PRIVACY" | "ILLEGAL" | "OTHER";
+            /** @description 生效时间（UTC ISO 8601） */
+            startsAt: string;
+            /** @description 到期时间；null 为长期有效 */
+            expiresAt?: string | null;
+            /** @description 提前解除时间 */
+            liftedAt?: string | null;
+            /** @description 提前解除原因（留痕） */
+            liftedReason?: string | null;
+            /** @description 签发管理员 ID */
+            actorAdminId: string;
+            /** @description 签发管理员显示名 */
+            actorAdminName: string;
+            /** @description 解除管理员 ID */
+            liftedByAdminId?: string | null;
+            /** @description 解除管理员显示名 */
+            liftedByAdminName?: string | null;
+            /** @description 签发时间（UTC ISO 8601） */
             createdAt: string;
         };
-        RoleChangeListDto: {
-            items: components["schemas"]["RoleChangeDto"][];
-            /** @description 下一页游标 */
-            nextCursor?: string | null;
+        UserRestrictionsDto: {
+            /** @description 当前有效的限制单 */
+            active: components["schemas"]["RestrictionOrderDto"][];
+            /** @description 完整历史（含有效、已到期与已解除），按签发时间倒序 */
+            history: components["schemas"]["RestrictionOrderDto"][];
+        };
+        IssueRestrictionDto: {
+            /**
+             * @description 限制类型：禁投（故事/寄信）、禁发共途邀请与相遇推荐、限制登录态访问
+             * @enum {string}
+             */
+            type: "POSTING_RESTRICTED" | "INVITE_RESTRICTED" | "LOGIN_SUSPENDED";
+            /**
+             * @description 规范原因码（白名单，不接受自由文本）
+             * @enum {string}
+             */
+            reasonCode: "SPAM" | "HARASSMENT" | "PRIVACY" | "ILLEGAL" | "OTHER";
+            /** @description 生效时间（UTC ISO 8601）；缺省为签发即刻生效 */
+            startsAt?: string;
+            /** @description 到期时间（UTC ISO 8601），必须晚于生效时间；缺省为长期有效直至提前解除 */
+            expiresAt?: string | null;
+        };
+        LiftRestrictionDto: {
+            /** @description 提前解除原因（必填留痕，1–500 字符） */
+            liftedReason: string;
         };
         CitySummaryDto: {
             /**
@@ -2532,6 +2846,12 @@ export interface components {
             /** @description 当前是否允许开展新的共途通信；由进度与双方意愿共同决定 */
             canSend: boolean;
         };
+        PassageSourceStoryDto: {
+            /** @description 来源故事 ID；仅故事仍公开时返回 */
+            id: string;
+            /** @description 来源故事标题；仅故事仍公开时返回，绝不回显失效故事标题 */
+            title: string;
+        };
         PassageSummaryDto: {
             /** @description 共途 ID */
             id: string;
@@ -2562,6 +2882,10 @@ export interface components {
             me: components["schemas"]["PassageSelfDto"];
             counterpart: components["schemas"]["PassageCounterpartDto"];
             permissions: components["schemas"]["PassagePermissionsDto"];
+            /** @description 无来源故事为 null；源自故事且仍公开为 true；撤回/下架等非公开态为 false */
+            sourceStoryAvailable: boolean | null;
+            /** @description 仅 sourceStoryAvailable=true 时返回 { id, title }；其余为 null */
+            sourceStory: components["schemas"]["PassageSourceStoryDto"] | null;
         };
         PassageListDto: {
             items: components["schemas"]["PassageSummaryDto"][];
@@ -2607,10 +2931,10 @@ export interface components {
              */
             direction: "INCOMING" | "OUTGOING";
             /**
-             * @description 邀请状态
+             * @description 邀请状态；CANCELLED_BY_RESTRICTION 仅表示中性失效，不暴露限制或治理原因
              * @enum {string}
              */
-            state: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
+            state: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED" | "CANCELLED_BY_RESTRICTION";
             /**
              * @description 邀请来源：故事 / 续程（含信友）/ 相遇
              * @enum {string}
@@ -2623,7 +2947,7 @@ export interface components {
             kind: "ONE_OFF" | "ONGOING";
             /** @description 共同主题；不包含信件正文 */
             topic: string;
-            /** @description 是否附带托管首封明信片；接受前绝不返回正文或摘要 */
+            /** @description 是否附带托管首封明信片；仅发起方本人（OUTGOING）可见真实值，受邀方（INCOMING）恒为 false，接受前绝不返回正文或摘要 */
             hasEscrowedLetter: boolean;
             /** @description 来源故事；故事撤回/下架后为 null */
             story?: components["schemas"]["InvitationStoryDto"] | null;
@@ -2666,7 +2990,7 @@ export interface components {
              * @description 操作后的邀请状态
              * @enum {string}
              */
-            state: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
+            state: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED" | "CANCELLED_BY_RESTRICTION";
         };
         CreateReportDto: {
             /**
@@ -2880,7 +3204,7 @@ export interface components {
              * @description 撤回/下架来源；仅作者本人可见
              * @enum {string|null}
              */
-            removedBy?: "AUTHOR" | "MODERATOR" | null;
+            removedBy?: "AUTHOR" | "ADMIN" | null;
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;
             /** @description 最后更新时间（UTC ISO 8601） */
@@ -3071,9 +3395,9 @@ export interface components {
              */
             state: "NONE" | "ONE_SIDED" | "ACTIVE" | "REVOKED";
         };
-        CreatePenpalPassageInvitationDto: {
+        CreatePenpalPassageDto: {
             /**
-             * @description 新共途主题，1–80 个 Unicode 字符；来源与上一程由服务端解析
+             * @description 新共途主题，1–80 个 Unicode 字符
              * @example 再交换一个春天
              */
             topic: string;
@@ -3082,17 +3406,10 @@ export interface components {
              * @enum {string}
              */
             kind?: "ONE_OFF" | "ONGOING";
-        };
-        PenpalPassageInvitationDto: {
-            /** @description 新建邀请 ID */
-            id: string;
-            /**
-             * @description 新建邀请状态；接受前保持 PENDING
-             * @enum {string}
-             */
-            state: "PENDING";
-            /** @description 过期时间（UTC ISO 8601） */
-            expiresAt: string;
+            /** @description 可选承接的上一程；必须是双方共同的已完成或已提前结束共途，否则视为不可访问 */
+            previousPassageId?: string | null;
+            /** @description 可选首封明信片正文，1–2000 个 Unicode 字符，不能全是空白；随建程按城市距离入邮路，收件人在送达前不可见 */
+            firstLetterBody?: string | null;
         };
         DiscoveryCityDto: {
             /** @description 城市 ID */
@@ -3146,10 +3463,10 @@ export interface components {
             /** @description 是否处于活跃可推荐状态 */
             active: boolean;
             /**
-             * @description 休眠原因：NOT_PARTICIPATING / NOT_OPEN / NO_CITY；活跃时为 null
+             * @description 休眠原因：NOT_PARTICIPATING / NOT_OPEN / NO_CITY / RESTRICTED；活跃时为 null
              * @enum {string|null}
              */
-            reason?: "NOT_PARTICIPATING" | "NOT_OPEN" | "NO_CITY" | null;
+            reason?: "NOT_PARTICIPATING" | "NOT_OPEN" | "NO_CITY" | "RESTRICTED" | null;
             /** @description 今日推荐卡（最多 3 张，当日固定） */
             cards: components["schemas"]["EncounterCardDto"][];
         };
@@ -3273,12 +3590,16 @@ export interface components {
              */
             selfState: "NONE" | "IN_TRANSIT" | "DELIVERED" | "UNAVAILABLE";
             /**
-             * @description 对方寄出的方向；判定规则与本人方向一致
+             * @description 对方寄出的方向；在途绝对隔离，绝不返回 IN_TRANSIT（已抵达 > 暂时无法确认 > 尚未寄出）
              * @enum {string}
              */
             counterpartState: "NONE" | "IN_TRANSIT" | "DELIVERED" | "UNAVAILABLE";
             /** @description 两个方向都已抵达；仅供展示，不驱动任何状态迁移 */
             bilateralDelivered: boolean;
+            /** @description 本人寄出且客观已抵达的封数；不计在途、受限或抑止 */
+            selfDeliveredCount: number;
+            /** @description 对方寄出且客观已抵达的封数；不计在途、受限或抑止 */
+            counterpartDeliveredCount: number;
             /** @description 服务端计算时间（UTC ISO 8601） */
             asOf: string;
         };
@@ -3301,6 +3622,30 @@ export interface components {
             /** @description 可读时的日记 ID */
             diaryId: string | null;
         };
+        JourneyExchangeItemDto: {
+            /**
+             * @description 相对查看者的方向
+             * @enum {string}
+             */
+            direction: "SENT" | "RECEIVED";
+            /**
+             * @description 可见信件状态；对方在途与抑止信件整条不返回
+             * @enum {string}
+             */
+            status: "IN_TRANSIT" | "DELIVERED" | "RESTRICTED";
+            /** @description 寄出时间（UTC ISO 8601） */
+            sentAt: string;
+            /** @description 送达时间；未送达为 null */
+            deliveredAt: string | null;
+            /** @description 是否可打开信件详情；正文读写仍在邮局完成 */
+            canOpen: boolean;
+            /** @description 可见信件 ID；不返回占位行 */
+            postcardId: string;
+            /** @description 是否可去回信；受送达、唯一性与共途通信许可收敛 */
+            canReply: boolean;
+            /** @description 可见集合内是否已有回信；在途或被抑止的回信不计入 */
+            hasReply: boolean;
+        };
         PassageJourneyDto: {
             /** @description 共途 ID */
             passageId: string;
@@ -3311,6 +3656,8 @@ export interface components {
             deliveryProgress: components["schemas"]["DeliveryProgressDto"];
             /** @description 只有 completedAt 存在时返回；归档不撤销票根 */
             keepsake?: components["schemas"]["PassageKeepsakeDto"] | null;
+            /** @description 本程往来只读清单；仅单段详情返回，批量列表不返回（防 N+1） */
+            exchanges?: components["schemas"]["JourneyExchangeItemDto"][];
         };
         JourneyEventResourceDto: {
             /** @enum {string} */
@@ -3966,21 +4313,21 @@ export interface components {
         };
         NotificationTargetDto: {
             /**
-             * @description 目标类型；当前只有 POSTCARD
+             * @description 目标类型：POSTCARD / STORY / ACCOUNT / PASSAGE / INVITATION / PENPAL / SHARED_SPACE / ANNUAL_VOLUME / DIARY / REPORT 指向对应资源；SYSTEM 为脱敏系统提示（如受限通知），targetId 不指向任何真实资源
              * @enum {string}
              */
-            type: "POSTCARD" | "STORY" | "ACCOUNT";
-            /** @description 目标 ID；当前为明信片 ID */
+            type: "POSTCARD" | "STORY" | "ACCOUNT" | "SYSTEM" | "PASSAGE" | "INVITATION" | "PENPAL" | "SHARED_SPACE" | "ANNUAL_VOLUME" | "DIARY" | "REPORT";
+            /** @description 目标资源 ID（多态引用，无外键）；SYSTEM 类型为随机 UUID，不代表任何可访问资源 */
             id: string;
         };
         NotificationDto: {
             /** @description 通知 ID */
             id: string;
             /**
-             * @description 通知类型
+             * @description 通知类型（12 种中性事件）；只返回已到释放时间的通知，POSTCARD_RESTRICTED 经服务端随机延迟窗口脱敏派发
              * @enum {string}
              */
-            kind: "POSTCARD_DELIVERED" | "STORY_REVIEW_DECIDED" | "ACCOUNT_SECURITY" | "POSTCARD_RESTRICTED";
+            kind: "POSTCARD_DELIVERED" | "STORY_REVIEW_DECIDED" | "ACCOUNT_SECURITY" | "POSTCARD_RESTRICTED" | "PASSAGE_INVITATION_RECEIVED" | "PASSAGE_INVITATION_RESPONDED" | "INVITATION_CANCELLED_SOURCE_INVALID" | "PENPAL_CONSENT_REQUESTED" | "SHARED_SPACE_INVITED" | "VOLUME_SEAL_INVALIDATED" | "DIARY_PAGE_CREATED" | "REPORT_RESOLVED";
             target: components["schemas"]["NotificationTargetDto"];
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;
@@ -4188,6 +4535,502 @@ export interface operations {
             };
         };
     };
+    AuthController_changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordDto"];
+            };
+        };
+        responses: {
+            /** @description 修改成功，响应包含轮换后的会话 Cookie */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionUserDto"];
+                };
+            };
+            /** @description 未登录或凭证不属于 C 端认证域 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 当前密码不正确或新密码不合法 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 修改密码尝试过于频繁 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AuthController_forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordDto"];
+            };
+        };
+        responses: {
+            /** @description 一致的脱敏受理响应（HTTP 202） */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountActionResponseDto"];
+                };
+            };
+            /** @description 输入校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 重置申请过于频繁 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AuthController_resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordDto"];
+            };
+        };
+        responses: {
+            /** @description 密码已更新 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountActionResponseDto"];
+                };
+            };
+            /** @description 令牌无效、过期或已消费（响应一致） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 新密码不合法 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 重置尝试过于频繁 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AuthController_sendEmailVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 受理响应（HTTP 202） */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountActionResponseDto"];
+                };
+            };
+            /** @description 未登录或凭证不属于 C 端认证域 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 验证邮件请求过于频繁 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AuthController_confirmEmailVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmEmailVerificationDto"];
+            };
+        };
+        responses: {
+            /** @description 邮箱已完成验证 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailVerificationConfirmResponseDto"];
+                };
+            };
+            /** @description 令牌无效、过期或已消费（响应一致） */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 输入校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 确认尝试过于频繁 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAuthController_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminLoginDto"];
+            };
+        };
+        responses: {
+            /** @description 登录成功，响应包含 admin_token Cookie */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSessionDto"];
+                };
+            };
+            /** @description 邮箱或密码不正确 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 输入校验失败 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 登录尝试过于频繁 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAuthController_logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cookie 已清理 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 当前未登录管理台 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAuthController_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMeDto"];
+                };
+            };
+            /** @description 未登录或账号已停用 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAccountsController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccountListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description CONTENT_MODERATOR 无权访问 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAccountsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAdminAccountDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccountDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 邮箱已存在，不暴露邮箱本身 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAccountsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminAccountDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccountDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     AdminUsersController_listUsers: {
         parameters: {
             query?: {
@@ -4238,7 +5081,7 @@ export interface operations {
             };
         };
     };
-    AdminUsersController_updateRole: {
+    AdminUsersController_getRestrictions: {
         parameters: {
             query?: never;
             header?: never;
@@ -4247,18 +5090,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateUserRoleDto"];
-            };
-        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminUserDto"];
+                    "application/json": components["schemas"]["UserRestrictionsDto"];
                 };
             };
             401: {
@@ -4277,6 +5116,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
+            /** @description 用户不存在 */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4285,7 +5125,49 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
-            409: {
+        };
+    };
+    AdminUsersController_issueRestriction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IssueRestrictionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestrictionOrderDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 用户不存在 */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4303,26 +5185,27 @@ export interface operations {
             };
         };
     };
-    AdminUsersController_listRoleChanges: {
+    AdminUsersController_liftRestriction: {
         parameters: {
-            query?: {
-                /** @description 上一页返回的游标 */
-                cursor?: string;
-                /** @description 每页数量，1–50，默认 20 */
-                limit?: number;
-            };
+            query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiftRestrictionDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RoleChangeListDto"];
+                    "application/json": components["schemas"]["RestrictionOrderDto"];
                 };
             };
             401: {
@@ -4334,6 +5217,24 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 限制单不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 已解除或已失效 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6496,7 +7397,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreatePenpalPassageInvitationDto"];
+                "application/json": components["schemas"]["CreatePenpalPassageDto"];
             };
         };
         responses: {
@@ -6505,7 +7406,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PenpalPassageInvitationDto"];
+                    "application/json": components["schemas"]["PassageSummaryDto"];
                 };
             };
             401: {
@@ -6541,14 +7442,6 @@ export interface operations {
                 };
             };
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            429: {
                 headers: {
                     [name: string]: unknown;
                 };

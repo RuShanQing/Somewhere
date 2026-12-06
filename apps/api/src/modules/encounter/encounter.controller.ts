@@ -10,7 +10,7 @@ import {
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import {
   CreateEncounterInvitationDto,
   DailyEncountersDto,
@@ -21,7 +21,7 @@ import { EncounterService } from './encounter.service';
 @ApiTags('encounters')
 @ApiCookieAuth()
 @Controller('encounters')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class EncounterController {
   constructor(private readonly encounters: EncounterService) {}
 

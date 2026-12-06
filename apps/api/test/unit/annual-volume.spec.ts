@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ANNUAL_VOLUME_COVER_PRESETS,
   annualVolumeStage,
   canConfirmVolumeSeal,
   CALENDAR_QUARTERS,
+  defaultVolumeTitle,
+  normalizeSingleLineTitle,
+  normalizeVolumeEpigraph,
   quarterTitle,
+  resolveChapterTitle,
+  resolveVolumeTitle,
+  VOLUME_CHAPTER_TITLE_MAX,
+  VOLUME_COVER_EPIGRAPH_MAX,
+  VOLUME_COVER_TITLE_MAX,
   volumeWriteClosed,
   volumeYear,
 } from '../../src/modules/notebook/domain/annual-volume';
@@ -68,5 +77,56 @@ describe('MEM2-03 · 年册阶段与季度章节纯策略（注入时钟）', ()
       canConfirmVolumeSeal({ ...base, stage: 'LOCKED', spaceState: 'PENDING_PARTNER' }),
     ).toBe(false);
     expect(canConfirmVolumeSeal({ ...base, stage: 'LOCKED', hasCounterpart: false })).toBe(false);
+  });
+
+  it('O-06：装帧预设词表、默认回退与单行标题 / 题词规范化纯策略', () => {
+    expect(ANNUAL_VOLUME_COVER_PRESETS).toEqual(['ivory', 'lavender', 'sage', 'parchment']);
+    expect(defaultVolumeTitle(2028)).toBe('2028 年 · 我们的书');
+    expect(resolveVolumeTitle(2028, null)).toBe('2028 年 · 我们的书');
+    expect(resolveVolumeTitle(2028, '山海集')).toBe('山海集');
+    expect(resolveChapterTitle(1, null)).toBe('一月至三月');
+    expect(resolveChapterTitle(1, '春日信笺')).toBe('春日信笺');
+
+    expect(normalizeSingleLineTitle(null, VOLUME_COVER_TITLE_MAX)).toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(normalizeSingleLineTitle('  山海集  ', VOLUME_COVER_TITLE_MAX)).toEqual({
+      ok: true,
+      value: '山海集',
+    });
+    expect(normalizeSingleLineTitle('   ', VOLUME_COVER_TITLE_MAX)).toEqual({
+      ok: false,
+      code: 'blank',
+    });
+    expect(normalizeSingleLineTitle('a\nb', VOLUME_COVER_TITLE_MAX)).toEqual({
+      ok: false,
+      code: 'controlChar',
+    });
+    expect(
+      normalizeSingleLineTitle('字'.repeat(VOLUME_COVER_TITLE_MAX + 1), VOLUME_COVER_TITLE_MAX),
+    ).toEqual({
+      ok: false,
+      code: 'tooLong',
+    });
+    expect(
+      normalizeSingleLineTitle('章'.repeat(VOLUME_CHAPTER_TITLE_MAX), VOLUME_CHAPTER_TITLE_MAX),
+    ).toEqual({
+      ok: true,
+      value: '章'.repeat(VOLUME_CHAPTER_TITLE_MAX),
+    });
+
+    expect(normalizeVolumeEpigraph(null)).toEqual({ ok: true, value: null });
+    expect(normalizeVolumeEpigraph('   \r\n  ')).toEqual({ ok: true, value: null });
+    expect(normalizeVolumeEpigraph('  第一行\r\n第二行\r第三行  ')).toEqual({
+      ok: true,
+      value: '第一行\n第二行\n第三行',
+    });
+    expect(normalizeVolumeEpigraph('1\n2\n3\n4')).toEqual({ ok: false, code: 'tooManyLines' });
+    expect(normalizeVolumeEpigraph('含\u0007控制符')).toEqual({ ok: false, code: 'controlChar' });
+    expect(normalizeVolumeEpigraph('词'.repeat(VOLUME_COVER_EPIGRAPH_MAX + 1))).toEqual({
+      ok: false,
+      code: 'tooLong',
+    });
   });
 });

@@ -1,8 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PrismaService } from '../../src/prisma/prisma.service';
-import { hashSessionToken } from '../../src/modules/auth/domain/session-token';
+import { signSessionJwt } from '../../src/modules/auth/domain/jwt';
 import {
   closeTestApp,
   findSessionCookie,
@@ -83,13 +84,15 @@ describe('AUTH · 注册、登录与会话（真实 PostgreSQL）', () => {
 
     const sessions = await prisma.session.findMany();
     expect(sessions).toHaveLength(1);
-    expect(sessions[0]!.sessionHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(setCookie).not.toContain(sessions[0]!.sessionHash);
+    expect(sessions[0]!.jti).toMatch(/^[0-9a-f-]{36}$/);
+    expect(setCookie).not.toContain(sessions[0]!.jti);
 
-    // 会话明文只出现在 Set-Cookie，不进入响应体或任何业务字段
+    // 会话 JWT 只出现在 Set-Cookie，不进入响应体或任何业务字段
     const sessionToken = (setCookie ?? '').split('=')[1]?.split(';')[0] ?? '';
-    expect(sessionToken.length).toBeGreaterThanOrEqual(43);
+    expect(sessionToken.split('.')).toHaveLength(3);
     expect(response.text).not.toContain(sessionToken);
+    // C 端账号不再携带后台角色
+    expect(body).not.toHaveProperty('role');
 
     // 只有 /auth/me 返回本人邮箱
     const me = await server()
@@ -265,20 +268,29 @@ describe('AUTH · 注册、登录与会话（真实 PostgreSQL）', () => {
     expect(session.revokedAt).toBeInstanceOf(Date);
   });
 
-  it('AUTH 过期会话不可用', async () => {
+  it('AUTH 过期会话不可用（JWT 未过期但服务端会话已过期同样拒绝）', async () => {
     const registration = await server().post('/api/v1/auth/register').send(registerPayload()).expect(201);
     const user = registration.body as SessionUserBody;
-    const expiredToken = 'e'.repeat(43);
+    const jti = randomUUID();
     const prisma = app.get(PrismaService);
     await prisma.session.create({
       data: {
         userId: user.id,
-        sessionHash: hashSessionToken(expiredToken),
+        jti,
         expiresAt: new Date(Date.now() - 60_000),
       },
     });
+    const token = signSessionJwt(
+      {
+        sub: user.id,
+        jti,
+        iat: Math.floor(Date.now() / 1000) - 120,
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      },
+      'integration-test-user-jwt-secret',
+    );
 
-    const me = await server().get('/api/v1/auth/me').set('Cookie', `sw_session=${expiredToken}`).expect(401);
+    const me = await server().get('/api/v1/auth/me').set('Cookie', `user_token=${token}`).expect(401);
     expect((me.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
   });
 
@@ -309,7 +321,7 @@ describe('AUTH · 注册、登录与会话（真实 PostgreSQL）', () => {
   });
 
   it('伪造的 Cookie 值不会命中任何会话', async () => {
-    const response = await server().get('/api/v1/auth/me').set('Cookie', `sw_session=${'z'.repeat(43)}`).expect(401);
+    const response = await server().get('/api/v1/auth/me').set('Cookie', `user_token=${'z'.repeat(43)}`).expect(401);
     expect((response.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
   });
 });

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import {
   api,
   ApiError,
+  type AuthUser,
   type BlockedUser,
   type CitySummary,
   type Profile,
@@ -17,7 +18,7 @@ import PageHeader from '../../../shared/ui/PageHeader.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { Button } from '../../../shared/ui/button';
 import EncounterPreferencesForm from '../components/EncounterPreferencesForm.vue';
-import { useAuthStore } from '../../../shared/stores/auth';
+import { useUserAuthStore } from '../../../shared/stores/user-auth';
 
 interface SettingsForm {
   nickname: string;
@@ -26,7 +27,7 @@ interface SettingsForm {
   receptionMode: ReceptionMode;
 }
 
-const auth = useAuthStore();
+const auth = useUserAuthStore();
 const router = useRouter();
 
 const form = reactive<SettingsForm>({ nickname: '', bio: '', cityId: '', receptionMode: 'OPEN' });
@@ -42,6 +43,15 @@ const blockedUsers = ref<BlockedUser[]>([]);
 const unblockPendingId = ref<string | null>(null);
 const blockError = ref<string | null>(null);
 const blockNotice = ref<string | null>(null);
+
+const account = ref<AuthUser | null>(null);
+const passwordForm = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' });
+const passwordError = ref<string | null>(null);
+const passwordNotice = ref<string | null>(null);
+const isChangingPassword = ref(false);
+const verificationError = ref<string | null>(null);
+const verificationNotice = ref<string | null>(null);
+const isSendingVerification = ref(false);
 
 const cityHint = computed(() =>
   form.cityId
@@ -61,14 +71,16 @@ async function loadSettings(): Promise<void> {
   isLoading.value = true;
   loadError.value = null;
   try {
-    const [currentProfile, cityList, blocked] = await Promise.all([
+    const [currentProfile, cityList, blocked, me] = await Promise.all([
       api.profileMe(),
       api.cities(),
       api.blockedUsers(),
+      api.me(),
     ]);
     profile.value = currentProfile;
     cities.value = cityList;
     blockedUsers.value = blocked.items;
+    account.value = me;
     form.nickname = currentProfile.nickname;
     form.bio = currentProfile.bio ?? '';
     form.cityId = currentProfile.city?.id ?? '';
@@ -144,6 +156,67 @@ async function unblock(userId: string): Promise<void> {
     blockError.value = toFriendlyAuthMessage(error);
   } finally {
     unblockPendingId.value = null;
+  }
+}
+
+async function changePassword(): Promise<void> {
+  if (isChangingPassword.value) {
+    return;
+  }
+  passwordError.value = null;
+  passwordNotice.value = null;
+
+  if (passwordForm.currentPassword.length === 0) {
+    passwordError.value = '请填写当前密码。';
+    return;
+  }
+  const length = Array.from(passwordForm.newPassword).length;
+  if (length < 12 || length > 256) {
+    passwordError.value = '新密码需要 12–256 个字符。';
+    return;
+  }
+  if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+    passwordError.value = '两次输入的新密码不一致。';
+    return;
+  }
+
+  isChangingPassword.value = true;
+  try {
+    await api.changePassword({
+      currentPassword: passwordForm.currentPassword,
+      newPassword: passwordForm.newPassword,
+    });
+    passwordForm.currentPassword = '';
+    passwordForm.newPassword = '';
+    passwordForm.confirmPassword = '';
+    passwordNotice.value = '密码已更新。其他设备上的会话已退出，当前设备保持登录。';
+  } catch (error) {
+    if (await handleUnauthorized(error)) {
+      return;
+    }
+    passwordError.value = toFriendlyAuthMessage(error);
+  } finally {
+    isChangingPassword.value = false;
+  }
+}
+
+async function sendVerification(): Promise<void> {
+  if (isSendingVerification.value) {
+    return;
+  }
+  verificationError.value = null;
+  verificationNotice.value = null;
+  isSendingVerification.value = true;
+  try {
+    const result = await api.sendEmailVerification();
+    verificationNotice.value = result.message;
+  } catch (error) {
+    if (await handleUnauthorized(error)) {
+      return;
+    }
+    verificationError.value = toFriendlyAuthMessage(error);
+  } finally {
+    isSendingVerification.value = false;
   }
 }
 
@@ -253,6 +326,101 @@ onMounted(loadSettings);
         <span v-if="profile" class="field-hint">当前昵称：{{ profile.nickname }}</span>
       </div>
     </form>
+
+    <section
+      v-if="!isLoading && !loadError"
+      class="section-card"
+      aria-labelledby="settings-password-title"
+    >
+      <h2 id="settings-password-title">修改密码</h2>
+      <p class="field-hint">修改成功后，其他设备上的会话会立即退出，当前设备保持登录。</p>
+
+      <form
+        id="settings-password-form"
+        class="mt-3.5 flex flex-col gap-[18px]"
+        novalidate
+        @submit.prevent="changePassword"
+      >
+        <div class="form-field">
+          <label for="settings-current-password">当前密码</label>
+          <input
+            id="settings-current-password"
+            v-model="passwordForm.currentPassword"
+            type="password"
+            name="currentPassword"
+            autocomplete="current-password"
+            required
+            maxlength="256"
+          />
+        </div>
+        <div class="form-field">
+          <label for="settings-new-password">新密码</label>
+          <input
+            id="settings-new-password"
+            v-model="passwordForm.newPassword"
+            type="password"
+            name="newPassword"
+            autocomplete="new-password"
+            required
+            minlength="12"
+            maxlength="256"
+            aria-describedby="settings-new-password-hint"
+          />
+          <p id="settings-new-password-hint" class="field-hint">12–256 个字符，建议用一句只有你知道的话。</p>
+        </div>
+        <div class="form-field">
+          <label for="settings-confirm-password">再输入一次新密码</label>
+          <input
+            id="settings-confirm-password"
+            v-model="passwordForm.confirmPassword"
+            type="password"
+            name="confirmPassword"
+            autocomplete="new-password"
+            required
+            maxlength="256"
+          />
+        </div>
+
+        <p v-if="passwordError" class="form-alert" role="alert">{{ passwordError }}</p>
+        <p v-if="passwordNotice" class="form-success" role="status">{{ passwordNotice }}</p>
+
+        <div class="form-actions">
+          <Button type="submit" :disabled="isChangingPassword">
+            {{ isChangingPassword ? '正在更新…' : '更新密码' }}
+          </Button>
+        </div>
+      </form>
+    </section>
+
+    <section
+      v-if="!isLoading && !loadError && account"
+      id="settings-email-verification"
+      class="section-card"
+      aria-labelledby="settings-email-title"
+    >
+      <h2 id="settings-email-title">邮箱验证</h2>
+      <p class="field-hint">邮箱只用于登录与账号安全通知，不会展示给其他用户。</p>
+
+      <div class="mt-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="grid min-w-0 gap-0.5">
+          <strong class="break-all">{{ account.email }}</strong>
+          <span class="field-hint">{{ account.emailVerified ? '已验证' : '未验证' }}</span>
+        </div>
+        <Button
+          v-if="!account.emailVerified"
+          id="settings-send-verification"
+          variant="quiet"
+          type="button"
+          :disabled="isSendingVerification"
+          @click="sendVerification"
+        >
+          {{ isSendingVerification ? '正在寄送…' : '发送验证邮件' }}
+        </Button>
+      </div>
+
+      <p v-if="verificationError" class="form-alert" role="alert">{{ verificationError }}</p>
+      <p v-if="verificationNotice" class="form-success" role="status">{{ verificationNotice }}</p>
+    </section>
 
     <section
       v-if="!isLoading && !loadError"

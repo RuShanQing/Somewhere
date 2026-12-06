@@ -48,6 +48,8 @@ export interface VolumeManifestFacts {
     spaceId: string;
     year: number;
     coverPreset: string;
+    coverTitle: string;
+    coverEpigraph: string | null;
   };
   chapters: VolumeManifestChapter[];
   entries: VolumeManifestEntry[];
@@ -84,7 +86,14 @@ export function canonicalVolumeManifest(facts: VolumeManifestFacts): string {
       left.id.localeCompare(right.id),
   );
   return canonicalJson({
-    volume: facts.volume,
+    volume: {
+      id: facts.volume.id,
+      spaceId: facts.volume.spaceId,
+      year: facts.volume.year,
+      coverPreset: facts.volume.coverPreset,
+      coverTitle: facts.volume.coverTitle,
+      coverEpigraph: facts.volume.coverEpigraph,
+    },
     chapters: chapters.map((chapter) => ({
       id: chapter.id,
       quarter: chapter.quarter,

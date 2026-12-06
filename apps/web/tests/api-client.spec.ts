@@ -110,21 +110,31 @@ describe('API 客户端', () => {
     );
   });
 
-  it('信友发起新共途使用专用路径，只提交主题', async () => {
+  it('信友直开新共途使用专用路径，提交主题与可选承接/首信', async () => {
     const { client, captured } = buildClient(201, {
-      id: 'invitation-1',
-      state: 'PENDING',
-      expiresAt: '2026-11-08T00:00:00.000Z',
-    });
-
-    const invitation = await client.createPenpalPassageInvitation('user/1', {
+      id: 'passage-1',
       topic: '再交换一个春天',
+      progressStatus: 'ACTIVE',
     });
 
-    expect(invitation.state).toBe('PENDING');
-    expect(captured[0]?.url).toBe('/api/v1/penpals/user%2F1/passage-invitations');
+    const passage = await client.createPenpalPassage('user/1', {
+      topic: '再交换一个春天',
+      kind: 'ONGOING',
+      previousPassageId: 'passage-0',
+      firstLetterBody: '随新共途寄出的第一封信。',
+    });
+
+    expect(passage.progressStatus).toBe('ACTIVE');
+    expect(captured[0]?.url).toBe('/api/v1/penpals/user%2F1/passages');
     expect(captured[0]?.init.method).toBe('POST');
-    expect(captured[0]?.init.body).toBe(JSON.stringify({ topic: '再交换一个春天' }));
+    expect(captured[0]?.init.body).toBe(
+      JSON.stringify({
+        topic: '再交换一个春天',
+        kind: 'ONGOING',
+        previousPassageId: 'passage-0',
+        firstLetterBody: '随新共途寄出的第一封信。',
+      }),
+    );
   });
 
   it('举报与裁决使用 safety/moderation 专用路径', async () => {
@@ -317,24 +327,83 @@ describe('API 客户端', () => {
     );
   });
 
-  it('后台用户与角色接口使用 admin 路径', async () => {
+  it('后台用户检索使用 admin 路径，只读脱敏参数', async () => {
     const list = buildClient(200, { items: [], nextCursor: null });
     await list.client.adminUsers({ query: '海 边', limit: 10 });
     expect(list.captured[0]?.url).toBe(
       '/api/v1/admin/users?query=%E6%B5%B7+%E8%BE%B9&limit=10',
     );
     expect(list.captured[0]?.init.method).toBe('GET');
+    expect(list.captured[0]?.init.credentials).toBe('include');
+  });
 
-    const update = buildClient(200, { id: 'u1' });
-    await update.client.updateUserRole('user/1', { role: 'MODERATOR' });
-    expect(update.captured[0]?.url).toBe('/api/v1/admin/users/user%2F1/role');
+  it('管理台登录/退出/me 使用独立的 admin/auth 路径', async () => {
+    const login = buildClient(200, { id: 'a1', displayName: '值夜人', role: 'SUPER_ADMIN' });
+    const session = await login.client.adminLogin({
+      email: 'admin@example.test',
+      password: 'fictional-passphrase',
+    });
+    expect(session.role).toBe('SUPER_ADMIN');
+    expect(login.captured[0]?.url).toBe('/api/v1/admin/auth/login');
+    expect(login.captured[0]?.init.method).toBe('POST');
+    expect(login.captured[0]?.init.credentials).toBe('include');
+    expect(login.captured[0]?.init.body).toBe(
+      JSON.stringify({ email: 'admin@example.test', password: 'fictional-passphrase' }),
+    );
+    expect(login.captured[0]?.url).not.toContain('password');
+
+    const logout = buildClient(204, undefined);
+    await expect(logout.client.adminLogout()).resolves.toBeUndefined();
+    expect(logout.captured[0]?.url).toBe('/api/v1/admin/auth/logout');
+    expect(logout.captured[0]?.init.method).toBe('POST');
+
+    const me = buildClient(200, {
+      id: 'a1',
+      email: 'admin@example.test',
+      displayName: '值夜人',
+      role: 'CONTENT_MODERATOR',
+    });
+    const admin = await me.client.adminMe();
+    expect(admin.email).toBe('admin@example.test');
+    expect(me.captured[0]?.url).toBe('/api/v1/admin/auth/me');
+    expect(me.captured[0]?.init.method).toBe('GET');
+  });
+
+  it('管理员账号列表/创建/更新使用 admin/accounts 路径与正确方法', async () => {
+    const list = buildClient(200, { items: [] });
+    await list.client.adminAccounts();
+    expect(list.captured[0]?.url).toBe('/api/v1/admin/accounts');
+    expect(list.captured[0]?.init.method).toBe('GET');
+
+    const create = buildClient(201, {
+      id: 'a2',
+      displayName: '巡夜人',
+      role: 'CONTENT_MODERATOR',
+      isActive: true,
+      createdAt: '2026-12-01T00:00:00.000Z',
+    });
+    await create.client.createAdminAccount({
+      email: 'mod@example.test',
+      password: 'fictional-passphrase',
+      displayName: '巡夜人',
+    });
+    expect(create.captured[0]?.url).toBe('/api/v1/admin/accounts');
+    expect(create.captured[0]?.init.method).toBe('POST');
+    expect(create.captured[0]?.init.body).toBe(
+      JSON.stringify({
+        email: 'mod@example.test',
+        password: 'fictional-passphrase',
+        displayName: '巡夜人',
+      }),
+    );
+
+    const update = buildClient(200, { id: 'a2', isActive: false });
+    await update.client.updateAdminAccount('admin/1', { role: 'SUPER_ADMIN', isActive: false });
+    expect(update.captured[0]?.url).toBe('/api/v1/admin/accounts/admin%2F1');
     expect(update.captured[0]?.init.method).toBe('PATCH');
-    expect(update.captured[0]?.init.body).toBe(JSON.stringify({ role: 'MODERATOR' }));
-
-    const changes = buildClient(200, { items: [], nextCursor: null });
-    await changes.client.roleChanges({ cursor: 'next', limit: 20 });
-    expect(changes.captured[0]?.url).toBe('/api/v1/admin/role-changes?cursor=next&limit=20');
-    expect(changes.captured[0]?.init.method).toBe('GET');
+    expect(update.captured[0]?.init.body).toBe(
+      JSON.stringify({ role: 'SUPER_ADMIN', isActive: false }),
+    );
   });
 
   it('双城日记列表携带分页参数，详情路径编码 id', async () => {

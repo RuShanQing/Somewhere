@@ -6,9 +6,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   seedPassage,
   sessionCookiePair,
   startTestApp,
@@ -52,7 +52,7 @@ interface PublicStoryDetail {
 interface InvitationBody {
   id: string;
   direction: 'INCOMING' | 'OUTGOING';
-  state: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'EXPIRED';
+  state: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'EXPIRED' | 'CANCELLED_BY_RESTRICTION';
   kind: 'ONE_OFF' | 'ONGOING';
   topic: string;
   story: { id: string; title: string } | null;
@@ -162,8 +162,14 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
       .set('Cookie', author.cookie)
       .expect(200);
 
-    const admin = await register('审核');
-    await promoteToAdmin(app, admin.id);
+    // 审核员是独立 admins 账号（无 C 端身份），只持有 admin_token。
+    const { admin: adminAccount, cookie: adminCookie } = await seedAdminSession(app);
+    const admin: Account = {
+      id: adminAccount.id,
+      nickname: adminAccount.displayName,
+      email: adminAccount.email,
+      cookie: adminCookie,
+    };
     await server()
       .post(`/api/v1/moderation/stories/${story.id}/decision`)
       .set('Cookie', admin.cookie)
@@ -386,7 +392,9 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
       .set('Cookie', reader.cookie)
       .send({ storyId: story.id, topic: TOPIC })
       .expect(403);
-    expect(errorCode(blocked)).toBe('CONTACT_BLOCKED');
+    // U-11：封锁与对方非 OPEN 返回完全一致的中性不可达错误
+    expect(errorCode(blocked)).toBe('INVITATION_NOT_ALLOWED');
+    expect((blocked.body as ApiErrorBody).message).toBe('对方当前不接收新的共途邀请');
 
     await server()
       .delete(`/api/v1/safety/blocks/${author.id}`)
@@ -407,15 +415,16 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
     const { story } = await publishStory(author, { inviteOptIn: true });
 
     const first = await invite(reader, story.id, '第一次');
+    // 用撤回关闭邀请：DECLINED 会触发 30 天定向冷却，这里只验证滚动 24h 限额
     await server()
-      .post(`/api/v1/invitations/${first.id}/decline`)
-      .set('Cookie', author.cookie)
+      .post(`/api/v1/invitations/${first.id}/cancel`)
+      .set('Cookie', reader.cookie)
       .expect(200);
 
     const second = await invite(reader, story.id, '第二次');
     await server()
-      .post(`/api/v1/invitations/${second.id}/decline`)
-      .set('Cookie', author.cookie)
+      .post(`/api/v1/invitations/${second.id}/cancel`)
+      .set('Cookie', reader.cookie)
       .expect(200);
 
     const third = await server()
@@ -425,6 +434,68 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
       .expect(429);
     expect(errorCode(third)).toBe('RATE_LIMITED');
     expect(await prisma.passageInvitation.count()).toBe(2);
+  });
+
+  it('PASS3-03A 全来源被拒后 30 天内同向再邀 403 INVITATION_COOLDOWN，窗口结束后可再邀', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+
+    const declined = await invite(reader, story.id, '被拒绝的一程');
+    await server()
+      .post(`/api/v1/invitations/${declined.id}/decline`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+
+    const cooldown = await server()
+      .post('/api/v1/invitations')
+      .set('Cookie', reader.cookie)
+      .send({ storyId: story.id, topic: '立刻再试一次' })
+      .expect(403);
+    expect(errorCode(cooldown)).toBe('INVITATION_COOLDOWN');
+
+    // 续程来源同样触发定向冷却（反向不受同向冷却影响，可先发出）
+    const ended = await seedPassage(app, {
+      topic: '已完成的一程',
+      progressStatus: 'COMPLETED',
+      participants: [{ userId: author.id }, { userId: reader.id }],
+    });
+    const continuation = await server()
+      .post(`/api/v1/passages/${ended.id}/continue`)
+      .set('Cookie', author.cookie)
+      .send({ topic: '反向新一程' })
+      .expect(201);
+    await server()
+      .post(`/api/v1/invitations/${(continuation.body as InvitationBody).id}/decline`)
+      .set('Cookie', reader.cookie)
+      .expect(200);
+    const continuationCooldown = await server()
+      .post(`/api/v1/passages/${ended.id}/continue`)
+      .set('Cookie', author.cookie)
+      .send({ topic: '反向立刻再试' })
+      .expect(403);
+    expect(errorCode(continuationCooldown)).toBe('INVITATION_COOLDOWN');
+
+    // 冷却窗口（30 天）结束后同向可再邀
+    const outsideWindow = new Date(Date.now() - 31 * 24 * 3_600_000);
+    await prisma.passageInvitation.updateMany({
+      where: { state: 'DECLINED' },
+      data: { respondedAt: outsideWindow },
+    });
+    await invite(reader, story.id, '窗口结束后再邀');
+  });
+
+  it('PASS3-03A 撤回邀请不触发 30 天冷却', async () => {
+    const author = await register('作者');
+    const reader = await register('读者');
+    const { story } = await publishStory(author, { inviteOptIn: true });
+
+    const cancelled = await invite(reader, story.id, '撤回的一程');
+    await server()
+      .post(`/api/v1/invitations/${cancelled.id}/cancel`)
+      .set('Cookie', reader.cookie)
+      .expect(200);
+    await invite(reader, story.id, '撤回后再邀');
   });
 
   it('AC-03 接受邀请在事务内创建唯一共途，重复接受幂等', async () => {
@@ -442,10 +513,11 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
       .post(`/api/v1/invitations/${created.id}/accept`)
       .set('Cookie', third.cookie)
       .expect(404);
+    // 管理员只有后台凭据，C 端邀请接口一律 401
     await server()
       .post(`/api/v1/invitations/${created.id}/accept`)
       .set('Cookie', admin.cookie)
-      .expect(404);
+      .expect(401);
 
     const accepted = await server()
       .post(`/api/v1/invitations/${created.id}/accept`)
@@ -540,6 +612,11 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
       .expect(409);
     expect(errorCode(acceptDeclined)).toBe('INVITATION_STATE_CONFLICT');
 
+    // 把拒绝时间拨出 30 天冷却窗口，后续邀请只验证过期/封锁行为
+    await prisma.passageInvitation.update({
+      where: { id: declined.id },
+      data: { respondedAt: new Date(Date.now() - 31 * 24 * 3_600_000) },
+    });
     const expired = await invite(reader, story.id, '会过期');
     await prisma.passageInvitation.update({
       where: { id: expired.id },
@@ -598,6 +675,11 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
       .expect(200);
     expect((repeated.body as { state: string }).state).toBe('DECLINED');
 
+    // 把拒绝时间拨出 30 天冷却窗口，后续邀请只验证取消幂等
+    await prisma.passageInvitation.update({
+      where: { id: first.id },
+      data: { respondedAt: new Date(Date.now() - 31 * 24 * 3_600_000) },
+    });
     const second = await invite(reader, story.id, '取消我');
     await server()
       .post(`/api/v1/invitations/${second.id}/cancel`)
@@ -654,7 +736,7 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
     expect(fresh.id).not.toBe(created.id);
   });
 
-  it('AC-05 列表过滤封锁；故事撤回后 story 为 null；字段白名单固定', async () => {
+  it('AC-05 故事撤回同事务作废邀请并抹除故事标题；列表过滤封锁；字段白名单固定', async () => {
     const author = await register('作者');
     const reader = await register('读者');
     const { story } = await publishStory(author, { inviteOptIn: true });
@@ -665,10 +747,21 @@ describe('INVITATION · 共途邀请与故事开关（真实 PostgreSQL）', () 
       .set('Cookie', author.cookie)
       .expect(200);
 
+    // PASS3-03B：撤回同事务作废 PENDING 邀请，释放 pending_pair_key
+    const row = await prisma.passageInvitation.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(row.state).toBe('CANCELLED');
+    expect(row.cancelReason).toBe('SOURCE_REMOVED');
+    expect(row.pendingPairKey).toBeNull();
+
     const authorList = await listInvitations(author);
-    expect(authorList.incoming).toHaveLength(1);
-    expect(authorList.incoming[0]?.story).toBeNull();
-    const raw = JSON.stringify(authorList);
+    expect(authorList.incoming).toEqual([]);
+    const closed = await listInvitationsWithState(author, 'CLOSED');
+    expect(closed.incoming).toHaveLength(1);
+    expect(closed.incoming[0]?.story).toBeNull();
+    const raw = JSON.stringify(closed);
+    expect(raw).not.toContain(story.title);
     expect(raw).not.toMatch(/"email"\s*:/);
     expect(raw).not.toMatch(/"body"\s*:/);
     expect(raw).not.toMatch(/authorId|centroidLat|centroidLon|password|session/i);

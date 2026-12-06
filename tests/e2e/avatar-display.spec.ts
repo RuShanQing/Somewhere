@@ -3,7 +3,7 @@ import {
   API_URL,
   capture,
   chooseFirstCityAndSave,
-  grantAdmin,
+  createAndLoginAdmin,
   loginViaUi,
   registerViaUi,
   seedPassageForEmails,
@@ -46,12 +46,12 @@ test('AC-06 故事作者头像在各展示点一致（服务端解析定制头�
 
   await page.getByRole('button', { name: '退出' }).click();
   const adminEmail = uniqueEmail('avatar-admin');
-  await registerViaUi(page, { email: adminEmail, nickname: '头像审核员' });
-  grantAdmin(adminEmail);
-  await page.goto('/admin/moderation');
+  await createAndLoginAdmin(page, { email: adminEmail, name: '头像审核员' });
   await page.locator('.admin-queue-title').filter({ hasText: title }).click();
   await page.getByRole('button', { name: '通过' }).click();
   await expect(page.getByText('已通过。')).toBeVisible();
+  await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
 
   await page.goto('/discover');
   const storyLink = page.getByRole('link', { name: title });
@@ -73,7 +73,6 @@ test('AC-06 故事作者头像在各展示点一致（服务端解析定制头�
   await capture(page, 'avatar-story-detail');
 
   // 清理：撤回故事，避免污染后续用例的“发现空态”断言（全套件共享测试库）。
-  await page.getByRole('button', { name: '退出' }).click();
   await loginViaUi(page, authorEmail);
   await expect(page).toHaveURL(/\/post-office$/);
   await page.goto('/discover/mine');

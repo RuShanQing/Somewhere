@@ -168,16 +168,17 @@ describe('写信页草稿与寄出', () => {
     expect(router.currentRoute.value.path).toBe('/postcards/postcard-1');
   });
 
-  it('无可用收件人时给出前往发现页（公开信 / 主动探索 / 城市故事）的清晰引导，不提供陌生人直寄', async () => {
+  it('无可用收件人时给出前往发现页（相遇推荐 / 城市故事）的清晰引导，不提供陌生人直寄', async () => {
     vi.mocked(api.postcardRecipients).mockResolvedValue([]);
     const { wrapper } = await mountCompose();
 
     const guide = wrapper.find('[data-testid="compose-empty-recipients"]');
     expect(guide.exists()).toBe(true);
     expect(guide.text()).toContain('发现');
-    expect(guide.text()).toContain('公开信');
-    expect(guide.text()).toContain('主动探索');
+    expect(guide.text()).toContain('相遇推荐');
     expect(guide.text()).toContain('城市故事');
+    expect(guide.text()).not.toContain('公开信');
+    expect(guide.text()).not.toContain('主动探索');
     const hrefs = guide.findAll('a').map((link) => link.attributes('href'));
     expect(hrefs).toContain('/discover/encounters');
     expect(hrefs).toContain('/discover');
@@ -206,6 +207,8 @@ describe('共途入口默认绑定回信（POSTCARD-10.3）', () => {
       avatar: null,
     },
     permissions: { canSend: true },
+    sourceStoryAvailable: null,
+    sourceStory: null,
   };
 
   function makeDetail(id: string, senderId: string, canReply: boolean) {

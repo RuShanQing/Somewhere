@@ -46,11 +46,11 @@ export class OwnStoryDto {
   publishedAt!: string | null;
 
   @ApiPropertyOptional({
-    enum: ['AUTHOR', 'MODERATOR'],
+    enum: ['AUTHOR', 'ADMIN'],
     nullable: true,
     description: '撤回/下架来源；仅作者本人可见',
   })
-  removedBy!: 'AUTHOR' | 'MODERATOR' | null;
+  removedBy!: 'AUTHOR' | 'ADMIN' | null;
 
   @ApiProperty({ description: '创建时间（UTC ISO 8601）' })
   createdAt!: string;

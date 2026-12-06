@@ -54,12 +54,14 @@ const env = {
   DATABASE_URL: testDatabaseUrl,
   TEST_DATABASE_URL: testDatabaseUrl,
   WEB_ORIGINS: `http://127.0.0.1:${WEB_PORT}`,
-  SESSION_COOKIE_NAME: 'sw_session',
   AUTH_REGISTER_MAX_PER_IP: '1000',
   AUTH_LOGIN_MAX_PER_IP: '1000',
   AUTH_LOGIN_MAX_PER_IDENTITY: '1000',
   POSTCARD_DEMO_RECIPIENT_EMAILS: demoRecipientEmail,
   POSTCARD_MAX_SENDS_PER_DAY: '10',
+  // PASS3-04A：smoke 把受限通知延迟窗口设为 0/0（立即释放）；随机延迟由集成测试验证。
+  POSTCARD_RESTRICTED_NOTICE_MIN_DELAY_MS: '0',
+  POSTCARD_RESTRICTED_NOTICE_MAX_DELAY_MS: '0',
 };
 
 const prepare = spawnSync('node', ['scripts/prepare-test-db.mjs'], { cwd: apiRoot, env, stdio: 'inherit' });
@@ -88,9 +90,16 @@ async function waitForHealth(attempts = 60) {
 
 function sessionCookieFrom(response) {
   const cookies = response.headers.getSetCookie?.() ?? [];
-  const sessionCookie = cookies.find((cookie) => cookie.startsWith('sw_session='));
-  assert(sessionCookie, '响应缺少会话 Cookie');
+  const sessionCookie = cookies.find((cookie) => cookie.startsWith('user_token='));
+  assert(sessionCookie, '响应缺少用户会话 Cookie');
   return { pair: sessionCookie.split(';')[0], raw: sessionCookie };
+}
+
+function adminCookieFrom(response) {
+  const cookies = response.headers.getSetCookie?.() ?? [];
+  const adminCookie = cookies.find((cookie) => cookie.startsWith('admin_token='));
+  assert(adminCookie, '响应缺少管理员会话 Cookie');
+  return { pair: adminCookie.split(';')[0], raw: adminCookie };
 }
 
 function startWebServer() {
@@ -252,7 +261,7 @@ async function runHttpChecks() {
   assert(replacedSessions.length === 1, `登录顶替旧会话应产生一条账号安全通知，实际 ${replacedSessions.length}`);
   assert(replacedSessions[0].target.type === 'ACCOUNT', '账号安全通知目标类型不正确');
   assert(
-    !/"email"\s*:|"session"\s*:|sw_session/i.test(securityNoticeText),
+    !/"email"\s*:|"session"\s*:|sw_session|user_token|admin_token/i.test(securityNoticeText),
     '账号安全通知泄露邮箱或会话字段',
   );
   pass('账号安全：登录顶替旧会话后产生一条 ACCOUNT_SECURITY，且不含邮箱/会话字段');
@@ -541,29 +550,75 @@ async function runHttpChecks() {
   const normalQueue = await fetch(`${apiBase}/api/v1/moderation/queue`, {
     headers: { cookie: loginSession.pair },
   });
-  assert(normalQueue.status === 403, `普通用户审核队列返回 ${normalQueue.status}`);
+  assert(normalQueue.status === 401, `普通用户凭据访问审核队列应返回 401，实际 ${normalQueue.status}`);
 
   const adminEmail = `smoke.admin.${Date.now()}@example.test`;
-  const adminRegistration = await fetch(`${apiBase}/api/v1/auth/register`, {
-    method: 'POST',
-    headers: origin,
-    body: JSON.stringify({
-      email: adminEmail,
-      password,
-      nickname: '冒烟管理员',
-      adultConfirmed: true,
-    }),
-  });
-  assert(adminRegistration.status === 201, `管理员注册返回 ${adminRegistration.status}`);
-  const adminSession = sessionCookieFrom(adminRegistration);
-  const adminRegistrationBody = await adminRegistration.json();
-
-  const grant = spawnSync(
+  const initSuperAdmin = spawnSync(
     'node',
-    ['scripts/grant-role.mjs', '--email', adminEmail, '--role', 'ADMIN'],
+    [
+      'scripts/init-admin.mjs',
+      '--email',
+      adminEmail,
+      '--password',
+      password,
+      '--name',
+      '冒烟超管',
+      '--role',
+      'SUPER_ADMIN',
+    ],
     { cwd: apiRoot, env, stdio: 'inherit' },
   );
-  assert(grant.status === 0, '管理员授予脚本失败');
+  assert(initSuperAdmin.status === 0, '管理员初始化脚本失败');
+
+  const rejectedLegacyRole = spawnSync(
+    'node',
+    [
+      'scripts/init-admin.mjs',
+      '--email',
+      `smoke.invalid.mod.${Date.now()}@example.test`,
+      '--password',
+      password,
+      '--role',
+      'MODERATOR',
+    ],
+    { cwd: apiRoot, env, stdio: 'pipe' },
+  );
+  assert(rejectedLegacyRole.status !== 0, '已移除的 MODERATOR 角色必须被初始化脚本拒绝');
+
+  const invalidRole = spawnSync(
+    'node',
+    [
+      'scripts/init-admin.mjs',
+      '--email',
+      `smoke.invalid.role.${Date.now()}@example.test`,
+      '--password',
+      password,
+      '--role',
+      'SUPERUSER',
+    ],
+    { cwd: apiRoot, env, stdio: 'pipe' },
+  );
+  assert(invalidRole.status !== 0, '非法角色必须被初始化脚本拒绝');
+
+  const adminLogin = await fetch(`${apiBase}/api/v1/admin/auth/login`, {
+    method: 'POST',
+    headers: origin,
+    body: JSON.stringify({ email: adminEmail, password }),
+  });
+  assert(adminLogin.status === 200, `管理员登录返回 ${adminLogin.status}`);
+  const adminSession = adminCookieFrom(adminLogin);
+  const adminBody = await adminLogin.json();
+  assert(adminBody.role === 'SUPER_ADMIN', '管理员登录返回角色不正确');
+
+  const adminAsClientMe = await fetch(`${apiBase}/api/v1/auth/me`, {
+    headers: { cookie: adminSession.pair },
+  });
+  assert(adminAsClientMe.status === 401, `管理员凭据访问 C 端 /auth/me 应返回 401，实际 ${adminAsClientMe.status}`);
+
+  const adminMe = await fetch(`${apiBase}/api/v1/admin/auth/me`, {
+    headers: { cookie: adminSession.pair },
+  });
+  assert(adminMe.status === 200 && (await adminMe.json()).role === 'SUPER_ADMIN', '管理员 /admin/auth/me 校验失败');
 
   const queue = await fetch(`${apiBase}/api/v1/moderation/queue`, {
     headers: { cookie: adminSession.pair },
@@ -572,53 +627,12 @@ async function runHttpChecks() {
   const queueBody = await queue.json();
   assert(queueBody.items.some((item) => item.id === storyDraft.id), '审核队列缺少待审核故事');
 
-  // ---- 角色：MODERATOR 最小切片 ----
-  const moderatorEmail = `smoke.moderator.${Date.now()}@example.test`;
-  const moderatorRegistration = await fetch(`${apiBase}/api/v1/auth/register`, {
-    method: 'POST',
-    headers: origin,
-    body: JSON.stringify({
-      email: moderatorEmail,
-      password,
-      nickname: '冒烟审核员',
-      adultConfirmed: true,
-    }),
+  const adminReports = await fetch(`${apiBase}/api/v1/moderation/reports`, {
+    headers: { cookie: adminSession.pair },
   });
-  assert(moderatorRegistration.status === 201, `审核员注册返回 ${moderatorRegistration.status}`);
-  const moderatorSession = sessionCookieFrom(moderatorRegistration);
+  assert(adminReports.status === 200, `ADMIN 举报队列返回 ${adminReports.status}`);
 
-  const invalidRole = spawnSync(
-    'node',
-    ['scripts/grant-role.mjs', '--email', moderatorEmail, '--role', 'SUPERUSER'],
-    { cwd: apiRoot, env, stdio: 'pipe' },
-  );
-  assert(invalidRole.status !== 0, '非法角色必须被授予脚本拒绝');
-
-  const grantModerator = spawnSync(
-    'node',
-    ['scripts/grant-role.mjs', '--email', moderatorEmail, '--role', 'MODERATOR'],
-    { cwd: apiRoot, env, stdio: 'pipe' },
-  );
-  assert(grantModerator.status === 0, 'MODERATOR 授予脚本失败');
-
-  const moderatorMe = await fetch(`${apiBase}/api/v1/auth/me`, {
-    headers: { cookie: moderatorSession.pair },
-  });
-  assert((await moderatorMe.json()).role === 'MODERATOR', '角色变更未在下一次请求生效');
-
-  const moderatorQueue = await fetch(`${apiBase}/api/v1/moderation/queue`, {
-    headers: { cookie: moderatorSession.pair },
-  });
-  assert(moderatorQueue.status === 200, `MODERATOR 审核队列返回 ${moderatorQueue.status}`);
-
-  const moderatorReports = await fetch(`${apiBase}/api/v1/moderation/reports`, {
-    headers: { cookie: moderatorSession.pair },
-  });
-  assert(moderatorReports.status === 200, `MODERATOR 举报队列返回 ${moderatorReports.status}`);
-
-  pass('角色：MODERATOR 可读审核与举报队列，非法角色被脚本拒绝，角色即时生效');
-
-  // ---- 角色 R2：ADMIN 用户与角色管理 ----
+  // ---- 四重隔离与管理员账号池：脱敏用户检索 + SUPER_ADMIN 账号池管理 ----
   const roleTargetEmail = `smoke.role.target.${Date.now()}@example.test`;
   const roleTargetRegistration = await fetch(`${apiBase}/api/v1/auth/register`, {
     method: 'POST',
@@ -635,13 +649,14 @@ async function runHttpChecks() {
     `角色目标注册返回 ${roleTargetRegistration.status}`,
   );
   const roleTargetBody = await roleTargetRegistration.json();
+  const roleTargetSession = sessionCookieFrom(roleTargetRegistration);
 
-  const moderatorAdminUsers = await fetch(`${apiBase}/api/v1/admin/users`, {
-    headers: { cookie: moderatorSession.pair },
+  const userAdminUsers = await fetch(`${apiBase}/api/v1/admin/users`, {
+    headers: { cookie: loginSession.pair },
   });
   assert(
-    moderatorAdminUsers.status === 403,
-    `MODERATOR 用户管理返回 ${moderatorAdminUsers.status}`,
+    userAdminUsers.status === 401,
+    `USER 凭据访问后台用户列表应返回 401，实际 ${userAdminUsers.status}`,
   );
 
   const adminUsers = await fetch(
@@ -653,43 +668,59 @@ async function runHttpChecks() {
   assert(adminUsersText.includes(roleTargetBody.id), '用户列表没有找到目标用户');
   assert(!/"email"\s*:/.test(adminUsersText), '后台用户列表泄露 email');
 
-  const promoteByApi = await fetch(`${apiBase}/api/v1/admin/users/${roleTargetBody.id}/role`, {
+  const removedRoleEndpoint = await fetch(`${apiBase}/api/v1/admin/users/${roleTargetBody.id}/role`, {
     method: 'PATCH',
     headers: { ...origin, cookie: adminSession.pair },
-    body: JSON.stringify({ role: 'MODERATOR' }),
-  });
-  assert(promoteByApi.status === 200, `后台角色变更返回 ${promoteByApi.status}`);
-  assert((await promoteByApi.json()).role === 'MODERATOR', '后台角色变更结果不正确');
-
-  const roleTargetMe = await fetch(`${apiBase}/api/v1/auth/me`, {
-    headers: { cookie: sessionCookieFrom(roleTargetRegistration).pair },
+    body: JSON.stringify({ role: 'ADMIN' }),
   });
   assert(
-    (await roleTargetMe.json()).role === 'MODERATOR',
-    '后台角色变更未在目标用户下一次请求生效',
+    removedRoleEndpoint.status === 404,
+    `已移除的前后台角色互转端点应返回 404，实际 ${removedRoleEndpoint.status}`,
   );
 
-  const selfChange = await fetch(
-    `${apiBase}/api/v1/admin/users/${adminRegistrationBody.id}/role`,
-    {
-      method: 'PATCH',
-      headers: { ...origin, cookie: adminSession.pair },
-      body: JSON.stringify({ role: 'MODERATOR' }),
-    },
-  );
-  assert(selfChange.status === 403, `自改角色返回 ${selfChange.status}`);
-  assert((await selfChange.json()).code === 'FORBIDDEN', '自改角色错误码不正确');
-
-  const roleChanges = await fetch(`${apiBase}/api/v1/admin/role-changes?limit=20`, {
-    headers: { cookie: adminSession.pair },
+  const subAdminEmail = `smoke.mod.${Date.now()}@example.test`;
+  const createSubAdmin = await fetch(`${apiBase}/api/v1/admin/accounts`, {
+    method: 'POST',
+    headers: { ...origin, cookie: adminSession.pair },
+    body: JSON.stringify({
+      email: subAdminEmail,
+      password,
+      displayName: '冒烟内容审核员',
+    }),
   });
-  assert(roleChanges.status === 200, `角色审计返回 ${roleChanges.status}`);
-  const roleChangesText = await roleChanges.text();
-  assert(roleChangesText.includes('"source":"SCRIPT"'), '授权脚本没有写入 SCRIPT 审计');
-  assert(roleChangesText.includes('"source":"API"'), '后台变更没有写入 API 审计');
-  assert(!/"email"\s*:/.test(roleChangesText), '角色审计泄露 email');
+  assert(createSubAdmin.status === 201, `创建内容审核员返回 ${createSubAdmin.status}`);
+  const subAdminBody = await createSubAdmin.json();
+  assert(subAdminBody.role === 'CONTENT_MODERATOR', '新管理员默认角色应为 CONTENT_MODERATOR');
 
-  pass('角色 R2：ADMIN 可查找用户、后台变更即时生效、自改 403、脚本与 API 审计均留痕');
+  const subAdminLogin = await fetch(`${apiBase}/api/v1/admin/auth/login`, {
+    method: 'POST',
+    headers: origin,
+    body: JSON.stringify({ email: subAdminEmail, password }),
+  });
+  assert(subAdminLogin.status === 200, `内容审核员登录返回 ${subAdminLogin.status}`);
+  const subAdminSession = adminCookieFrom(subAdminLogin);
+
+  const modAccountsForbidden = await fetch(`${apiBase}/api/v1/admin/accounts`, {
+    headers: { cookie: subAdminSession.pair },
+  });
+  assert(modAccountsForbidden.status === 403, `内容审核员访问管理员账号池应返回 403，实际 ${modAccountsForbidden.status}`);
+
+  const selfDemote = await fetch(`${apiBase}/api/v1/admin/accounts/${adminBody.id}`, {
+    method: 'PATCH',
+    headers: { ...origin, cookie: adminSession.pair },
+    body: JSON.stringify({ role: 'CONTENT_MODERATOR' }),
+  });
+  assert(selfDemote.status === 403, `自降级应返回 403，实际 ${selfDemote.status}`);
+
+  const deactivateSubAdmin = await fetch(`${apiBase}/api/v1/admin/accounts/${subAdminBody.id}`, {
+    method: 'PATCH',
+    headers: { ...origin, cookie: adminSession.pair },
+    body: JSON.stringify({ isActive: false }),
+  });
+  assert(deactivateSubAdmin.status === 200, `停用管理员返回 ${deactivateSubAdmin.status}`);
+  assert((await deactivateSubAdmin.json()).isActive === false, '停用管理员状态未生效');
+
+  pass('四重隔离与账号池：跨端凭据 401、脱敏用户检索、账号池权限与自降级 403 均通过');
 
   const decision = await fetch(
     `${apiBase}/api/v1/moderation/stories/${storyDraft.id}/decision`,
@@ -761,9 +792,19 @@ async function runHttpChecks() {
     '开启后故事开关不是 true',
   );
 
-  const invitationResponse = await fetch(`${apiBase}/api/v1/invitations`, {
+  const adminInviteBlocked = await fetch(`${apiBase}/api/v1/invitations`, {
     method: 'POST',
     headers: { ...origin, cookie: adminSession.pair },
+    body: JSON.stringify({ storyId: storyDraft.id, topic: '管理员不得发起共途' }),
+  });
+  assert(
+    adminInviteBlocked.status === 401,
+    `管理员凭据发起共途邀请应返回 401，实际 ${adminInviteBlocked.status}`,
+  );
+
+  const invitationResponse = await fetch(`${apiBase}/api/v1/invitations`, {
+    method: 'POST',
+    headers: { ...origin, cookie: roleTargetSession.pair },
     body: JSON.stringify({ storyId: storyDraft.id, topic: '冒烟共途邀请' }),
   });
   const invitationText = await invitationResponse.text();
@@ -905,7 +946,7 @@ async function runHttpChecks() {
   const normalReportQueue = await fetch(`${apiBase}/api/v1/moderation/reports`, {
     headers: { cookie: loginSession.pair },
   });
-  assert(normalReportQueue.status === 403, `普通用户举报队列返回 ${normalReportQueue.status}`);
+  assert(normalReportQueue.status === 401, `普通用户凭据访问举报队列应返回 401，实际 ${normalReportQueue.status}`);
 
   const reportQueue = await fetch(`${apiBase}/api/v1/moderation/reports`, {
     headers: { cookie: adminSession.pair },
@@ -998,10 +1039,10 @@ async function runHttpChecks() {
   const privateReportBody = await privateReport.json();
 
   const privateQueue = await fetch(`${apiBase}/api/v1/moderation/reports?status=OPEN`, {
-    headers: { cookie: moderatorSession.pair },
+    headers: { cookie: adminSession.pair },
   });
   const privateQueueText = await privateQueue.text();
-  assert(privateQueue.status === 200, `MODERATOR 举报队列返回 ${privateQueue.status}`);
+  assert(privateQueue.status === 200, `ADMIN 举报队列返回 ${privateQueue.status}`);
   assert(
     !privateQueueText.includes('这是一封冒烟测试明信片'),
     '私人举报队列泄露正文',
@@ -1016,7 +1057,7 @@ async function runHttpChecks() {
 
   const evidenceResponse = await fetch(
     `${apiBase}/api/v1/moderation/reports/${privateReportBody.id}/evidence`,
-    { headers: { cookie: moderatorSession.pair } },
+    { headers: { cookie: adminSession.pair } },
   );
   const evidenceText = await evidenceResponse.text();
   assert(evidenceResponse.status === 200, `读取证据返回 ${evidenceResponse.status}`);
@@ -1065,6 +1106,15 @@ async function runHttpChecks() {
     restrictedNoticeText.includes('POSTCARD_RESTRICTED'),
     '被举报人没有收到安全处置通知',
   );
+  // PASS3-04A 防侧信道：受限通知脱敏（SYSTEM + 随机 UUID），不含明信片 ID。
+  const restrictedNoticeBody = JSON.parse(restrictedNoticeText);
+  const restrictedItem = restrictedNoticeBody.items.find(
+    (item) => item.kind === 'POSTCARD_RESTRICTED',
+  );
+  assert(restrictedItem, '受限通知缺失');
+  assert(restrictedItem.target.type === 'SYSTEM', '受限通知目标类型必须是 SYSTEM');
+  assert(restrictedItem.target.id !== postcardId, '受限通知泄露明信片 ID');
+  assert(!restrictedNoticeText.includes(postcardId), '受限通知响应泄露明信片 ID');
   assert(
     !/"email"\s*:|"senderId"\s*:|@example\.test/.test(restrictedNoticeText),
     '安全处置通知泄露隐私字段',
@@ -1072,11 +1122,16 @@ async function runHttpChecks() {
   const reporterNotice = await fetch(`${apiBase}/api/v1/notifications?limit=20`, {
     headers: { cookie: recipientSession.pair },
   });
+  const reporterNoticeText = await reporterNotice.text();
   assert(
-    !(await reporterNotice.text()).includes('POSTCARD_RESTRICTED'),
+    !reporterNoticeText.includes('POSTCARD_RESTRICTED'),
     '举报人不应收到处置通知',
   );
-  pass('私人举报：仅收件人可举报、证据 300 字、处置后正文不可读并通知被举报人');
+  assert(
+    reporterNoticeText.includes('REPORT_RESOLVED'),
+    '举报人应收到裁决结果通知',
+  );
+  pass('私人举报：仅收件人可举报、证据 300 字、处置后正文不可读、脱敏通知发件人并回传举报人');
 
   // ---- 共途：停泊、归档与进行中列表 ----
   const passageTopic = `冒烟共途 ${Date.now()}`;
@@ -1524,7 +1579,7 @@ async function runHttpChecks() {
   });
   pass('续程：已完成→新邀请→接受→新 Passage ID，旧共途状态与主题不变');
 
-  // ---- PAS-06：信友发起新共途，复用最近一段已结束共途，不新增迁移 ----
+  // ---- PASS3-03A：有效信友直开新共途，可选承接已结束共途 ----
   const restorePenpal = await fetch(`${apiBase}/api/v1/penpals/consent`, {
     method: 'POST',
     headers: { ...origin, cookie: loginSession.pair },
@@ -1534,7 +1589,7 @@ async function runHttpChecks() {
   assert((await restorePenpal.json()).state === 'ACTIVE', '恢复后信友未回到 ACTIVE');
 
   const outsiderPenpalPassage = await fetch(
-    `${apiBase}/api/v1/penpals/${penpalAccount.id}/passage-invitations`,
+    `${apiBase}/api/v1/penpals/${penpalAccount.id}/passages`,
     {
       method: 'POST',
       headers: { ...origin, cookie: recipientSession.pair },
@@ -1543,52 +1598,37 @@ async function runHttpChecks() {
   );
   assert(
     outsiderPenpalPassage.status === 404,
-    `非信友发起新共途返回 ${outsiderPenpalPassage.status}`,
+    `非信友直开新共途返回 ${outsiderPenpalPassage.status}`,
   );
 
   const penpalPassageStart = await fetch(
-    `${apiBase}/api/v1/penpals/${penpalAccount.id}/passage-invitations`,
+    `${apiBase}/api/v1/penpals/${penpalAccount.id}/passages`,
     {
       method: 'POST',
       headers: { ...origin, cookie: loginSession.pair },
-      body: JSON.stringify({ topic: '冒烟信友新共途' }),
+      body: JSON.stringify({ topic: '冒烟信友新共途', previousPassageId: nextPassage.id }),
     },
   );
   const penpalPassageStartText = await penpalPassageStart.text();
   assert(
     penpalPassageStart.status === 201,
-    `信友发起新共途返回 ${penpalPassageStart.status}`,
+    `信友直开新共途返回 ${penpalPassageStart.status}`,
   );
   assert(
-    !/"email"\s*:|"nickname"|centroidLat|centroidLon|password|session/i.test(
+    !/"email"\s*:|centroidLat|centroidLon|password|session/i.test(
       penpalPassageStartText,
     ),
-    '信友发起新共途响应泄露隐私字段',
+    '信友直开新共途响应泄露隐私字段',
   );
-  const penpalPassageInvitation = JSON.parse(penpalPassageStartText);
-  assert(
-    Object.keys(penpalPassageInvitation).sort().join(',') === 'expiresAt,id,state',
-    '信友发起新共途响应字段不符合最小契约',
-  );
-  assert(penpalPassageInvitation.state === 'PENDING', '信友发起新共途不是 PENDING');
-
-  const acceptedPenpalPassage = await fetch(
-    `${apiBase}/api/v1/invitations/${penpalPassageInvitation.id}/accept`,
-    { method: 'POST', headers: { ...origin, cookie: penpalSession.pair } },
-  );
-  assert(
-    acceptedPenpalPassage.status === 200,
-    `接受信友新共途返回 ${acceptedPenpalPassage.status}`,
-  );
-  const penpalNewPassage = await acceptedPenpalPassage.json();
+  const penpalNewPassage = JSON.parse(penpalPassageStartText);
   assert(
     penpalNewPassage.id !== penpalPassage.id,
-    '信友发起新共途没有创建新的 Passage ID',
+    '信友直开新共途没有创建新的 Passage ID',
   );
   assert(penpalNewPassage.progressStatus === 'ACTIVE', '信友新共途不是 ACTIVE');
   assert(
-    [penpalPassage.id, nextPassage.id].includes(penpalNewPassage.previousPassage?.id),
-    '信友新共途未指向已结束共途',
+    penpalNewPassage.previousPassage?.id === nextPassage.id,
+    '信友新共途未指向承接的已结束共途',
   );
   assert(penpalNewPassage.permissions.canSend === true, '信友新共途不能发信');
 
@@ -1596,7 +1636,7 @@ async function runHttpChecks() {
     method: 'POST',
     headers: { ...origin, cookie: loginSession.pair },
   });
-  pass('信友发起新共途：ACTIVE 信友→PENDING→接受→新 Passage ID，响应无隐私字段');
+  pass('信友直开新共途：ACTIVE 信友→201 新 Passage ID，承接已结束共途，响应无隐私字段');
 
   // ---- 个人记忆：本人 CRUD、越权 404 与隐私字段 ----
   const anonymousMemories = await fetch(`${apiBase}/api/v1/memories/personal`);

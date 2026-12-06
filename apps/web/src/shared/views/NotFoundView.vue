@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { useAuthStore } from '../stores/auth';
+import { useUserAuthStore } from '../stores/user-auth';
 
-const auth = useAuthStore();
+const auth = useUserAuthStore();
 </script>
 
 <template>

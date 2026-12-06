@@ -7,7 +7,9 @@ import { useNotificationStore } from '../../../shared/stores/notifications';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
-import { notificationLabel, toFriendlyNotificationMessage } from '../messages';
+import { Button } from '../../../shared/ui/button';
+import { Badge } from '../../../shared/ui/badge';
+import { notificationLabel, notificationTargetRoute, toFriendlyNotificationMessage } from '../messages';
 
 const PAGE_SIZE = 20;
 
@@ -116,7 +118,7 @@ onMounted(() => {
     <PageHeader
       eyebrow="通知"
       title="有人想起你的时候"
-      description="这里只提醒已经抵达的信和需要你知道的账号事件。通知不会显示正文、寄件人、对方的城市或登录设备，也不会催你回复。"
+      description="这里只提醒已经抵达的信、协作中的约定和需要你知道的账号事件。通知不会显示正文、寄件人、对方的城市或登录设备，也不会催你回复。"
     />
 
     <div class="section-stack">
@@ -129,49 +131,35 @@ onMounted(() => {
 
         <div v-else-if="loadError" class="form-alert" role="alert">
           <p>{{ loadError }}</p>
-          <button class="button button-quiet" type="button" @click="load">重新读取</button>
+          <Button variant="quiet" type="button" @click="load">重新读取</Button>
         </div>
 
         <template v-else>
-          <ul v-if="items.length > 0" class="notification-list">
-            <li v-for="item in items" :key="item.id" class="record-row notification-item">
-              <div class="notification-main">
-                <p class="notification-title">
+          <ul v-if="items.length > 0" class="mt-[18px] flex flex-col gap-2.5">
+            <li v-for="item in items" :key="item.id" class="record-row">
+              <div class="min-w-0 [flex:1_1_240px]">
+                <p class="font-semibold wrap-anywhere">
                   <RouterLink
-                    v-if="item.target.type === 'POSTCARD'"
+                    v-if="notificationTargetRoute(item.target)"
                     class="delivery-link"
-                    :to="{ name: 'postcard-detail', params: { id: item.target.id } }"
-                  >
-                    {{ notificationLabel(item.kind) }}
-                  </RouterLink>
-                  <RouterLink
-                    v-else-if="item.target.type === 'STORY'"
-                    class="delivery-link"
-                    :to="{ name: 'my-stories' }"
-                  >
-                    {{ notificationLabel(item.kind) }}
-                  </RouterLink>
-                  <RouterLink
-                    v-else-if="item.target.type === 'ACCOUNT'"
-                    class="delivery-link"
-                    :to="{ name: 'settings' }"
+                    :to="notificationTargetRoute(item.target)!"
                   >
                     {{ notificationLabel(item.kind) }}
                   </RouterLink>
                   <span v-else>{{ notificationLabel(item.kind) }}</span>
                 </p>
-                <p class="notification-note">{{ formatDateTime(item.createdAt) }}</p>
+                <p class="mt-0.5 text-[13px] text-muted">{{ formatDateTime(item.createdAt) }}</p>
               </div>
-              <button
+              <Button
                 v-if="!item.dismissedAt"
-                class="button button-quiet"
+                variant="quiet"
                 type="button"
                 :disabled="pendingId === item.id"
                 @click="dismiss(item.id)"
               >
                 {{ pendingId === item.id ? '正在标记…' : '标记已处理' }}
-              </button>
-              <span v-else class="status-pill">已处理</span>
+              </Button>
+              <Badge v-else variant="pill" class="status-pill">已处理</Badge>
             </li>
           </ul>
 
@@ -185,15 +173,15 @@ onMounted(() => {
           <p v-if="notice" class="form-success" role="status">{{ notice }}</p>
           <p v-if="actionError" class="form-alert" role="alert">{{ actionError }}</p>
 
-          <div v-if="nextCursor" class="notification-more">
-            <button
-              class="button button-quiet"
+          <div v-if="nextCursor" class="mt-[18px] flex justify-center">
+            <Button
+              variant="quiet"
               type="button"
               :disabled="isLoadingMore"
               @click="loadMore"
             >
               {{ isLoadingMore ? '正在读取…' : '加载更早的通知' }}
-            </button>
+            </Button>
           </div>
           <p v-if="moreError" class="form-alert" role="alert">{{ moreError }}</p>
         </template>
@@ -201,51 +189,3 @@ onMounted(() => {
     </div>
   </div>
 </template>
-
-<style scoped>
-.notification-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 18px;
-}
-
-.notification-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 13px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-  border-radius: 0;
-}
-
-.notification-item:last-child {
-  border-bottom: 0;
-}
-
-
-.notification-main {
-  min-width: 0;
-  flex: 1 1 240px;
-}
-
-.notification-title {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.notification-note {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.notification-more {
-  display: flex;
-  justify-content: center;
-  margin-top: 18px;
-}
-</style>

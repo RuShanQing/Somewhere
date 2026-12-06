@@ -138,9 +138,24 @@ const fixtures = vi.hoisted(() => {
     volume,
     chapters,
     entries,
+    routerPush: vi.fn(),
     state: {
       query: {} as Record<string, string>,
       entries: [...entries] as Array<FixtureEntry & { withdrawn?: boolean; withdrawnAt?: string | null }>,
+      references: [] as Array<{
+        id: string;
+        spaceId: string;
+        volumeId: string;
+        chapterId: string | null;
+        postcardId: string;
+        placedAt: string;
+        placementKey: string;
+        available: boolean;
+        sentAt: string | null;
+        deliveredAt: string | null;
+        body: string | null;
+      }>,
+      pageOrder: [] as Array<{ kind: 'ENTRY' | 'POSTCARD_REF'; id: string }>,
       stage: 'OPEN',
       width: 360,
       spaceState: 'ACTIVE',
@@ -160,7 +175,7 @@ vi.mock('vue-router', async (importOriginal) => {
   return {
     ...actual,
     useRoute: () => ({ params: { id: fixtures.spaceId }, query: fixtures.state.query }),
-    useRouter: () => ({ push: vi.fn() }),
+    useRouter: () => ({ push: fixtures.routerPush }),
   };
 });
 
@@ -214,7 +229,15 @@ vi.mock('../src/shared/api/client', () => {
         ...fixtures.chapters[0],
         stage: fixtures.state.stage,
       })),
-      listNotebookEntries: vi.fn(async () => ({ items: fixtures.state.entries })),
+      listNotebookEntries: vi.fn(async () => ({
+        items: fixtures.state.entries,
+        ...(fixtures.state.references.length > 0
+          ? {
+              postcardReferences: fixtures.state.references,
+              pageOrder: fixtures.state.pageOrder,
+            }
+          : {}),
+      })),
       createNotebookEntry: vi.fn(async () => fixtures.entries[0]),
       notebookEntry: vi.fn(async () => fixtures.entries[0]),
       updateNotebookEntry: vi.fn(async () => fixtures.entries[0]),
@@ -224,6 +247,7 @@ vi.mock('../src/shared/api/client', () => {
 });
 
 import { api, ApiError } from '../src/shared/api/client';
+import entryBodySource from '../src/features/memories/components/NotebookEntryBody.vue?raw';
 import NotebookSpaceView from '../src/features/memories/views/NotebookSpaceView.vue';
 
 function mountView() {
@@ -236,6 +260,8 @@ describe('MEM2-05 · 书册阅读器（组件黑盒）', () => {
   beforeEach(() => {
     fixtures.state.query = {};
     fixtures.state.entries = [...fixtures.entries];
+    fixtures.state.references = [];
+    fixtures.state.pageOrder = [];
     fixtures.state.stage = 'OPEN';
     fixtures.state.width = 360;
     fixtures.state.spaceState = 'ACTIVE';
@@ -470,5 +496,214 @@ describe('MEM2-05 · 书册阅读器（组件黑盒）', () => {
     expect(wrapper.find('[data-seal-stamp]').exists()).toBe(true);
     expect(wrapper.find('[data-entry-composer]').exists()).toBe(false);
     expect(wrapper.findAll('[data-entry-id]')).toHaveLength(3);
+  });
+
+  it('CRAFT-R1 双页展阅带书册页眉（章题与页序），按页类区分 DIARY / NOTE / ECHO 及来源链接', async () => {
+    fixtures.state.width = 700;
+    fixtures.state.query = { chapter: fixtures.chapters[0]!.id };
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('[data-reader]').attributes('data-reader-spread')).toBe('double');
+    const head = wrapper.find('[data-reader-running-head]');
+    expect(head.exists()).toBe(true);
+    expect(head.text()).toContain('第 1 季');
+    expect(head.text()).toContain('共 3 页');
+
+    const diary = wrapper.find(`[data-entry-id="${fixtures.entries[0]!.id}"]`);
+    const note = wrapper.find(`[data-entry-id="${fixtures.entries[1]!.id}"]`);
+    const echo = wrapper.find(`[data-entry-id="${fixtures.entries[2]!.id}"]`);
+    expect(diary.attributes('data-page-kind')).toBe('DIARY');
+    expect(diary.classes()).toContain('page-diary');
+    expect(note.attributes('data-page-kind')).toBe('NOTE');
+    expect(note.classes()).toContain('page-note');
+    expect(echo.attributes('data-page-kind')).toBe('ECHO');
+    expect(echo.classes()).toContain('page-echo');
+    const sourceAnchor = echo.find(`[data-parent-entry-id="${fixtures.entries[0]!.id}"]`);
+    expect(sourceAnchor.exists()).toBe(true);
+    expect(sourceAnchor.classes()).toContain('echo-source-link');
+
+    fixtures.state.query = { entry: fixtures.entries[1]!.id };
+    const selected = mountView();
+    await flushPromises();
+    expect(selected.find('[data-reader-running-head]').text()).toContain('全册书页');
+    expect(selected.find('[data-reader-running-head]').text()).toContain('第 2 / 3 页');
+  });
+
+  it('CRAFT-R2 视图筛选保持服务端相对顺序，不改目录与 URL，空结果给平静提示与重置', async () => {
+    const refId = '66666666-6666-4666-8666-666666666666';
+    fixtures.state.references = [
+      {
+        id: refId,
+        spaceId: fixtures.spaceId,
+        volumeId: fixtures.volumeId,
+        chapterId: fixtures.chapters[0]!.id,
+        postcardId: '77777777-7777-4777-8777-777777777777',
+        placedAt: '2026-01-01T00:30:00.000Z',
+        placementKey: 'ab',
+        available: true,
+        sentAt: '2025-12-30T00:00:00.000Z',
+        deliveredAt: '2026-01-01T00:00:00.000Z',
+        body: '海风把盐留在信封上。',
+      },
+    ];
+    fixtures.state.pageOrder = [
+      { kind: 'ENTRY', id: fixtures.entries[0]!.id },
+      { kind: 'POSTCARD_REF', id: refId },
+      { kind: 'ENTRY', id: fixtures.entries[1]!.id },
+      { kind: 'ENTRY', id: fixtures.entries[2]!.id },
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+
+    const filterGroup = wrapper.find('[data-reader-filters]');
+    expect(filterGroup.exists()).toBe(true);
+    expect(filterGroup.findAll('button').map((btn) => btn.text())).toEqual([
+      '全部',
+      '日记',
+      '留笺与回音',
+      '珍藏信件',
+    ]);
+    expect(wrapper.findAll('[data-reader-page]').map((n) => n.attributes('data-entry-id'))).toEqual([
+      fixtures.entries[0]!.id,
+      refId,
+      fixtures.entries[1]!.id,
+      fixtures.entries[2]!.id,
+    ]);
+
+    await wrapper.get('[data-reader-filter="NOTE_ECHO"]').trigger('click');
+    expect(wrapper.get('[data-reader-filter="NOTE_ECHO"]').attributes('aria-pressed')).toBe('true');
+    expect(wrapper.findAll('[data-reader-page]').map((n) => n.attributes('data-entry-id'))).toEqual([
+      fixtures.entries[1]!.id,
+      fixtures.entries[2]!.id,
+    ]);
+    expect(wrapper.findAll('[data-reader-toc-entry]')).toHaveLength(3);
+    expect(fixtures.routerPush).not.toHaveBeenCalled();
+
+    await wrapper.get('[data-reader-filter="DIARY"]').trigger('click');
+    expect(wrapper.findAll('[data-reader-page]').map((n) => n.attributes('data-entry-id'))).toEqual([
+      fixtures.entries[0]!.id,
+    ]);
+
+    await wrapper.get('[data-reader-filter="REF"]').trigger('click');
+    const refPages = wrapper.findAll('[data-reader-page]');
+    expect(refPages).toHaveLength(1);
+    expect(refPages[0]!.attributes('data-postcard-ref')).toBe(refId);
+    expect(refPages[0]!.attributes('data-page-kind')).toBe('POSTCARD_REF');
+
+    // 无珍藏信件时筛选空态：保持 ready、给平静空态说明与重置按钮。
+    fixtures.state.references = [];
+    fixtures.state.pageOrder = [];
+    const noRef = mountView();
+    await flushPromises();
+    await noRef.get('[data-reader-filter="REF"]').trigger('click');
+    expect(noRef.find('[data-reader]').attributes('data-reader-state')).toBe('ready');
+    expect(noRef.find('[data-reader-filter-empty]').exists()).toBe(true);
+    expect(noRef.findAll('[data-reader-page]')).toHaveLength(0);
+
+    await noRef.get('[data-reader-filter-reset]').trigger('click');
+    expect(noRef.find('[data-reader-filter-empty]').exists()).toBe(false);
+    expect(noRef.findAll('[data-reader-page]')).toHaveLength(3);
+  });
+
+  it('CRAFT-R3 eventDate 以档案签展示且不改排序；对方已撤回页绝不显示日期', async () => {
+    fixtures.state.entries = [
+      { ...fixtures.entries[0]!, eventDate: '2026-08-19T00:00:00.000Z' },
+      { ...fixtures.entries[1]!, eventDate: '2026-01-03T00:00:00.000Z' },
+      { ...fixtures.entries[2]!, eventDate: null },
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.findAll('[data-entry-id]').map((item) => item.attributes('data-entry-id'))).toEqual(
+      fixtures.entries.map((item) => item.id),
+    );
+    const firstDate = wrapper.find(`[data-entry-id="${fixtures.entries[0]!.id}"] [data-entry-event-date]`);
+    const secondDate = wrapper.find(`[data-entry-id="${fixtures.entries[1]!.id}"] [data-entry-event-date]`);
+    expect(firstDate.exists()).toBe(true);
+    expect(firstDate.element.tagName).toBe('TIME');
+    expect(firstDate.text()).toContain('2026.08.19');
+    expect(secondDate.text()).toContain('2026.01.03');
+    expect(
+      wrapper.find(`[data-entry-id="${fixtures.entries[2]!.id}"] [data-entry-event-date]`).exists(),
+    ).toBe(false);
+
+    // 即使后端/夹具意外带有 eventDate，对方已撤回页也绝不展示日期。
+    fixtures.state.entries = [
+      { ...fixtures.entries[0]!, isMine: true, withdrawn: true, eventDate: '2026-08-19T00:00:00.000Z' },
+      {
+        ...fixtures.entries[1]!,
+        isMine: false,
+        withdrawn: true,
+        title: '',
+        body: '',
+        content: { schemaVersion: 1, type: 'doc', content: [] },
+        eventDate: '2026-01-03T00:00:00.000Z',
+      },
+    ];
+    const withdrawn = mountView();
+    await flushPromises();
+    const otherArticle = withdrawn.find(`[data-entry-id="${fixtures.entries[1]!.id}"]`);
+    expect(otherArticle.find('[data-entry-event-date]').exists()).toBe(false);
+    expect(otherArticle.text()).not.toContain('2026.01.03');
+    const mineArticle = withdrawn.find(`[data-entry-id="${fixtures.entries[0]!.id}"]`);
+    expect(mineArticle.find('[data-entry-event-date]').text()).toContain('2026.08.19');
+  });
+
+  it('CRAFT-R4 正文支持文学引用块渲染并达到 15.5px / 1.9 / 62ch 排版规范', async () => {
+    fixtures.state.entries = [
+      {
+        ...fixtures.entries[0]!,
+        content: {
+          schemaVersion: 1,
+          type: 'doc',
+          content: [
+            {
+              type: 'blockquote',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: '把风声夹进信纸。' }] }],
+            },
+          ],
+        },
+      },
+    ];
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('[data-entry-body] blockquote').text()).toBe('把风声夹进信纸。');
+    expect(entryBodySource).toContain('15.5px');
+    expect(entryBodySource).toMatch(/line-height:\s*1\.9/);
+    expect(entryBodySource).toContain('62ch');
+    expect(entryBodySource).toContain('var(--post-gold)');
+    expect(entryBodySource).toContain('var(--font-kai)');
+  });
+
+  it('O07-R1 打印留存按钮在空册禁用、有页时打开预览对话框并在 Escape 关闭后恢复焦点', async () => {
+    fixtures.state.entries = [];
+    const empty = mountView();
+    await flushPromises();
+    const emptyBtn = empty.find('[data-reader-print-open]');
+    expect(emptyBtn.exists()).toBe(true);
+    expect(emptyBtn.attributes('disabled')).toBeDefined();
+
+    fixtures.state.entries = [...fixtures.entries];
+    const wrapper = mount(NotebookSpaceView, {
+      attachTo: document.body,
+      global: { stubs: { RouterLink: true, MemoryEditor: true } },
+    });
+    await flushPromises();
+
+    const openBtn = wrapper.get('[data-reader-print-open]');
+    expect(openBtn.attributes('disabled')).toBeUndefined();
+    await openBtn.trigger('click');
+
+    const dialog = wrapper.find('[data-print-sheet]');
+    expect(dialog.exists()).toBe(true);
+    expect(dialog.attributes('role')).toBe('dialog');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await flushPromises();
+    expect(wrapper.find('[data-print-sheet]').exists()).toBe(false);
+    expect(document.activeElement).toBe(openBtn.element);
+    wrapper.unmount();
   });
 });

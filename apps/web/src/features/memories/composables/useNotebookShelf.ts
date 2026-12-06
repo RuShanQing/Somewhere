@@ -6,6 +6,7 @@ import {
   type AnnualVolumeDetail,
   type NotebookChapter,
   type NotebookShelf,
+  type UpdateAnnualVolumeBindingInput,
 } from '../../../shared/api/client';
 import { toFriendlySharedSpaceMessage } from '../messages';
 
@@ -58,12 +59,48 @@ export function useNotebookShelf(spaceId: string) {
     volume.value = await api.notebookVolume(spaceId, volumeId);
   }
 
-  /** 合册确认 / 写入被拒后只刷新当前这本，不把用户切回当年。 */
+  function applyVolume(updated: AnnualVolumeDetail): void {
+    volume.value = updated;
+    if (shelf.value) {
+      shelf.value = {
+        ...shelf.value,
+        items: shelf.value.items.map((item) =>
+          item.id === updated.id
+            ? {
+                ...item,
+                stage: updated.stage,
+                cover: updated.cover,
+                stats: updated.stats,
+                bindingRevision: updated.bindingRevision,
+              }
+            : item,
+        ),
+      };
+    }
+    if (chapter.value) {
+      const refreshed = updated.chapters.find((c) => c.id === chapter.value?.id);
+      if (refreshed) chapter.value = refreshed;
+    }
+  }
+
+  /** 合册确认 / 装帧冲突后只刷新当前这本并同步书架摘要，不把用户切回当年。 */
   async function reloadVolume(): Promise<void> {
     if (!volume.value) {
       return;
     }
-    volume.value = await api.notebookVolume(spaceId, volume.value.id);
+    applyVolume(await api.notebookVolume(spaceId, volume.value.id));
+  }
+
+  /** O-06：保存装帧定制后同步当前详情、书架摘要与已打开章节标题。 */
+  async function updateBinding(
+    input: UpdateAnnualVolumeBindingInput,
+  ): Promise<AnnualVolumeDetail | null> {
+    if (!volume.value) {
+      return null;
+    }
+    const updated = await api.updateVolumeBinding(spaceId, volume.value.id, input);
+    applyVolume(updated);
+    return updated;
   }
 
   /** 当前年份还没有书册时，显式开启当年一本；并发 409 重新读取。 */
@@ -119,6 +156,7 @@ export function useNotebookShelf(spaceId: string) {
     load,
     openVolume,
     reloadVolume,
+    updateBinding,
     createCurrentVolume,
     openChapter,
   };

@@ -1,5 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { UserRepository, type PublicUserRecord } from './repositories/user.repository';
+import {
+  UserRepository,
+  type AdminDirectoryCursor,
+  type AdminDirectoryQuery,
+  type AdminDirectoryRow,
+  type PublicUserRecord,
+} from './repositories/user.repository';
+
+export type {
+  AdminDirectoryCursor,
+  AdminDirectoryQuery,
+  AdminDirectoryRow,
+} from './repositories/user.repository';
 
 /**
  * 账号级读写的公开入口：其他模块通过它读取公开昵称或修改昵称，
@@ -19,6 +31,15 @@ export class AccountService {
 
   async findPublicByEmails(emails: string[]): Promise<PublicUserRecord[]> {
     return this.users.findPublicByEmails(emails);
+  }
+
+  /** 后台脱敏检索入口：白名单字段，不含邮箱与私人内容。 */
+  async listForAdmin(params: {
+    query: AdminDirectoryQuery;
+    cursor: AdminDirectoryCursor | null;
+    limit: number;
+  }): Promise<AdminDirectoryRow[]> {
+    return this.users.listForAdmin(params);
   }
 
   /** 仅供内部匹配引擎判定 14 天活跃窗口使用，绝不返回至任何 HTTP 响应。 */

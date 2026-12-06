@@ -19,6 +19,16 @@ Web 优先的慢社交产品：按城市距离延迟抵达的明信片、已审�
 
 前置：Node ≥ 22.12、pnpm 12.15.0、PostgreSQL 17、本机 Chrome（Playwright 用 `channel: chrome`）。媒体上传另需系统 `ffmpeg` / `ffprobe`。
 
+一键本地启动（自动补齐 `.env` 模板、校验 / 拉起本机 PostgreSQL、执行建库 / 迁移 / 种子，并同时托管 API、Web 与投递 Worker，`Ctrl+C` 统一退出）：
+
+```bash
+pnpm dev:quick
+# 仅做环境与端口预检：pnpm dev:quick -- --check-only
+# 常用参数：--no-worker / --no-seed / --no-db / --open / --api-port 4319 / --web-port 5291
+```
+
+如需分步手动执行：
+
 ```bash
 pnpm install --frozen-lockfile
 cp apps/api/.env.example apps/api/.env
@@ -90,9 +100,9 @@ pnpm test:visual       # 视觉基线（手动，9 个用例 / 12 张图，只�
 - 前端不使用 `localStorage` / `sessionStorage` 保存会话或正文（架构检查强制）。
 - `deliverAt` / `sentAt` / 城市快照全部由服务端生成，客户端时间字段由 DTO 白名单拒绝；`IN_TRANSIT` 的列表、档案、收件箱与详情都不向收件人返回正文；`RESTRICTED` 双方都读不到正文。
 - 每账号滚动 24 小时最多成功寄出 10 张；收件人不开放用户搜索。
-- 角色单枚举 + 权限蕴含：`USER | MODERATOR | ADMIN`；`MODERATOR`（含 `ADMIN`）审核故事与举报，`ADMIN` 另管用户与角色；两者都不能读私人内容或他人邮箱；变更写入 `role_changes` 审计。
+- 前后台四重物理隔离：C 端 `users` 无角色，管理员在独立 `admins` 池（`SUPER_ADMIN | CONTENT_MODERATOR`），独立 JWT Secret 与 Cookie（`user_token` / `admin_token`）互斥；管理员审核故事、处理举报，账号池仅 `SUPER_ADMIN` 可维护，但不能读私人内容或他人邮箱；账号变更写入 `admin_account_audit_logs` 审计。管理员初始化：`pnpm --filter @somewhere/api admin:init`（非生产）。
 - 私人明信片举报由收件人发起，冻结 300 字证据快照（30 天时效、读取只追加审计），裁决可写入 `RESTRICT_POSTCARD`；工作人员不能处理自己参与的内容。
-- 站内通知只指向 ID，不含正文、昵称、城市或寄件人；点击仍走 `GET /postcards/:id` 原有权限。
+- 站内通知（12 类中性事件）只存枚举与最小资源索引，不含正文、昵称、城市或寄件人；跳转后仍走各资源原有权限。`POSTCARD_RESTRICTED` 经服务端随机延迟窗口（缺省 30 分钟～6 小时）脱敏派发：`SYSTEM` 目标 + 随机 UUID，不含信件 ID / 送达时间 / 收件人标识；未到 `deliverAfter` 的通知对列表 / 未读数 / dismiss 完全不可见。
 - 共同手帐与私人手记是私人内容：书册没有公开链接、分享或导出，服务端按书房成员 / 作者逐请求鉴权。
 
 错误响应统一 `{ "code", "message", "requestId" }`；错误码与 HTTP 语义见 `apps/api/src/common/`。

@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -17,12 +18,14 @@ import {
   ApiResponse,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import { AnnualVolumeService } from './annual-volume.service';
+import { UpdateAnnualVolumeBindingDto } from './dto/annual-volume-binding.dto';
 import {
   AnnualVolumeDetailDto,
   AnnualVolumeDto,
@@ -37,7 +40,7 @@ const uuidPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
 @ApiTags('notebooks')
 @ApiCookieAuth()
 @Controller('memories/notebooks/spaces/:spaceId/volumes')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class NotebookVolumesController {
   constructor(
     private readonly volumes: AnnualVolumeService,
@@ -89,6 +92,30 @@ export class NotebookVolumesController {
     @Param('volumeId', uuidPipe) volumeId: string,
   ): Promise<AnnualVolumeDetailDto> {
     return this.volumes.detail(user, spaceId, volumeId);
+  }
+
+  @Patch(':volumeId/binding')
+  @ApiOperation({
+    summary: '更新年册装帧与章名',
+    description:
+      'O-06：OPEN / GRACE 未合册且书房未结束时，任一书房成员可定制封面预设、书名、题词与季度章名；LOCKED / SEALED / ENDED 返回 409。整理期修改会改变 manifestHash，使既有确认自动失效。',
+  })
+  @ApiOkResponse({ type: AnnualVolumeDetailDto })
+  @ApiResponse({
+    status: 409,
+    description: '年册已冻结 / 已合册、书房已结束或装帧版本冲突',
+    type: ErrorResponseDto,
+  })
+  @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  updateBinding(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('spaceId', uuidPipe) spaceId: string,
+    @Param('volumeId', uuidPipe) volumeId: string,
+    @Body() dto: UpdateAnnualVolumeBindingDto,
+  ): Promise<AnnualVolumeDetailDto> {
+    return this.volumes.updateBinding(user, spaceId, volumeId, dto);
   }
 
   @Post(':volumeId/seal-confirmations')

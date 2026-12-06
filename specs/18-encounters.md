@@ -2,7 +2,9 @@
 
 **优先级：P1** · 归属：ProfileModule / EncounterModule / PassageModule / Web 设置与发现
 
-> 实现状态（2026-11-13）：任务 A「定制头像」与任务 B「相遇推荐与偏好」均已实现并验收；推荐卡复用 `UserAvatar` 组件与确定性默认头像。设计决策见 `docs/adr/0001-encounter-recommendation-deterministic-daily.md`、`docs/adr/0002-programmatic-svg-avatar.md`，术语见 `GLOSSARY.md`；代码见 `apps/api/src/modules/{profile,encounter}/`、`apps/web/src/features/{settings,discover}/`、`apps/web/src/shared/ui/UserAvatar.vue`。
+> 实现状态（2026-12-04 更新）：任务 A「定制头像」与任务 B「初版相遇推荐与偏好」均已实现；推荐卡复用 `UserAvatar` 组件与确定性默认头像。相遇 2.0 中「名片冷启动 + 两阶段匹配引擎」（OL-01）已落地。
+>
+> **废弃收口（roles-p0）**：「公开信（Open Letter）与受控主动探索」路线（原 OL-02 / OL-03）**已废弃，不再实施**，由 `docs/roles_dev_spec.md` [`U-07`](../docs/roles_dev_spec.md)（统一 `pgvector` 日级快照语义推荐）与 `G-02`（受限交互登录引导与统一降级）取代；[ADR-0014](../docs/adr/0014-open-letters-and-ranked-discovery.md) 已标记废弃，决策见 [ADR-0016](../docs/adr/0016-unified-pgvector-and-privacy-boundary.md)。见下方 `ENC-14` 各节废弃标注。代码见 `apps/api/src/modules/{profile,encounter}/`、`apps/web/src/features/{settings,discover}/`、`apps/web/src/shared/ui/UserAvatar.vue`。
 
 ## ENC-01 问题与目标
 
@@ -226,3 +228,60 @@
 - 主体色：黑/白/灰阶 + 深灰轮廓（固定）。
 - 点缀色板：橙 / 电光蓝 / 柠檬黄 / 无（用于配饰、上衣、背景几何形）。
 - 部件 ID 与色板索引由 `GET /avatar/catalog` 单一事实源提供；只增不删。
+
+## ENC-14 相遇 2.0：公开信（Open Letter）、受控主动探索与两阶段匹配（部分落地，公开信与主动探索已废弃）
+
+> 2026-11-30 批准，原按 `tasks/open-letters/` 分三张票据实施；架构决策见 [ADR-0014](../docs/adr/0014-open-letters-and-ranked-discovery.md)（**已废弃**）。
+>
+> **roles-p0 收口（2026-12-04）**：14.1 / 14.2（名片冷启动、两阶段匹配引擎）已随 OL-01 落地，保留为当前代码事实；其中软排序将按 `docs/roles_dev_spec.md` `U-07` 改造为统一 `pgvector` 日级快照排序（见 [ADR-0016](../docs/adr/0016-unified-pgvector-and-privacy-boundary.md)）。**14.3 公开信与 14.4 受控主动探索已废弃，不再实施**，相遇主入口由 `U-07` 每日相遇语义推荐承接，访客受限交互与失效降级由 `G-02` 承接。下文 14.3～14.5 保留为历史规划快照，不代表待实施能力。
+
+### 14.1 名片化冷启动与偏好扩展（OL-01）
+
+- 保留程序化几何 SVG 头像（无真人照片上传）；`profiles` 落库可空 `bio`（≤300 字符）；`topicTags` 上限由 5 放宽至 **8**（词表仍复用附录 A，引导选 3–8 个）；`encounter_preferences` 新增 `excludedTopicTags`（白名单词表，上限 10）。
+- 注册成功后进入一次性可跳过的 `/onboarding` 名片冷启动引导（城市 + 个人简介 + 3–8 个兴趣标签 + 开启相遇参与）。
+- `users` 新增内部字段 `last_active_at`（会话鉴权时按 ≥15 分钟节流更新），**绝不返回至任何非本人或公开接口**。
+
+### 14.2 两阶段推荐匹配引擎（OL-01，已落地）
+
+供「公开信定向池」与「受控主动探索」共享（历史表述；两者已废弃），领域逻辑为纯函数。引擎已随 OL-01 落地；软排序将按 `docs/roles_dev_spec.md` `U-07` 改造为统一 `pgvector` 日级快照排序（硬过滤谓词保留，见 [ADR-0016](../docs/adr/0016-unified-pgvector-and-privacy-boundary.md)）：
+
+1. **硬过滤（Filter）**：排除本人、未参与（`participate = false`）、非 `OPEN`、无城市、双向性别/年龄段范围不符、双向排除城市、**双向排除标签（`excludedTopicTags`）**、语言无交集、双向封锁、已有 `ACTIVE` 共途或待回应邀请、30 天定向拒绝冷却，以及**超过 14 天未活跃（`last_active_at < now - 14d`）**。
+2. **软排序（Rank，仅服务端内部）**：
+   - 兴趣重合度（最高权重 `0.55`，Jaccard 相似度 + 标签交集）；
+   - 回复健康度（`0.30`，由 `PostcardReader.listReplyHealthMetrics` 聚合匿名比率，历史收信 `< 3` 时给贝叶斯中性先验 `0.5` 防新号沉底）；
+   - 活跃度时间衰减（`0.15`，按 `last_active_at` 距今时长衰减）；
+   - 确定性防过载轻扰动（基于 `hash(viewerId:dateKey:targetId)`，避免少数高回复率账号被全站刷爆）。
+3. **隐私底线**：任何对外响应均不返回 `last_active_at`、在线状态、回复率数字、排序分、`gender` 或 `ageBand`。
+
+### 14.3 公开信（Open Letter，OL-02 / OL-03）【已废弃，不再实施】
+
+> **废弃（roles-p0，2026-12-04）**：公开信路线由 `docs/roles_dev_spec.md` `U-07`（统一 `pgvector` 日级快照每日相遇语义推荐）与 `G-02`（受限交互登录引导与内容失效统一降级）取代；不建 `OpenLetterModule`、`open_letters` 等表与 `OPEN_LETTER` 举报枚举。以下为历史规划快照。
+
+- **定位与发布**：取代旧版「每日 3 张人物卡 + `ENCOUNTER` 纯主题邀请」成为相遇主入口。发布时不指定收件人、不走 `IN_TRANSIT` 邮路、不创建邀请，进入定向匹配池：
+  - 正文 `30–500` Unicode 字符（短近况 + 具体想聊的话题或提问）；必选 `1–3` 个词表标签与 `1` 门语言（BCP 47）；可选建程类型 `ONE_OFF`（默认）或 `ONGOING`。
+  - 默认有效期 `7 天`（到期自动停止分发，Worker 定期标记 `EXPIRED`）；回复上限 `1–5` 人（默认 `5`）；单账号同时活跃挂出上限 `2` 封；支持随时撤回（`WITHDRAWN`）。
+- **审核与安全（对齐 SAFETY-02）**：发布时执行**可审计确定性规则预审**（长度、外链/URL/邮箱/手机号/社交账号、低质重复拦截，写入 `open_letter_audit_logs`），通过即 `ACTIVE` 入池；同步接入 [12-safety-and-moderation.md](12-safety-and-moderation.md) 公开信举报（`OPEN_LETTER`）与 `ADMIN` 下架（`REMOVE_OPEN_LETTER`）。
+- **展示与回信建程**：
+  - 发现页以精简「信纸卡片」定向推送：仅展示 `UserAvatar`、昵称、城市/国家地区、匹配标签与正文开头预览；点击卡片阅读完整正文（支持举报）。
+  - 读者读完主动点击「回信」（`POST /api/v1/open-letters/:id/reply`），通过首信质量护栏后，在事务内行锁扣减 1 个回复名额（满额转 `FULL`）、调用 `PassageService.createDirectForPair` 建立 `ACTIVE` 共途（主题取公开信首句摘要 ≤80 字、类型按公开信设定）并通过 `PostcardEscrowService` 将回信按双方城市距离投入 `IN_TRANSIT` 邮路（送达前作者不可见正文）；撤回或下架不影响已在途回信。
+
+### 14.4 双轨并存：受控主动探索与首信质量护栏（OL-03）【已废弃，不再实施】
+
+> **废弃（roles-p0，2026-12-04）**：受控主动探索（`GET /api/v1/encounters/explore`）随公开信路线一并废弃，由 `docs/roles_dev_spec.md` `U-07` 与 `G-02` 取代；首信质量护栏未实现、不纳入新基线，若未来需要须另立规范。以下为历史规划快照。
+
+- **受控主动探索（`GET /api/v1/encounters/explore`）**：保留双轨发现中的「人找人」入口，仅展示 14 天内活跃且 `participate = true ∧ receptionMode = OPEN` 的双向兼容用户，支持白名单筛选（`hasBio` / `topicTags` / `languages`）与受控分页配额，**严格禁止昵称与邮箱关键词搜索**。从主动探索发起联系仍走共途邀请（`POST /api/v1/encounters/invitations`，支持 `topic + kind + 可选托管首信`，复核目标位于受控可触达集合内，尊重被动方接受权）。
+- **首信质量护栏**：对所有陌生人首信（公开信回信、主动探索首信、城市故事托管首信）强制去空白有效字数 ≥ `30` Unicode 字符，过滤「你好 / 交个朋友」类纯寒暄低质套话（前端提供可点击插入的破冰问题模板 + 实时字数提示，服务端纯函数硬拦截 422），并纳入陌生人 24h 防群发限频（合计最多 5 次，其中非公开信邀请仍沿用 2 次/24h）；不限制已有信友与共途内后续正常回信。
+
+### 14.5 API 规划（OL-01～03）【公开信与主动探索端点已废弃】
+
+> 下表 `/api/v1/open-letters*` 与 `/api/v1/encounters/explore` 端点**已废弃，不再实施**（roles-p0，由 `docs/roles_dev_spec.md` `U-07` / `G-02` 取代）；保留为历史规划快照。
+
+| Method | Path | 权限 | 说明 |
+|---|---|---|---|
+| POST | `/api/v1/open-letters` | 登录 | 发布公开信（可审计规则预审即时入池） |
+| GET | `/api/v1/open-letters/mine` | 本人 | 我发布与历史公开信 |
+| POST | `/api/v1/open-letters/:id/withdraw` | 作者 | 主动撤回公开信 |
+| GET | `/api/v1/open-letters/feed?topic=&language=&hasBio=` | 登录 | 定向匹配公开信信纸卡片列表 |
+| GET | `/api/v1/open-letters/:id` | 匹配可读/作者 | 公开信全文详情 |
+| POST | `/api/v1/open-letters/:id/reply` | 匹配可读 | 回信直建共途并投入 `IN_TRANSIT` 邮路 |
+| GET | `/api/v1/encounters/explore?hasBio=&topic=&language=&cursor=&limit=` | 登录 | 受控主动探索人找人筛选列表 |

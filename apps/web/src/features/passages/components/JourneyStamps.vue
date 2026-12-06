@@ -7,8 +7,10 @@ const props = withDefaults(
     progress: DeliveryProgress;
     /** 详情页展示文字状态；卡片只留两枚邮戳。 */
     showText?: boolean;
+    /** ONGOING 且展示文字时附注双方客观已抵达封数；不构成打卡或亲密度指标。 */
+    kind?: 'ONE_OFF' | 'ONGOING';
   }>(),
-  { showText: false },
+  { showText: false, kind: undefined },
 );
 
 const STATE_LABELS: Record<DeliveryDirectionState, string> = {
@@ -25,6 +27,7 @@ const directions = computed(() => [
     short: '我',
     state: props.progress.selfState as DeliveryDirectionState,
     label: STATE_LABELS[props.progress.selfState as DeliveryDirectionState],
+    deliveredCount: props.progress.selfDeliveredCount,
   },
   {
     key: 'counterpart',
@@ -32,6 +35,7 @@ const directions = computed(() => [
     short: '对方',
     state: props.progress.counterpartState as DeliveryDirectionState,
     label: STATE_LABELS[props.progress.counterpartState as DeliveryDirectionState],
+    deliveredCount: props.progress.counterpartDeliveredCount,
   },
 ]);
 </script>
@@ -52,6 +56,7 @@ const directions = computed(() => [
       </svg>
       <span v-if="showText" class="journey-stamp-text">
         {{ direction.actor }} · {{ direction.label }}
+        <template v-if="kind === 'ONGOING'">· 已抵达 {{ direction.deliveredCount }} 封</template>
       </span>
       <span v-else class="journey-stamp-short" aria-hidden="true">{{ direction.short }}</span>
     </li>

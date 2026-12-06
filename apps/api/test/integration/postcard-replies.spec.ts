@@ -300,7 +300,7 @@ describe('POSTCARD-REPLY · 共途回信与引用（真实 PostgreSQL）', () =>
     expect(await prisma.postcardDraft.count({ where: { ownerId: b.id } })).toBe(1);
   });
 
-  it('AC-02 停泊与封锁分别返回 409 与 403', async () => {
+  it('AC-02 停泊与被对方封锁均返回 409；本人主动封锁回信仍 403（U-12）', async () => {
     const { a, b, passageId } = await pairWithPassage();
     const sent = await sendPassageCard(a, passageId, '先别回。');
     await deliver(sent.postcardId);
@@ -328,12 +328,31 @@ describe('POSTCARD-REPLY · 共途回信与引用（真实 PostgreSQL）', () =>
       .send({ userId: b.id })
       .expect(200);
 
+    // b 是被封锁方：提示与对方主动停泊完全一致，不暴露 CONTACT_BLOCKED。
     const blocked = await server()
       .post('/api/v1/postcards/drafts')
       .set('Cookie', b.cookie)
       .send({ body: '封锁后回信。', replyToPostcardId: sent.postcardId })
+      .expect(409);
+    expect((blocked.body as ApiErrorBody).code).toBe('PASSAGE_STATE_CONFLICT');
+    expect((blocked.body as ApiErrorBody).message).toBe((paused.body as ApiErrorBody).message);
+
+    // 本人主动封锁对方时仍返回 403 CONTACT_BLOCKED。
+    await server()
+      .delete(`/api/v1/safety/blocks/${b.id}`)
+      .set('Cookie', a.cookie)
+      .expect(204);
+    await server()
+      .post('/api/v1/safety/blocks')
+      .set('Cookie', b.cookie)
+      .send({ userId: a.id })
+      .expect(200);
+    const selfBlocked = await server()
+      .post('/api/v1/postcards/drafts')
+      .set('Cookie', b.cookie)
+      .send({ body: '本人封锁后回信。', replyToPostcardId: sent.postcardId })
       .expect(403);
-    expect((blocked.body as ApiErrorBody).code).toBe('CONTACT_BLOCKED');
+    expect((selfBlocked.body as ApiErrorBody).code).toBe('CONTACT_BLOCKED');
   });
 
   it('AC-03 发送后落库 reply_to_postcard_id，且送达前收件人读不到正文', async () => {

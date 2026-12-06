@@ -19,6 +19,17 @@ interface Account {
   cookie: string;
 }
 
+interface JourneyExchangeBody {
+  direction: 'SENT' | 'RECEIVED';
+  status: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+  sentAt: string;
+  deliveredAt: string | null;
+  canOpen: boolean;
+  postcardId: string;
+  canReply: boolean;
+  hasReply: boolean;
+}
+
 interface JourneyBody {
   passageId: string;
   kind: 'ONE_OFF' | 'ONGOING';
@@ -27,8 +38,11 @@ interface JourneyBody {
     selfState: 'NONE' | 'IN_TRANSIT' | 'DELIVERED' | 'UNAVAILABLE';
     counterpartState: 'NONE' | 'IN_TRANSIT' | 'DELIVERED' | 'UNAVAILABLE';
     bilateralDelivered: boolean;
+    selfDeliveredCount: number;
+    counterpartDeliveredCount: number;
     asOf: string;
   };
+  exchanges?: JourneyExchangeBody[];
   keepsake?: {
     theme: string;
     completedAt: string;
@@ -204,7 +218,7 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
     expect(peerView.deliveryProgress.counterpartState).toBe('DELIVERED');
   });
 
-  it('一方多封送达不折算成双方各一封；在途只显示在途', async () => {
+  it('一方多封送达不折算成双方各一封；对方在途对收件人保持尚未寄出（PASS3-04B）', async () => {
     const viewer = await register('multi');
     const other = await register('multi-peer');
     const { id } = await seedPassage(app, {
@@ -217,8 +231,16 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
 
     const body = await journey(viewer, id);
     expect(body.deliveryProgress.selfState).toBe('DELIVERED');
-    expect(body.deliveryProgress.counterpartState).toBe('IN_TRANSIT');
+    expect(body.deliveryProgress.counterpartState).toBe('NONE');
     expect(body.deliveryProgress.bilateralDelivered).toBe(false);
+    expect(body.deliveryProgress.selfDeliveredCount).toBe(2);
+    expect(body.deliveryProgress.counterpartDeliveredCount).toBe(0);
+
+    // 寄件人自己仍能看到在途进度。
+    const senderView = await journey(other, id);
+    expect(senderView.deliveryProgress.selfState).toBe('IN_TRANSIT');
+    expect(senderView.deliveryProgress.counterpartState).toBe('DELIVERED');
+    expect(senderView.deliveryProgress.counterpartDeliveredCount).toBe(2);
   });
 
   it('受限信件不计入已抵达，该方向呈暂时无法确认', async () => {
@@ -245,6 +267,7 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
       participants: [{ userId: viewer.id }, { userId: other.id }],
     });
     await seedPostcard({ senderId: viewer.id, receiverId: other.id, passageId: id, status: 'DELIVERED' });
+    await seedPostcard({ senderId: viewer.id, receiverId: other.id, passageId: id, status: 'DELIVERED' });
     await seedPostcard({ senderId: other.id, receiverId: viewer.id, passageId: id, status: 'DELIVERED' });
 
     await app.get(PostcardDeliveryService).deliverDue(10);
@@ -252,6 +275,9 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
     const body = await journey(viewer, id);
     expect(body.deliveryProgress.bilateralDelivered).toBe(true);
     expect(body.progressStatus).toBe('ACTIVE');
+    // ONGOING 双邮戳客观计数：只数已抵达，不折算方向。
+    expect(body.deliveryProgress.selfDeliveredCount).toBe(2);
+    expect(body.deliveryProgress.counterpartDeliveredCount).toBe(1);
   });
 
   it('响应不含正文；批量接口只返回本人参与的共途', async () => {
@@ -279,6 +305,7 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
       .expect(200);
     expect(JSON.stringify(single.body)).not.toContain('双邮戳测试正文');
     expect(JSON.stringify(single.body)).not.toContain('"body"');
+    expect((single.body as JourneyBody).exchanges).toHaveLength(1);
 
     const batch = await server()
       .get(`/api/v1/journeys?passageIds=${mine.id},${theirs.id}`)
@@ -287,6 +314,94 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
     const items = (batch.body as JourneyListBody).items;
     expect(items).toHaveLength(1);
     expect(items[0]?.passageId).toBe(mine.id);
+    // 批量接口不返回 exchanges（防 N+1），但客观抵达计数仍在。
+    expect(items[0]?.exchanges).toBeUndefined();
+    expect(items[0]?.deliveryProgress.selfDeliveredCount).toBe(1);
+    expect(items[0]?.deliveryProgress.counterpartDeliveredCount).toBe(0);
+  });
+
+  it('PASS3-04B exchanges 对收件人整条隐匿对方在途信件（含托管首信形态），不返回占位行', async () => {
+    const viewer = await register('ex-iso');
+    const peer = await register('ex-iso-peer');
+    const { id } = await seedPassage(app, {
+      topic: '往来的隔离',
+      kind: 'ONGOING',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    const mine = await seedPostcard({ senderId: viewer.id, receiverId: peer.id, passageId: id, status: 'DELIVERED' });
+    // 托管首信接受后与普通在途信在数据层同构：IN_TRANSIT 且未送达。
+    const peerTransit = await seedPostcard({ senderId: peer.id, receiverId: viewer.id, passageId: id, status: 'IN_TRANSIT' });
+
+    const viewerBody = await journey(viewer, id);
+    const exchanges = viewerBody.exchanges ?? [];
+    expect(exchanges.map((item) => item.postcardId)).toEqual([mine]);
+    expect(JSON.stringify(viewerBody)).not.toContain(peerTransit);
+    expect(exchanges.every((item) => item.postcardId !== null)).toBe(true);
+    expect(exchanges[0]?.direction).toBe('SENT');
+
+    // 寄件人自己看得到在途信；来信已送达可回信。
+    const peerBody = await journey(peer, id);
+    const peerExchanges = peerBody.exchanges ?? [];
+    expect(peerExchanges.map((item) => item.postcardId).sort()).toEqual([mine, peerTransit].sort());
+    const inTransit = peerExchanges.find((item) => item.postcardId === peerTransit);
+    expect(inTransit?.direction).toBe('SENT');
+    expect(inTransit?.status).toBe('IN_TRANSIT');
+    expect(inTransit?.canOpen).toBe(true);
+    const received = peerExchanges.find((item) => item.postcardId === mine);
+    expect(received?.direction).toBe('RECEIVED');
+    expect(received?.canReply).toBe(true);
+    expect(JSON.stringify(peerBody)).not.toContain('"body"');
+  });
+
+  it('PASS3-04B hasReply 只在可见集合内判定：对方回信在途时不泄露已回信', async () => {
+    const viewer = await register('ex-reply');
+    const peer = await register('ex-reply-peer');
+    const { id } = await seedPassage(app, {
+      topic: '回信在路上',
+      kind: 'ONGOING',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    const original = await seedPostcard({ senderId: viewer.id, receiverId: peer.id, passageId: id, status: 'DELIVERED' });
+    await seedPostcard({
+      senderId: peer.id,
+      receiverId: viewer.id,
+      passageId: id,
+      status: 'IN_TRANSIT',
+      replyToPostcardId: original,
+    });
+
+    const viewerExchanges = (await journey(viewer, id)).exchanges ?? [];
+    expect(viewerExchanges).toHaveLength(1);
+    expect(viewerExchanges[0]?.hasReply).toBe(false);
+
+    const peerExchanges = (await journey(peer, id)).exchanges ?? [];
+    expect(peerExchanges.find((item) => item.postcardId === original)?.hasReply).toBe(true);
+  });
+
+  it('PASS3-04B 停泊后 exchanges 的 canReply 收敛为 false，受限来信只读不可回', async () => {
+    const viewer = await register('ex-paused');
+    const peer = await register('ex-paused-peer');
+    const { id } = await seedPassage(app, {
+      topic: '停泊的往来',
+      kind: 'ONGOING',
+      participants: [{ userId: viewer.id }, { userId: peer.id }],
+    });
+    const delivered = await seedPostcard({ senderId: peer.id, receiverId: viewer.id, passageId: id, status: 'DELIVERED' });
+    const restricted = await seedPostcard({ senderId: peer.id, receiverId: viewer.id, passageId: id, status: 'RESTRICTED' });
+
+    const before = (await journey(viewer, id)).exchanges ?? [];
+    expect(before.find((item) => item.postcardId === delivered)?.canReply).toBe(true);
+    const restrictedItem = before.find((item) => item.postcardId === restricted);
+    expect(restrictedItem?.status).toBe('RESTRICTED');
+    expect(restrictedItem?.canReply).toBe(false);
+
+    await server()
+      .post(`/api/v1/passages/${id}/pause`)
+      .set('Cookie', peer.cookie)
+      .expect(200);
+
+    const after = (await journey(viewer, id)).exchanges ?? [];
+    expect(after.every((item) => item.canReply === false)).toBe(true);
   });
 
   it('批量参数混入非法 ID 时静默忽略，不落到数据库报错', async () => {
@@ -381,7 +496,7 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
     await server().get(`/api/v1/passages/${id}/timeline`).expect(401);
   });
 
-  it('非法游标返回 422；在途信件不给收件人信件入口', async () => {
+  it('非法游标返回 422；对方在途信件不给收件人任何 SENT 节点（PASS3-04B）', async () => {
     const viewer = await register('tl-cursor');
     const peer = await register('tl-cursor-peer');
     const { id } = await seedPassage(app, {
@@ -402,10 +517,8 @@ describe('JOURNEY · 共途旅程读取（真实 PostgreSQL）', () => {
     const body = response.body as {
       items: Array<{ kind: string; relatedResource?: { type: string; id: string } }>;
     };
-    const sent = body.items.find((item) => item.kind === 'SENT');
-    expect(sent).toBeDefined();
-    // 收件人此刻还打不开这封信，因此事件不带入口；寄件人自己能看到。
-    expect(sent?.relatedResource).toBeUndefined();
+    // 在途绝对隔离：收件人连寄出事件都看不到，只剩共途创建。
+    expect(body.items.map((item) => item.kind)).toEqual(['CREATED']);
 
     const senderView = await server()
       .get(`/api/v1/passages/${id}/timeline`)

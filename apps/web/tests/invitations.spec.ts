@@ -54,6 +54,8 @@ function passage(id = 'passage-1'): PassageSummary {
       avatar: null,
     },
     permissions: { canSend: true },
+    sourceStoryAvailable: null,
+    sourceStory: null,
   };
 }
 

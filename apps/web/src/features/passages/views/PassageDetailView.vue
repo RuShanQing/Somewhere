@@ -13,6 +13,7 @@ import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import JourneyStamps from '../components/JourneyStamps.vue';
+import JourneyExchanges from '../components/JourneyExchanges.vue';
 import JourneyKeepsake from '../components/JourneyKeepsake.vue';
 import JourneyLineage from '../components/JourneyLineage.vue';
 import JourneyTimeline from '../components/JourneyTimeline.vue';
@@ -348,6 +349,18 @@ onMounted(() => {
                 </RouterLink>
               </dd>
             </div>
+            <div v-if="passage.sourceStoryAvailable !== null">
+              <dt>来源故事</dt>
+              <dd>
+                <RouterLink
+                  v-if="passage.sourceStoryAvailable && passage.sourceStory"
+                  :to="{ name: 'story-detail', params: { id: passage.sourceStory.id } }"
+                >
+                  {{ passage.sourceStory.title }}
+                </RouterLink>
+                <template v-else>原来源故事已不可访问</template>
+              </dd>
+            </div>
             <div>
               <dt>通信意愿</dt>
               <dd>你的状态：{{ consentLabel(passage.me.consentState) }}</dd>
@@ -360,7 +373,12 @@ onMounted(() => {
 
           <div class="journey-delivery">
             <h3>明信片到哪了</h3>
-            <JourneyStamps v-if="journey" :progress="journey.deliveryProgress" show-text />
+            <JourneyStamps
+              v-if="journey"
+              :progress="journey.deliveryProgress"
+              :kind="passage.kind"
+              show-text
+            />
             <template v-else-if="journeyError">
               <p class="form-alert" role="alert">
                 暂时无法确认双方的送达状态，请稍后重新读取。
@@ -374,6 +392,8 @@ onMounted(() => {
               去邮局看这段共途的信件
             </RouterLink>
           </div>
+
+          <JourneyExchanges v-if="journey?.exchanges" :exchanges="journey.exchanges" />
 
           <JourneyKeepsake
             v-if="journey?.keepsake"
@@ -398,7 +418,15 @@ onMounted(() => {
             <RouterLink
               v-if="view?.actions.includes('continue')"
               class="button"
-              :to="{ name: 'passage-continue', params: { id: passage.id } }"
+              :to="
+                penpalRelationship === 'ACTIVE'
+                  ? {
+                    name: 'penpal-start-passage',
+                    params: { counterpartId: passage.counterpart.id },
+                    query: { previousPassageId: passage.id },
+                  }
+                  : { name: 'passage-continue', params: { id: passage.id } }
+              "
             >
               开启下一程
             </RouterLink>

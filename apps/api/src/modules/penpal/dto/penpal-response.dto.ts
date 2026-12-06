@@ -59,20 +59,3 @@ export class PenpalConsentResultDto {
   })
   state!: (typeof PENPAL_STATUSES)[number];
 }
-
-export const PENPAL_PASSAGE_INVITATION_STATES = ['PENDING'] as const;
-
-/** 信友发起新共途的最小创建结果；完整邀请仍从 GET /invitations 读取。 */
-export class PenpalPassageInvitationDto {
-  @ApiProperty({ description: '新建邀请 ID' })
-  id!: string;
-
-  @ApiProperty({
-    enum: PENPAL_PASSAGE_INVITATION_STATES,
-    description: '新建邀请状态；接受前保持 PENDING',
-  })
-  state!: (typeof PENPAL_PASSAGE_INVITATION_STATES)[number];
-
-  @ApiProperty({ description: '过期时间（UTC ISO 8601）' })
-  expiresAt!: string;
-}

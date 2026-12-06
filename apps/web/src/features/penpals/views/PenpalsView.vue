@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
+import { Send } from '@lucide/vue';
 import { api } from '../../../shared/api/client';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
+import { Button } from '../../../shared/ui/button';
 import { usePenpals } from '../composables/usePenpals';
 import { toFriendlyPenpalMessage } from '../messages';
 import {
@@ -72,7 +74,7 @@ onMounted(() => {
 
       <div v-else-if="loadError" class="section-card">
         <p class="form-alert" role="alert">{{ loadError }}</p>
-        <button class="button button-quiet" type="button" @click="load">重新读取</button>
+        <Button variant="quiet" type="button" @click="load">重新读取</Button>
       </div>
 
       <template v-else>
@@ -113,43 +115,44 @@ onMounted(() => {
                     撤销后，新的直接联系会被拒绝；已经寄出的信和共同经历不会被删除。
                   </p>
                   <div class="form-actions">
-                    <button
-                      class="button"
+                    <Button
                       type="button"
                       :disabled="pendingId === item.counterpart.id"
                       @click="runAction(item.counterpart.id, 'revoke-penpal')"
                     >
                       确认撤销
-                    </button>
-                    <button
-                      class="button button-quiet"
+                    </Button>
+                    <Button
+                      variant="quiet"
                       type="button"
                       :disabled="pendingId === item.counterpart.id"
                       @click="revokeConfirmId = null"
                     >
                       先不撤销
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
                 <div v-else class="penpal-actions">
-                  <RouterLink
-                    class="button button-quiet"
-                    :to="{
-                      name: 'penpal-start-passage',
-                      params: { counterpartId: item.counterpart.id },
-                    }"
-                  >
-                    发起新共途
-                  </RouterLink>
-                  <button
-                    class="button button-quiet"
+                  <Button as-child variant="quiet">
+                    <RouterLink
+                      :to="{
+                        name: 'penpal-start-passage',
+                        params: { counterpartId: item.counterpart.id },
+                      }"
+                    >
+                      <Send :size="14" aria-hidden="true" />
+                      发起新共途
+                    </RouterLink>
+                  </Button>
+                  <Button
+                    variant="quiet"
                     type="button"
                     :disabled="pendingId === item.counterpart.id"
                     @click="revokeConfirmId = item.counterpart.id"
                   >
                     撤销信友许可
-                  </button>
+                  </Button>
                 </div>
               </li>
             </ul>
@@ -173,22 +176,21 @@ onMounted(() => {
                 </span>
                 <span class="passage-hint">对方希望与你成为信友。</span>
                 <div class="penpal-actions">
-                  <button
-                    class="button"
+                  <Button
                     type="button"
                     :disabled="pendingId === item.counterpart.id"
                     @click="runAction(item.counterpart.id, 'accept')"
                   >
                     同意
-                  </button>
-                  <button
-                    class="button button-quiet"
+                  </Button>
+                  <Button
+                    variant="quiet"
                     type="button"
                     :disabled="pendingId === item.counterpart.id"
                     @click="runAction(item.counterpart.id, 'decline')"
                   >
                     拒绝
-                  </button>
+                  </Button>
                 </div>
               </li>
             </ul>
@@ -212,14 +214,14 @@ onMounted(() => {
                 </span>
                 <span class="passage-hint">已发出请求，等待对方回应。</span>
                 <div class="penpal-actions">
-                  <button
-                    class="button button-quiet"
+                  <Button
+                    variant="quiet"
                     type="button"
                     :disabled="pendingId === item.counterpart.id"
                     @click="runAction(item.counterpart.id, 'revoke-request')"
                   >
                     撤回请求
-                  </button>
+                  </Button>
                 </div>
               </li>
             </ul>

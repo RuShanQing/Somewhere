@@ -37,6 +37,7 @@ import { NotebookSurpriseService } from './notebook-surprise.service';
 import { NotebookEntryRepository } from './repositories/notebook-entry.repository';
 import { NotebookSurpriseRepository } from './repositories/notebook-surprise.repository';
 import { VolumeSealRepository } from './repositories/volume-seal.repository';
+import { VolumeSealInvalidationWatcher } from './volume-seal-invalidation.service';
 
 /**
  * 原创书页：草稿隔离、发布放置、稳定序与版本控制都由服务端决定。
@@ -54,6 +55,7 @@ export class NotebookEntryService {
     private readonly media: MediaReaderService,
     private readonly surprises: NotebookSurpriseRepository,
     private readonly surpriseService: NotebookSurpriseService,
+    private readonly sealInvalidation: VolumeSealInvalidationWatcher,
     @Inject(NOTEBOOK_CLOCK) private readonly clock: NotebookClock,
   ) {}
 
@@ -193,7 +195,7 @@ export class NotebookEntryService {
     // 因此这里不走 require / requireWritable（它们会因封锁直接 404），
     // 只要求「书房存在 + 年册属于该书房 + 读者仍是成员 + 是这一页的作者」。
     // 这比普通读取更窄，不扩大任何读取面。
-    const row = await this.seals.withVolumeLock(spaceId, volumeId, async (tx) => {
+    const { row, watch } = await this.seals.withVolumeLock(spaceId, volumeId, async (tx, volume) => {
       const memberships = await this.seals.listMemberships(spaceId, tx);
       if (!memberships.some((item) => item.userId === user.id)) {
         throw AppError.resourceNotAccessible();
@@ -206,6 +208,7 @@ export class NotebookEntryService {
         throw AppError.notebookEntryConflict('草稿还没有发布，不需要撤回');
       }
       const now = this.clock.now();
+      const snapshot = await this.sealInvalidation.watchInTx(tx, volume);
       const result = await this.entries.withdrawEntry(
         { id: entryId, volumeId, authorId: user.id, now },
         tx,
@@ -214,8 +217,9 @@ export class NotebookEntryService {
       await this.media.revokeEntryContexts(entryId, user.id, tx);
       // 附页行保留给作者预览，但秘密媒体上下文必须随撤回一起失效。
       await this.surpriseService.revokeMediaForEntryInTx(tx, entryId, user.id);
-      return result.row;
+      return { row: result.row, watch: snapshot };
     });
+    await this.sealInvalidation.notifyIfChanged(watch);
 
     const surprise = await this.surprises.findActiveByEntry(volumeId, entryId);
     return this.toDto(row, user.id, surprise);
@@ -273,6 +277,7 @@ export class NotebookEntryService {
       if (mediaIds !== null) {
         await this.media.assertNotSurpriseMedia(mediaIds, tx);
       }
+      const snapshot = await this.sealInvalidation.watchInTx(tx, volume);
       const updated = await this.entries.updateEntry(
         {
           id: entryId,
@@ -284,8 +289,9 @@ export class NotebookEntryService {
         },
         tx,
       );
-      return { updated, boundSurprise };
+      return { updated, boundSurprise, watch: snapshot };
     });
+    await this.sealInvalidation.notifyIfChanged(row.watch);
     if (mediaIds !== null) {
       // 移除卡片立即撤销上下文；已发布书页编辑后仍保持已发布。
       await this.media.syncEntryContexts(
@@ -306,7 +312,7 @@ export class NotebookEntryService {
     entryId: string,
   ): Promise<NotebookEntryDto> {
     await this.volumeAccess.requireWritable(spaceId, volumeId, user.id);
-    const row = await this.seals.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
+    const { row, watch } = await this.seals.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
       const now = this.clock.now();
       this.volumeAccess.assertSpaceWritable(space.state);
       this.volumeAccess.assertWritable(volume, this.volumeAccess.stageOf(volume, now));
@@ -318,7 +324,8 @@ export class NotebookEntryService {
       if (!chapterId) {
         throw AppError.resourceNotAccessible();
       }
-      return this.entries.publishEntry(
+      const snapshot = await this.sealInvalidation.watchInTx(tx, volume);
+      const published = await this.entries.publishEntry(
         {
           id: entryId,
           volumeId,
@@ -329,7 +336,9 @@ export class NotebookEntryService {
         },
         tx,
       );
+      return { row: published, watch: snapshot };
     });
+    await this.sealInvalidation.notifyIfChanged(watch);
     await this.media.publishEntryContexts(entryId, user.id);
     const surprise = await this.surprises.findActiveByEntry(volumeId, entryId);
     return this.toDto(row, user.id, surprise);

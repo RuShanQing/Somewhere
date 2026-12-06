@@ -16,6 +16,7 @@ import { NotebookVolumeAccess } from './notebook-volume-access.service';
 import { NotebookEntryRepository } from './repositories/notebook-entry.repository';
 import { PostcardReferenceRepository } from './repositories/postcard-reference.repository';
 import { VolumeSealRepository } from './repositories/volume-seal.repository';
+import { VolumeSealInvalidationWatcher } from './volume-seal-invalidation.service';
 
 const CANDIDATE_LIMIT = 50;
 
@@ -35,6 +36,7 @@ export class NotebookPostcardReferenceService {
     private readonly volumeAccess: NotebookVolumeAccess,
     private readonly seals: VolumeSealRepository,
     private readonly postcards: PostcardReader,
+    private readonly sealInvalidation: VolumeSealInvalidationWatcher,
     @Inject(NOTEBOOK_CLOCK) private readonly clock: NotebookClock,
   ) {}
 
@@ -57,7 +59,7 @@ export class NotebookPostcardReferenceService {
       throw AppError.resourceNotAccessible();
     }
     // 与条目写共用卷行锁：LOCKED / SEALED 的珍藏不能在合册或阶段边界上绕过。
-    const { row } = await this.seals.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
+    const { row, watch } = await this.seals.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
       this.volumeAccess.assertSpaceWritable(space.state);
       this.volumeAccess.assertWritable(volume, this.volumeAccess.stageOf(volume, now));
       const chapterId = await this.entries.findChapterByQuarter(
@@ -68,7 +70,8 @@ export class NotebookPostcardReferenceService {
       if (!chapterId) {
         throw AppError.resourceNotAccessible();
       }
-      return this.references.createOrFind(
+      const snapshot = await this.sealInvalidation.watchInTx(tx, volume);
+      const created = await this.references.createOrFind(
         {
           spaceId,
           volumeId,
@@ -80,7 +83,9 @@ export class NotebookPostcardReferenceService {
         },
         tx,
       );
+      return { row: created.row, watch: snapshot };
     });
+    await this.sealInvalidation.notifyIfChanged(watch);
     const [resolved] = await this.toDtoList([row], user.id, counterpartId, now);
     return resolved as NotebookPostcardReferenceDto;
   }

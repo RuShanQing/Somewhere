@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @somewhere/api --filter @somewhere/web dev",
+    "dev:quick": "node scripts/quick-start.mjs",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "pnpm -r --if-present typecheck",
     "build": "pnpm --filter @somewhere/api build && pnpm --filter @somewhere/web build",

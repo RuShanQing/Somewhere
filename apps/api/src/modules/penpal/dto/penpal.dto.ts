@@ -12,9 +12,9 @@ export class PenpalConsentDto {
   counterpartId!: string;
 }
 
-export class CreatePenpalPassageInvitationDto {
+export class CreatePenpalPassageDto {
   @ApiProperty({
-    description: '新共途主题，1–80 个 Unicode 字符；来源与上一程由服务端解析',
+    description: '新共途主题，1–80 个 Unicode 字符',
     example: '再交换一个春天',
     minLength: 1,
     maxLength: 80,
@@ -29,4 +29,23 @@ export class CreatePenpalPassageInvitationDto {
   @IsOptional()
   @IsIn(PENPAL_PASSAGE_KINDS, { message: '共途类型不合法' })
   kind?: (typeof PENPAL_PASSAGE_KINDS)[number];
+
+  @ApiPropertyOptional({
+    description: '可选承接的上一程；必须是双方共同的已完成或已提前结束共途，否则视为不可访问',
+    type: String,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsUUID('4', { message: '上一程 ID 不合法' })
+  previousPassageId?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      '可选首封明信片正文，1–2000 个 Unicode 字符，不能全是空白；随建程按城市距离入邮路，收件人在送达前不可见',
+    type: String,
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString({ message: '首封信正文必须是字符串' })
+  firstLetterBody?: string | null;
 }

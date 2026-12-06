@@ -35,7 +35,7 @@ test('SMOKE-01 注册 → 会话保持 → 四导航 → 退出闭环', async ({
   }));
   expect(storageKeys.local).toHaveLength(0);
   expect(storageKeys.session).toHaveLength(0);
-  expect(page.url()).not.toContain('sw_session');
+  expect(page.url()).not.toContain('user_token');
   expect(page.url()).not.toContain('token');
 
   // 刷新后会话仍属于本人
@@ -70,7 +70,7 @@ test('SMOKE-01 注册 → 会话保持 → 四导航 → 退出闭环', async ({
   expect((await page.request.get(`${API_URL}/api/v1/auth/me`)).status()).toBe(401);
 
   const replay = await cookieAfterLogout.get(`${API_URL}/api/v1/auth/me`, {
-    headers: { cookie: `sw_session=${sessionCookie.value}` },
+    headers: { cookie: `user_token=${sessionCookie.value}` },
   });
   expect(replay.status()).toBe(401);
   await cookieAfterLogout.dispose();

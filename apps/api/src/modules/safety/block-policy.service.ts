@@ -24,4 +24,10 @@ export class BlockPolicy {
   async listRelatedBlockedIds(userId: string): Promise<Set<string>> {
     return this.blocks.listRelatedIds(userId);
   }
+
+  /** 本人主动封锁的用户 ID 集合（只有方向，不含原因）。 */
+  async listBlockedIds(userId: string): Promise<Set<string>> {
+    const rows = await this.blocks.listByBlocker(userId);
+    return new Set(rows.map((row) => row.blockedId));
+  }
 }

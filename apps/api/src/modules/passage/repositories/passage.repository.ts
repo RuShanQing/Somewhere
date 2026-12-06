@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { PassageEventType, PassageKind, PassageProgressStatus } from '@prisma/client';
+import {
+  Prisma,
+  type PassageEventType,
+  type PassageKind,
+  type PassageProgressStatus,
+} from '@prisma/client';
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { decideManualComplete } from '../domain/passage-completion';
@@ -19,6 +24,14 @@ export interface CreatePassageInput {
   kind: PassageKind;
   participantIds: [string, string];
   actorId: string;
+}
+
+export interface CreateDirectPassageInput extends CreatePassageInput {
+  previousPassageId?: string | null;
+  /** 同对用户的 ACTIVE 并发上限；由调用方（信友直开 = 3）决定。 */
+  maxActivePassages: number;
+  now: Date;
+  afterCreateInTx?: (tx: unknown, passage: PassageRecord) => Promise<void>;
 }
 
 export interface PassageActionResult {
@@ -252,6 +265,55 @@ export class PassageRepository {
         },
       },
       include: PASSAGE_RECORD_INCLUDE,
+    });
+  }
+
+  /**
+   * 信友直开：事务内先按用户对取 advisory 锁，再校验 ACTIVE 并发上限并建程。
+   * 并发直开同一对用户时只有一个请求能越过上限；首信托管由 afterCreateInTx 在同事务完成。
+   */
+  async createDirectForPair(input: CreateDirectPassageInput): Promise<PassageRecord> {
+    const pairKey = [...input.participantIds].sort().join(':');
+    return this.prisma.$transaction(async (tx) => {
+      // pg_advisory_xact_lock 返回 void，须用 $executeRaw 避免列反序列化
+      await tx.$executeRaw(
+        Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${pairKey}, 0::bigint))`,
+      );
+
+      const activeCount = await tx.passage.count({
+        where: {
+          progressStatus: 'ACTIVE',
+          AND: input.participantIds.map((userId) => ({
+            participants: { some: { userId } },
+          })),
+        },
+      });
+      if (activeCount >= input.maxActivePassages) {
+        throw AppError.passageActiveLimitReached();
+      }
+
+      const passage = await tx.passage.create({
+        data: {
+          topic: input.topic,
+          kind: input.kind,
+          previousPassageId: input.previousPassageId ?? null,
+          participants: {
+            create: input.participantIds.map((userId) => ({ userId })),
+          },
+          events: {
+            create: {
+              actorId: input.actorId,
+              eventType: 'CREATED',
+              metadataRedacted: { toStatus: 'ACTIVE', source: 'PENPAL_DIRECT' },
+            },
+          },
+        },
+        include: PASSAGE_RECORD_INCLUDE,
+      });
+      if (input.afterCreateInTx) {
+        await input.afterCreateInTx(tx, passage);
+      }
+      return passage;
     });
   }
 

@@ -12,15 +12,16 @@ import { formatDateTime, postcardStatusLabel } from '../../../shared/format/post
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { toFriendlyReportMessage } from '../../../shared/safety/report-messages';
 import { REPORT_REASON_OPTIONS } from '../../../shared/safety/report-state';
-import { useAuthStore } from '../../../shared/stores/auth';
+import { useUserAuthStore } from '../../../shared/stores/user-auth';
 import DeliveryRoute from '../../../shared/ui/DeliveryRoute.vue';
+import { Badge } from '../../../shared/ui/badge';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import PostalMark from '../../../shared/ui/PostalMark.vue';
 import PostageStamp from '../../../shared/ui/PostageStamp.vue';
 
 const route = useRoute();
 const router = useRouter();
-const auth = useAuthStore();
+const auth = useUserAuthStore();
 const detail = ref<PostcardDetail | null>(null);
 const isLoading = ref(true);
 const notFound = ref(false);
@@ -250,7 +251,7 @@ onMounted(() => {
 
     <article v-else-if="detail" class="letter-card">
       <div class="letter-meta">
-        <span class="status-pill">{{ statusLabel }}</span>
+        <Badge variant="pill" class="status-pill">{{ statusLabel }}</Badge>
         <span v-if="viewerRole !== 'guest'" class="letter-viewer">
           {{ isSender ? '你寄出的信' : '寄给你的信' }}
         </span>

@@ -30,10 +30,17 @@ export class NotificationListQueryDto {
 }
 
 export class NotificationTargetDto {
-  @ApiProperty({ enum: NOTIFICATION_TARGET_TYPES, description: '目标类型；当前只有 POSTCARD' })
+  @ApiProperty({
+    enum: NOTIFICATION_TARGET_TYPES,
+    description:
+      '目标类型：POSTCARD / STORY / ACCOUNT / PASSAGE / INVITATION / PENPAL / SHARED_SPACE / ANNUAL_VOLUME / DIARY / REPORT 指向对应资源；SYSTEM 为脱敏系统提示（如受限通知），targetId 不指向任何真实资源',
+  })
   type!: NotificationTargetType;
 
-  @ApiProperty({ description: '目标 ID；当前为明信片 ID' })
+  @ApiProperty({
+    description:
+      '目标资源 ID（多态引用，无外键）；SYSTEM 类型为随机 UUID，不代表任何可访问资源',
+  })
   id!: string;
 }
 
@@ -41,7 +48,11 @@ export class NotificationDto {
   @ApiProperty({ description: '通知 ID' })
   id!: string;
 
-  @ApiProperty({ enum: NOTIFICATION_KINDS, description: '通知类型' })
+  @ApiProperty({
+    enum: NOTIFICATION_KINDS,
+    description:
+      '通知类型（12 种中性事件）；只返回已到释放时间的通知，POSTCARD_RESTRICTED 经服务端随机延迟窗口脱敏派发',
+  })
   kind!: NotificationKind;
 
   @ApiProperty({ type: () => NotificationTargetDto })

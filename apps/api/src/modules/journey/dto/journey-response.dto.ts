@@ -19,12 +19,18 @@ export class DeliveryProgressDto {
 
   @ApiProperty({
     enum: DELIVERY_DIRECTION_STATES,
-    description: '对方寄出的方向；判定规则与本人方向一致',
+    description: '对方寄出的方向；在途绝对隔离，绝不返回 IN_TRANSIT（已抵达 > 暂时无法确认 > 尚未寄出）',
   })
   counterpartState!: (typeof DELIVERY_DIRECTION_STATES)[number];
 
   @ApiProperty({ description: '两个方向都已抵达；仅供展示，不驱动任何状态迁移' })
   bilateralDelivered!: boolean;
+
+  @ApiProperty({ description: '本人寄出且客观已抵达的封数；不计在途、受限或抑止' })
+  selfDeliveredCount!: number;
+
+  @ApiProperty({ description: '对方寄出且客观已抵达的封数；不计在途、受限或抑止' })
+  counterpartDeliveredCount!: number;
 
   @ApiProperty({ description: '服务端计算时间（UTC ISO 8601）' })
   asOf!: string;
@@ -61,6 +67,35 @@ export class PassageKeepsakeDto {
   diaryId!: string | null;
 }
 
+export const EXCHANGE_DIRECTIONS = ['SENT', 'RECEIVED'] as const;
+export const EXCHANGE_STATUSES = ['IN_TRANSIT', 'DELIVERED', 'RESTRICTED'] as const;
+
+export class JourneyExchangeItemDto {
+  @ApiProperty({ enum: EXCHANGE_DIRECTIONS, description: '相对查看者的方向' })
+  direction!: (typeof EXCHANGE_DIRECTIONS)[number];
+
+  @ApiProperty({ enum: EXCHANGE_STATUSES, description: '可见信件状态；对方在途与抑止信件整条不返回' })
+  status!: (typeof EXCHANGE_STATUSES)[number];
+
+  @ApiProperty({ description: '寄出时间（UTC ISO 8601）' })
+  sentAt!: string;
+
+  @ApiProperty({ type: String, nullable: true, description: '送达时间；未送达为 null' })
+  deliveredAt!: string | null;
+
+  @ApiProperty({ description: '是否可打开信件详情；正文读写仍在邮局完成' })
+  canOpen!: boolean;
+
+  @ApiProperty({ description: '可见信件 ID；不返回占位行' })
+  postcardId!: string;
+
+  @ApiProperty({ description: '是否可去回信；受送达、唯一性与共途通信许可收敛' })
+  canReply!: boolean;
+
+  @ApiProperty({ description: '可见集合内是否已有回信；在途或被抑止的回信不计入' })
+  hasReply!: boolean;
+}
+
 export class PassageJourneyDto {
   @ApiProperty({ description: '共途 ID' })
   passageId!: string;
@@ -80,6 +115,12 @@ export class PassageJourneyDto {
     description: '只有 completedAt 存在时返回；归档不撤销票根',
   })
   keepsake?: PassageKeepsakeDto | null;
+
+  @ApiPropertyOptional({
+    type: [JourneyExchangeItemDto],
+    description: '本程往来只读清单；仅单段详情返回，批量列表不返回（防 N+1）',
+  })
+  exchanges?: JourneyExchangeItemDto[];
 }
 
 export class PassageJourneyListDto {

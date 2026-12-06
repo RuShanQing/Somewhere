@@ -4,8 +4,8 @@
 
 ## 0. 当前实现与发布状态
 
-- **已实现**：认证与单活动会话、城市目录与最小资料、定制头像、相遇推荐、邮局与通信档案、按距离延迟投递 Worker、城市故事与审核、世界记忆地图业务入口、共途（邀请 / 续程 / 停泊 / 归档 / 自动完成）与只读旅程视图、信友、双人书房（邀请 / ACL / 结束）、年度书册与季度章节、原创书页（草稿隔离 / 发布 / 稳定入序 / ECHO / revision 409）、书册阅读器、邮局明信片珍藏引用、年度冻结与双人合册、作者撤回、隐藏附页时间锁、私人手记与双城日记、媒体图片 / 音频卡（本地可审计替身）、站内四类通知、封锁与公开故事 / 私人明信片举报、`MODERATOR` / `ADMIN` 后台。
-- **未实现**：日记 / 共途 / 记忆举报与申诉、用户级 `RESTRICT` 与通用安全处置、善意接力、通知偏好与邮件、地图渲染技术、书页修订历史表、生产病毒扫描 / 对象存储 / 生产凭据。`CURATOR` 已于 2026-11-05 从角色模型移除。
+- **已实现**：认证与单活动会话、城市目录与最小资料、定制头像、相遇推荐、邮局与通信档案、按距离延迟投递 Worker、城市故事与审核、世界记忆地图业务入口、共途（邀请 / 续程 / 停泊 / 归档 / 自动完成）与只读旅程视图、信友、双人书房（邀请 / ACL / 结束）、年度书册与季度章节、原创书页（草稿隔离 / 发布 / 稳定入序 / ECHO / revision 409）、书册阅读器、邮局明信片珍藏引用、年度冻结与双人合册、作者撤回、隐藏附页时间锁、私人手记与双城日记、媒体图片 / 音频卡（本地可审计替身）、站内十二类通知（含受限通知随机延迟脱敏派发）、封锁与公开故事 / 私人明信片举报、`ADMIN` 后台。
+- **未实现**：日记 / 共途 / 记忆举报与申诉、用户级 `RESTRICT` 与通用安全处置、善意接力、通知偏好与邮件、地图渲染技术、书页修订历史表、生产病毒扫描 / 对象存储 / 生产凭据。`CURATOR` 已于 2026-11-05 移除，`MODERATOR` 已于 2026-12-02 移除。
 - **发布状态**：世界来信 **NOT READY**（`content/literature/` 只有虚构示例与空 `review/`，没有 `approvals.json`、`approved/`、`rights/` 或人类批准记录）。工程验收 DONE 不等于产品可发布；产品判定 **NO-GO**，阻塞项见 `tasks/release-gate/`。
 - **最近门禁**：`RELEASE-01`（2026-11-18）`VERIFY_TASK=RELEASE-01 E2E_TASK=RELEASE-01 pnpm verify` **11/11 PASS、每步 exit 0**（`artifacts/verification/RELEASE-01/verify/2026-11-18T00-13-58-154Z/`）。历史实测见 `tasks/archive/MEM2-*.md` 与 `RELEASE-01.md`。
 - **当前边界**：单实例 Worker（无 Redis / 队列 / 分布式锁）；公开 API 未接 CDN；文学故事窗只消费公开 Story API，不复制可见性规则；媒体上传默认关闭（`MEDIA_UPLOAD_ENABLED`）。
@@ -57,11 +57,13 @@ artifacts/verification/ 忽略 Git 的检查证据
 
 | 模块 | 唯一职责 | 对外导出 |
 |---|---|---|
-| `auth` | 注册、登录、会话、身份、角色管理 | `SessionGuard`、`SessionService`、`AccountService`；`RoleService` 仅模块内使用 |
+| `auth` | C 端注册、登录、会话、身份；密码哈希与限流经公开 API 供 `admin` 复用 | `UserAuthGuard`、`OptionalUserAuthGuard`、`SessionService`、`AccountService`、`PasswordService`、`AuthRateLimitGuard` |
+| `admin` | 管理台独立认证域（`admin_token` / `ADMIN_JWT_SECRET`）、管理员账号池（仅 `SUPER_ADMIN` 维护，变更同事务写 `admin_account_audit_logs`）、前台用户脱敏检索 | `AdminAuthGuard`、`AdminRolesGuard`、`AdminAuthService`；只经 `AuthModule` 公开 API 复用，不直读他人表 |
 | `profile` | 城市目录、昵称 / 城市 / 接信状态、头像组合、相遇偏好字段 | `CityService`、`ProfileReader` |
-| `encounter` | 每日确定性相遇推荐、展示记录、相遇邀请入口 | 无导出；只读 `ProfileReader` / `BlockPolicy` / `PassageReader`，调用 `PassageInvitationService.createEncounter` |
+| `encounter` | 每日相遇推荐、展示记录、相遇邀请入口；两阶段匹配排序引擎已随 `OL-01` 落地；原 `OL-03` 受控主动探索路线已废弃，排序按 `docs/roles_dev_spec.md` `U-07` 改造为统一 `pgvector` 日级快照（见 `docs/adr/0016`） | 无导出；只读 `ProfileReader` / `BlockPolicy` / `PassageReader` / `PostcardReader`（回复健康度匿名指标），调用 `PassageInvitationService` |
+| `open-letter` | **已废弃，不再落地**：公开信池路线（原 `OL-02` / `OL-03`）由 `docs/roles_dev_spec.md` `U-07`（`pgvector` 日级快照）与 `G-02` 取代（`docs/adr/0014` 已废弃，见 `docs/adr/0016`）；模块未建立，不建 `OpenLetterSafetyModule` | — |
 | `delivery` | 距离与延迟纯策略（不读写数据库） | `DeliveryPolicy` |
-| `postcard` | 草稿、发送、在途 / 收信、通信档案、回信引用、投递后共途完成对账 | `PostcardService`、`PostcardDeliveryService`、`PostcardReader`；`PostcardSafetyModule` 单独导出 `PostcardSafetyReader` |
+| `postcard` | 草稿、发送、在途 / 收信、通信档案、回信引用、投递后共途完成对账；规划于 `PASS3-02` 拆分叶子模块 `postcard/escrow/PostcardEscrowModule` 承担托管首信锁定、释放与接受投递 | `PostcardService`、`PostcardDeliveryService`、`PostcardReader`；`PostcardSafetyModule` 单独导出 `PostcardSafetyReader`；`PostcardEscrowModule`（待 `PASS3-02` 落地）导出 `PostcardEscrowService` |
 | `story` | 城市故事、审核状态与审计、故事级邀请开关 | `ApprovedStoryReader`、`StoryReviewReader`、`StoryService` |
 | `discovery` | 世界记忆地图城市聚合（只读组合） | 组合 `ApprovedStoryReader` + `CityService`；不持有表 |
 | `literature` | 世界来信领域契约、不可变版本、人工审批、公开资格、UTC 期刊、增量同步与轮换 | `LiteraturePublicRepository`、`LiteratureSyncService`、`LiteratureRotationService` 等；CLI 在 `src/tools/` |
@@ -70,12 +72,12 @@ artifacts/verification/ 忽略 Git 的检查证据
 | `penpal` | 双向信友授权、信友发起新共途入口 | `PenpalPolicy`、`PenpalReader` |
 | `memory` | 私人手记 CRUD（含结构化正文）、双城日记生成 / 读取 | `MemoryService`（Worker 生成）、`MemoryReader`（日记可读性） |
 | `notebook` | 双人书房与对象级 ACL；年册 / 章节 / 书架；原创书页草稿、发布、稳定序与 ECHO；明信片珍藏引用（只存 `postcardId`，读取时重新问邮局并要求「本册双方之间 + 当前可读」，否则安全占位）；`LOCKED` / `SEALED` 写关闭与双人同版本合册；`ENDED` 结束书房与 `withdrawnAt` 作者撤回；隐藏附页（受控 `surpriseRef` + 独立载荷、服务端时间锁、到期冻结、逻辑撤销、秘密版本参与 manifest）。锁序统一 `shared_spaces → annual_volumes` | `SharedSpaceReader`、`NotebookSurpriseReader`、`NOTEBOOK_CLOCK`；书房 ACL / 年册写守卫是模块内服务，不跨模块导出 |
-| `notification` | 站内通知、未读数、标记已处理 | `NotificationService`；`notification/writer/NotificationWriterModule` 为跨模块幂等写入口，只依赖 Prisma |
+| `notification` | 站内通知、未读数、标记已处理 | `NotificationService`；`notification/writer/NotificationWriterModule` 为跨模块幂等写入口，只依赖 Prisma 与全局配置 |
 | `safety` | 封锁、公开故事与私人明信片举报、证据审计 | `BlockPolicy`；举报仓储内部使用 |
 | `media` | 私有媒体资产：二进制流上传（`MEDIA_UPLOAD_ENABLED` 缺省关闭，403 `MEDIA_UPLOAD_DISABLED`；超限 413；在途超限 429）、本地替身探测 / 缩放 / 转码、`READY` 门控、字节读取授权、短时票据、并发配额、Worker 清理；**媒体上下文只由服务端书页流程写入** | `MediaCleanupService`；`MediaReaderModule` 为独立叶子模块导出 `MediaReaderService`，供 notebook / memory 单向导入 |
 | `health` | API + 数据库连通性 | — |
 
-关键单向约束：`PostcardModule` 为发送许可依赖 `PassageModule` 与 `PenpalModule`，Journey / Penpal 不得反向注入形成循环；`PassageModule` 不依赖 `PenpalModule`，故共途 DTO 不携带信友状态；`MediaModule` 依赖 `NotebookModule` 校验媒体上下文，反向只能经 `MediaReaderModule`。公开故事可见性谓词单点定义在 `story/domain/story-visibility.ts`，地图与世界来信都不复制它；文学可见性谓词独立在 `literature/domain/literature-visibility.ts`。新增模块必须登记进 `tests/architecture/check-boundaries.mjs` 白名单（见 `docs/adr/0003`）。
+关键单向约束：`PostcardModule` 为发送许可依赖 `PassageModule` 与 `PenpalModule`，Journey / Penpal 不得反向注入形成循环；`PassageModule` 不依赖 `PenpalModule` 或 `PostcardModule`（共途 3.0 托管首信经无反向依赖的叶子模块 `PostcardEscrowModule`，`ONGOING` 完成与信友资格经 `passages.bilateral_delivered_at` 投影，见 `docs/adr/0013`），故共途 DTO 不携带信友状态；`MediaModule` 依赖 `NotebookModule` 校验媒体上下文，反向只能经 `MediaReaderModule`。公开故事可见性谓词单点定义在 `story/domain/story-visibility.ts`，地图与世界来信都不复制它；文学可见性谓词独立在 `literature/domain/literature-visibility.ts`。新增模块必须登记进 `tests/architecture/check-boundaries.mjs` 白名单（见 `docs/adr/0003`、`docs/adr/0013`）。
 
 ## 5. 数据模型
 
@@ -96,7 +98,7 @@ artifacts/verification/ 忽略 Git 的检查证据
 
 关键约束：
 
-- 昵称以 `users.nickname` 为唯一来源；`role` 为 `USER | MODERATOR | ADMIN`；`profiles.avatar` 是白名单部件组合 JSON，`gender` / `age_band` 只进不出。
+- 昵称以 `users.nickname` 为唯一来源；`role` 为 `USER | ADMIN`（当前代码事实；roles-p0 目标基线为 `users` / `admins` 物理分表并移除 `users.role`，见 §13 与 `docs/adr/0015`，代码迁移自 `roles-p0/02` 起分步落地）；`profiles.avatar` 是白名单部件组合 JSON，`gender` / `age_band` 只进不出。
 - `postcard_drafts` 与 `postcards` 都带可空 `passage_id` / `reply_to_postcard_id`（回信目标唯一）；`stories.invite_opt_in` 是故事级邀请开关；`passage_participants` 两人分别控制许可；`notifications` 以 `(user_id, kind, event_key)` 幂等。时间字段统一 UTC、由服务端产生。
 - 索引：`postcards(receiver_id,status,deliver_at)`、`postcards(status,deliver_at)`、`stories(review_status,city_id,published_at)`；通信档案另有 `[receiver_id,status,delivered_at DESC,id DESC]` 与 `[sender_id,status,sent_at DESC,id DESC]` 支撑 keyset 分页。
 - `personal_memories.content_json` 是可空结构化正文（第 31 条迁移）；`body` 由服务端派生，旧行不改写。
@@ -139,10 +141,10 @@ artifacts/verification/ 忽略 Git 的检查证据
 
 ## 8. 身份、权限与隐私
 
-- 邮箱 + 密码登录，Argon2id；会话高熵随机值经 `HttpOnly / SameSite=Lax` Cookie 下发（生产强制 `Secure`），服务器只保存哈希。登录创建新会话并撤销该账号其他活动会话；写请求由全局 `OriginGuard` 校验。
+- 邮箱 + 密码登录，Argon2id；C 端会话为 `USER_JWT_SECRET` 签名的 HS256 JWT，经 `HttpOnly / SameSite=Lax` Cookie `user_token` 下发（生产强制 `Secure`），`sessions` 表只存 `jti` 与过期时间并每请求校验吊销。登录创建新会话并撤销该账号其他活动会话；写请求由全局 `OriginGuard` 校验。管理台为独立 `ADMIN_JWT_SECRET` / `admin_token` 无状态 JWT，每请求回查 `admins.isActive` 与实时角色。
 - 注册 / 登录响应不返回 email；只有 `/auth/me` 返回本人 email。限流为进程内固定窗口（注册按 IP、登录按 IP 与 IP+邮箱），水平扩展或置于反向代理后需替换共享存储并配置可信代理。
-- 角色为单枚举 + 权限蕴含：`USER → {USER}`、`MODERATOR → {USER,MODERATOR}`、`ADMIN → {USER,MODERATOR,ADMIN}`；`GUEST` 只表示未登录，不写库。`MODERATOR`（含 `ADMIN`）审核故事与举报，`ADMIN` 另可通过 `/admin/users`、`/admin/role-changes` 查找用户、变更角色与查看审计；用户列表不含 email，自改角色 403，最后一名管理员不可降级，变更与 `role_changes` 审计同事务。角色每次请求从数据库解析，变更下一次请求生效；注册不可自选后台角色，仅非生产脚本 `role:grant` 可授予。
-- **任何后台角色都不获得私人内容直通权限**：不能查看他人邮箱，不能无条件读取私人明信片、共同日记、书册或私人手记；举报证据读取是独立、最小、受审计（300 字 / 30 天 / 只追加日志）的流程。详见 `specs/15-roles-and-permissions.md`。
+- **角色基线（roles-p0 口径，核心底座已随 `roles-p0/02` 于 2026-12-04 落地）**：C 端 `users` 与后台 `admins` 物理分表，管理员细分 `SUPER_ADMIN | CONTENT_MODERATOR`；独立 JWT Secret（`USER_JWT_SECRET` / `ADMIN_JWT_SECRET`）、独立 HttpOnly Cookie（`user_token` / `admin_token`）、互斥守卫（`UserAuthGuard` / `AdminAuthGuard` + `AdminRolesGuard`）。管理员禁止参与前台社交（无个人名片、无寄收信 / 共途 / 纪念册能力，仅可按访客态只读公共广场）；前台用户治理走脱敏检索与能力限制单，后台账号池仅 `SUPER_ADMIN` 可维护，禁止停用 / 降级自身与最后一名活跃 `SUPER_ADMIN`；角色 / 权限变更必须写只追加审计。旧单表遗留（`User.role`、`SessionGuard` / `RolesGuard`、`PATCH /admin/users/:id/role`、`role_changes`、`role:grant`）已清理，管理员初始化改为 `admin:init` 脚本；能力限制单与六类审计检索中心待后续票据。详见 `specs/15-roles-and-permissions.md`、`docs/roles_dev_spec.md` 与 `docs/adr/0015`。
+- **任何后台角色都不获得私人内容直通权限**：不能查看他人邮箱，不能无条件读取私人明信片、共同日记、书册、私人手记或隐藏附页；举报证据读取是独立、最小、受审计（300 字 / 30 天 / 只追加日志）的流程。详见 `specs/15-roles-and-permissions.md`。
 - 地理信息停留在城市级；不收集精确定位。公开内容被撤回 / 下架时，故事站与地图两个入口同时消失。
 - 资源访问策略检查：身份、所属者、成员资格、授权、封锁、安全状态、送达 / 审核状态。数据权限不依赖前端 `v-if` 或按钮禁用。
 - 开发日志与自动化截图禁止含真实用户数据；测试只用虚构数据。
@@ -161,7 +163,7 @@ artifacts/verification/ 忽略 Git 的检查证据
 
 年册章节与书页以稳定 ID 通过书房页的 `?chapter=<uuid>` / `?entry=<uuid>` 定位，不新增路由；带锚点的导航不强制回顶。书册阅读器按容器可用宽度并排双页或单页，章节内容仍由后端每次读取重新鉴权。
 
-守卫：`requiresAuth` 引导登录；`requiresModerator` / `requiresAdmin` 落到 `/forbidden`；`guestOnly` 对已登录用户安全跳转。世界来信档案静态路由先于 `:workId` 注册，避免作品 ID 误匹配。发现中的城市故事站与世界记忆地图共享同一 Story ID，不新增「地图故事」实体；本文**不规定地图渲染维度、引擎或组件**。
+守卫：`requiresAuth` 引导登录；`requiresAdmin` 落到 `/forbidden`；`guestOnly` 对已登录用户安全跳转。世界来信档案静态路由先于 `:workId` 注册，避免作品 ID 误匹配。发现中的城市故事站与世界记忆地图共享同一 Story ID，不新增「地图故事」实体；本文**不规定地图渲染维度、引擎或组件**。
 
 前端必须包含加载 / 空态 / 错误态、键盘可用、表单标签、屏幕阅读器说明、移动与桌面响应式；四档验收宽度 1440 / 1280 / 768 / 390。
 
@@ -172,7 +174,7 @@ artifacts/verification/ 忽略 Git 的检查证据
 ## 10. 版本范围
 
 - **P0 毕设核心**（已完成）：基础工程、认证、设置、邮局、距离投递、城市故事与审核、地图业务入口、共途、信友、双城日记、私人手记、安全与通知。
-- **P1 增强**（已提前落地）：世界来信、相遇推荐、定制头像、共途 2.0 旅程视图、`MODERATOR` / `ADMIN` 后台，以及共同手帐的书房、年度书册、原创书页、阅读器、媒体治理层、媒体卡（本地可审计替身）、单方珍藏、年度冻结 / 合册、结束书房 / 作者撤回、隐藏附页。**仍未实现**：善意接力、通知偏好、生产病毒扫描 / 对象存储接入、书页修订历史。
+- **P1 增强**（已提前落地）：世界来信、相遇推荐、定制头像、共途 2.0 旅程视图、`ADMIN` 后台，以及共同手帐的书房、年度书册、原创书页、阅读器、媒体治理层、媒体卡（本地可审计替身）、单方珍藏、年度冻结 / 合册、结束书房 / 作者撤回、隐藏附页。**仍未实现**：善意接力、通知偏好、生产病毒扫描 / 对象存储接入、书页修订历史。
 - **P2 未来**：多媒体手帐、音乐、时间胶囊、沉浸式地图视觉等。
 
 P1 / P2 应有 Spec 供未来阅读，但当前任务未授权时不得实现。
@@ -183,7 +185,7 @@ P1 / P2 应有 Spec 供未来阅读，但当前任务未授权时不得实现。
 
 | ADR | 决策 | 状态 |
 |---|---|---|
-| `0001` | 相遇推荐每日 3 张、确定性随机、无排名 | 已实施 |
+| `0001` | 相遇推荐每日 3 张、确定性随机、无排名 | 已实施（规划由 `0014` 取代） |
 | `0002` | 定制头像用程序化 SVG 部件，无上传 | 已实施 |
 | `0003` | 共途旅程只读聚合层，不落表 | 已实施 |
 | `0004` | 书房是独立于共途 / 信友的第三类授权 | 已实施 |
@@ -195,6 +197,10 @@ P1 / P2 应有 Spec 供未来阅读，但当前任务未授权时不得实现。
 | `0010` | 年度冻结与双人同版本合册（manifest 哈希 + 双确认） | 已实施 |
 | `0011` | 结束书房与作者撤回（`ENDED`、`withdrawn_at` 覆盖层） | 已实施 |
 | `0012` | 隐藏附页：服务端时间锁与独立载荷 | 已实施 |
+| `0013` | 共途 3.0：首信托管叶子模块、双向送达投影与生命周期拆分 | 已批准待实施（PASS3-01～04） |
+| `0014` | 发现页双轨破冰：公开信、受控主动探索与两阶段匹配排序（取代 `0001`） | **已废弃**（公开信与主动探索路线由 `docs/roles_dev_spec.md` `U-07` / `G-02` 取代，见 `0016`；名片冷启动与两阶段匹配已随 OL-01 落地） |
+| `0015` | 单仓双壳与前后台认证域四重物理隔离（`users` / `admins` 分表、双 Secret、双 Cookie、互斥守卫） | 已批准待实施（roles-p0，代码迁移自 `roles-p0/02` 起） |
+| `0016` | 统一 `pgvector` 向量引擎与公私域隔离底线（取代 `0014` 公开信路线） | 已批准待实施（roles-p0） |
 
 **本地可审计替身不是生产级病毒扫描 / 对象存储能力**；O-04 / O-05 / O-08 / O-10 保持 OPEN。
 
@@ -204,4 +210,11 @@ P1 / P2 应有 Spec 供未来阅读，但当前任务未授权时不得实现。
 
 ## 13. 角色与权限补充
 
-完整规范见 `specs/15-roles-and-permissions.md`。要点：角色集固定 `USER | MODERATOR | ADMIN`，不设 `CURATOR`、不支持一人多角色；`MODERATOR` 不能管理用户 / 角色 / 配置、不能审核自己的故事；`ADMIN` 不能查看其他用户邮箱，也不能读取私人内容；审核接口要求 `MODERATOR`（`ADMIN` 通过蕴含满足）；角色管理与审计归 `AuthModule.RoleService`，与 `users` 更新同事务，不新增独立 `AdminModule` 绕过边界；`source=SCRIPT` 的审计行没有操作者。角色扩展不得与信友、纪念册、举报功能混在同一任务中。
+完整规范见 `specs/15-roles-and-permissions.md`；业务口径基准为 `docs/proposal_roles_final.md`，技术落地对照为 `docs/roles_dev_spec.md`（第三章 §1–§2）；架构决策见 `docs/adr/0015`（四重物理隔离）与 `docs/adr/0016`（统一 `pgvector` 与公私域隔离）。**核心底座（分表 / 双认证域 / 双壳双 Store / 账号池）已随 `roles-p0/02` 落地；能力限制单与审计中心仍为目标基线。**要点：
+
+- 单仓双壳：同一 Vue 3 工程内 `ClientShell`（`/*`）与 `AdminShell`（`/admin/*`，路由懒加载分包）物理隔离；状态层拆分为 `useUserAuthStore` 与 `useAdminAuthStore`；管理台经独立登录页 `/admin/login` 认证，跳过 C 端 `/onboarding`。
+- 四重物理隔离：`users` / `admins` 物理分表（管理员细分 `SUPER_ADMIN | CONTENT_MODERATOR`）；独立 JWT Secret（`USER_JWT_SECRET` / `ADMIN_JWT_SECRET`）；独立 HttpOnly Cookie（`user_token` / `admin_token`）；互斥守卫 `UserAuthGuard`（及可选 `OptionalUserAuthGuard`）与 `AdminAuthGuard` + `AdminRolesGuard`。所有 `/api/v1/admin/*` 端点强制 `AdminAuthGuard`，C 端社交写接口一律拒绝 `admin_token`，从前后台账号池源头杜绝角色互转与自审自处。
+- 管理员不具备前台社交与创作权限（无个人名片、无寄收信 / 共途 / 信友 / 纪念册能力，仅可按访客态只读公共广场）；不能查看其他用户邮箱，不能无条件读取私人明信片、共同日记、私人手记、共同手帐或隐藏附页。
+- 后台账号池仅 `SUPER_ADMIN` 可创建、启停与调整细分角色；禁止停用 / 降级自身与最后一名活跃 `SUPER_ADMIN`。前台用户治理采用能力限制单（`POSTING_RESTRICTED / INVITE_RESTRICTED / LOGIN_SUSPENDED`），期满自动恢复、留痕提前解除。
+- 角色 / 权限变更与全部后台写操作必须写只追加审计（六类审计检索见 `docs/roles_dev_spec.md` `A-05`，检索端点待后续票据）；旧 `RoleService` / `RoleRepository` / `RoleChange` / `role:grant` 脚本已随 `roles-p0/02` 清理，`AdminModule` 只经 `AuthModule` 公开 API 复用密码哈希 / 限流 / 脱敏检索，不直读他人表。
+- 角色扩展不得与信友、纪念册、举报功能混在同一任务中。

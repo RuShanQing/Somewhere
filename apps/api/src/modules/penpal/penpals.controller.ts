@@ -19,22 +19,20 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
-  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import {
-  CreatePenpalPassageInvitationDto,
+  CreatePenpalPassageDto,
   PenpalConsentDto,
 } from './dto/penpal.dto';
 import {
   PenpalConsentResultDto,
   PenpalOverviewDto,
-  PenpalPassageInvitationDto,
 } from './dto/penpal-response.dto';
 import { PenpalService } from './penpal.service';
 
@@ -43,7 +41,7 @@ const counterpartIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode:
 @ApiTags('penpals')
 @ApiCookieAuth()
 @Controller('penpals')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class PenpalsController {
   constructor(private readonly penpals: PenpalService) {}
 
@@ -78,25 +76,25 @@ export class PenpalsController {
     return this.penpals.consent(user, dto.counterpartId);
   }
 
-  @Post(':counterpartId/passage-invitations')
+  @Post(':counterpartId/passages')
   @HttpCode(201)
   @ApiOperation({
-    summary: '信友发起新共途',
+    summary: '有效信友直开新共途',
     description:
-      '仅 ACTIVE 信友；服务端以双方最近一段已结束共途作为上一程，创建 PENDING 续程邀请。对方接受后才创建新的 Passage ID。',
+      '仅 ACTIVE 信友且对方开放接信、无封锁；直接创建进行中的新共途（同对最多 3 段 ACTIVE）。可选承接已结束旧共途、可选随建程寄出首封信；首信在送达前对收件人保持全链路在途隔离。',
   })
-  @ApiCreatedResponse({ type: PenpalPassageInvitationDto })
+  // 响应复用 PassageModule 的 PassageSummaryDto；用 $ref 避免跨模块 DTO 导入。
+  @ApiCreatedResponse({ schema: { $ref: '#/components/schemas/PassageSummaryDto' } })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
   @ApiForbiddenResponse({ type: ErrorResponseDto })
   @ApiNotFoundResponse({ type: ErrorResponseDto })
   @ApiConflictResponse({ type: ErrorResponseDto })
   @ApiUnprocessableEntityResponse({ type: ErrorResponseDto })
-  @ApiTooManyRequestsResponse({ type: ErrorResponseDto })
   startPassage(
     @CurrentUser() user: AuthenticatedUser,
     @Param('counterpartId', counterpartIdPipe) counterpartId: string,
-    @Body() dto: CreatePenpalPassageInvitationDto,
-  ): Promise<PenpalPassageInvitationDto> {
+    @Body() dto: CreatePenpalPassageDto,
+  ) {
     return this.penpals.startPassage(user, counterpartId, dto);
   }
 

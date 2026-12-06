@@ -319,6 +319,13 @@ describe('MEM2-09 · 年度冻结与双人同版本合册（真实 HTTP 黑盒�
       expect(treasureBlocked.status).toBe(409);
       expect((treasureBlocked.body as { code: string }).code).toBe('ANNUAL_VOLUME_LOCKED');
 
+      const bindingBlocked = await server()
+        .patch(`${volumePath(ctx)}/binding`)
+        .set('Cookie', ctx.owner.cookie)
+        .send({ coverPreset: 'sage', title: '冻结后装帧' });
+      expect(bindingBlocked.status).toBe(409);
+      expect((bindingBlocked.body as { code: string }).code).toBe('ANNUAL_VOLUME_LOCKED');
+
       // 读取全部保留：条目、珍藏引用与服务端 pageOrder 仍然可读。
       const readable = (await listEntries(ctx.partner, ctx).expect(200)).body as EntryListBody;
       expect(readable.items.some((item) => item.id === publishedEntry!.id)).toBe(true);
@@ -368,6 +375,13 @@ describe('MEM2-09 · 年度冻结与双人同版本合册（真实 HTTP 黑盒�
       });
       expect(writeAfterSeal.status).toBe(409);
       expect((writeAfterSeal.body as { code: string }).code).toBe('ANNUAL_VOLUME_SEALED');
+
+      const bindingAfterSeal = await server()
+        .patch(`${volumePath(ctx)}/binding`)
+        .set('Cookie', ctx.partner.cookie)
+        .send({ coverPreset: 'lavender' });
+      expect(bindingAfterSeal.status).toBe(409);
+      expect((bindingAfterSeal.body as { code: string }).code).toBe('ANNUAL_VOLUME_SEALED');
     });
   });
 

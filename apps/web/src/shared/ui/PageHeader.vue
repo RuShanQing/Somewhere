@@ -122,7 +122,8 @@ h1::after {
 [data-cover] .page-eyebrow { color: var(--post-apricot); }
 [data-cover] .eyebrow-rule { background: var(--post-gold); }
 [data-cover] .page-description { max-width: 36em; color: var(--post-cream); }
-[data-cover] :slotted(.button) { background: var(--post-apricot); color: var(--post-navy); }
+[data-cover] :slotted([data-slot='button']) { background: var(--post-apricot); color: var(--post-navy); }
+[data-cover] :slotted([data-slot='button']):hover { background: var(--post-cream); border-color: var(--post-cream); }
 
 @media (max-width: 700px) {
   [data-cover] {

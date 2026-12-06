@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { DiaryPage, PersonalMemory, Prisma } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
+import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { PassageReader } from '../passage/passage-reader.service';
 import {
   PostcardReader,
@@ -46,11 +47,14 @@ const DEFAULT_LIMIT = 20;
 
 @Injectable()
 export class MemoryService {
+  private readonly logger = new Logger(MemoryService.name);
+
   constructor(
     private readonly memories: MemoryRepository,
     private readonly postcards: PostcardReader,
     private readonly passages: PassageReader,
     private readonly media: MediaReaderService,
+    private readonly notificationWriter: NotificationWriter,
   ) {}
 
   async list(
@@ -225,6 +229,8 @@ export class MemoryService {
    */
   async generateDueDiaries(limit = 50): Promise<number> {
     const initialPaired = await this.memories.listPairedPostcardIds();
+    // 左信 ID → 该页双方参与者；只用于生成通知，不进入任何响应。
+    const participantsByLeftId = new Map<string, string[]>();
 
     // 1. 显式回信（reply_to_postcard_id）优先成页。
     const explicitCandidates = await this.postcards.listDiaryCandidates(limit, [
@@ -248,6 +254,10 @@ export class MemoryService {
         leftId: candidate.left.id,
         rightId: candidate.right.id,
       });
+      participantsByLeftId.set(candidate.left.id, [
+        candidate.left.senderId,
+        candidate.left.receiverId,
+      ]);
     }
     const createdExplicit = await this.memories.createDiaryPages(explicitRows);
 
@@ -273,10 +283,45 @@ export class MemoryService {
         leftId: pair.left.id,
         rightId: pair.right.id,
       });
+      participantsByLeftId.set(pair.left.id, [pair.left.senderId, pair.left.receiverId]);
     }
     const createdCrossing = await this.memories.createDiaryPages(crossingRows);
 
-    return createdExplicit + createdCrossing;
+    await this.notifyDiaryPagesCreated(
+      [...createdExplicit, ...createdCrossing],
+      participantsByLeftId,
+    );
+    return createdExplicit.length + createdCrossing.length;
+  }
+
+  /** 为每页日记的双方参与者各写一条通知；失败只记日志，不影响日记生成。 */
+  private async notifyDiaryPagesCreated(
+    pages: DiaryPage[],
+    participantsByLeftId: Map<string, string[]>,
+  ): Promise<void> {
+    if (pages.length === 0) {
+      return;
+    }
+    const seen = new Set<string>();
+    const rows: Array<{ userId: string; diaryPageId: string }> = [];
+    for (const page of pages) {
+      for (const userId of participantsByLeftId.get(page.postcardLeftId) ?? []) {
+        const key = `${page.id}:${userId}`;
+        if (seen.has(key)) {
+          continue;
+        }
+        seen.add(key);
+        rows.push({ userId, diaryPageId: page.id });
+      }
+    }
+    try {
+      await this.notificationWriter.createDiaryPageCreated(rows);
+    } catch (error) {
+      this.logger.error(
+        `diary_page_created_notification_failed diaryPageIds=${pages.map((page) => page.id).join(',')}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
   }
 
   private isReadablePair(pair: DiaryPairRecord): boolean {

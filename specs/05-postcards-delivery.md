@@ -179,3 +179,24 @@ TASK-010 的信友来源：无 `passageId` 时，允许收件人集合为「演�
 - 并发发送同一原信的两封回信：只有一封成功，数据库只有一行对应 `reply_to_postcard_id`。
 - 回信仍按城市距离延迟；送达前收件人不能读取正文。
 - `GET /postcards/:id` 不因新增字段泄露 email、坐标、`receptionMode` 或角色。
+
+## POSTCARD-10 首封信托管与共途默认回信（已批准待实施，PASS3-02）
+
+> 2026-11-30 批准，归属 `PASS3-02` 与 `PostcardEscrowModule`（见 [ADR-0013](../docs/adr/0013-passage-escrow-and-lifecycle-split.md)）。
+
+### 10.1 托管草稿锁定与释放
+
+- `postcard_drafts` 新增可空唯一列 `escrowed_invitation_id UUID NULL`（外键 `passage_invitations(id) ON DELETE SET NULL`）。
+- 凡 `escrowed_invitation_id IS NOT NULL` 的草稿处于托管锁定状态：`PATCH / DELETE / POST .../send` 一律返回 409 `DRAFT_ESCROWED`；`PostcardDraftResponseDto` 增加 `isEscrowed: boolean`，邮局草稿列表展示只读托管提示，禁止用户中途篡改或重复发送。
+- 邀请被撤回、拒绝或过期（含 Worker 扫描释放过期邀请）时，服务端清空 `escrowed_invitation_id`，草稿自动解绑退回发起人普通草稿箱恢复可编辑。
+
+### 10.2 接受 / 直开建程时的自动投递
+
+- 邀请接受或有效信友直开新共途且附带首封信时，由独立叶子模块 `PostcardEscrowService` 在建程事务内读取双方城市快照，以**接受 / 建程时刻 `now`** 通过 `DeliveryPolicy` 计算 `deliverAt`，创建 `postcards(status = IN_TRANSIT)` 并绑定 `draft.sent_postcard_id` 与新 `passageId`。
+- **额度与异常降级**：接受邀请由接收方触发，邀请本身已受 2 次 / 24h 限额约束，托管首信自动寄出**不因发起人当日寄信额度已满而阻塞接收方接受**；若任一方临时缺失城市无法计算距离，则不阻塞建程，而是清空 `escrowed_invitation_id` 并绑定 `passageId` 退回发起人草稿箱。
+- 投递后严守既有在途保密规则：收件人到点前不可读取正文。
+
+### 10.3 共途入口默认绑定回信
+
+- 前端写信页（`ComposeView`）携带 `passageId` 且未指定 `draftId / replyToPostcardId` 进入时，若该共途内存在对方已送达且 `canReply = true` 的明信片，默认将最新一封待回复信设为 `replyToPostcardId` 并提示正在回信；`ONGOING` 共途允许用户一键切换为「另起一封新信」解除默认绑定。
+- 服务端仍独立执行 POSTCARD-09 全部回信校验；若双方在途错身未形成显式引用，由 [11-memories.md](11-memories.md) MEMORY-02 的错身兜底配对保证双城日记闭环。

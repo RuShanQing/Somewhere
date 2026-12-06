@@ -41,11 +41,11 @@ export class DailyEncountersDto {
   active!: boolean;
 
   @ApiPropertyOptional({
-    description: '休眠原因：NOT_PARTICIPATING / NOT_OPEN / NO_CITY；活跃时为 null',
+    description: '休眠原因：NOT_PARTICIPATING / NOT_OPEN / NO_CITY / RESTRICTED；活跃时为 null',
     nullable: true,
-    enum: ['NOT_PARTICIPATING', 'NOT_OPEN', 'NO_CITY'],
+    enum: ['NOT_PARTICIPATING', 'NOT_OPEN', 'NO_CITY', 'RESTRICTED'],
   })
-  reason!: 'NOT_PARTICIPATING' | 'NOT_OPEN' | 'NO_CITY' | null;
+  reason!: 'NOT_PARTICIPATING' | 'NOT_OPEN' | 'NO_CITY' | 'RESTRICTED' | null;
 
   @ApiProperty({ description: '今日推荐卡（最多 3 张，当日固定）', type: () => [EncounterCardDto] })
   cards!: EncounterCardDto[];

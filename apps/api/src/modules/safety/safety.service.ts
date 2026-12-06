@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { AccountService } from '../auth/account.service';
+import { PassageInvitationInvalidator } from '../passage/invalidation/passage-invitation-invalidator.service';
 import { BlockListDto, BlockedUserDto } from './dto/block-response.dto';
 import { BlockRepository } from './repositories/block.repository';
 
@@ -10,6 +11,7 @@ export class SafetyService {
   constructor(
     private readonly blocks: BlockRepository,
     private readonly accounts: AccountService,
+    private readonly invitationInvalidator: PassageInvitationInvalidator,
   ) {}
 
   async list(user: AuthenticatedUser): Promise<BlockListDto> {
@@ -44,7 +46,16 @@ export class SafetyService {
       throw AppError.resourceNotAccessible();
     }
 
-    const result = await this.blocks.create(user.id, targetUserId);
+    // U-11/U-20：发起方封锁受邀方时，同事务取消己方发出的 PENDING 邀请并退回托管草稿；
+    // 受邀方封锁发起方只隐匿 incoming，不在此取消，待自然过期释放。
+    const result = await this.blocks.create(user.id, targetUserId, async (tx) => {
+      await this.invitationInvalidator.cancelPendingForBlockInTx(
+        tx,
+        user.id,
+        targetUserId,
+        new Date(),
+      );
+    });
     return {
       userId: target.id,
       nickname: target.nickname,

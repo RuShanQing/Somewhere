@@ -24,27 +24,28 @@ export class BlockRepository {
     });
   }
 
-  /** 封锁幂等：重复调用返回已有记录，不重复写审计或时间。 */
+  /**
+   * 封锁幂等：重复调用返回已有记录，不重复写审计或时间。
+   * afterCreateInTx 在同一事务内执行跨模块联动（如取消发起方待回应邀请）；
+   * 重复封锁也会执行联动，保证历史遗留 PENDING 行同样被收口。
+   */
   async create(
     blockerId: string,
     blockedId: string,
+    afterCreateInTx?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<{ createdAt: Date; created: boolean }> {
-    try {
-      const row = await this.prisma.userBlock.create({
-        data: { blockerId, blockedId },
+    return this.prisma.$transaction(async (tx) => {
+      const inserted = await tx.userBlock.createMany({
+        data: [{ blockerId, blockedId }],
+        skipDuplicates: true,
+      });
+      const row = await tx.userBlock.findUniqueOrThrow({
+        where: { blockerId_blockedId: { blockerId, blockedId } },
         select: { createdAt: true },
       });
-      return { createdAt: row.createdAt, created: true };
-    } catch (error) {
-      if (this.isUniqueViolation(error)) {
-        const existing = await this.prisma.userBlock.findUniqueOrThrow({
-          where: { blockerId_blockedId: { blockerId, blockedId } },
-          select: { createdAt: true },
-        });
-        return { createdAt: existing.createdAt, created: false };
-      }
-      throw error;
-    }
+      await afterCreateInTx?.(tx);
+      return { createdAt: row.createdAt, created: inserted.count === 1 };
+    });
   }
 
   async delete(blockerId: string, blockedId: string): Promise<void> {
@@ -70,14 +71,5 @@ export class BlockRepository {
       ids.add(row.blockerId === userId ? row.blockedId : row.blockerId);
     }
     return ids;
-  }
-
-  private isUniqueViolation(error: unknown): boolean {
-    return (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      (error as Prisma.PrismaClientKnownRequestError).code === 'P2002'
-    );
   }
 }

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccountRestrictionReaderModule } from '../admin/restriction/account-restriction-reader.module';
 import { AuthModule } from '../auth/auth.module';
 import { DeliveryModule } from '../delivery/delivery.module';
 import { PassageModule } from '../passage/passage.module';
@@ -14,7 +15,7 @@ import { DraftRepository } from './repositories/draft.repository';
 import { PostcardRepository } from './repositories/postcard.repository';
 
 @Module({
-  imports: [AuthModule, ProfileModule, DeliveryModule, PassageModule, PenpalModule, SafetyModule],
+  imports: [AuthModule, AccountRestrictionReaderModule, ProfileModule, DeliveryModule, PassageModule, PenpalModule, SafetyModule],
   controllers: [PostOfficeController, PostcardsController],
   providers: [
     PostcardService,

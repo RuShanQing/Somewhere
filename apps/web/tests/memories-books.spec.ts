@@ -109,4 +109,33 @@ describe('MEM2-01 · 纪念册三书首页', () => {
     // 未建立任何书房时的诚实空态不应该再出现。
     expect(wrapper.find('[data-book="shared"]').exists()).toBe(false);
   });
+
+  it('BR-01 三本实体书封面承载统一装帧主题（sage / apricot / violet）并保留键盘可达', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const covers = wrapper.findAll('[data-book]');
+    expect(covers).toHaveLength(3);
+    expect(covers.map((item) => item.attributes('data-book-theme'))).toEqual([
+      'sage',
+      'apricot',
+      'violet',
+    ]);
+    expect(covers[0]!.classes()).toContain('book-cover-diary');
+    expect(covers[1]!.classes()).toContain('book-cover-notes');
+    expect(covers[2]!.classes()).toContain('book-cover-shared');
+
+    vi.mocked(api.sharedSpaces).mockResolvedValueOnce({
+      items: [
+        space({
+          id: '99999999-9999-4999-8999-999999999999',
+          state: 'ENDED',
+          endedAt: '2026-11-01T00:00:00.000Z',
+        }),
+      ],
+    } as never);
+    const ended = mountView();
+    await flushPromises();
+    expect(ended.find('[data-book="shared-ended"]').attributes('data-book-theme')).toBe('violet');
+  });
 });

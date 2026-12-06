@@ -18,12 +18,12 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { CurrentUser } from '../../common/http/current-user.decorator';
+import { CurrentAdmin } from '../../common/http/current-admin.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
-import type { AuthenticatedUser } from '../../common/http/request.types';
-import { Roles } from '../../common/http/roles.decorator';
-import { RolesGuard } from '../../common/http/roles.guard';
-import { SessionGuard } from '../auth/guards/session.guard';
+import type { AdminContext } from '../../common/http/request.types';
+import { AdminRoles } from '../../common/http/admin-roles.decorator';
+import { AdminRolesGuard } from '../../common/http/admin-roles.guard';
+import { AdminAuthGuard } from '../admin/guards/admin-auth.guard';
 import { ModerationQueueQueryDto, StoryDecisionDto } from './dto/story.dto';
 import {
   ModerationQueueDto,
@@ -34,17 +34,17 @@ import { StoryService } from './story.service';
 const storyIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
 
 @ApiTags('moderation')
-@ApiCookieAuth()
+@ApiCookieAuth('admin_token')
 @Controller('moderation')
-@UseGuards(SessionGuard, RolesGuard)
-@Roles('MODERATOR')
+@UseGuards(AdminAuthGuard, AdminRolesGuard)
+@AdminRoles('SUPER_ADMIN', 'CONTENT_MODERATOR')
 export class ModerationController {
   constructor(private readonly stories: StoryService) {}
 
   @Get('queue')
   @ApiOperation({
     summary: '故事审核队列',
-    description: '仅 ADMIN 可访问；只返回 PENDING，按提交时间升序。',
+    description: '仅管理员 可访问；只返回 PENDING，按提交时间升序。',
   })
   @ApiOkResponse({ type: ModerationQueueDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
@@ -58,14 +58,14 @@ export class ModerationController {
   @ApiOperation({
     summary: '审核故事',
     description:
-      '仅 ADMIN；APPROVE/REJECT 只适用于 PENDING，REMOVE 适用于 PENDING/APPROVED；管理员不能审核自己的故事。',
+      '仅管理员；APPROVE/REJECT 只适用于 PENDING，REMOVE 适用于 PENDING/APPROVED；管理员不能审核自己的故事。',
   })
   @ApiOkResponse({ type: StoryDecisionResponseDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
   @ApiForbiddenResponse({ type: ErrorResponseDto })
   @ApiNotFoundResponse({ type: ErrorResponseDto })
   decide(
-    @CurrentUser() user: AuthenticatedUser,
+    @CurrentAdmin() user: AdminContext,
     @Param('id', storyIdPipe) id: string,
     @Body() dto: StoryDecisionDto,
   ): Promise<StoryDecisionResponseDto> {

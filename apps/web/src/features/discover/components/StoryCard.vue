@@ -2,6 +2,7 @@
 import type { PublicStoryItem } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
+import { Badge } from '../../../shared/ui/badge';
 
 defineProps<{ story: PublicStoryItem }>();
 </script>
@@ -20,7 +21,7 @@ defineProps<{ story: PublicStoryItem }>();
           {{ story.city.name }} · {{ story.authorNickname }} · {{ formatDateTime(story.publishedAt) }}
         </p>
       </div>
-      <span class="status-pill">已审核</span>
+      <Badge variant="pill" class="status-pill">已审核</Badge>
     </div>
     <p class="story-excerpt">{{ story.excerpt }}</p>
     <ul v-if="story.topicTags.length > 0" class="tag-list" aria-label="主题标签">

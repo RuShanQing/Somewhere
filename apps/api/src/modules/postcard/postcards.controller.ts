@@ -27,7 +27,7 @@ import {
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import { ArchiveQueryDto } from './dto/archive-query.dto';
 import { ArchivePageDto } from './dto/archive-response.dto';
 import {
@@ -49,7 +49,7 @@ import { PostcardService } from './postcard.service';
 @ApiTags('postcards')
 @ApiCookieAuth()
 @Controller('postcards')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class PostcardsController {
   constructor(private readonly postcards: PostcardService) {}
 

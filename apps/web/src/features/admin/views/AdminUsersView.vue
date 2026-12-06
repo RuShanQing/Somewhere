@@ -1,31 +1,61 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { nextTick, onMounted, ref } from 'vue';
 import {
   api,
+  type AccountRestrictionOrder,
+  type AccountRestrictionType,
   type AdminUser,
-  type UpdateUserRoleInput,
+  type IssueRestrictionInput,
+  type UserRestrictions,
 } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
-import EmptyState from '../../../shared/ui/EmptyState.vue';
-import PageHeader from '../../../shared/ui/PageHeader.vue';
-import SectionCard from '../../../shared/ui/SectionCard.vue';
-import { roleLabel, toFriendlyAdminMessage } from '../admin-messages';
+import {
+  restrictionReasonLabel,
+  restrictionTypeLabel,
+  toFriendlyAdminMessage,
+} from '../admin-messages';
 
 const PAGE_SIZE = 20;
-const ROLE_OPTIONS: Array<UpdateUserRoleInput['role']> = ['USER', 'MODERATOR', 'ADMIN'];
 
 const items = ref<AdminUser[]>([]);
 const nextCursor = ref<string | null>(null);
 const searchQuery = ref('');
 const activeQuery = ref('');
-const draftRoles = ref<Record<string, string>>({});
 const isLoading = ref(true);
 const isLoadingMore = ref(false);
-const pendingId = ref<string | null>(null);
 const loadError = ref<string | null>(null);
 const moreError = ref<string | null>(null);
-const actionError = ref<string | null>(null);
-const notice = ref<string | null>(null);
+
+const governanceUser = ref<AdminUser | null>(null);
+const restrictions = ref<UserRestrictions | null>(null);
+const isGovernanceLoading = ref(false);
+const governanceError = ref<string | null>(null);
+const governanceNotice = ref<string | null>(null);
+
+const ISSUE_TYPES: AccountRestrictionType[] = [
+  'POSTING_RESTRICTED',
+  'INVITE_RESTRICTED',
+  'LOGIN_SUSPENDED',
+];
+const REASON_CODES: IssueRestrictionInput['reasonCode'][] = [
+  'SPAM',
+  'HARASSMENT',
+  'PRIVACY',
+  'ILLEGAL',
+  'OTHER',
+];
+
+const issueType = ref<AccountRestrictionType>('POSTING_RESTRICTED');
+const issueReasonCode = ref<IssueRestrictionInput['reasonCode']>('SPAM');
+const issueExpiresAt = ref('');
+const isIssuing = ref(false);
+const issueError = ref<string | null>(null);
+const liftReasons = ref<Record<string, string>>({});
+const liftingId = ref<string | null>(null);
+const liftError = ref<string | null>(null);
+
+const panelRef = ref<HTMLElement | null>(null);
+let lastTrigger: HTMLElement | null = null;
 
 async function load(reset: boolean): Promise<void> {
   if (reset) {
@@ -34,7 +64,6 @@ async function load(reset: boolean): Promise<void> {
     activeQuery.value = searchQuery.value.trim();
     items.value = [];
     nextCursor.value = null;
-    draftRoles.value = {};
   } else {
     isLoadingMore.value = true;
     moreError.value = null;
@@ -69,39 +98,146 @@ function browseLatest(): void {
   void load(true);
 }
 
-function draftFor(item: AdminUser): string {
-  return draftRoles.value[item.id] ?? item.role;
-}
-
-function onRoleSelect(item: AdminUser, event: Event): void {
-  const value = (event.target as HTMLSelectElement).value;
-  draftRoles.value = { ...draftRoles.value, [item.id]: value };
-}
-
-async function saveRole(item: AdminUser): Promise<void> {
-  const next = draftFor(item) as UpdateUserRoleInput['role'];
-  if (next === item.role || pendingId.value) {
-    return;
-  }
-  if (!window.confirm(`确定把「${item.nickname}」的角色改为「${roleLabel(next)}」吗？`)) {
-    return;
-  }
-
-  pendingId.value = item.id;
-  actionError.value = null;
-  notice.value = null;
+async function loadRestrictions(userId: string): Promise<void> {
+  isGovernanceLoading.value = true;
+  governanceError.value = null;
   try {
-    const updated = await api.updateUserRole(item.id, { role: next });
-    items.value = items.value.map((row) => (row.id === updated.id ? updated : row));
-    const remaining = { ...draftRoles.value };
-    delete remaining[item.id];
-    draftRoles.value = remaining;
-    notice.value = `已把「${updated.nickname}」设为${roleLabel(updated.role)}。`;
+    restrictions.value = await api.adminUserRestrictions(userId);
   } catch (error) {
-    actionError.value = toFriendlyAdminMessage(error);
+    governanceError.value = toFriendlyAdminMessage(error);
   } finally {
-    pendingId.value = null;
+    isGovernanceLoading.value = false;
   }
+}
+
+async function openGovernance(user: AdminUser, event: MouseEvent): Promise<void> {
+  lastTrigger = event.currentTarget as HTMLElement | null;
+  governanceUser.value = user;
+  restrictions.value = null;
+  governanceNotice.value = null;
+  issueError.value = null;
+  liftError.value = null;
+  issueType.value = 'POSTING_RESTRICTED';
+  issueReasonCode.value = 'SPAM';
+  issueExpiresAt.value = '';
+  liftReasons.value = {};
+  await loadRestrictions(user.id);
+  await nextTick();
+  panelRef.value?.focus();
+}
+
+function closeGovernance(): void {
+  governanceUser.value = null;
+  restrictions.value = null;
+  governanceNotice.value = null;
+  lastTrigger?.focus();
+  lastTrigger = null;
+}
+
+function onPanelKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    event.stopPropagation();
+    closeGovernance();
+    return;
+  }
+  if (event.key !== 'Tab' || !panelRef.value) {
+    return;
+  }
+  const focusables = Array.from(
+    panelRef.value.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href]',
+    ),
+  );
+  if (focusables.length === 0) {
+    return;
+  }
+  const first = focusables[0]!;
+  const last = focusables[focusables.length - 1]!;
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || active === panelRef.value)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+async function submitIssue(): Promise<void> {
+  const user = governanceUser.value;
+  if (!user || isIssuing.value) {
+    return;
+  }
+  isIssuing.value = true;
+  issueError.value = null;
+  governanceNotice.value = null;
+  try {
+    let expiresAt: string | null = null;
+    if (issueExpiresAt.value) {
+      const parsed = new Date(issueExpiresAt.value);
+      if (Number.isNaN(parsed.getTime())) {
+        issueError.value = '失效时间格式不正确。';
+        return;
+      }
+      expiresAt = parsed.toISOString();
+    }
+    await api.issueAdminRestriction(user.id, {
+      type: issueType.value,
+      reasonCode: issueReasonCode.value,
+      expiresAt,
+    });
+    issueExpiresAt.value = '';
+    governanceNotice.value = '限制单已签发。';
+    await loadRestrictions(user.id);
+  } catch (error) {
+    issueError.value = toFriendlyAdminMessage(error);
+  } finally {
+    isIssuing.value = false;
+  }
+}
+
+async function submitLift(order: AccountRestrictionOrder): Promise<void> {
+  const user = governanceUser.value;
+  const reason = (liftReasons.value[order.id] ?? '').trim();
+  if (!user || liftingId.value) {
+    return;
+  }
+  if (reason.length === 0) {
+    liftError.value = '解除必须填写原因。';
+    return;
+  }
+  liftingId.value = order.id;
+  liftError.value = null;
+  governanceNotice.value = null;
+  try {
+    await api.liftAdminRestriction(order.id, { liftedReason: reason });
+    governanceNotice.value = '限制单已解除。';
+    await loadRestrictions(user.id);
+  } catch (error) {
+    liftError.value = toFriendlyAdminMessage(error);
+  } finally {
+    liftingId.value = null;
+  }
+}
+
+function orderStatus(order: AccountRestrictionOrder): string {
+  const now = Date.now();
+  if (order.liftedAt) {
+    return '已解除';
+  }
+  if (new Date(order.startsAt).getTime() > now) {
+    return '未开始';
+  }
+  if (order.expiresAt && new Date(order.expiresAt).getTime() <= now) {
+    return '已过期';
+  }
+  return '生效中';
+}
+
+function orderWindow(order: AccountRestrictionOrder): string {
+  const start = formatDateTime(order.startsAt);
+  const end = order.expiresAt ? formatDateTime(order.expiresAt) : '长期有效';
+  return `${start} → ${end}`;
 }
 
 onMounted(() => {
@@ -111,25 +247,17 @@ onMounted(() => {
 
 <template>
   <div class="page">
-    <PageHeader
-      eyebrow="后台"
-      title="用户与角色"
-      description="按 ID 或昵称找到用户并调整角色。这里只显示 ID、昵称、角色与创建时间，不显示任何人的邮箱。"
-    />
+    <h1>用户检索</h1>
+    <p class="page-hint">脱敏只读：只显示 ID、昵称与创建时间，不显示邮箱。</p>
 
     <div class="form-actions">
-      <RouterLink class="button button-quiet" :to="{ name: 'admin-role-changes' }">
-        查看角色变更记录
-      </RouterLink>
       <RouterLink class="button button-quiet" :to="{ name: 'moderation' }">
         返回审核台
       </RouterLink>
     </div>
 
-    <SectionCard
-      title="查找用户"
-      description="留空直接浏览最新注册的用户；输入昵称时按包含匹配，昵称可以重复，以 ID 区分。"
-    >
+    <section class="section-card">
+      <h2>查找用户</h2>
       <form class="form-field" @submit.prevent="submitSearch">
         <label for="admin-user-query">按 ID 或昵称查找</label>
         <input
@@ -147,7 +275,7 @@ onMounted(() => {
           </button>
         </div>
       </form>
-    </SectionCard>
+    </section>
 
     <p v-if="isLoading" class="form-status" role="status">正在读取用户…</p>
 
@@ -157,20 +285,11 @@ onMounted(() => {
     </div>
 
     <template v-else>
-      <p v-if="actionError" class="form-alert" role="alert">{{ actionError }}</p>
-      <p v-if="notice" class="form-success" role="status">{{ notice }}</p>
-
-      <SectionCard
-        title="用户"
-        :badge="String(items.length)"
-        description="角色变更会写入只追加的审计记录，并在目标用户的下一次请求生效。"
-      >
-        <EmptyState
-          v-if="items.length === 0"
-          title="没有找到用户"
-          description="换一个昵称片段，或清空条件浏览最新用户。"
-          hint="不提供按邮箱查找。"
-        />
+      <section class="section-card">
+        <h2>用户（{{ items.length }}）</h2>
+        <p v-if="items.length === 0" class="form-status">
+          没有找到用户。换一个昵称片段，或浏览最新用户；不提供按邮箱查找。
+        </p>
 
         <ul v-else class="admin-user-list">
           <li v-for="item in items" :key="item.id" class="record-row admin-user-row">
@@ -180,27 +299,14 @@ onMounted(() => {
                 ID {{ item.id }} · 注册于 {{ formatDateTime(item.createdAt) }}
               </p>
             </div>
-            <div class="admin-user-role">
-              <span class="status-pill">{{ roleLabel(item.role) }}</span>
-              <select
-                :aria-label="`修改 ${item.nickname} 的角色`"
-                :value="draftFor(item)"
-                :disabled="pendingId === item.id"
-                @change="onRoleSelect(item, $event)"
-              >
-                <option v-for="role in ROLE_OPTIONS" :key="role" :value="role">
-                  {{ roleLabel(role) }}
-                </option>
-              </select>
-              <button
-                class="button button-quiet"
-                type="button"
-                :disabled="pendingId === item.id || draftFor(item) === item.role"
-                @click="saveRole(item)"
-              >
-                {{ pendingId === item.id ? '正在保存…' : '保存角色' }}
-              </button>
-            </div>
+            <button
+              class="button button-quiet"
+              type="button"
+              :aria-label="`治理用户 ${item.nickname}`"
+              @click="openGovernance(item, $event)"
+            >
+              治理
+            </button>
           </li>
         </ul>
 
@@ -215,12 +321,167 @@ onMounted(() => {
             {{ isLoadingMore ? '正在读取…' : '加载更多用户' }}
           </button>
         </div>
-      </SectionCard>
+      </section>
     </template>
+
+    <div v-if="governanceUser" class="governance-overlay" @click.self="closeGovernance">
+      <section
+        ref="panelRef"
+        class="governance-panel"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="`治理用户 ${governanceUser.nickname}`"
+        tabindex="-1"
+        @keydown="onPanelKeydown"
+      >
+        <header class="governance-header">
+          <div class="governance-title">
+            <h2>治理 · {{ governanceUser.nickname }}</h2>
+            <p class="admin-user-meta">ID {{ governanceUser.id }}</p>
+          </div>
+          <button
+            class="button button-quiet"
+            type="button"
+            aria-label="关闭治理面板"
+            @click="closeGovernance"
+          >
+            关闭
+          </button>
+        </header>
+
+        <p v-if="isGovernanceLoading" class="form-status" role="status">正在读取限制单…</p>
+        <div v-else-if="governanceError">
+          <p class="form-alert" role="alert">{{ governanceError }}</p>
+          <button
+            class="button button-quiet"
+            type="button"
+            @click="loadRestrictions(governanceUser.id)"
+          >
+            重新读取
+          </button>
+        </div>
+
+        <template v-else-if="restrictions">
+          <p v-if="governanceNotice" class="form-status" role="status">{{ governanceNotice }}</p>
+
+          <section class="governance-section" aria-label="生效中的限制单">
+            <h3>生效中（{{ restrictions.active.length }}）</h3>
+            <p v-if="restrictions.active.length === 0" class="form-status">
+              当前没有生效中的限制单。
+            </p>
+            <ul v-else class="restriction-list">
+              <li
+                v-for="order in restrictions.active"
+                :key="order.id"
+                class="restriction-item"
+              >
+                <p class="restriction-title">
+                  {{ restrictionTypeLabel(order.type) }}
+                  <span class="restriction-badge">{{ orderStatus(order) }}</span>
+                </p>
+                <p class="admin-user-meta">
+                  原因 {{ restrictionReasonLabel(order.reasonCode) }} · {{ orderWindow(order) }}
+                </p>
+                <p class="admin-user-meta">
+                  签发 {{ order.actorAdminName }} · {{ formatDateTime(order.createdAt) }}
+                </p>
+                <form class="form-field lift-form" @submit.prevent="submitLift(order)">
+                  <label :for="`lift-reason-${order.id}`">解除原因（必填）</label>
+                  <input
+                    :id="`lift-reason-${order.id}`"
+                    v-model="liftReasons[order.id]"
+                    type="text"
+                    maxlength="500"
+                    autocomplete="off"
+                    placeholder="例如：复核后确认误判"
+                  />
+                  <div class="form-actions">
+                    <button
+                      class="button button-quiet"
+                      type="submit"
+                      :disabled="liftingId !== null"
+                    >
+                      {{ liftingId === order.id ? '正在解除…' : '解除这张限制单' }}
+                    </button>
+                  </div>
+                </form>
+              </li>
+            </ul>
+            <p v-if="liftError" class="form-alert" role="alert">{{ liftError }}</p>
+          </section>
+
+          <section class="governance-section" aria-label="签发新限制单">
+            <h3>签发新限制单</h3>
+            <form class="form-field" @submit.prevent="submitIssue">
+              <label for="issue-restriction-type">限制类型</label>
+              <select id="issue-restriction-type" v-model="issueType">
+                <option v-for="type in ISSUE_TYPES" :key="type" :value="type">
+                  {{ restrictionTypeLabel(type) }}
+                </option>
+              </select>
+
+              <label for="issue-restriction-reason">原因码</label>
+              <select id="issue-restriction-reason" v-model="issueReasonCode">
+                <option v-for="code in REASON_CODES" :key="code" :value="code">
+                  {{ restrictionReasonLabel(code) }}
+                </option>
+              </select>
+
+              <label for="issue-restriction-expires">失效时间（留空 = 长期有效）</label>
+              <input
+                id="issue-restriction-expires"
+                v-model="issueExpiresAt"
+                type="datetime-local"
+              />
+
+              <p v-if="issueError" class="form-alert" role="alert">{{ issueError }}</p>
+              <div class="form-actions">
+                <button class="button" type="submit" :disabled="isIssuing">
+                  {{ isIssuing ? '正在签发…' : '签发限制单' }}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section class="governance-section" aria-label="限制单历史">
+            <h3>历史（{{ restrictions.history.length }}）</h3>
+            <p v-if="restrictions.history.length === 0" class="form-status">没有限制单记录。</p>
+            <ul v-else class="restriction-list">
+              <li
+                v-for="order in restrictions.history"
+                :key="order.id"
+                class="restriction-item"
+              >
+                <p class="restriction-title">
+                  {{ restrictionTypeLabel(order.type) }}
+                  <span class="restriction-badge">{{ orderStatus(order) }}</span>
+                </p>
+                <p class="admin-user-meta">
+                  原因 {{ restrictionReasonLabel(order.reasonCode) }} · {{ orderWindow(order) }}
+                </p>
+                <p class="admin-user-meta">
+                  签发 {{ order.actorAdminName }} · {{ formatDateTime(order.createdAt) }}
+                </p>
+                <p v-if="order.liftedAt" class="admin-user-meta">
+                  解除 {{ order.liftedByAdminName }} · {{ formatDateTime(order.liftedAt) }} ·
+                  {{ order.liftedReason }}
+                </p>
+              </li>
+            </ul>
+          </section>
+        </template>
+      </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.page-hint {
+  margin: 6px 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .admin-user-list {
   display: flex;
   flex-direction: column;
@@ -246,7 +507,6 @@ onMounted(() => {
   border-bottom: 0;
 }
 
-
 .admin-user-main {
   min-width: 0;
   flex: 1 1 260px;
@@ -264,23 +524,81 @@ onMounted(() => {
   overflow-wrap: anywhere;
 }
 
-.admin-user-role {
+.governance-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(0 0 0 / 35%);
+}
+
+.governance-panel {
+  width: min(480px, 100%);
+  height: 100%;
+  padding: 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--paper, #fff);
+  border-left: 1px solid var(--line);
+  box-sizing: border-box;
+}
+
+.governance-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
-.admin-user-role select {
-  max-width: 160px;
+.governance-title {
+  min-width: 0;
 }
 
-@media (max-width: 480px) {
-  .admin-user-role {
-    width: 100%;
-  }
-  .admin-user-role select {
-    flex: 1 1 140px;
-  }
+.governance-title h2 {
+  overflow-wrap: anywhere;
+}
+
+.governance-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.restriction-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.restriction-item {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.restriction-title {
+  font-weight: 600;
+}
+
+.restriction-badge {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.lift-form {
+  margin-top: 8px;
 }
 </style>

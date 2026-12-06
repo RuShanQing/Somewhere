@@ -1,6 +1,13 @@
 import { SetMetadata } from '@nestjs/common';
 
-export type AuthRateLimitKind = 'register' | 'login';
+export type AuthRateLimitKind =
+  | 'register'
+  | 'login'
+  | 'password-change'
+  | 'password-forgot'
+  | 'password-reset'
+  | 'email-verification-send'
+  | 'email-verification-confirm';
 
 export const AUTH_RATE_LIMIT_KEY = 'auth_rate_limit_kind';
 

@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Report } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
-import type { AuthenticatedUser } from '../../common/http/request.types';
+import type { AdminContext, AuthenticatedUser } from '../../common/http/request.types';
 import { AccountService } from '../auth/account.service';
 import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { PostcardSafetyReader } from '../postcard/safety/postcard-safety-reader.service';
@@ -225,7 +225,7 @@ export class ReportService {
    * 返回内容只有 300 字片段与白名单元数据。
    */
   async readEvidence(
-    user: AuthenticatedUser,
+    user: AdminContext,
     reportId: string,
     now = new Date(),
   ): Promise<ReportEvidenceDto> {
@@ -262,7 +262,7 @@ export class ReportService {
   }
 
   async decide(
-    user: AuthenticatedUser,
+    user: AdminContext,
     id: string,
     input: ReportDecisionDto,
   ): Promise<ReportDecisionResponseDto> {
@@ -284,7 +284,7 @@ export class ReportService {
   }
 
   private async decideStoryReport(
-    user: AuthenticatedUser,
+    user: AdminContext,
     report: Report,
     input: ReportDecisionDto,
   ): Promise<ReportDecisionResponseDto> {
@@ -308,7 +308,7 @@ export class ReportService {
   }
 
   private async decidePostcardReport(
-    user: AuthenticatedUser,
+    user: AdminContext,
     report: Report,
     input: ReportDecisionDto,
   ): Promise<ReportDecisionResponseDto> {
@@ -328,12 +328,12 @@ export class ReportService {
       if (!restricted) {
         throw AppError.postcardStateConflict('这封信已不在可处置状态');
       }
-      // 被举报人是发件人；只告诉他「内容已受限」，不含举报人、原因与正文。
+      // 被举报人是发件人；只告诉他「内容已受限」，随机延迟释放，不含举报人、原因与正文。
       try {
         await this.writer.createPostcardRestricted({
           userId: target.senderId,
           postcardId: target.id,
-          createdAt: new Date(),
+          decidedAt: new Date(),
         });
       } catch (error) {
         this.logger.error(
@@ -347,7 +347,7 @@ export class ReportService {
   }
 
   private async resolveReport(
-    user: AuthenticatedUser,
+    user: AdminContext,
     reportId: string,
     action: ReportDecisionDto['action'],
   ): Promise<ReportDecisionResponseDto> {
@@ -360,6 +360,20 @@ export class ReportService {
     });
     if (!resolved || !resolved.resolvedAt) {
       throw AppError.reportStateConflict();
+    }
+
+    // 裁决落库后向举报人回传结果；best-effort，失败不回滚裁决。
+    try {
+      await this.writer.createReportResolved({
+        userId: resolved.reporterId,
+        reportId: resolved.id,
+        resolvedAt: resolved.resolvedAt,
+      });
+    } catch (error) {
+      this.logger.error(
+        `report_resolved_notification_failed reportId=${resolved.id}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
 
     return {

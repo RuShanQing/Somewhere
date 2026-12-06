@@ -14,11 +14,11 @@ export function sessionCookieOptions(config: AppConfig, expiresAt: Date): Cookie
 }
 
 export function setSessionCookie(response: Response, config: AppConfig, session: IssuedSession): void {
-  response.cookie(config.sessionCookieName, session.token, sessionCookieOptions(config, session.expiresAt));
+  response.cookie(config.userCookieName, session.token, sessionCookieOptions(config, session.expiresAt));
 }
 
 export function clearSessionCookie(response: Response, config: AppConfig): void {
-  response.clearCookie(config.sessionCookieName, {
+  response.clearCookie(config.userCookieName, {
     httpOnly: true,
     sameSite: 'lax',
     secure: config.secureCookies,

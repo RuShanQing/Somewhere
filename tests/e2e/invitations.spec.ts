@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   capture,
   chooseFirstCityAndSave,
-  grantAdmin,
+  createAndLoginAdmin,
   loginViaUi,
   registerViaUi,
   uniqueEmail,
@@ -34,16 +34,13 @@ test('INVITATION AC-02～07 故事邀请→接受→共途闭环', async ({ page
 
   await page.getByRole('button', { name: '退出' }).click();
   const adminEmail = uniqueEmail('invite-admin');
-  await registerViaUi(page, { email: adminEmail, nickname: '审核管理员' });
-  grantAdmin(adminEmail);
-  await page.goto('/discover');
-  await page.reload();
-  await page.getByRole('link', { name: '审核台' }).click();
+  await createAndLoginAdmin(page, { email: adminEmail, name: '审核管理员' });
   await expect(page.locator('.admin-queue-title').filter({ hasText: storyTitle })).toBeVisible();
   await page.getByRole('button', { name: '通过' }).click();
   await expect(page.getByText('已通过。')).toBeVisible();
 
   await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
   await loginViaUi(page, authorEmail);
   await expect(page).toHaveURL(/\/post-office$/);
   await page.goto('/discover/mine');

@@ -5,9 +5,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   seedPassage,
   sessionCookiePair,
   startTestApp,
@@ -231,7 +231,7 @@ describe('MEM2-02 · 双人书房邀请与对象级隔离（真实 PostgreSQL）
     expect((await listSpaces(owner))[0]?.state).toBe('ACTIVE');
   });
 
-  it('MEM2-AC-05 书房满员后第三人仍被拒，且后台角色无私人内容读取入口', async () => {
+  it('MEM2-AC-05 书房满员后第三人仍被拒，管理台凭据访问 C 端书房接口一律 401', async () => {
     const owner = await register('owner');
     const partner = await register('partner');
     const stranger = await register('stranger');
@@ -239,13 +239,28 @@ describe('MEM2-02 · 双人书房邀请与对象级隔离（真实 PostgreSQL）
     const invitationId = space.invitation?.id as string;
     await accept(partner, invitationId).expect(200);
 
-    promoteToAdmin(app, stranger.id);
     await accept(stranger, invitationId).expect(404);
     await server()
       .get(`/api/v1/memories/notebooks/spaces/${space.id}`)
       .set('Cookie', stranger.cookie)
       .expect(404);
     expect(await listSpaces(stranger)).toEqual([]);
+
+    // 管理台凭据（admin_token）没有私人内容读取入口
+    const { admin, cookie: adminCookie } = await seedAdminSession(app);
+    const adminActor = { id: admin.id, cookie: adminCookie };
+    const adminAccept = await accept(adminActor, invitationId).expect(401);
+    expect((adminAccept.body as { code: string }).code).toBe('AUTH_REQUIRED');
+    const adminDetail = await server()
+      .get(`/api/v1/memories/notebooks/spaces/${space.id}`)
+      .set('Cookie', adminCookie)
+      .expect(401);
+    expect((adminDetail.body as { code: string }).code).toBe('AUTH_REQUIRED');
+    const adminList = await server()
+      .get('/api/v1/memories/notebooks/spaces')
+      .set('Cookie', adminCookie)
+      .expect(401);
+    expect((adminList.body as { code: string }).code).toBe('AUTH_REQUIRED');
   });
 
   it('MEM2-AC-06 封锁优先于书房授权：封锁后双方都不再读到书房', async () => {

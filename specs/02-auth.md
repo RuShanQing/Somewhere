@@ -3,7 +3,7 @@
 **优先级：P0** · 归属：AuthModule / Web Auth 页面  
 首个实现任务：`tasks/current.md` 的 TASK-001。
 
-> 实现状态（2026-11-13）：注册 / 登录 / 退出、`/auth/me`、Argon2id、HttpOnly 会话 Cookie、单活动会话、限流、Origin 校验、日志脱敏、`USER | MODERATOR | ADMIN` 角色与 `role_changes` 审计均已实现。代码见 `apps/api/src/modules/auth/` 与 `apps/web/src/features/auth/`。未实现：邮箱验证、找回密码、设备会话管理、账号删除、OAuth（见 AUTH-07）。
+> 实现状态（2026-12-04）：注册 / 登录 / 退出、`/auth/me`、Argon2id、HttpOnly 会话 Cookie、单活动会话、限流、Origin 校验、日志脱敏均已实现。ROLES-P0-02 起 C 端账号不再携带角色：`users` 表无 `role` 列，管理员为独立 `admins` 账号池与独立认证域（见 AUTH-08 与 [15-roles-and-permissions.md](15-roles-and-permissions.md)）。代码见 `apps/api/src/modules/auth/`、`apps/api/src/modules/admin/` 与 `apps/web/src/features/auth/`。未实现：邮箱验证、找回密码、设备会话管理、账号删除、OAuth（见 AUTH-07）。
 
 ## AUTH-01 业务目标
 
@@ -28,7 +28,7 @@
 | POST | `/api/v1/auth/logout` | 撤销当前会话并清理 Cookie |
 | GET | `/api/v1/auth/me` | 返回当前用户的最小个人资料或 401 |
 
-成功响应：注册与登录返回 `{ id, nickname, cityId?, emailVerified, role }`，**不返回 email**；`role` 为 `USER | MODERATOR | ADMIN`。`GET /auth/me` 额外返回本人 `email`（未来的本人设置接口同理）。邮箱与角色都不返回给其他用户；公开故事响应也不包含角色。所有请求参数经 DTO 验证。
+成功响应：注册与登录返回 `{ id, nickname, cityId?, emailVerified }`，**不返回 email，也不含任何角色字段**（C 端账号无角色）。`GET /auth/me` 额外返回本人 `email`（未来的本人设置接口同理）。邮箱不返回给其他用户；公开故事响应也不包含角色。所有请求参数经 DTO 验证。
 
 错误示例：
 - `VALIDATION_ERROR`（422）；`REGISTRATION_CONFLICT`（409，文案不明确指明邮箱存在）。
@@ -37,7 +37,7 @@
 
 ## AUTH-04 Session 与安全
 
-- 服务端生成密码学安全随机 Session Token，仅通过 `HttpOnly` Cookie 交给浏览器；数据库只存 Token 哈希。
+- C 端会话为 `USER_JWT_SECRET` 签名的 HS256 JWT，仅通过 `HttpOnly` Cookie `user_token` 交给浏览器；数据库 `sessions` 表只存会话 `jti` 与过期时间，每请求校验吊销与过期。管理台使用独立 `ADMIN_JWT_SECRET` 与 Cookie `admin_token`，两域凭据互斥（跨域一律 401）。
 - 生产必须 `Secure` + HTTPS，`SameSite=Lax`，明确过期与登出吊销；本机纯 HTTP 可有受控的开发专用配置。
 - 写请求具备 CSRF 保护或严格 Origin 校验；不在 localStorage/sessionStorage 放 Session Token。
 - 登录成功应旋转会话标识；主动退出使服务端会话无法再次使用。
@@ -65,43 +65,21 @@
 
 邮箱验证、密码重置、设备会话管理和更完善的账号删除属于后续单独任务；需要相应 Spec 更新后才实施。首阶段不可伪造这些能力已经存在。
 
-## AUTH-08 平台角色与审核权限
+## AUTH-08 角色与管理权限（ROLES-P0-02 已迁移为独立管理台认证域）
 
-- `users.role` 使用枚举 `USER | MODERATOR | ADMIN`，默认 `USER`；`RolesGuard` 为权限蕴含（`ADMIN ⊇ MODERATOR ⊇ USER`）。
-- 注册、登录、资料修改的 DTO **不得接受** `role`；客户端提交该字段应被 DTO 白名单拒绝（当前为 422）。
-- 不新增管理员登录入口；后台角色使用与普通用户相同的邮箱 + 密码登录。
-- `GET /auth/me` 与登录/注册响应的本人用户 DTO 增加 `role`；只返回当前用户自己的角色，不在公开故事、他人资料或审核队列中返回其他用户的角色。
-- 角色只能通过非生产环境的受控脚本或 seed 授予：`pnpm --filter @somewhere/api role:grant --email=<虚构账号> --role=MODERATOR|ADMIN`。不提供公开的「申请管理员」接口；生产环境的角色变更属于运维操作，必须有审计。
-- `role` 是账号属性，不是新的会话状态。会话每次请求从数据库解析当前角色，角色被撤销后下一次请求立即生效，不依赖重新登录。
-- 城市故事审核与举报处理接口要求 `MODERATOR`（`ADMIN` 自动通过）：匿名返回 401 `AUTH_REQUIRED`，已登录普通用户返回 403 `FORBIDDEN`；前端隐藏入口不构成权限控制。
-- 现有密码哈希、Cookie、单活动会话、Origin 校验、认证限流和日志脱敏规则不因角色功能改变。
+> 历史：本节原描述旧单表模型（`users.role = USER | ADMIN`、`RolesGuard` 权限蕴含、`role:grant` 脚本、`role_changes` 审计），已于 2026-12-04 随 ROLES-P0-02 移除。现行事实以 [15-roles-and-permissions.md](15-roles-and-permissions.md) 与 `docs/adr/0015` 为准。
+
+- C 端 `users` 表无 `role` 列；注册、登录、资料修改与 `/auth/me` 的 DTO 不接受也不返回任何角色字段（客户端提交 `role` 被白名单拒绝，422）。
+- 管理员在独立 `admins` 表，角色枚举 `SUPER_ADMIN | CONTENT_MODERATOR`；独立登录入口 `POST /api/v1/admin/auth/login`（Cookie `admin_token`，`ADMIN_JWT_SECRET` 域），与 C 端会话互不吊销。
+- 管理员初始化只通过非生产受控脚本：`pnpm --filter @somewhere/api admin:init --email=<虚构账号> --password=<虚构密码> [--role=SUPER_ADMIN|CONTENT_MODERATOR]`；账号池日常维护走 `GET/POST /api/v1/admin/accounts` 与 `PATCH /api/v1/admin/accounts/:id`（仅 `SUPER_ADMIN`），变更同事务写 `admin_account_audit_logs` 审计。
+- 故事审核与举报处理接口要求管理台凭据（两种管理员都可）：匿名或 C 端凭据一律 401 `AUTH_REQUIRED`；管理台凭据访问 C 端私人接口同样 401。前端隐藏入口不构成权限控制。
+- 角色 / 启停变更每请求回查 `admins` 表，下一次请求立即生效，不依赖重新登录；禁止停用 / 降级自身与最后一名活跃 `SUPER_ADMIN`。
+- 现有密码哈希、单活动会话（仅 C 端）、Origin 校验、认证限流和日志脱敏规则不因认证域拆分而改变。
 
 验收：
 
-- 注册请求携带 `role` 不产生管理员账号，且请求被拒绝。
-- 普通用户调用审核接口返回 403，管理员返回 200；匿名返回 401。
-- `/auth/me` 只返回本人 `role`；公开故事响应不含任何角色、邮箱或用户 ID。
-- 角色撤销后，原会话下一次请求即失去审核权限。
+- 注册请求携带 `role` 不产生管理员账号，且请求被拒绝（422）。
+- C 端凭据调用审核 / 账号池接口返回 401；`CONTENT_MODERATOR` 维护账号池返回 403；`SUPER_ADMIN` 可维护。
+- `/auth/me` 不返回角色；公开故事响应不含任何角色、邮箱或用户 ID。
+- 角色撤销 / 停用后，原管理台 Cookie 下一次请求即失效。
 - TASK-001 / TASK-002 的认证、会话轮换、Cookie、限流与日志脱敏测试保持通过。
-
-## AUTH-09 角色与权限扩展（TASK-020 实现 MODERATOR；CURATOR 已移除）
-
-> 当前角色模型为 `USER | MODERATOR | ADMIN`（`CURATOR` 已移除），`RolesGuard` 支持权限蕴含；故事审核与举报处理要求 `MODERATOR`，`ADMIN` 用户 / 角色管理与 `role_changes` 审计已实现，授权脚本为 `role:grant --role=MODERATOR|ADMIN`。完整权限矩阵与分阶段顺序见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。
-
-- 正式账号角色为 `USER | MODERATOR | ADMIN`，不再规划 `CURATOR`。`GUEST` 只表示未登录，不写入数据库、不创建账号、不发放会话。
-- 采用**单枚举 + 权限蕴含**：`ADMIN` 拥有 `MODERATOR` 能力；`MODERATOR` 同时拥有 `USER` 能力。暂不支持同一账号同时持有多个后台角色；如后续需要，另做 `user_roles` 架构变更。
-- 角色变更后下一次请求立即生效；`role` 仍是账号属性，不是新的会话状态。
-- `MODERATOR` 审核公开故事与举报，不能管理用户、角色和平台配置，不能读取私人明信片、共同日记或私人手记，不能审核自己的故事。
-- `ADMIN` 管理用户与角色，但**不能查看其他用户的邮箱**：后台用户列表只返回 `id/nickname/role/createdAt`，支持按 `id` 或 `nickname` 查找，不提供 email 查询、掩码邮箱或邮箱域名。管理员本人通过 `/auth/me` 查看自己的 email 不受影响。
-- `ADMIN` 也不能无条件读取私人明信片、共同日记和私人手记；角色不构成私人内容的直通权限。
-- 角色授予/撤销只能由 `ADMIN` 执行；不能授予 `GUEST`；不能降级最后一个 `ADMIN`；禁止修改自己的角色；同角色幂等；每次成功变更写入 `role_changes` 审计。
-- 注册、登录、资料修改 DTO 继续不得接受 `role`；前端隐藏入口不构成权限控制。
-- 现有密码哈希、Cookie、单活动会话、Origin 校验、认证限流和日志脱敏规则不因角色扩展改变。
-
-验收（TASK-020 已执行 `MODERATOR` 部分；TASK-021 已执行用户与角色管理部分）：
-
-- 匿名访问审核/管理接口 401；`USER` 403；`MODERATOR` 可审核；`ADMIN` 可审核和管理。
-- `MODERATOR` 不能访问用户与角色管理接口。
-- 后台用户列表、角色变更响应、审计、日志和错误中都不出现 email。
-- `ADMIN` 访问他人私人明信片/记忆仍返回 404。
-- 角色变更后下一次请求生效；最后一个管理员不能降级；角色变更审计只追加。

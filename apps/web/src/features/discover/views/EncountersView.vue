@@ -27,6 +27,7 @@ const DORMANT_TEXT: Record<string, string> = {
   NOT_PARTICIPATING: '你还没有开启相遇推荐。到设置里打开「参与相遇推荐」，就能每天认识几个远方的人。',
   NOT_OPEN: '你的接信状态不是「开放」，相遇推荐暂时休眠。恢复开放后会自动生效。',
   NO_CITY: '你还没有设置城市。相遇需要城市级信息来计算距离，到设置里补充后即可开始。',
+  RESTRICTED: '相遇推荐暂时休眠，过一段时间再来看看。',
 };
 
 async function load(): Promise<void> {

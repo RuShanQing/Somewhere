@@ -5,6 +5,7 @@ import { formatDateTime } from '../../../shared/format/postcard';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
+import { Badge, type BadgeVariants } from '../../../shared/ui/badge';
 import { toFriendlyStoryMessage } from '../../../shared/story/messages';
 import {
   canDeleteStory,
@@ -14,6 +15,21 @@ import {
   storyStatusHint,
   storyStatusLabel,
 } from '../../../shared/story/status';
+
+/** 审核状态语义淡底签（UI-TW-03 升级）：通过鼠尾草、待审赭、拒绝/下架朱。 */
+function reviewPillVariant(status: OwnStory['reviewStatus']): BadgeVariants['variant'] {
+  switch (status) {
+    case 'APPROVED':
+      return 'pill-sage';
+    case 'PENDING':
+      return 'pill-ochre';
+    case 'REJECTED':
+    case 'REMOVED':
+      return 'pill-red';
+    default:
+      return 'pill';
+  }
+}
 
 const stories = ref<OwnStory[]>([]);
 const isLoading = ref(true);
@@ -138,9 +154,13 @@ onMounted(load);
                   {{ story.city.name }} · 更新于 {{ formatDateTime(story.updatedAt) }}
                 </p>
               </div>
-              <span class="status-pill" :data-status="story.reviewStatus">
+              <Badge
+                :variant="reviewPillVariant(story.reviewStatus)"
+                class="status-pill"
+                :data-status="story.reviewStatus"
+              >
                 {{ storyStatusLabel(story.reviewStatus) }}
-              </span>
+              </Badge>
             </div>
 
             <p class="story-excerpt">{{ storyStatusHint(story.reviewStatus) }}</p>

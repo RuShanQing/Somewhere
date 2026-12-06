@@ -3,7 +3,7 @@ import {
   advancePostcardDelivery,
   captureViewport,
   chooseFirstCityAndSave,
-  grantAdmin,
+  createAndLoginAdmin,
   registerViaUi,
   uniqueEmail,
 } from './support';
@@ -49,8 +49,7 @@ test('PASS3-02 首封明信片随邀请托管锁定/退回/接受即寄出、默
     await pageB.goto('/settings');
     await chooseFirstCityAndSave(pageB);
 
-    await registerViaUi(pageMod, { email: emailMod, nickname: '审核员', skipOnboarding: true });
-    await grantAdmin(emailMod);
+    await createAndLoginAdmin(pageMod, { email: emailMod, name: '审核员' });
 
     // 2. A 投稿公开故事（开启接受共途邀请），Mod 审核通过
     await pageA.goto('/discover/write');
@@ -141,18 +140,18 @@ test('PASS3-02 首封明信片随邀请托管锁定/退回/接受即寄出、默
     expect(sendBlocked.status()).toBe(409);
     expect((await readJson(sendBlocked)).code).toBe('DRAFT_ESCROWED');
 
-    // 5. A 的邀请列表与抽屉只展示中性托管提示，不泄露任何正文或 draftId
+    // 5. A 的邀请列表与抽屉按 U-11 隐匿托管标识（不泄露是否附带首信、正文或 draftId）
     const invResA = await pageA.request.get('/api/v1/invitations');
     expect(invResA.ok()).toBe(true);
     const invJsonA = await invResA.text();
-    expect(invJsonA).toContain('"hasEscrowedLetter":true');
+    expect(invJsonA).toContain('"hasEscrowedLetter":false');
     expect(invJsonA).not.toContain(firstEscrowBody);
     expect(invJsonA).not.toContain(escrowedDraftId);
 
     await pageA.goto('/passages');
     await pageA.getByRole('button', { name: /^(查看)?邀请(\s*\d+)?$/ }).first().click();
     const drawerA = pageA.getByRole('dialog', { name: '邀请' });
-    await expect(drawerA).toContainText('对方已附首封明信片，接受后寄出');
+    await expect(drawerA).not.toContainText('对方已附首封明信片');
     await expect(drawerA).not.toContainText(firstEscrowBody);
     await drawerA.getByRole('button', { name: '关闭' }).click();
 
@@ -190,7 +189,8 @@ test('PASS3-02 首封明信片随邀请托管锁定/退回/接受即寄出、默
     await pageA.getByRole('button', { name: /^(查看)?邀请(\s*\d+)?$/ }).first().click();
     await pageA.getByRole('dialog', { name: '邀请' }).getByRole('button', { name: '接受并开始' }).click();
     const ongoingCardLink = pageA.locator('a[href^="/passages/"]', { hasText: '春夜托管共途' }).first();
-    await expect(ongoingCardLink.getByLabel('对方寄出：正在邮路上')).toBeVisible();
+    // PASS3-04B 在途绝对隔离：托管首信在途时，收件人邮戳保持「尚未寄出」。
+    await expect(ongoingCardLink.getByLabel('对方寄出：尚未寄出')).toBeVisible();
     await ongoingCardLink.click();
     await expect(pageA).toHaveURL(/\/passages\/[a-z0-9-]+$/i);
     const ongoingPassageId = pageA.url().split('/').pop()!;
@@ -271,7 +271,7 @@ test('PASS3-02 首封明信片随邀请托管锁定/退回/接受即寄出、默
     await pageB.getByRole('button', { name: /^(查看)?邀请(\s*\d+)?$/ }).first().click();
     await pageB.getByRole('dialog', { name: '邀请' }).getByRole('button', { name: '接受并开始' }).click();
     const oneOffCardLink = pageB.locator('a[href^="/passages/"]', { hasText: '单程续程默认回信' }).first();
-    await expect(oneOffCardLink.getByLabel('对方寄出：正在邮路上')).toBeVisible();
+    await expect(oneOffCardLink.getByLabel('对方寄出：尚未寄出')).toBeVisible();
     await oneOffCardLink.click();
     await expect(pageB).toHaveURL(/\/passages\/[a-z0-9-]+$/i);
     const oneOffPassageId = pageB.url().split('/').pop()!;

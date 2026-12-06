@@ -60,6 +60,8 @@ async function loadJourneys(ids: string[]): Promise<void> {
         selfState: 'UNAVAILABLE',
         counterpartState: 'UNAVAILABLE',
         bilateralDelivered: false,
+        selfDeliveredCount: 0,
+        counterpartDeliveredCount: 0,
         asOf: '',
       };
     }

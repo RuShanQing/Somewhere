@@ -24,7 +24,7 @@ import {
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import { PassageListQueryDto } from './dto/passage.dto';
 import { CreateContinuationInvitationDto } from './dto/invitation.dto';
 import { InvitationDto } from './dto/invitation-response.dto';
@@ -40,7 +40,7 @@ const passageIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404
 @ApiTags('passages')
 @ApiCookieAuth()
 @Controller('passages')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class PassagesController {
   constructor(
     private readonly passages: PassageService,

@@ -25,7 +25,7 @@ import {
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import { PassageSummaryDto } from './dto/passage-response.dto';
 import { CreateInvitationDto, InvitationListQueryDto } from './dto/invitation.dto';
 import {
@@ -43,7 +43,7 @@ const invitationIdPipe = new ParseUUIDPipe({
 @ApiTags('invitations')
 @ApiCookieAuth()
 @Controller('invitations')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class InvitationsController {
   constructor(private readonly invitations: PassageInvitationService) {}
 

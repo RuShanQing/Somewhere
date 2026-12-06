@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   capture,
   chooseFirstCityAndSave,
-  grantRole,
+  createAndLoginAdmin,
   loginViaUi,
   registerViaUi,
   uniqueEmail,
@@ -30,14 +30,13 @@ test('NOTICE AC-01/05 审核通过后作者收到结论通知并可回到我的�
 
   await page.getByRole('button', { name: '退出' }).click();
 
-  const moderatorEmail = uniqueEmail('review-notice-moderator');
-  await registerViaUi(page, { email: moderatorEmail, nickname: '审核这件事的人' });
-  grantRole(moderatorEmail, 'MODERATOR');
-  await page.goto('/admin/moderation');
+  const moderatorEmail = uniqueEmail('review-notice-admin');
+  await createAndLoginAdmin(page, { email: moderatorEmail, name: '审核这件事的人' });
   await expect(page.locator('.admin-queue-title').filter({ hasText: STORY_TITLE })).toBeVisible();
   await page.getByRole('button', { name: '通过' }).click();
   await expect(page.getByText('已通过。')).toBeVisible();
   await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
 
   await loginViaUi(page, authorEmail);
   await expect(page).toHaveURL(/\/post-office$/);

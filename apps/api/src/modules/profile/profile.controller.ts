@@ -10,7 +10,7 @@ import {
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import { ProfileResponseDto } from './dto/profile-response.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ProfileService } from './profile.service';
@@ -18,7 +18,7 @@ import { ProfileService } from './profile.service';
 @ApiTags('profile')
 @ApiCookieAuth()
 @Controller('profile')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class ProfileController {
   constructor(private readonly profiles: ProfileService) {}
 

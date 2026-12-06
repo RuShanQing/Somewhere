@@ -136,6 +136,82 @@ describe('旅程时间轴装配与分页', () => {
     expect(events).toEqual([]);
   });
 
+  it('PASS3-04B 对方在途信件不给收件人生成 SENT 节点，寄件人自己可见', () => {
+    const postcards = [
+      {
+        id: 'peer-transit',
+        senderId: PEER,
+        sentAt: new Date('2026-10-02T00:00:00.000Z'),
+        deliveredAt: null,
+        status: 'IN_TRANSIT' as const,
+      },
+    ];
+    const recipient = buildTimeline({
+      passageId: PASSAGE,
+      viewerId: VIEWER,
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      previousPassage: null,
+      stateEvents: [],
+      postcards,
+    });
+    expect(recipient).toEqual([]);
+
+    const sender = buildTimeline({
+      passageId: PASSAGE,
+      viewerId: PEER,
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      previousPassage: null,
+      stateEvents: [],
+      postcards,
+    });
+    expect(sender.map((event) => event.kind)).toEqual(['SENT']);
+    expect(sender[0]?.relatedResource).toEqual({ type: 'POSTCARD', id: 'peer-transit' });
+  });
+
+  it('PASS3-04B 抑止信件对双方都不产生任何事件', () => {
+    const postcards = [
+      {
+        id: 'suppressed-1',
+        senderId: PEER,
+        sentAt: new Date('2026-10-02T00:00:00.000Z'),
+        deliveredAt: new Date('2026-10-03T00:00:00.000Z'),
+        status: 'DELIVERED_SUPPRESSED' as const,
+      },
+    ];
+    for (const viewerId of [VIEWER, PEER]) {
+      const events = buildTimeline({
+        passageId: PASSAGE,
+        viewerId,
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
+        previousPassage: null,
+        stateEvents: [],
+        postcards,
+      });
+      expect(events).toEqual([]);
+    }
+  });
+
+  it('PASS3-04B 对方已送达信件对收件人生成带入口的 SENT 与 DELIVERED', () => {
+    const events = buildTimeline({
+      passageId: PASSAGE,
+      viewerId: VIEWER,
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      previousPassage: null,
+      stateEvents: [],
+      postcards: [
+        {
+          id: 'peer-delivered',
+          senderId: PEER,
+          sentAt: new Date('2026-10-02T00:00:00.000Z'),
+          deliveredAt: new Date('2026-10-03T00:00:00.000Z'),
+          status: 'DELIVERED',
+        },
+      ],
+    });
+    expect(events.map((event) => event.kind)).toEqual(['SENT', 'DELIVERED']);
+    expect(events[0]?.relatedResource).toEqual({ type: 'POSTCARD', id: 'peer-delivered' });
+  });
+
   it('游标编码发生时间、来源与 ID，可往返解码', () => {
     const cursor = encodeCursor({
       occurredAt: '2026-10-01T00:00:00.000Z',

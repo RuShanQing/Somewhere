@@ -4,7 +4,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 
 export interface CreateSessionInput {
   userId: string;
-  sessionHash: string;
+  jti: string;
   expiresAt: Date;
 }
 
@@ -18,9 +18,9 @@ export class SessionRepository {
     return this.prisma.session.create({ data: input });
   }
 
-  async findByHash(sessionHash: string): Promise<SessionWithUser | null> {
+  async findByJti(jti: string): Promise<SessionWithUser | null> {
     return this.prisma.session.findUnique({
-      where: { sessionHash },
+      where: { jti },
       include: { user: true },
     });
   }
@@ -34,19 +34,26 @@ export class SessionRepository {
   }
 
   /**
-   * 撤销同账号的其他活动会话；已过期但未 revoke 的会话本来就不可用，不再改写。
-   * 返回数量即「本次登录顶替了几个确实有效的会话」，用于账号安全通知。
+   * 单活动会话：同一事务内吊销同账号其他有效会话并创建新会话（jti）。
+   * revokedCount 只统计确实有效、被本次登录顶替的会话，用于账号安全通知。
    */
-  async revokeOthers(userId: string, keepSessionId: string, revokedAt: Date): Promise<number> {
-    const result = await this.prisma.session.updateMany({
-      where: {
-        userId,
-        id: { not: keepSessionId },
-        revokedAt: null,
-        expiresAt: { gt: revokedAt },
-      },
-      data: { revokedAt },
+  async rotate(input: CreateSessionInput & { now: Date }): Promise<{
+    session: Session;
+    revokedCount: number;
+  }> {
+    return this.prisma.$transaction(async (tx) => {
+      const revoked = await tx.session.updateMany({
+        where: {
+          userId: input.userId,
+          revokedAt: null,
+          expiresAt: { gt: input.now },
+        },
+        data: { revokedAt: input.now },
+      });
+      const session = await tx.session.create({
+        data: { userId: input.userId, jti: input.jti, expiresAt: input.expiresAt },
+      });
+      return { session, revokedCount: revoked.count };
     });
-    return result.count;
   }
 }

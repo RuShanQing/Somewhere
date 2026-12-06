@@ -2,9 +2,11 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { City, Story, StoryReviewReason } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
-import type { AuthenticatedUser } from '../../common/http/request.types';
+import type { AdminContext, AuthenticatedUser } from '../../common/http/request.types';
 import { AccountService } from '../auth/account.service';
+import { AccountRestrictionReaderService } from '../admin/restriction/account-restriction-reader.service';
 import { NotificationWriter } from '../notification/writer/notification-writer.service';
+import { PassageInvitationInvalidator } from '../passage/invalidation/passage-invitation-invalidator.service';
 import { CityService } from '../profile/city.service';
 import { ProfileReader } from '../profile/profile-reader.service';
 import type { AvatarCompositionDto } from '../../common/http/avatar-composition.dto';
@@ -52,6 +54,8 @@ export class StoryService {
     private readonly accounts: AccountService,
     private readonly profiles: ProfileReader,
     private readonly notificationWriter: NotificationWriter,
+    private readonly invitationInvalidator: PassageInvitationInvalidator,
+    private readonly restrictions: AccountRestrictionReaderService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -132,6 +136,10 @@ export class StoryService {
 
   async submitStory(user: AuthenticatedUser, id: string): Promise<OwnStoryDto> {
     const now = new Date();
+    // U-05：有效 POSTING_RESTRICTED / LOGIN_SUSPENDED 拒绝提交审核。
+    if (await this.restrictions.hasActive(user.id, ['POSTING_RESTRICTED', 'LOGIN_SUSPENDED'], now)) {
+      throw AppError.accountRestricted('账号当前处于受限状态，暂时无法提交故事');
+    }
     const windowStart = new Date(
       now.getTime() - this.config.storySubmissionWindowDays * 24 * 60 * 60 * 1000,
     );
@@ -154,7 +162,13 @@ export class StoryService {
   }
 
   async withdrawStory(user: AuthenticatedUser, id: string): Promise<OwnStoryDto> {
-    const story = await this.stories.withdrawOwned(id, user.id, new Date());
+    const now = new Date();
+    // U-11：撤回同事务作废源自该故事的全部 PENDING 邀请并退回托管草稿。
+    let cancelled: Array<{ id: string; initiatorId: string }> = [];
+    const story = await this.stories.withdrawOwned(id, user.id, now, async (tx, storyId) => {
+      cancelled = await this.invitationInvalidator.cancelPendingForStoryInTx(tx, storyId, now);
+    });
+    await this.notifyInvitationsCancelled(cancelled);
     const city = await this.requireCity(story.cityId, false);
     return this.toOwnStory(story, city);
   }
@@ -274,27 +288,56 @@ export class StoryService {
   }
 
   async decideStory(
-    user: AuthenticatedUser,
+    user: AdminContext,
     id: string,
     input: StoryDecisionDto,
   ): Promise<StoryDecisionResponseDto> {
     if (input.action === 'APPROVE' && input.reasonCode !== undefined) {
       throw AppError.validation(['reasonCode:notAllowedForApprove']);
     }
+    const now = new Date();
+    let cancelled: Array<{ id: string; initiatorId: string }> = [];
     const { story, reviewActionId } = await this.stories.decideStory({
       storyId: id,
       moderatorId: user.id,
       decision: input.action,
       reasonCode: input.reasonCode ?? null,
-      now: new Date(),
+      now,
       maxActivePerCity: this.config.storyMaxActivePerCity,
+      // U-11/A-02：下架同事务作废源自该故事的全部 PENDING 邀请并退回托管草稿。
+      onRemovedInTx: async (tx, storyId) => {
+        cancelled = await this.invitationInvalidator.cancelPendingForStoryInTx(tx, storyId, now);
+      },
     });
+    await this.notifyInvitationsCancelled(cancelled);
     await this.notifyReviewDecision(story, reviewActionId);
     return {
       id: story.id,
       reviewStatus: story.reviewStatus,
       publishedAt: story.publishedAt?.toISOString() ?? null,
     };
+  }
+
+  /**
+   * 源故事失效的取消通知：撤回与下架产生完全一致的类型与文案。
+   * 事务提交后 best-effort 写入，失败只记结构化 ID 日志。
+   */
+  private async notifyInvitationsCancelled(
+    cancelled: Array<{ id: string; initiatorId: string }>,
+  ): Promise<void> {
+    if (cancelled.length === 0) {
+      return;
+    }
+    try {
+      await this.notificationWriter.createInvitationCancelledSourceInvalid(
+        cancelled.map((item) => ({ userId: item.initiatorId, invitationId: item.id })),
+      );
+    } catch (error) {
+      this.logger.error(
+        `invitation_cancelled_notification_failed invitationIds=${cancelled.map((item) => item.id).join(',')}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
   }
 
   /**
@@ -323,7 +366,7 @@ export class StoryService {
    * 调用方已确认故事当前公开；这里仍由 decideStory 再次校验状态与自审限制。
    */
   async removeStoryForModeration(
-    user: AuthenticatedUser,
+    user: AdminContext,
     id: string,
     reasonCode: StoryReviewReason,
   ): Promise<void> {

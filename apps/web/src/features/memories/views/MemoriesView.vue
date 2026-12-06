@@ -5,6 +5,8 @@ import { formatDateTime } from '../../../shared/format/postcard';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
+import { Badge } from '../../../shared/ui/badge';
+import { Button } from '../../../shared/ui/button';
 import { useSharedSpaces } from '../composables/useSharedSpaces';
 import { toFriendlyDiaryMessage } from '../messages';
 
@@ -61,6 +63,7 @@ onMounted(() => {
       <a
         class="book-cover book-cover-diary"
         data-book="diaries"
+        data-book-theme="sage"
         aria-label="双城日记"
         href="#book-diaries"
       >
@@ -70,6 +73,7 @@ onMounted(() => {
       <RouterLink
         class="book-cover book-cover-notes"
         data-book="notes"
+        data-book-theme="apricot"
         aria-label="私人手记"
         :to="{ name: 'personal-notes' }"
       >
@@ -80,6 +84,7 @@ onMounted(() => {
         v-if="activeSpace"
         class="book-cover book-cover-shared"
         data-book="shared"
+        data-book-theme="violet"
         aria-label="共同手帐"
         :to="{ name: 'notebook-space', params: { id: activeSpace?.id ?? '' } }"
       >
@@ -90,6 +95,7 @@ onMounted(() => {
         v-else-if="endedSpaces.length > 0"
         class="book-cover book-cover-shared"
         data-book="shared-ended"
+        data-book-theme="violet"
         aria-label="共同手帐（历史只读）"
         :to="{ name: 'notebook-space', params: { id: endedSpaces[0]?.id ?? '' } }"
       >
@@ -100,6 +106,7 @@ onMounted(() => {
         v-else
         class="book-cover book-cover-shared"
         data-book="shared"
+        data-book-theme="violet"
         aria-label="共同手帐"
         role="note"
         tabindex="0"
@@ -172,52 +179,59 @@ onMounted(() => {
           <p v-if="notice" class="form-success" role="status">{{ notice }}</p>
           <p v-if="actionError" class="form-alert" role="alert">{{ actionError }}</p>
 
-          <div v-if="activeSpace" class="passage-card penpal-card" :data-space-id="activeSpace.id">
-            <span class="passage-topic">书房已建立</span>
+          <div v-if="activeSpace" class="space-entry-card" :data-space-id="activeSpace.id">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="passage-topic">书房已建立</span>
+              <Badge variant="pill-sage">共写中</Badge>
+            </div>
             <p class="field-hint">两位成员已明确同意，可以一起写下共同手帐。</p>
             <div class="penpal-actions">
-              <RouterLink
-                class="button button-quiet"
-                :to="{ name: 'notebook-space', params: { id: activeSpace?.id ?? '' } }"
-              >
-                进入书房
-              </RouterLink>
+              <Button as-child variant="quiet">
+                <RouterLink :to="{ name: 'notebook-space', params: { id: activeSpace?.id ?? '' } }">
+                  进入书房
+                </RouterLink>
+              </Button>
             </div>
           </div>
 
-          <div v-else-if="pendingIncoming" class="passage-card penpal-card">
-            <span class="passage-topic">收到书房邀请</span>
+          <div v-else-if="pendingIncoming" class="space-entry-card">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="passage-topic">收到书房邀请</span>
+              <Badge variant="pill-ochre">待确认</Badge>
+            </div>
             <p class="field-hint">只有你明确接受后，两人才会进入同一间书房。</p>
             <div class="form-actions">
-              <button
-                class="button"
+              <Button
                 data-notebook-accept
                 type="button"
                 :disabled="isPending"
                 @click="acceptPending"
               >
                 {{ isPending ? '正在处理…' : '接受邀请' }}
-              </button>
+              </Button>
             </div>
           </div>
 
           <div
             v-else-if="pendingSpace"
-            class="passage-card penpal-card"
+            class="space-entry-card"
             :data-notebook-invitation="pendingSpace?.invitation?.id ?? ''"
           >
-            <span class="passage-topic">等待对方接受</span>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="passage-topic">等待对方接受</span>
+              <Badge variant="pill-ochre">邀请中</Badge>
+            </div>
             <p class="field-hint">邀请限时且只能使用一次；你可以在对方回应前撤回。</p>
             <div class="form-actions">
-              <button
-                class="button button-quiet"
+              <Button
+                variant="quiet"
                 data-notebook-cancel
                 type="button"
                 :disabled="isPending"
                 @click="cancelPending"
               >
                 {{ isPending ? '正在处理…' : '撤回邀请' }}
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -244,37 +258,38 @@ onMounted(() => {
                 </p>
               </div>
               <div class="form-actions">
-                <button
-                  class="button"
+                <Button
                   data-notebook-create
                   type="submit"
                   :disabled="isPending || partnerId.trim().length === 0"
                 >
                   {{ isPending ? '正在发送…' : '发起书房' }}
-                </button>
+                </Button>
               </div>
             </form>
           </template>
 
           <section
             v-if="endedSpaces.length > 0"
-            class="notebook-history"
+            class="mt-1 border-t border-line pt-3"
             data-notebook-history
             aria-label="已结束的书房"
           >
-            <h3 class="volume-title">历史书房</h3>
+            <h3 class="m-0 mb-3">历史书房</h3>
             <p class="field-hint">
               共同书写结束后只能翻阅历史；这些书册不会被新书房替换，也不会自动删除。
             </p>
-            <ul class="entry-list">
+            <ul class="mt-1 flex flex-wrap gap-2">
               <li v-for="item in endedSpaces" :key="item.id">
                 <RouterLink
-                  class="button button-quiet"
+                  class="history-spine flex items-center gap-2 border border-line-strong bg-surface px-3 py-1"
                   :data-ended-space-id="item.id"
                   :to="{ name: 'notebook-space', params: { id: item.id } }"
                 >
-                  {{ item.endedAt ? `结束于 ${formatDateTime(item.endedAt)}` : '已结束' }} ·
-                  历史只读
+                  <span class="font-num text-xs text-ink">
+                    {{ item.endedAt ? `结束于 ${formatDateTime(item.endedAt)}` : '已结束' }}
+                  </span>
+                  <Badge variant="pill">历史只读</Badge>
                 </RouterLink>
               </li>
             </ul>
@@ -286,7 +301,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* ---- 纪念册三书封面 ---- */
+/* ---- 纪念册三书封面（精装书脊 + 叠页 + 古典金框） ---- */
 .book-shelf {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -295,29 +310,44 @@ onMounted(() => {
 }
 
 .book-cover {
+  position: relative;
   display: grid;
   align-content: end;
   gap: 6px;
-  min-height: 166px;
-  padding: 20px;
-  border: 1px solid var(--post-gold);
-  border-left-width: 5px;
-  border-radius: 2px 8px 8px 2px;
-  background: var(--post-grain) var(--book-color, var(--post-parchment));
+  min-height: 170px;
+  padding: 22px 24px 18px 34px;
+  overflow: hidden;
+  border: 1px solid var(--bk-bd, rgba(185, 154, 97, .65));
+  border-radius: 3px 10px 10px 3px;
+  color: var(--post-navy);
+  background:
+    linear-gradient(90deg, rgba(25, 42, 57, .2), rgba(255, 255, 255, .36) 2px, transparent 6px) 15px 0 / 6px 100% no-repeat,
+    repeating-linear-gradient(90deg, var(--surface) 0 1.5px, rgba(185, 154, 97, .46) 1.5px 2.5px) right 0 / 7px 100% no-repeat,
+    var(--post-grain),
+    var(--bk-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), 0 12px 24px -16px rgba(25, 42, 57, .4), 0 3px 8px -3px rgba(25, 42, 57, .12);
+  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
 }
-.book-cover-diary { --book-color: var(--sage-soft); }
-.book-cover-shared { --book-color: var(--post-lavender); }
-.book-cover-title { font: 700 24px/1.2 var(--post-serif); }
-.book-cover-hint {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--muted);
-}
+.book-cover::before, .book-cover::after { content: ''; position: absolute; pointer-events: none; }
+.book-cover::before { inset: 0 auto 0 0; width: 15px; background: var(--bk-sp); box-shadow: 2px 0 4px rgba(25, 42, 57, .2); }
+.book-cover::after { inset: 8px 13px 8px 23px; border: 1px solid rgba(185, 154, 97, .52); border-radius: 2px 5px 5px 2px; }
+.book-cover:not([aria-disabled='true']):hover { transform: translateY(-3px); border-color: var(--post-gold); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 16px 28px -15px rgba(25, 42, 57, .46), 0 4px 10px -3px rgba(25, 42, 57, .14); }
+.book-cover-diary { --bk-bg: linear-gradient(148deg, #e7eee0, #d2dec8 58%, #becfb1); --bk-sp: linear-gradient(90deg, #566449, #879a76 48%, #4c5a40); --bk-bd: rgba(111, 127, 95, .62); }
+.book-cover-notes { --bk-bg: linear-gradient(148deg, #fff9ee, #f6e7cb 58%, #ebd3a6); --bk-sp: linear-gradient(90deg, #96682c, #d2b378 48%, #8c612a); }
+.book-cover-shared { --bk-bg: linear-gradient(148deg, #f6ebf4, #e7d5e5 58%, #d6bdd5); --bk-sp: linear-gradient(90deg, #543b56, #896a8b 48%, #452e47); --bk-bd: rgba(101, 73, 103, .52); }
+.book-cover-title { position: relative; z-index: 1; font: 700 23px/1.22 var(--post-serif); letter-spacing: .04em; }
+.book-cover-title::before { content: ''; display: block; width: 26px; height: 1px; margin-bottom: 10px; background: var(--post-gold); }
+.book-cover-hint { position: relative; z-index: 1; font-size: 13px; line-height: 1.55; color: var(--ink-soft); }
+.space-entry-card { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--post-gold); border-left: 5px solid var(--post-violet); border-radius: 2px 6px 6px 2px; background: var(--post-grain) var(--surface); }
+.history-spine { min-height: 44px; border-left: 4px solid var(--muted); border-radius: 2px 6px 6px 2px; }
+.history-spine:hover { border-color: var(--ink); }
 
 @media (max-width: 720px) {
-  .book-shelf {
-    grid-template-columns: 1fr;
-  }
+  .book-shelf { grid-template-columns: 1fr; }
+  .book-cover { min-height: 134px; padding: 18px 22px 16px 32px; }
 }
-
+@media (prefers-reduced-motion: reduce) {
+  .book-cover { transition: none; }
+  .book-cover:not([aria-disabled='true']):hover { transform: none; }
+}
 </style>

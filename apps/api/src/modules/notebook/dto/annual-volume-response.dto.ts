@@ -1,13 +1,20 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ANNUAL_VOLUME_STAGES } from '../domain/annual-volume';
 
-/** 封面为只读展示；装帧修改属票据 09，本票不开放写入口。 */
+/** 封面装帧：OPEN / GRACE 未合册时可由书房任一成员定制，LOCKED / SEALED / ENDED 只读。 */
 export class AnnualVolumeCoverDto {
   @ApiProperty({ description: '封面预设' })
   preset!: string;
 
-  @ApiProperty({ description: '封面标题' })
+  @ApiProperty({ description: '封面标题（自定义书名或默认年度书名）' })
   title!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: '封面题词 / 扉页献词；未设置时为 null',
+  })
+  epigraph?: string | null;
 }
 
 /** 只聚合已落库且对当前读者可见的数据；草稿 / 隐藏内容没有对外字段。 */
@@ -37,6 +44,9 @@ export class AnnualVolumeDto {
 
   @ApiProperty({ type: () => AnnualVolumeStatsDto })
   stats!: AnnualVolumeStatsDto;
+
+  @ApiPropertyOptional({ type: Number, description: '装帧乐观锁版本，从 1 起递增' })
+  bindingRevision?: number;
 
   @ApiProperty({ description: '创建时间（UTC ISO 8601）' })
   createdAt!: string;
@@ -112,6 +122,9 @@ export class AnnualVolumeDetailDto {
 
   @ApiProperty({ type: () => AnnualVolumeStatsDto })
   stats!: AnnualVolumeStatsDto;
+
+  @ApiPropertyOptional({ type: Number, description: '装帧乐观锁版本，从 1 起递增' })
+  bindingRevision?: number;
 
   @ApiProperty({ description: '创建时间（UTC ISO 8601）' })
   createdAt!: string;

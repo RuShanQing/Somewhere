@@ -2,7 +2,7 @@
 
 **优先级：来信通知 P0；细化设置 P1** · 归属：NotificationModule
 
-> 实现状态（2026-11-13）：四类通知均已实现——`POSTCARD_DELIVERED`（Worker 投递后派生同步）、`STORY_REVIEW_DECIDED`（独立 Writer 审核事务后即时写入 + 7 天补发）、`ACCOUNT_SECURITY`（登录顶替旧会话）、`POSTCARD_RESTRICTED`（私人明信片受限裁决）。含 `notifications` 表、列表 / 未读数 / 标记已处理、`/notifications` 页面与页头未读红点。代码见 `apps/api/src/modules/notification/` 与 `apps/web/src/features/notifications/`。**未实现**：通知偏好、邮件发送、批量已读、实时推送。各类型的写入与幂等细节见第 6–9 节。
+> 实现状态（2026-12-05，PASS3-04A）：12 种通知类型均已实现——既有四类 `POSTCARD_DELIVERED`（Worker 投递后派生同步）、`STORY_REVIEW_DECIDED`（独立 Writer 审核事务后即时写入 + 7 天补发）、`ACCOUNT_SECURITY`（登录顶替旧会话）、`POSTCARD_RESTRICTED`（私人明信片受限裁决，**随机延迟窗口脱敏派发**，见第 10 节），以及八类异步协作事件（共途邀请收到 / 回应、源故事失效取消、信友单方请求、书房邀请、合册确认失效、双城日记生成、举报裁决结果，见第 10 节）。含 `notifications` 表（`deliver_after` 延迟释放字段）、列表 / 未读数 / 标记已处理、`/notifications` 页面与页头未读红点。代码见 `apps/api/src/modules/notification/` 与 `apps/web/src/features/notifications/`。**未实现**：通知偏好、邮件发送、批量已读、实时推送、隐藏附页到期唤醒（U-17）。各类型的写入与幂等细节见第 6–10 节。
 
 ## NOTICE-01 目标
 
@@ -29,8 +29,8 @@
 
 ## NOTICE-04 数据与 API
 
-`notifications(id, user_id, kind, target_type, target_id, event_key, created_at, dismissed_at)`。
-唯一键 `event_key, user_id, kind`（或等价去重方案）。
+`notifications(id, user_id, kind, target_type, target_id, event_key, deliver_after?, created_at, dismissed_at)`。
+唯一键 `event_key, user_id, kind`（或等价去重方案）。读取接口只返回 `deliver_after IS NULL OR deliver_after <= NOW()` 的条目（见第 10 节）。
 
 - `GET /api/v1/notifications`：本人列表（分页）。
 - `POST /api/v1/notifications/:id/dismiss`：本人标记已处理。
@@ -111,10 +111,10 @@
 
 ### 7.1 触发与覆盖
 
-- 审核员对城市故事执行 `APPROVE`、`REJECT`、`REMOVE` 后，为故事作者生成一条 `STORY_REVIEW_DECIDED`；
+- 管理员对城市故事执行 `APPROVE`、`REJECT`、`REMOVE` 后，为故事作者生成一条 `STORY_REVIEW_DECIDED`；
 - 举报裁决触发的 `REMOVE` 复用同一路径；
 - 城市容量满时的 `APPROVE` 也通知，排队细节不写入通知；
-- 作者本人撤回或删除故事不通知；审核员本人不收到通知。
+- 作者本人撤回或删除故事不通知；审核管理员本人不收到通知。
 
 ### 7.2 生成与补发
 
@@ -126,7 +126,7 @@
 ### 7.3 字段与跳转
 
 - 通知只保存 `user_id / kind / target_type=STORY / target_id=storyId / event_key / created_at`；
-- 不保存、不返回审核原因、审核员 ID、举报人、故事标题或正文；
+- 不保存、不返回审核原因、审核人 ID、举报人、故事标题或正文；
 - Web 统一跳转 `/discover/mine`，未读数与「标记已处理」复用现有逻辑。
 
 ### 7.4 验收
@@ -134,7 +134,7 @@
 - 三种审核结论各生成一条，审核成功后无需等待 Worker；
 - 重复写入、重复扫描、并发同步均不产生第二条；删除通知后 7 天内可补齐；
 - 只有作者可读；他人、非法 UUID、不存在统一 404；
-- 响应与数据库行不含标题、正文、原因、审核员、举报人、email 或会话；
+- 响应与数据库行不含标题、正文、原因、审核人、举报人、email 或会话；
 - 既有送达通知、故事审核、举报、投递与角色测试全部保持通过。
 
 ### 7.5 实现记录（TASK-022）
@@ -189,9 +189,10 @@
 - 不补发：Worker 与 `run-delivery-once` 未接入本类型，README 与架构文档同步说明。
 - 仍未实现：密码修改、找回密码、邮箱验证、登录失败提醒、设备/异地识别、通知偏好、邮件与实时推送。
 
-## 9. TASK-025 安全处置通知（已实现）
+## 9. TASK-025 安全处置通知（已实现；PASS3-04A 起按第 10 节防侧信道规则派发）
 
 > 2026-11-05 完成实现与验收。范围仅限 `POSTCARD_RESTRICTED`；不覆盖用户级处置、申诉结果或日记页处置。
+> **本节 9.2 的「target_type=POSTCARD、点击进详情」为历史口径，已被 PASS3-04A（第 10.2 节）取代：现为 SYSTEM 脱敏 + 随机延迟释放，不可跳转。**
 
 ### 9.1 触发与边界
 
@@ -212,3 +213,49 @@
 - 重复裁决 409 时不新增通知；
 - 通知与响应不含 email、举报人、原因、正文或会话；
 - 契约：`NotificationKind` 含 `POSTCARD_RESTRICTED`；当时路径数 55（当前 91）。
+
+## 10. 异步协作全事件通知与受限通知延迟防侧信道（PASS3-04A，已实现）
+
+> 2026-12-05 实现。权威口径：`docs/roles_dev_spec.md` `U-19`（并见 `U-11` / `U-17` / `U-20` / `A-03`）与票据 `tasks/passages-3/04a-async-notifications-and-delayed-restriction.md`；本节取代 2026-11-30 的 PASS3-04 旧草稿（旧草稿的 `PASSAGE_STARTED` / `PASSAGE_COMPLETED` / `PENPAL_REQUEST_RECEIVED` 与「拒绝不通知」口径不再适用）。复用独立叶子模块 `NotificationWriterModule`（只依赖 PrismaModule 与全局配置），不引入 `Passage / Penpal / Notebook / Memory ⇄ Notification` 循环依赖。
+
+### 10.1 数据模型与延迟释放
+
+- `NotificationKind` 共 12 值：既有 4 类 + `PASSAGE_INVITATION_RECEIVED`、`PASSAGE_INVITATION_RESPONDED`、`INVITATION_CANCELLED_SOURCE_INVALID`、`PENPAL_CONSENT_REQUESTED`、`SHARED_SPACE_INVITED`、`VOLUME_SEAL_INVALIDATED`、`DIARY_PAGE_CREATED`、`REPORT_RESOLVED`。
+- `NotificationTargetType` 共 11 值：`POSTCARD`、`STORY`、`ACCOUNT`、`SYSTEM`、`PASSAGE`、`INVITATION`、`PENPAL`、`SHARED_SPACE`、`ANNUAL_VOLUME`、`DIARY`、`REPORT`。
+- `notifications.deliver_after TIMESTAMPTZ(3)` 可空；索引 `(user_id, deliver_after, created_at DESC, id DESC)`。仅增量迁移（`ALTER TYPE ... ADD VALUE IF NOT EXISTS` + `ADD COLUMN` + `CREATE INDEX`），不重建表。
+- **读侧强制过滤**：`GET /notifications`、`GET /notifications/unread-count`、`POST /notifications/:id/dismiss` 一律只命中 `deliver_after IS NULL OR deliver_after <= NOW()`（服务端时间）；未到点的通知完全不可见，dismiss 返回 404 `RESOURCE_NOT_ACCESSIBLE`。到期自动释放，无需 Worker。
+- 唯一键 `(user_id, kind, event_key)` 不变；`event_key <= 120` 字符，仅库内去重，API 永不返回。
+
+### 10.2 POSTCARD_RESTRICTED 防侧信道（U-19 / A-03）
+
+- 触发源不变：私人明信片举报被裁决 `RESTRICT_POSTCARD`，只通知发件人。
+- 写入：`targetType = SYSTEM`、`targetId = randomUUID()`（严禁明信片 ID、收件人 ID 或举报 ID）；`eventKey = postcard_restricted:<postcardId>` 仅作库内去重。
+- 延迟：服务端在 `[POSTCARD_RESTRICTED_NOTICE_MIN_DELAY_MS, POSTCARD_RESTRICTED_NOTICE_MAX_DELAY_MS]`（缺省 30 分钟～6 小时，校验 min >= 0 且 max >= min）内均匀随机取样 `deliverAfter`，且 **`createdAt = deliverAfter`**，避免 createdAt 暴露裁决瞬时时间、并保证 `dismissed_at >= created_at` 检查约束恒成立。
+- 前端：中性文案「一张明信片因安全处理已受限」，SYSTEM 目标渲染纯文本，不跳转。
+- 不补发：一次处置只通知一次，失败只记结构化日志。
+
+### 10.3 协作事件覆盖
+
+| `NotificationKind` | 触发源 | 接收人 | `targetType` / `targetId` | 事件键 |
+|---|---|---|---|---|
+| `PASSAGE_INVITATION_RECEIVED` | 创建共途邀请（故事 / 续程 / 相遇） | 邀请接收者 | `INVITATION` / `invitationId` | `passage_inv_recv:<invitationId>` |
+| `PASSAGE_INVITATION_RESPONDED` | 邀请被接受（APPLIED）或拒绝（APPLIED） | 邀请发起人 | 接受：`PASSAGE` / `passageId`；拒绝：`INVITATION` / `invitationId` | `passage_inv_resp:<invitationId>` |
+| `INVITATION_CANCELLED_SOURCE_INVALID` | 源故事撤回或管理员下架（同事务作废 PENDING 邀请） | 各被作废邀请的发起人 | `INVITATION` / `invitationId` | `inv_cancel_source:<invitationId>` |
+| `PENPAL_CONSENT_REQUESTED` | 同意信友且本次新形成单方等待（ONE_SIDED） | 尚未同意的对方 | `PENPAL` / `requesterId` | `penpal_req:<requesterId>:<receiverId>:<consentedAtMs>` |
+| `SHARED_SPACE_INVITED` | 创建书房邀请成功 | 受邀方 | `SHARED_SPACE` / `spaceId` | `shared_space_inv:<invitationId>` |
+| `VOLUME_SEAL_INVALIDATED` | 整理期（GRACE）未合册年册的 manifestHash 变化且已有确认票（装帧改版 / 书页发布 / 编辑 / 撤回 / 珍藏引用） | 持确认票的成员 | `ANNUAL_VOLUME` / `volumeId` | `vol_seal_inv:<volumeId>:<userId>:<新哈希前 16 位>` |
+| `DIARY_PAGE_CREATED` | Worker / run-once 生成双城日记新页 | 该页双方参与者 | `DIARY` / `diaryPageId` | `diary_created:<diaryPageId>:<userId>` |
+| `REPORT_RESOLVED` | 举报裁决落库（DISMISS / REMOVE_STORY / RESTRICT_POSTCARD） | 举报人 | `REPORT` / `reportId` | `report_resolved:<reportId>` |
+
+- **统一取消文案**：源故事撤回与管理员下架产生完全一致的 `INVITATION_CANCELLED_SOURCE_INVALID` 类型与前端文案，不区分来源。
+- **幂等边界**：邀请回应只在 `APPLIED` 时写入（`ALREADY_ACCEPTED` / `NOOP` 不重发）；信友重复同意（changed=false）与双方互同（ACTIVE）不发请求通知；合册失效提醒按新哈希短前缀去重，哈希不变不重发。
+- **仍严禁通知**：邀请被发起人撤回、邀请过期、单方停泊（`PAUSED`）、提前结束（`ENDED`）、撤销信友许可、未回复催促或已读回执。
+- **隐私白名单**：通知行与响应不保存、不返回共途主题、明信片正文、托管草稿正文、书页标题、对方昵称、城市或 email；Web 仅展示中性文案并按安全路由跳转（`INVITATION` → `/passages`、`PASSAGE` → `/passages/:id`、`PENPAL` → `/penpals`、`SHARED_SPACE` → `/memories/notebooks/:id`、`ANNUAL_VOLUME` → `/memories`、`DIARY` → `/memories/diaries/:id`、`REPORT` → `/settings`、`SYSTEM` / 未知 → 纯文本不跳转）。
+- **容错与幂等**：所有写入在主业务事务提交后 best-effort 执行，失败只记结构化 ID 日志，不回滚主业务；全部 `createMany({ skipDuplicates: true })` 依赖唯一键幂等。`NotificationWriter.createVolumeSealInvalidated` 同时导出供后续合册 / 附页解锁（U-17）复用。
+
+### 10.4 验收
+
+- 8 类协作事件均生成恰好一条中性通知，重复调用或重试幂等；撤回、过期、停泊、提前结束、撤销信友产生零条通知。
+- 管理员置 `RESTRICTED` 后发件人不会即时收到通知；随机延迟到期后收到的通知不含信件 ID、收件人标识或送达时间戳；未到点时列表 / 未读数 / dismiss 完全不可见。
+- 响应与数据库行不含主题、正文、昵称、城市或 email；他人通知仍统一 404。
+- 仅通过增量迁移扩展枚举与字段，不重建 `notifications` 表；既有四类通知与两条手写 partial unique index 回归通过。

@@ -4,10 +4,12 @@ import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { ProfileReader, type MailProfile } from '../profile/profile-reader.service';
 import { BlockPolicy } from '../safety/block-policy.service';
+import { ApprovedStoryReader } from '../story/approved-story-reader.service';
 import { canSendPassage, isValidParticipantPair } from './domain/passage-policy';
 import type { PassageListQueryDto } from './dto/passage.dto';
 import type {
   PassageListDto,
+  PassageSourceStoryDto,
   PassageSummaryDto,
 } from './dto/passage-response.dto';
 import { PassageRepository } from './repositories/passage.repository';
@@ -21,30 +23,29 @@ export class PassageService {
     private readonly passages: PassageRepository,
     private readonly profiles: ProfileReader,
     private readonly blocks: BlockPolicy,
+    private readonly stories: ApprovedStoryReader,
   ) {}
 
   async list(user: AuthenticatedUser, query: PassageListQueryDto): Promise<PassageListDto> {
     const statuses =
       query.status && query.status !== 'ALL' ? [query.status] : null;
     const records = await this.passages.listForUser(user.id, statuses);
-    const [profileByUserId, blockedIds] = await Promise.all([
+    const [profileByUserId, blockedIds, blockedByMeIds, storyById] = await Promise.all([
       this.loadCounterpartProfiles(records, user.id),
       this.blocks.listRelatedBlockedIds(user.id),
+      this.blocks.listBlockedIds(user.id),
+      this.loadSourceStories(records),
     ]);
     return {
       items: records.map((record) =>
-        this.toSummary(record, user.id, profileByUserId, blockedIds),
+        this.toSummary(record, user.id, profileByUserId, blockedIds, blockedByMeIds, storyById),
       ),
     };
   }
 
   async get(user: AuthenticatedUser, id: string): Promise<PassageSummaryDto> {
     const record = await this.requireParticipant(user, id);
-    const [profileByUserId, blockedIds] = await Promise.all([
-      this.loadCounterpartProfiles([record], user.id),
-      this.blocks.listRelatedBlockedIds(user.id),
-    ]);
-    return this.toSummary(record, user.id, profileByUserId, blockedIds);
+    return this.toSummaryWithProfiles(record, user.id);
   }
 
   async pause(user: AuthenticatedUser, id: string): Promise<PassageSummaryDto> {
@@ -141,6 +142,8 @@ export class PassageService {
       first,
       new Map(profiles.map((profile) => [profile.userId, profile])),
       new Set(),
+      new Set(),
+      new Map(),
     );
   }
 
@@ -176,11 +179,27 @@ export class PassageService {
     record: PassageRecord,
     viewerId: string,
   ): Promise<PassageSummaryDto> {
-    const [profileByUserId, blockedIds] = await Promise.all([
+    const [profileByUserId, blockedIds, blockedByMeIds, storyById] = await Promise.all([
       this.loadCounterpartProfiles([record], viewerId),
       this.blocks.listRelatedBlockedIds(viewerId),
+      this.blocks.listBlockedIds(viewerId),
+      this.loadSourceStories([record]),
     ]);
-    return this.toSummary(record, viewerId, profileByUserId, blockedIds);
+    return this.toSummary(record, viewerId, profileByUserId, blockedIds, blockedByMeIds, storyById);
+  }
+
+  private async loadSourceStories(
+    records: PassageRecord[],
+  ): Promise<Map<string, PassageSourceStoryDto>> {
+    const storyIds = records.flatMap((record) => {
+      const storyId = record.invitations[0]?.storyId;
+      return storyId ? [storyId] : [];
+    });
+    if (storyIds.length === 0) {
+      return new Map();
+    }
+    const summaries = await this.stories.findPublicSummaries(storyIds);
+    return new Map(summaries.map((story) => [story.id, story]));
   }
 
   private async loadCounterpartProfiles(
@@ -204,6 +223,8 @@ export class PassageService {
     viewerId: string,
     profileByUserId: Map<string, MailProfile>,
     blockedIds: Set<string>,
+    blockedByMeIds: Set<string>,
+    storyById: Map<string, PassageSourceStoryDto>,
   ): PassageSummaryDto {
     const me = record.participants.find((participant) => participant.userId === viewerId);
     const counterpart = record.participants.find(
@@ -213,6 +234,16 @@ export class PassageService {
       ? profileByUserId.get(counterpart.userId)
       : undefined;
     const counterpartBlocked = counterpart ? blockedIds.has(counterpart.userId) : false;
+    const blockedByMe = counterpart ? blockedByMeIds.has(counterpart.userId) : false;
+    // U-12/U-20：对方单向封锁本人时伪装为「对方已停泊」，只改投影不改数据库行，解封自动恢复；
+    // 本人主动封锁时保留真实意愿（本人知道自己封锁了对方）。
+    const masqueradePaused =
+      counterpartBlocked &&
+      !blockedByMe &&
+      record.progressStatus === 'ACTIVE' &&
+      counterpart?.consentState === 'ALLOW';
+    const sourceStoryId = record.invitations[0]?.storyId ?? null;
+    const sourceStory = sourceStoryId ? storyById.get(sourceStoryId) ?? null : null;
 
     return {
       id: record.id,
@@ -236,7 +267,7 @@ export class PassageService {
         id: counterpart?.userId ?? '',
         nickname: counterpartProfile?.nickname ?? '一位旅人',
         city: counterpartProfile?.city ?? null,
-        consentState: counterpart?.consentState ?? 'CLOSED',
+        consentState: masqueradePaused ? 'PAUSED' : counterpart?.consentState ?? 'CLOSED',
         avatar: counterpartProfile?.avatar ?? null,
       },
       permissions: {
@@ -251,6 +282,8 @@ export class PassageService {
             })),
           }),
       },
+      sourceStoryAvailable: sourceStoryId ? sourceStory !== null : null,
+      sourceStory,
     };
   }
 }

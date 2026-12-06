@@ -17,6 +17,23 @@ export interface PublicUserRecord {
   nickname: string;
 }
 
+/** 后台脱敏检索白名单行：绝不含 email / passwordHash / 私人内容。 */
+export interface AdminDirectoryRow {
+  id: string;
+  nickname: string;
+  createdAt: Date;
+}
+
+export type AdminDirectoryQuery =
+  | { mode: 'BROWSE' }
+  | { mode: 'ID'; id: string }
+  | { mode: 'NICKNAME'; value: string };
+
+export interface AdminDirectoryCursor {
+  at: Date;
+  id: string;
+}
+
 @Injectable()
 export class UserRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -63,6 +80,36 @@ export class UserRepository {
 
   async updateNickname(id: string, nickname: string): Promise<void> {
     await this.prisma.user.update({ where: { id }, data: { nickname } });
+  }
+
+  async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
+    await this.prisma.user.update({ where: { id }, data: { passwordHash } });
+  }
+
+  /** 后台脱敏检索：只读白名单字段，按创建时间倒序游标分页。 */
+  async listForAdmin(params: {
+    query: AdminDirectoryQuery;
+    cursor: AdminDirectoryCursor | null;
+    limit: number;
+  }): Promise<AdminDirectoryRow[]> {
+    const where: Prisma.UserWhereInput = {};
+    if (params.query.mode === 'ID') {
+      where.id = params.query.id;
+    } else if (params.query.mode === 'NICKNAME') {
+      where.nickname = { contains: params.query.value, mode: 'insensitive' };
+    }
+    if (params.cursor) {
+      where.OR = [
+        { createdAt: { lt: params.cursor.at } },
+        { createdAt: params.cursor.at, id: { lt: params.cursor.id } },
+      ];
+    }
+    return this.prisma.user.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: params.limit,
+      select: { id: true, nickname: true, createdAt: true },
+    });
   }
 
   async findLastActiveAt(id: string): Promise<Date | null> {

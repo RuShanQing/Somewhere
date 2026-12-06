@@ -10,26 +10,11 @@ defineProps<{
   <section class="section-card">
     <header class="section-heading">
       <h2>{{ title }}</h2>
-      <span v-if="badge" class="badge mono">{{ badge }}</span>
+      <span v-if="badge" class="mono text-[11px] tracking-[0.08em] text-muted">{{ badge }}</span>
     </header>
-    <p v-if="description" class="section-description">{{ description }}</p>
+    <p v-if="description" class="mt-[5px] text-[12.5px] leading-[1.8] text-muted">{{ description }}</p>
     <div class="section-body">
       <slot />
     </div>
   </section>
 </template>
-
-<style scoped>
-.badge {
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-}
-
-.section-description {
-  margin-top: 5px;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.8;
-}
-</style>

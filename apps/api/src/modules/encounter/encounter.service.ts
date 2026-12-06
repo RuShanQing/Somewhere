@@ -6,6 +6,7 @@ import {
   ENCOUNTER_DAILY_COUNT,
 } from '../../common/identity/encounter-options';
 import { ProfileReader, type EncounterCandidate } from '../profile/profile-reader.service';
+import { AccountRestrictionReaderService } from '../admin/restriction/account-restriction-reader.service';
 import { PassageInvitationService } from '../passage/passage-invitation.service';
 import { PassageReader } from '../passage/passage-reader.service';
 import { PostcardReader } from '../postcard/postcard-reader.service';
@@ -43,6 +44,7 @@ export class EncounterService {
     private readonly passages: PassageReader,
     private readonly postcards: PostcardReader,
     private readonly invitations: PassageInvitationService,
+    private readonly restrictions: AccountRestrictionReaderService,
     private readonly views: EncounterRepository,
   ) {}
 
@@ -57,6 +59,10 @@ export class EncounterService {
     }
 
     const now = new Date();
+    // U-07：有效 INVITE_RESTRICTED / LOGIN_SUSPENDED 时休眠，中性文案、不暴露限制细节。
+    if (await this.restrictions.hasActive(user.id, ['INVITE_RESTRICTED', 'LOGIN_SUSPENDED'], now)) {
+      return { active: false, reason: 'RESTRICTED', cards: [] };
+    }
     const dateKey = encounterDateKey(now);
     const shownOn = utcDate(dateKey);
     const [todayViews, candidates, relations] = await Promise.all([
@@ -123,15 +129,16 @@ export class EncounterService {
     shownOn: Date,
   ): Promise<EncounterRelations> {
     const cooldownSince = new Date(shownOn.getTime() - ENCOUNTER_COOLDOWN_DAYS * DAY_MS);
-    const [blockedIds, unarchivedPassageIds, pendingInvitationIds, declinedIds, recentShownIds] =
+    const [blockedIds, unarchivedPassageIds, pendingInvitationIds, declinedIds, recentShownIds, restrictedIds] =
       await Promise.all([
         this.blocks.listRelatedBlockedIds(viewerId),
         this.passages.listUnarchivedCounterpartIds(viewerId),
         this.passages.listPendingCounterpartIds(viewerId, now),
         this.passages.listDeclinedCounterpartIds(viewerId),
         this.views.listRecentCounterpartIds(viewerId, cooldownSince, shownOn),
+        this.restrictions.listActiveRestrictedUserIds(['INVITE_RESTRICTED', 'LOGIN_SUSPENDED'], now),
       ]);
-    return { blockedIds, unarchivedPassageIds, pendingInvitationIds, declinedIds, recentShownIds };
+    return { blockedIds, unarchivedPassageIds, pendingInvitationIds, declinedIds, recentShownIds, restrictedIds };
   }
 
   private toCard(candidate: EncounterCandidate): EncounterCardDto {

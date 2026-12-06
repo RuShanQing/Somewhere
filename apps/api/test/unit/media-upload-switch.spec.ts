@@ -41,6 +41,8 @@ describe('RELEASE-01 · 上传硬闸门与媒体目录安全配置', () => {
       NODE_ENV: 'production',
       DATABASE_URL: 'postgresql://example.invalid/somewhere',
       MEDIA_STORAGE_DIR: '/var/lib/somewhere/media',
+      USER_JWT_SECRET: 'fictional-production-user-secret-0123456789',
+      ADMIN_JWT_SECRET: 'fictional-production-admin-secret-0123456789',
     });
     expect(config.mediaStorageDir).toBe('/var/lib/somewhere/media');
   });

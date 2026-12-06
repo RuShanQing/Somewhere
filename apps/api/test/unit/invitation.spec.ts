@@ -14,7 +14,7 @@ const NOW = new Date('2026-10-31T00:00:00.000Z');
 const LATER = new Date('2026-11-08T00:00:00.000Z');
 
 function context(
-  state: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'EXPIRED',
+  state: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'EXPIRED' | 'CANCELLED_BY_RESTRICTION',
   expiresAt = LATER,
 ): { state: typeof state; expiresAt: Date; now: Date } {
   return { state, expiresAt, now: NOW };
@@ -75,6 +75,12 @@ describe('共途邀请状态机', () => {
     expect(decideInvitationAction('ACCEPT', context('EXPIRED')).outcome).toBe('CONFLICT');
     expect(decideInvitationAction('DECLINE', context('EXPIRED')).outcome).toBe('CONFLICT');
     expect(decideInvitationAction('CANCEL', context('EXPIRED')).outcome).toBe('CONFLICT');
+  });
+
+  it('限制单作废（CANCELLED_BY_RESTRICTION）是终态：任何动作都冲突，不可复活', () => {
+    expect(decideInvitationAction('ACCEPT', context('CANCELLED_BY_RESTRICTION')).outcome).toBe('CONFLICT');
+    expect(decideInvitationAction('DECLINE', context('CANCELLED_BY_RESTRICTION')).outcome).toBe('CONFLICT');
+    expect(decideInvitationAction('CANCEL', context('CANCELLED_BY_RESTRICTION')).outcome).toBe('CONFLICT');
   });
 });
 

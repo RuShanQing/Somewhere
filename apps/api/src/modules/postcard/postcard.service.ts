@@ -4,6 +4,7 @@ import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { AccountService } from '../auth/account.service';
+import { AccountRestrictionReaderService } from '../admin/restriction/account-restriction-reader.service';
 import { DeliveryPolicy } from '../delivery/delivery-policy.service';
 import { PassageInvitationService } from '../passage/passage-invitation.service';
 import { PassageReader } from '../passage/passage-reader.service';
@@ -67,6 +68,7 @@ export class PostcardService {
     private readonly invitations: PassageInvitationService,
     private readonly penpals: PenpalReader,
     private readonly blocks: BlockPolicy,
+    private readonly restrictions: AccountRestrictionReaderService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -187,7 +189,7 @@ export class PostcardService {
       }
       const reason = await this.evaluateReply(user, target);
       if (reason) {
-        throw this.replyError(reason);
+        throw await this.replyErrorFor(user, target, reason);
       }
       if (input.passageId && input.passageId !== target.passageId) {
         throw AppError.validation(['passageId:replyMismatch']);
@@ -207,9 +209,7 @@ export class PostcardService {
       }
 
       if (passageContext) {
-        if (await this.blocks.isBlockedEitherDirection(user.id, passageContext.receiverId)) {
-          throw AppError.contactBlocked();
-        }
+        await this.assertPassageContactAllowed(user.id, passageContext.receiverId);
         const resolution = resolvePassageRecipient(
           passageContext.receiverId,
           input.recipientId,
@@ -266,9 +266,7 @@ export class PostcardService {
         if (!context) {
           throw AppError.resourceNotAccessible();
         }
-        if (await this.blocks.isBlockedEitherDirection(user.id, context.receiverId)) {
-          throw AppError.contactBlocked();
-        }
+        await this.assertPassageContactAllowed(user.id, context.receiverId);
         const resolution = resolvePassageRecipient(
           context.receiverId,
           input.recipientId,
@@ -323,6 +321,10 @@ export class PostcardService {
     draftId: string,
     rawIdempotencyKey: string | undefined,
   ): Promise<SendPostcardResponseDto> {
+    // U-04：有效 POSTING_RESTRICTED / LOGIN_SUSPENDED 拒绝新寄送；不影响已在途信件。
+    if (await this.restrictions.hasActive(user.id, ['POSTING_RESTRICTED', 'LOGIN_SUSPENDED'])) {
+      throw AppError.accountRestricted('账号当前处于受限状态，暂时无法寄出明信片');
+    }
     const idempotencyKey = this.parseIdempotencyKey(rawIdempotencyKey);
     let draft = await this.findOwnedDraft(user, draftId);
 
@@ -346,7 +348,7 @@ export class PostcardService {
       }
       const reason = await this.evaluateReply(user, target);
       if (reason) {
-        throw this.replyError(reason);
+        throw await this.replyErrorFor(user, target, reason);
       }
       receiverId = target.senderId;
       passageId = target.passageId;
@@ -355,9 +357,7 @@ export class PostcardService {
       if (!context) {
         throw AppError.resourceNotAccessible();
       }
-      if (await this.blocks.isBlockedEitherDirection(user.id, context.receiverId)) {
-        throw AppError.contactBlocked();
-      }
+      await this.assertPassageContactAllowed(user.id, context.receiverId);
       if (!context.canSend) {
         throw AppError.passageStateConflict('这段共途当前不允许新的通信');
       }
@@ -625,6 +625,35 @@ export class PostcardService {
       canSend: context?.canSend ?? false,
       alreadyReplied: existingReply !== null,
     });
+  }
+
+  /**
+   * U-12/U-20 共途内封锁降级：本人主动封锁对方保留 403 CONTACT_BLOCKED；
+   * 仅对方单向封锁本人时，返回与对方主动停泊完全一致的 409，不暴露封锁行为。
+   * 非共途通信不走这里，仍返回 403。
+   */
+  private async assertPassageContactAllowed(userId: string, receiverId: string): Promise<void> {
+    if ((await this.blocks.listBlockedIds(userId)).has(receiverId)) {
+      throw AppError.contactBlocked();
+    }
+    if (await this.blocks.isBlockedEitherDirection(userId, receiverId)) {
+      throw AppError.passageStateConflict('这段共途当前不允许新的通信');
+    }
+  }
+
+  private async replyErrorFor(
+    user: AuthenticatedUser,
+    target: Postcard,
+    reason: ReplyBlockReason,
+  ): Promise<AppError> {
+    if (
+      reason === 'BLOCKED' &&
+      target.passageId !== null &&
+      !(await this.blocks.listBlockedIds(user.id)).has(target.senderId)
+    ) {
+      return AppError.passageStateConflict('这段共途当前不允许新的通信');
+    }
+    return this.replyError(reason);
   }
 
   private replyError(reason: ReplyBlockReason): AppError {

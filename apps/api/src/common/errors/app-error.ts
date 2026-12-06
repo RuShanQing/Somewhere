@@ -3,6 +3,7 @@ export type ErrorCode =
   | 'REGISTRATION_CONFLICT'
   | 'AUTH_INVALID_CREDENTIALS'
   | 'AUTH_REQUIRED'
+  | 'ACCOUNT_TOKEN_INVALID'
   | 'FORBIDDEN'
   | 'ORIGIN_NOT_ALLOWED'
   | 'RATE_LIMITED'
@@ -16,6 +17,8 @@ export type ErrorCode =
   | 'INVITATION_NOT_ALLOWED'
   | 'INVITATION_ALREADY_PENDING'
   | 'INVITATION_STATE_CONFLICT'
+  | 'INVITATION_COOLDOWN'
+  | 'PASSAGE_ACTIVE_LIMIT_REACHED'
   | 'SHARED_SPACE_CONFLICT'
   | 'SHARED_SPACE_ENDED'
   | 'ANNUAL_VOLUME_CONFLICT'
@@ -31,6 +34,8 @@ export type ErrorCode =
   | 'EVIDENCE_EXPIRED'
   | 'POSTCARD_STATE_CONFLICT'
   | 'ROLE_CHANGE_CONFLICT'
+  | 'ACCOUNT_RESTRICTED'
+  | 'RESTRICTION_STATE_CONFLICT'
   | 'CONTACT_BLOCKED'
   | 'MEDIA_UPLOAD_DISABLED'
   | 'PAYLOAD_TOO_LARGE'
@@ -69,6 +74,11 @@ export class AppError extends Error {
 
   static authRequired(): AppError {
     return new AppError('AUTH_REQUIRED', 401, '需要登录后才能访问');
+  }
+
+  /** 过期、已消费与伪造令牌返回完全一致的响应，不区分失效原因。 */
+  static accountTokenInvalid(): AppError {
+    return new AppError('ACCOUNT_TOKEN_INVALID', 400, '链接无效或已过期，请重新申请');
   }
 
   static forbidden(message = '没有权限执行此操作'): AppError {
@@ -119,6 +129,24 @@ export class AppError extends Error {
 
   static invitationStateConflict(message = '这段邀请的状态已经变化'): AppError {
     return new AppError('INVITATION_STATE_CONFLICT', 409, message);
+  }
+
+  /** 全来源邀请被拒后的 30 天定向冷却；文案不透露对方身份或拒绝时间。 */
+  static invitationCooldown(): AppError {
+    return new AppError(
+      'INVITATION_COOLDOWN',
+      403,
+      '这段邀请最近被婉拒了，请给彼此留出三十天的安静时间',
+    );
+  }
+
+  /** 同对信友的进行中共途已达上限；只计 ACTIVE，不含已完成或已结束。 */
+  static passageActiveLimitReached(): AppError {
+    return new AppError(
+      'PASSAGE_ACTIVE_LIMIT_REACHED',
+      409,
+      '你们同时进行中的共途已经够多了，先走完一段再开启新的旅程',
+    );
   }
 
   /** 书房已有成员、邀请已消费 / 过期 / 撤回等状态冲突；文案不泄露书房内容。 */
@@ -193,6 +221,16 @@ export class AppError extends Error {
 
   static roleChangeConflict(message = '不能降级最后一名管理员'): AppError {
     return new AppError('ROLE_CHANGE_CONFLICT', 409, message);
+  }
+
+  /** 能力限制单实时拦截（A-01）：只说明受限状态，不泄露原因码或内部备注。 */
+  static accountRestricted(message = '账号当前处于受限状态，暂时无法进行此操作'): AppError {
+    return new AppError('ACCOUNT_RESTRICTED', 403, message);
+  }
+
+  /** 限制单已解除 / 已到期 / 未生效，不能再提前解除。 */
+  static restrictionStateConflict(message = '这张限制单的状态已经变化，请重新读取'): AppError {
+    return new AppError('RESTRICTION_STATE_CONFLICT', 409, message);
   }
 
   /** 证据过期后语义是“不再存在”，用 410 明确告知，不返回任何片段。 */

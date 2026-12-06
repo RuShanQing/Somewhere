@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { PassageInvitationService } from '../passage/passage-invitation.service';
+import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { PassageReader } from '../passage/passage-reader.service';
+import { PassageStartService } from '../passage/passage-start.service';
 import { ProfileReader } from '../profile/profile-reader.service';
 import { BlockPolicy } from '../safety/block-policy.service';
 import { penpalPassageBlockReason } from './domain/penpal-passage';
@@ -20,14 +21,20 @@ import type {
 } from './dto/penpal-response.dto';
 import { PenpalRepository } from './repositories/penpal.repository';
 
+/** PASSAGE-14.4：同对有效信友最多同时进行 3 段 ACTIVE 共途。 */
+const PENPAL_MAX_ACTIVE_PASSAGES = 3;
+
 @Injectable()
 export class PenpalService {
+  private readonly logger = new Logger(PenpalService.name);
+
   constructor(
     private readonly penpals: PenpalRepository,
     private readonly profiles: ProfileReader,
     private readonly passages: PassageReader,
-    private readonly invitations: PassageInvitationService,
+    private readonly passageStarts: PassageStartService,
     private readonly blocks: BlockPolicy,
+    private readonly notificationWriter: NotificationWriter,
   ) {}
 
   async list(user: AuthenticatedUser): Promise<PenpalOverviewDto> {
@@ -110,20 +117,41 @@ export class PenpalService {
       throw AppError.contactBlocked();
     }
 
-    await this.penpals.allow(user.id, counterpartId, new Date());
+    const consent = await this.penpals.allow(user.id, counterpartId, new Date());
     const pair = await this.penpals.findPair(user.id, counterpartId);
-    return { state: derivePenpalStatus(pair) };
+    const state = derivePenpalStatus(pair);
+    // 只有本次新形成的单方等待才提醒对方；重复同意与双方互同都不发。
+    if (consent.changed && state === 'ONE_SIDED') {
+      try {
+        await this.notificationWriter.createPenpalConsentRequested({
+          userId: counterpartId,
+          requesterId: user.id,
+          consentedAt: consent.consentedAt,
+        });
+      } catch (error) {
+        this.logger.error(
+          `penpal_consent_notification_failed requesterId=${user.id} receiverId=${counterpartId}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+    }
+    return { state };
   }
 
   /**
-   * 信友发起新共途：只负责信友资格、封锁与接信状态；
-   * 邀请规则、上一程状态、每日限额与接受事务全部复用 PassageModule。
+   * 有效信友直开新共途（PENPAL-08）：只负责信友资格、封锁与接信状态；
+   * 建程事务、ACTIVE 并发上限、上一程校验与首信托管投递全部复用 PassageModule。
    */
   async startPassage(
     user: AuthenticatedUser,
     counterpartId: string,
-    input: { topic: string; kind?: 'ONE_OFF' | 'ONGOING' },
-  ): Promise<{ id: string; state: 'PENDING'; expiresAt: string }> {
+    input: {
+      topic: string;
+      kind?: 'ONE_OFF' | 'ONGOING';
+      previousPassageId?: string | null;
+      firstLetterBody?: string | null;
+    },
+  ) {
     const [pair, blocked, counterpart] = await Promise.all([
       this.penpals.findPair(user.id, counterpartId),
       this.blocks.isBlockedEitherDirection(user.id, counterpartId),
@@ -143,24 +171,15 @@ export class PenpalService {
       throw AppError.resourceNotAccessible();
     }
 
-    const latest = await this.passages.findLatestEndedWith(user.id, counterpartId);
-    if (!latest) {
-      throw AppError.resourceNotAccessible();
-    }
-
-    const invitation = await this.invitations.createContinuation(user, latest.id, {
+    return this.passageStarts.startForPair({
+      initiator: user,
+      receiverId: counterpartId,
       topic: input.topic,
       ...(input.kind ? { kind: input.kind } : {}),
+      previousPassageId: input.previousPassageId ?? null,
+      firstLetterBody: input.firstLetterBody ?? null,
+      maxActivePassages: PENPAL_MAX_ACTIVE_PASSAGES,
     });
-    if (invitation.state !== 'PENDING') {
-      throw AppError.invitationStateConflict();
-    }
-
-    return {
-      id: invitation.id,
-      state: 'PENDING',
-      expiresAt: invitation.expiresAt,
-    };
   }
 
   async revoke(user: AuthenticatedUser, counterpartId: string): Promise<void> {
@@ -175,8 +194,8 @@ export class PenpalService {
         return AppError.validation(['counterpartId:self']);
       case 'NOT_PENPAL':
         return AppError.resourceNotAccessible();
+      // U-11 抗探测：封锁与对方非 OPEN 返回完全一致的中性不可达错误。
       case 'BLOCKED':
-        return AppError.contactBlocked();
       case 'RECEIVER_NOT_OPEN':
         return AppError.invitationNotAllowed('对方当前不接收新的共途邀请');
       default:

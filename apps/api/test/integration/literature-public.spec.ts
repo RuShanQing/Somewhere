@@ -162,6 +162,43 @@ describe('公开文学查询', () => {
     expect(list.body.items).toHaveLength(0);
   });
 
+  it('ROLES-P0-05 非法 ID、未发布、撤回、过期与不存在的 404 结构完全一致', async () => {
+    await seed({ workId: 'unpublished-probe', revokedAt: null });
+    await seed({
+      workId: 'withdrawn-probe',
+      revokedAt: new Date('2026-11-05T00:00:00.000Z'),
+    });
+    await seed({
+      workId: 'expired-probe',
+      expiresAt: new Date('2026-11-02T00:00:00.000Z'),
+    });
+
+    const workIds = [
+      'Bad_ID!',
+      'UPPERCASE',
+      'x'.repeat(81),
+      'missing-probe',
+      'unpublished-probe',
+      'withdrawn-probe',
+      'expired-probe',
+    ];
+    const shapes: Array<{ code: string; message: string }> = [];
+    for (const workId of workIds) {
+      const response = await request(app.getHttpServer())
+        .get(`/api/v1/literature/${workId}`)
+        .expect(404);
+      const body = response.body as { code: string; message: string; requestId: string };
+      expect(body.code).toBe('RESOURCE_NOT_ACCESSIBLE');
+      expect(body.message).toBe('当前内容不可访问');
+      expect(typeof body.requestId).toBe('string');
+      expect(Object.keys(body).sort()).toEqual(['code', 'message', 'requestId']);
+      shapes.push({ code: body.code, message: body.message });
+    }
+    for (const shape of shapes) {
+      expect(shape).toEqual(shapes[0]);
+    }
+  });
+
   it('历史版本参数不能绕过当前公开资格', async () => {
     const old = await seed({ workId: 'two-versions', body: '旧版本正文。' });
     await prisma.literaryPublicGrant.updateMany({
@@ -303,7 +340,7 @@ describe('公开文学查询', () => {
 
     const withCookie = await request(app.getHttpServer())
       .get('/api/v1/literature/same-shape')
-      .set('Cookie', 'sw_session=invalid-session-value')
+      .set('Cookie', 'user_token=invalid-session-value')
       .expect(200);
 
     expect(withCookie.body).toEqual(anonymous.body);

@@ -8,7 +8,7 @@
 - 城市目录为手工种子 49 条，含 `country_code` 与城市中心坐标；公开接口只返回 `id/name/countryCode`，不返回经纬度；不接受用户自建城市。
 - 资料行按需创建：没有 `profiles` 行时返回城市为空、`OPEN`；修改时 upsert。
 - 新用户 `receptionMode` 默认 `OPEN`。
-- 仍未实现：`bio`、`profileVisibility`、公开资料页与完整设置项。定制头像 `avatar` 已由 [18-encounters.md](18-encounters.md) 任务 A（TASK-AVATAR）实现；`languages`、`topicTags`、`gender`、`ageBand` 与相遇偏好已由任务 B（TASK-ENCOUNTER）实现。
+- 仍未实现：`profileVisibility`、公开资料页。定制头像 `avatar` 已由 [18-encounters.md](18-encounters.md) 任务 A（TASK-AVATAR）实现；`languages`、`topicTags`、`gender`、`ageBand` 与相遇偏好已由任务 B（TASK-ENCOUNTER）实现。**已批准待实施（`OL-01`）**：`profiles.bio`（≤300 字）落库、`topicTags` 上限放宽至 8、`encounter_preferences.excluded_topic_tags`、注册后一次性名片冷启动引导（`/onboarding`）以及内部只读 `users.last_active_at`（永不对外返回）。
 
 ## PROFILE-01 目标
 

@@ -23,7 +23,7 @@ TDD 的 `RED → GREEN → REFACTOR` 用于写新功能；旁路回归是额外�
 | `pnpm lint` | 全仓库 ESLint（TS + Vue） | `eslint.config.mjs` |
 | `pnpm typecheck` | 前后端 + api-client 严格类型检查 | 各包 `tsconfig*.json` |
 | `pnpm build` | Nest 编译 + Vite 构建 | `apps/api/nest-cli.json`、`apps/web/vite.config.ts` |
-| `pnpm check:web-bundle` | 产物体积预算（忽略 sourcemap）：entry 160 / JS 720 / CSS 80 KB | `scripts/check-web-bundle.mjs` |
+| `pnpm check:web-bundle` | 产物体积预算（忽略 sourcemap）：entry 160 / JS 820 / CSS 120 KB（NOTEBOOK-CRAFT-W2 经用户按实测批准上调） | `scripts/check-web-bundle.mjs` |
 | `pnpm check:web-css` | 全局样式分层护栏 | `scripts/check-web-css.mjs`、`scripts/web-css-allowlist.json` |
 | `pnpm check:test-focus` | `skip` / `only` / `todo` 禁用标记扫描，命中非 0（不在 verify 内） | `scripts/check-test-focus.mjs` |
 | `pnpm report:web-bundle` | 体积分片报告；预算从 `check:web-bundle` 读取，不放宽 | `scripts/report-web-bundle.mjs` |
@@ -55,7 +55,7 @@ TDD 的 `RED → GREEN → REFACTOR` 用于写新功能；旁路回归是额外�
 | 代码改动 | 最低必需测试 | 受影响的旁路回归 |
 |---|---|---|
 | 认证 / 会话 | 单元 + API 集成 + E2E | 注册→登录→刷新→退出；单活动会话顶替 |
-| 角色 / 后台权限 | 单元 + 集成 + 契约 + E2E | 匿名 / 普通 / 审核员 / 管理员边界；后台不泄露邮箱与私人内容 |
+| 角色 / 后台权限 | 单元 + 集成 + 契约 + E2E | 匿名 / 普通 / 管理员边界；后台不泄露邮箱与私人内容 |
 | 城市 / 距离 / 延迟投递 | 单元 + DB 集成 + E2E | 在途不可开信、到时送达、只送一次 |
 | 公开故事 / 发现 / 世界来信 | 集成 + E2E | 待审核不可见；撤回或失权后两个入口同时不可见 |
 | 共途 / 信友 / 停泊 / 旅程 | 单元 + DB 集成 + E2E | 停泊阻止新通信；历史记忆仍可读；非参与者 404 |

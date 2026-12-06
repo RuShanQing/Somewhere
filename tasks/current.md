@@ -1,15 +1,31 @@
 # 当前开发任务
 
-状态：**无进行中任务**（最近完成 `PASS3-02`，2026-12-01）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**ROLES-P0-05 全量门禁已交付（DONE，11/11 PASS）**（2026-12-06）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 最近完成任务：PASS3-02 可选首封明信片托管与双城日记配对闭环（DONE，2026-12-01）
+## 0. 本次任务：ROLES-P0-05 受限交互登录引导回跳与内容失效统一降级
 
-- 范围：按 `tasks/passages-3/02-escrow-first-letter-and-diary-pairing.md`、`specs/09-shared-passage.md`（PASSAGE-14.3）、`specs/05-postcards-delivery.md`（POSTCARD-10）、`specs/11-memories.md`（MEMORY-02）与 `docs/adr/0013-passage-escrow-and-lifecycle-split.md` 完成共途 3.0 首信托管与双城日记配对闭环（完整归档 `tasks/archive/PASS3-02.md`）：
-  - 新增无环叶子模块 `PostcardEscrowModule`（仅依赖 `DeliveryPolicy`、`ProfileReader` 与自有 `PostcardEscrowRepository`，登记进 `tests/architecture/check-boundaries.mjs`），新增可空唯一外键 `postcard_drafts.escrowed_invitation_id` 与 `diary_pages` 左右单列唯一约束，并完整保留回合链共享能力及两条手写 partial unique index。
-  - 故事 / 相遇 / 续程邀请支持可选 `firstLetterBody`（1–2000 Unicode 码点、拒绝全空白），托管期间锁定草稿（409 `DRAFT_ESCROWED`）、`InvitationDto` 仅暴露 `hasEscrowedLetter` 布尔标识且零正文泄露；撤回 / 拒绝 / 过期（含 Worker 定时扫描）退回草稿箱；接受时从接受时刻按城市距离计算 ETA 投递（豁免 24h 配额，缺城市平滑降级）；`ComposeView` 默认绑定待回复来信（`ONGOING` 可切换）、Worker 错身 `(sent_at ASC, id ASC)` 保底配对及对称 `RESTRICTED` 拦截全部落地。
-- 验收与实测（AC-01～AC-05 全 PASS）：
-  - `pnpm check:test-focus` → PASS（237 文件，0 禁用标记）；`pnpm verify:migrations` → PASS（44/44 迁移全量重放、0 schema diff、0 restore mismatch；证据 `artifacts/verification/MEM2-12/migration/2026-12-01T13-39-09-943Z`）。
-  - `VERIFY_TASK=PASS3-02 E2E_TASK=PASS3-02 pnpm verify` → **11/11 PASS**（证据 `artifacts/verification/PASS3-02/verify/2026-12-01T13-42-39-262Z`）：lint 0 warnings、typecheck、build、check:web-bundle（entry `134.8 / 160 KB`、JS `830 / 830 KB`、CSS `116.7 / 120 KB`）、check:web-css、unit（API 72/496、Web 46/343）、integration（58/488）、contract（94 路径）、architecture（6/6）、E2E（84/84）、smoke（32/32）。
+- 票据来源：`tasks/roles-p0/05-guest-redirect-and-unified-degradation.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`G-02`、`G-01`）
+- 授权范围与验收条件：
+  1. 登录引导与意图回跳：`LoginView.vue`、`RegisterView.vue` 与 `OnboardingView.vue` 保留并透传经 `apps/web/src/app/redirect.ts` `safeRedirectTarget` / `safeAuthIntent` 白名单校验的安全回跳路径与 `intent` 参数（`invite | report`），防开放重定向；完成认证 + 引导后自动回到目标页并展开对应交互面板（`StoryDetailView.vue`）。
+  2. 抗探测失效统一降级：校验 `StoriesController`、`DiscoveryController` 与 `LiteraturePublicController` 对不存在、未过审、已撤回与已下架资源返回完全一致的 `404` 状态码与 JSON 结构（含非法 UUID v4）；抽取共用失效降级组件 `ContentUnavailableState.vue` 供 `StoryDetailView.vue`、`MapCityView.vue` 与 `LiteratureDetailView.vue`（及 `InviteView.vue` 404 分支）复用，仅展示固定根路径入口 `/discover` 或 `/discover/literature/archive`（绝不动态拼接历史城市 `/discover/map/:cityId` 或泄露撤回/审核原因/作者身份）。
+  3. 残留旧文案清理：清理 `apps/web/src/app/navigation.ts` 简介中的「善意接力」与 `apps/web/src/features/post-office/views/ComposeView.vue` 空收件人引导中的「公开信与主动探索」，统一转向现有有效发现入口（城市故事 / 相遇推荐）。
+  4. 按用户批准将 `scripts/check-web-bundle.mjs` 前端 JS 总预算从 `860 KB` 上调至 `900 KB`（`entry 160 KB`、`CSS 120 KB` 保持不变），完成全量 `VERIFY_TASK=ROLES-P0-05 E2E_TASK=ROLES-P0-05 pnpm verify` 11/11 PASS、`pnpm check:test-focus` 通过且实测构建体积保持在预算内。
+
+### 本轮实测（2026-12-06，全量门禁 DONE）
+
+- 全量门禁 PASS：`VERIFY_TASK=ROLES-P0-05 E2E_TASK=ROLES-P0-05 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` **11/11 PASS（exit 0）**：
+  - `lint`（3.5s）/ `typecheck`（2.9s）/ `build`（7.6s）/ `check:web-css`（0.1s）/ `test:architecture`（6 项，150 Web / 332 API / 19 共享 UI / 2 api-client 文件，0.1s）均 PASS；
+  - `check:web-bundle` PASS（0.1s）：**entry 137.2 / JS 859.9 / CSS 118.8 KB**（预算 **160 / 900 / 120 KB**，75 JS / 39 CSS；按用户批准仅上调 JS 总预算 860 → 900 KB，JS 余量 ~40.1 KB、CSS 余量 ~1.2 KB）；
+  - `test:unit` PASS（7.0s）：API 70 文件 / 501 用例、Web 50 文件 / 424 用例（含新增 `guest-intent-and-unavailable.spec.ts` 20 例与 `redirect.spec.ts` 27 例）；
+  - `test:integration` PASS（98.9s）：64 文件 / 532 用例（含 `stories.spec.ts`、`literature-public.spec.ts` 抗探测一致 404 用例与 `discovery.spec.ts` 计数扣减用例）；
+  - `test:contract` PASS（0.7s）：104 条路径与 Cookie 安全方案已验证，与 `packages/api-client/src/generated.ts` 一致；
+  - `test:e2e` PASS（164.2s）：84 passed（含同步更新文案断言的 `ol-01-onboarding.spec.ts` 与 `literature.spec.ts`）；
+  - `test:smoke` PASS（4.0s）：31 项全通。
+  - 证据：`artifacts/verification/ROLES-P0-05/verify/2026-12-06T05-07-21-526Z/summary.json`（先前快测轮次另含 `pnpm check:test-focus` 244 文件 PASS）。
+- 未执行：`pnpm test:visual`（手动视觉基线不进 `pnpm verify`）。
+- 遗留：CSS 余量仍较紧（约 1.2 KB），后续前端改动须继续避免新增不必要 `<style scoped>`；`StoryDetailView` `intent=invite|report` 端到端跳转当前主要通过 Web 单元/路由测试（`guest-intent-and-unavailable.spec.ts`）验证，E2E 未单独新增 `intent=report` 用例。
+
 
 ## 1. 历史归档索引
 
@@ -43,7 +59,7 @@ VERIFY_TASK=<TASK-ID> E2E_TASK=<TASK-ID> pnpm verify
 2. 视觉基线只对生成它的机器与字体版本有效（`*-darwin`），不进 `pnpm verify`；不覆盖 `/memories`，宽度为 390 / 1280。改样式后需 `pnpm test:visual -- --update-snapshots` 并人工核对。
 3. 通知同步偶发竞态：`apps/api/test/integration/notifications.spec.ts` 曾在全量 verify 中复现 2 次，单独跑为 2 PASS / 1 FAIL；与既有时钟 / 通知同步竞态一致，`fileParallelism:false` 已排除并行清空。建议单独开票据排查根因。
 4. 邀请入口右上角定位用了 `:deep(.page-actions)`；若第二个页面也需要，应改成 `PageHeader` 显式属性。
-5. 体积余量小：entry 160 / JS 720 / CSS 80 KB，最新实测 **129.4 / 719.8 / 78.8 KB**（JS 约 0.2 KB、CSS 约 1.2 KB）。最大分片是 Tiptap 运行时（约 290 KB）；下一次前端改动必须先实测增量。
+5. 体积余量控制：预算 entry 160 / JS 900 / CSS 120 KB（2026-12-06 经用户批准仅上调 JS 总预算 860 → 900 KB），最新实测（ROLES-P0-05，2026-12-06）**137.2 / 859.9 / 118.8 KB**（JS 约 40.1 KB、CSS 约 1.2 KB 余量）。最大分片是 Tiptap 运行时（约 303 KB）；下一次前端改动需特别留意 CSS 约 1.2 KB 余量并先实测增量。
 6. 两条手写 partial unique index（`shared_space_invitations_one_pending_per_space`、`notebook_surprises_one_active_per_entry`）Prisma schema 不表达；`prisma migrate dev` 生成迁移时需人工核对，勿误删。
 7. `O-10`（30 天整理期精确窗口与 IANA 时区协议）仍 OPEN：`NOTEBOOK_VOLUME_GRACE_DAYS=30` 只是暂定可配置值，暂按 UTC 日历边界计算。
 8. 修订历史表未落库（D8=A）：作者撤回只覆盖当前行与媒体上下文，`MEM2-10` 完整验收因此 **PARTIAL**；是否单独立项补表待产品裁定。封面 / 书名 / 题词 / 章名当前无写接口；没有撤回本人确认票、反合册或反撤回。

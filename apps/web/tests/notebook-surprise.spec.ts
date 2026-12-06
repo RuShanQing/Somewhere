@@ -75,16 +75,21 @@ describe('MEM2-11 · 隐藏附页封印卡片', () => {
     });
   }
 
-  it('P1 未到期时只显示通用封印，不显示按钮或秘密载荷', async () => {
+  it('P1 未到期时只显示通用封印信封，不请求后端、不显示按钮或秘密载荷', async () => {
+    const fetchSpy = vi.spyOn(api, 'notebookSurprise');
     const wrapper = mountCard(null);
     expect(wrapper.find('[data-surprise-card]').attributes('data-surprise-state')).toBe('sealed');
+    expect(wrapper.find('[data-surprise-card]').attributes('aria-label')).toContain('隐藏附页');
+    expect(wrapper.find('[data-surprise-flap]').attributes('aria-hidden')).toBe('true');
+    expect(wrapper.find('[data-surprise-sealed]').exists()).toBe(true);
     expect(wrapper.text()).toContain('一份留给未来的心意');
     expect(wrapper.text()).not.toContain(MARKER);
     expect(wrapper.find('[data-surprise-unseal]').exists()).toBe(false);
     expect(wrapper.find('[data-surprise-payload]').exists()).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('P3 作者可预览；到期接收人拆封后只显示服务端下发的文字载荷', async () => {
+  it('P3 作者可预览；到期接收人点击火漆印按钮后才请求并展开信笺载荷', async () => {
     const preview = vi.spyOn(api, 'notebookSurprise').mockResolvedValue({
       id: SURPRISE_ID,
       state: 'AUTHOR',
@@ -96,9 +101,16 @@ describe('MEM2-11 · 隐藏附页封印卡片', () => {
     } as never);
     const author = mountCard(null, true);
     expect(author.find('[data-surprise-card]').attributes('data-surprise-state')).toBe('ready');
-    await author.get('[data-surprise-unseal]').trigger('click');
+    expect(preview).not.toHaveBeenCalled();
+    const authorBtn = author.get('[data-surprise-unseal]');
+    expect(authorBtn.element.tagName).toBe('BUTTON');
+    expect(authorBtn.attributes('type')).toBe('button');
+    await authorBtn.trigger('click');
     await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(author.find('[data-surprise-card]').attributes('data-surprise-state')).toBe('open');
+    expect(author.find('[data-surprise-payload]').attributes('aria-live')).toBe('polite');
     expect(author.find('[data-surprise-payload]').text()).toContain(MARKER);
+    expect(author.find('[data-surprise-unseal]').exists()).toBe(false);
     expect(preview).toHaveBeenCalledWith(
       '33333333-3333-4333-8333-333333333333',
       '44444444-4444-4444-8444-444444444444',
@@ -107,8 +119,46 @@ describe('MEM2-11 · 隐藏附页封印卡片', () => {
 
     const recipient = mountCard({ id: SURPRISE_ID, unlocked: true });
     expect(recipient.find('[data-surprise-card]').attributes('data-surprise-state')).toBe('ready');
+    expect(preview).toHaveBeenCalledTimes(1);
     await recipient.get('[data-surprise-unseal]').trigger('click');
     await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(recipient.find('[data-surprise-card]').attributes('data-surprise-state')).toBe('open');
     expect(recipient.find('[data-surprise-payload]').text()).toContain(MARKER);
+    for (const svg of recipient.findAll('svg')) {
+      expect(svg.attributes('aria-hidden')).toBe('true');
+    }
+  });
+
+  it('拆封失败只展示安全状态提示；切换附页节点时清空旧载荷', async () => {
+    const spy = vi.spyOn(api, 'notebookSurprise').mockRejectedValueOnce(new Error('forbidden'));
+    const wrapper = mountCard({ id: SURPRISE_ID, unlocked: true });
+    await wrapper.get('[data-surprise-unseal]').trigger('click');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(wrapper.find('[role="status"]').text()).toContain('当前不可读');
+    expect(wrapper.find('[data-surprise-payload]').exists()).toBe(false);
+    expect(wrapper.find('[data-surprise-card]').attributes('data-surprise-state')).toBe('ready');
+
+    spy.mockResolvedValueOnce({
+      id: SURPRISE_ID,
+      state: 'OPEN',
+      payload: {
+        schemaVersion: 1,
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: MARKER }] }],
+      },
+    } as never);
+    await wrapper.get('[data-surprise-unseal]').trigger('click');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(wrapper.find('[data-surprise-payload]').text()).toContain(MARKER);
+
+    const otherId = '99999999-9999-4999-8999-999999999999';
+    await wrapper.setProps({
+      node: surpriseRef(otherId, 'ENVELOPE', '另一封未到期的信', false)!,
+      surprise: null,
+      isMine: false,
+    });
+    expect(wrapper.find('[data-surprise-card]').attributes('data-surprise-state')).toBe('sealed');
+    expect(wrapper.find('[data-surprise-payload]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(MARKER);
   });
 });

@@ -3,18 +3,24 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * 全局样式护栏（TASK-026）。
+ * 全局样式护栏（TASK-026，UI-TW-01 修订）。
  *
  * 目标不是"禁止写 CSS"，而是把全局层锁在一个可控的小范围里：
  * 1. index.css 只做 @import，且每个样式分片恰好被引用一次（不留孤儿文件）；
  * 2. 单个分片 ≤ 300 行，超过就必须继续拆；
  * 3. 禁止 #id 选择器；!important 只允许出现在 responsive.css 的 reduced-motion 块；
  * 4. 只被一个 .vue 使用的 class 不允许留在全局层（allowlist 只减不增，即棘轮）。
+ *
+ * Tailwind 入口（tailwind.css）是唯一的例外分片：它含 @import 'tailwindcss/…' 与 @theme，
+ * 不走 index.css，由 main.ts 直接引入；同样受 ≤300 行、禁 #id、禁 !important 约束，
+ * 且不参与单组件 class 扫描（工具类在构建时生成，不在全局层定义）。
  */
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const stylesDir = resolve(root, 'apps/web/src/shared/styles');
 const entryPath = join(stylesDir, 'index.css');
+const tailwindPath = join(stylesDir, 'tailwind.css');
+const mainTsPath = resolve(root, 'apps/web/src/main.ts');
 const webSrcDir = resolve(root, 'apps/web/src');
 const allowlistPath = resolve(root, 'scripts/web-css-allowlist.json');
 const MAX_LINES = 300;
@@ -70,7 +76,7 @@ if (!existsSync(entryPath)) {
   }
 
   const partials = walk(stylesDir, '.css')
-    .filter((file) => file !== entryPath)
+    .filter((file) => file !== entryPath && file !== tailwindPath)
     .map((file) => `./${relativeToStyles(file)}`);
 
   for (const spec of imports) {
@@ -106,8 +112,33 @@ if (!existsSync(entryPath)) {
   passed.push('[css] PASS: index.css 只包含 @import，分片无重复、无孤儿');
 }
 
+// ---- 1b. Tailwind 入口：独立于 index.css，由 main.ts 引入，同样受体积与写法约束 ----
+if (!existsSync(tailwindPath)) {
+  fail('CSS_TAILWIND_MISSING', 'apps/web/src/shared/styles/tailwind.css', '找不到 Tailwind 入口');
+} else {
+  const source = readFileSync(tailwindPath, 'utf8');
+  const lineCount = source.split('\n').length;
+  if (lineCount > MAX_LINES) {
+    fail('CSS_FILE_TOO_LARGE', './tailwind.css', `${lineCount} 行 > ${MAX_LINES} 行`);
+  }
+  if (/(^|\})\s*#[a-zA-Z][\w-]*\s*[,{]/.test(stripComments(source))) {
+    fail('CSS_ID_SELECTOR', './tailwind.css', '禁止使用 #id 选择器');
+  }
+  if (source.includes('!important')) {
+    fail('CSS_IMPORTANT', './tailwind.css', 'Tailwind 入口禁止 !important');
+  }
+  if (!existsSync(mainTsPath) || !readFileSync(mainTsPath, 'utf8').includes("'./shared/styles/tailwind.css'")) {
+    fail('CSS_TAILWIND_NOT_IMPORTED', 'apps/web/src/main.ts', 'tailwind.css 必须由 main.ts 引入');
+  }
+  const entrySource = existsSync(entryPath) ? readFileSync(entryPath, 'utf8') : '';
+  if (entrySource.includes('tailwind.css')) {
+    fail('CSS_TAILWIND_IN_INDEX', 'index.css', 'tailwind.css 不得混入 index.css 分片链');
+  }
+  passed.push('[css] PASS: Tailwind 入口由 main.ts 引入，体积与写法受控');
+}
+
 // ---- 4. 单组件 class 不得留在全局层 ----
-const styleFiles = walk(stylesDir, '.css').filter((file) => file !== entryPath);
+const styleFiles = walk(stylesDir, '.css').filter((file) => file !== entryPath && file !== tailwindPath);
 const definedByClass = new Map();
 for (const file of styleFiles) {
   const source = stripComments(readFileSync(file, 'utf8'));

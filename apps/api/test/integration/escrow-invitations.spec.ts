@@ -8,9 +8,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   seedPassage,
   sessionCookiePair,
   startTestApp,
@@ -136,11 +136,11 @@ describe('PASS3-02 · 首封明信片托管、锁定、释放与接受投递（�
       .expect(201);
     const storyId = (created.body as { id: string }).id;
     await server().post(`/api/v1/stories/${storyId}/submit`).set('Cookie', author.cookie).expect(200);
-    const admin = await register('审核员');
-    await promoteToAdmin(app, admin.id);
+    // 审核走独立管理台凭据（AdminAuthGuard）；管理员没有 C 端账号，天然不能审核自己的故事
+    const { cookie: adminCookie } = await seedAdminSession(app, { role: 'CONTENT_MODERATOR' });
     await server()
       .post(`/api/v1/moderation/stories/${storyId}/decision`)
-      .set('Cookie', admin.cookie)
+      .set('Cookie', adminCookie)
       .send({ action: 'APPROVE' })
       .expect(200);
     return storyId;
@@ -180,14 +180,14 @@ describe('PASS3-02 · 首封明信片托管、锁定、释放与接受投递（�
     expect(invitation.hasEscrowedLetter).toBe(true);
     expect(JSON.stringify(invitation)).not.toContain(letterText);
 
-    // 接收方在邀请列表中只看到 hasEscrowedLetter=true，绝不泄露正文
+    // U-11：接收方在邀请列表中不得获知是否附信（hasEscrowedLetter 恒为 false），绝不泄露正文
     const authorInvitations = await server()
       .get('/api/v1/invitations')
       .set('Cookie', author.cookie)
       .expect(200);
     const incoming = (authorInvitations.body as { incoming: InvitationBody[] }).incoming;
     expect(incoming).toHaveLength(1);
-    expect(incoming[0]?.hasEscrowedLetter).toBe(true);
+    expect(incoming[0]?.hasEscrowedLetter).toBe(false);
     expect(JSON.stringify(authorInvitations.body)).not.toContain(letterText);
 
     // 接收方无法通过任何草稿接口读取该草稿
@@ -553,7 +553,7 @@ describe('PASS3-02 · 首封明信片托管、锁定、释放与接受投递（�
     const bList = (
       await server().get('/api/v1/invitations').set('Cookie', b.cookie).expect(200)
     ).body as { incoming: InvitationBody[] };
-    expect(bList.incoming.find((i) => i.id === encInv.id)?.hasEscrowedLetter).toBe(true);
+    expect(bList.incoming.find((i) => i.id === encInv.id)?.hasEscrowedLetter).toBe(false);
     expect(JSON.stringify(bList)).not.toContain('从相遇推荐寄出的首信');
 
     const accepted1 = (

@@ -1,7 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import type { Notification } from '@prisma/client';
+import type { Notification, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { NotificationCursor } from '../domain/notification';
+
+/** 未到 deliverAfter 的通知对任何读取完全不可见（U-19 防侧信道）。 */
+function releasedWhere(now: Date): Prisma.NotificationWhereInput {
+  return { OR: [{ deliverAfter: null }, { deliverAfter: { lte: now } }] };
+}
 
 /**
  * 通知唯一的数据访问点。
@@ -15,26 +20,35 @@ export class NotificationRepository {
     userId: string,
     limit: number,
     cursor: NotificationCursor | null,
+    now: Date,
   ): Promise<Notification[]> {
     return this.prisma.notification.findMany({
       where: {
         userId,
-        ...(cursor
-          ? {
-              OR: [
-                { createdAt: { lt: cursor.at } },
-                { createdAt: cursor.at, id: { lt: cursor.id } },
-              ],
-            }
-          : {}),
+        // 两个 OR 必须分层：同层写两个 OR 会互相覆盖。
+        AND: [
+          releasedWhere(now),
+          ...(cursor
+            ? [
+                {
+                  OR: [
+                    { createdAt: { lt: cursor.at } },
+                    { createdAt: cursor.at, id: { lt: cursor.id } },
+                  ],
+                },
+              ]
+            : []),
+        ],
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
     });
   }
 
-  async findByIdForUser(userId: string, id: string): Promise<Notification | null> {
-    return this.prisma.notification.findFirst({ where: { id, userId } });
+  async findByIdForUser(userId: string, id: string, now: Date): Promise<Notification | null> {
+    return this.prisma.notification.findFirst({
+      where: { id, userId, ...releasedWhere(now) },
+    });
   }
 
   /** 只有未处理的通知会被更新；已处理的保持首次 dismissedAt，实现幂等。 */
@@ -43,7 +57,7 @@ export class NotificationRepository {
     id: string,
     dismissedAt: Date,
   ): Promise<Notification | null> {
-    const existing = await this.findByIdForUser(userId, id);
+    const existing = await this.findByIdForUser(userId, id, dismissedAt);
     if (!existing) {
       return null;
     }
@@ -51,15 +65,15 @@ export class NotificationRepository {
       return existing;
     }
     await this.prisma.notification.updateMany({
-      where: { id, userId, dismissedAt: null },
+      where: { id, userId, dismissedAt: null, ...releasedWhere(dismissedAt) },
       data: { dismissedAt },
     });
     return this.prisma.notification.findFirst({ where: { id, userId } });
   }
 
-  async countUnread(userId: string): Promise<number> {
+  async countUnread(userId: string, now: Date): Promise<number> {
     return this.prisma.notification.count({
-      where: { userId, dismissedAt: null },
+      where: { userId, dismissedAt: null, ...releasedWhere(now) },
     });
   }
 

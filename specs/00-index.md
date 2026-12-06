@@ -10,26 +10,26 @@
 |---|---|---|
 | [01-navigation.md](01-navigation.md) | 完成 | 无（四导航、路由守卫、空态、失败恢复） |
 | [02-auth.md](02-auth.md) | 完成 | 邮箱验证、找回密码、设备会话、账号删除、OAuth |
-| [03-profiles.md](03-profiles.md) | 完成 | bio、可见性、公开资料页、自建城市 |
+| [03-profiles.md](03-profiles.md) | 完成；**名片冷启动与 `bio` 待实施（`OL-01`）** | 可见性分级、公开资料页、自建城市 |
 | [04-post-office.md](04-post-office.md) | 完成（含 PO-UX 重建） | 审核隔离不在邮局层 |
 | [05-postcards-delivery.md](05-postcards-delivery.md) | 完成 | 模板、审核处置 |
 | [06-city-stories.md](06-city-stories.md) | 完成 | 显示城市 / 上地图、匿名作者、30 天轮换（见 14） |
 | [07-world-memory-map.md](07-world-memory-map.md) | 完成（业务入口） | 地图渲染技术（MAP-06 明确非目标） |
 | [08-goodwill-relay.md](08-goodwill-relay.md) | **未开始（P1）** | 接力匹配、匿名、终止 |
-| [09-shared-passage.md](09-shared-passage.md) | 完成 | 共途专属通知、公开旅程 |
-| [10-penpals.md](10-penpals.md) | 完成 | 信友专属暂停 / 通知 |
-| [11-memories.md](11-memories.md) | 完成 | 公开 / 分享 / 导出、日记删除、书册举报通道 |
-| [12-safety-and-moderation.md](12-safety-and-moderation.md) | 完成（已实现切片） | 日记 / 共途 / 记忆举报、用户级 `RESTRICT`、通用处置、申诉与附件、封锁后隐藏历史 |
-| [13-notifications.md](13-notifications.md) | 完成（四类通知） | 通知偏好、邮件、批量已读、实时推送 |
+| [09-shared-passage.md](09-shared-passage.md) | 1.0/2.0 完成；**3.0 已批准待实施（`tasks/passages-3/`）** | 3.0 含类型收敛 / `ONGOING` 手动完成 / `ENDED` 与个人收纳分离 / 首信托管 / 30 天冷却 / 并发上限；未实现：共途举报、公开旅程 |
+| [10-penpals.md](10-penpals.md) | 完成；**3.0 衔接修订待实施（`PASS3-03`）** | 3.0 升级信友门槛与免邀请直开新共途；未实现：信友专属暂停 |
+| [11-memories.md](11-memories.md) | 完成；**错身日记配对待实施（`PASS3-02`）** | 公开 / 分享 / 导出、日记删除、书册举报通道 |
+| [12-safety-and-moderation.md](12-safety-and-moderation.md) | 完成（已实现切片）；**公开信预审与举报待实施（`OL-02`）** | 日记 / 共途 / 记忆举报、用户级 `RESTRICT`、通用处置、申诉与附件、封锁后隐藏历史 |
+| [13-notifications.md](13-notifications.md) | 四类已完成；**共途/信友四类正向通知待实施（`PASS3-04`）** | 通知偏好、邮件、批量已读、实时推送 |
 | [14-story-deferred-scope.md](14-story-deferred-scope.md) | 范围决策 | 暂缓项不实现 |
 | [15-roles-and-permissions.md](15-roles-and-permissions.md) | 完成 | 一人多角色、精选故事 / 城市专题 |
 | [16-post-office-archive.md](16-post-office-archive.md) | 完成 | 全文搜索、按人筛选、收藏 / 导出、混合时间线 |
 | [17-world-literature.md](17-world-literature.md) | 功能完成，**发布 NOT READY** | 真实内容人工批准、新来源采集 |
-| [18-encounters.md](18-encounters.md) | 完成 | 搜索、排名、无限刷新 |
+| [18-encounters.md](18-encounters.md) | 初版完成；**2.0 公开信 + 主动探索 + 两阶段排序待实施（`tasks/open-letters/`）** | 禁止昵称/邮箱搜索、禁止对外暴露活跃时间与回复率 |
 | [19-passages-2.md](19-passages-2.md) | 完成 | 图片票根导出、公开旅程 |
 | [20-memories-2.md](20-memories-2.md) | **票据 01～12 完成并归档** | 10 的 AC-3「历史修订」因无修订历史表未验收（完整验收 PARTIAL）；12 为发布核查：工程 DONE、产品 **NO-GO**；公开 / 分享 / 导出与书册举报仍属范围外 |
 
-**已批准的下一任务：无。** 共途 2.0、世界来信、相遇、定制头像与纪念册 2.0（`tasks/memories-2/` 的 12 张票据 + `patch-01`）均已闭环。世界来信在真实内容获人工批准前保持 NOT READY；产品发布阻塞项见 `tasks/release-gate/`。日记 / 共途举报、用户级 `RESTRICT`、善意接力、通知偏好等待批准。角色集固定 `USER | MODERATOR | ADMIN`，`CURATOR` 已于 2026-11-05 移除；`ADMIN / MODERATOR` 都不能读取他人邮箱或私人内容。不进入二维 / 三维地图渲染。
+**已批准的下一批任务：共途 3.0（`tasks/passages-3/`，PASS3-01～04）与相遇 2.0 公开信/冷启动匹配（`tasks/open-letters/`，OL-01～03），2026-11-30 批准，待逐票领取写入 `tasks/current.md`。** 共途 2.0、世界来信、初版相遇、定制头像与纪念册 2.0（`tasks/memories-2/` 的 12 张票据 + `patch-01`）均已闭环。世界来信在真实内容获人工批准前保持 NOT READY；产品发布阻塞项见 `tasks/release-gate/`。日记 / 共途举报、用户级 `RESTRICT`、善意接力、通知偏好等待批准。角色集固定 `USER | ADMIN`（`CURATOR` 于 2026-11-05 移除，`MODERATOR` 于 2026-12-02 移除）；`ADMIN` 不能读取他人邮箱或私人内容。不进入二维 / 三维地图渲染。
 
 ## 2. 四个主导航与规范映射
 

@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { BookOpen, Feather, Mail } from '@lucide/vue';
+import { computed, getCurrentInstance, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import {
   api,
   ApiError,
   type NotebookEntry,
   type NotebookPostcardCandidate,
   type SharedSpace,
+  type UpdateAnnualVolumeBindingInput,
 } from '../../../shared/api/client';
-import EmptyState from '../../../shared/ui/EmptyState.vue';
-import PageHeader from '../../../shared/ui/PageHeader.vue';
-import SectionCard from '../../../shared/ui/SectionCard.vue';
+import { useUserAuthStore } from '../../../shared/stores/user-auth';
+import { Badge } from '../../../shared/ui/badge';
+import NotebookBindingDeck from '../components/NotebookBindingDeck.vue';
 import NotebookEntryComposer from '../components/NotebookEntryComposer.vue';
 import NotebookReader from '../components/NotebookReader.vue';
+import { volumeStageMeta } from '../binding';
 import { useNotebookEntries } from '../composables/useNotebookEntries';
 import { useNotebookShelf } from '../composables/useNotebookShelf';
 import {
+  NOTEBOOK_BINDING_COPY,
   NOTEBOOK_END_COPY,
   NOTEBOOK_READER_NOTICES,
   NOTEBOOK_SEAL_COPY,
@@ -24,17 +28,20 @@ import {
   toFriendlySharedSpaceMessage,
 } from '../messages';
 
-const STAGE_LABELS: Record<string, string> = {
-  OPEN: '正在书写',
-  GRACE: '年度整理期',
-  LOCKED: '已冻结',
-};
-
 const route = useRoute();
+const router = useRouter();
+const provides = getCurrentInstance()?.appContext.provides;
+const auth =
+  provides && Object.getOwnPropertySymbols(provides).some((k) => k.description === 'pinia')
+    ? useUserAuthStore()
+    : null;
 const spaceId = String(route.params.id ?? '');
 const space = ref<SharedSpace | null>(null);
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
+const readerRef = ref<InstanceType<typeof NotebookReader> | null>(null);
+const deckRef = ref<InstanceType<typeof NotebookBindingDeck> | null>(null);
+
 const {
   volumes,
   currentYear,
@@ -48,6 +55,7 @@ const {
   load: loadShelf,
   openVolume,
   reloadVolume,
+  updateBinding,
   createCurrentVolume,
   openChapter,
 } = useNotebookShelf(spaceId);
@@ -123,21 +131,31 @@ const selectedEntryId = computed(() => {
 });
 
 function stageLabel(stage: string): string {
-  return STAGE_LABELS[stage] ?? '整理中';
+  return volumeStageMeta(stage, isEnded.value).label;
 }
 
 /** 结束书房是不可逆的关系状态，不是年册时间阶段。 */
 const isEnded = computed(() => space.value?.state === 'ENDED');
 
-const spaceStateLabel = computed(() => {
-  switch (space.value?.state) {
-    case 'ACTIVE':
-      return '书房已建立';
-    case 'ENDED':
-      return '共同书写已结束';
-    default:
-      return '等待对方接受';
+const SPACE_STATE_META = {
+  ACTIVE: { label: '书房已建立', variant: 'pill-sage' as const },
+  ENDED: { label: '共同书写已结束', variant: 'pill' as const },
+};
+const spaceMeta = computed(() =>
+  space.value?.state === 'ACTIVE'
+    ? SPACE_STATE_META.ACTIVE
+    : space.value?.state === 'ENDED'
+      ? SPACE_STATE_META.ENDED
+      : { label: '等待对方接受', variant: 'pill-ochre' as const },
+);
+
+const memberRoleText = computed(() => {
+  if (!space.value) return '';
+  if (space.value.role === 'OWNER') {
+    const nick = auth?.user?.nickname?.trim();
+    return nick ? `发起者 ${nick}` : '发起者';
   }
+  return '成员';
 });
 
 /** 已合册保留真实印章；未合册如实说明，不补造合册时间。 */
@@ -166,31 +184,108 @@ const volumeSwitchError = ref<string | null>(null);
 const isConfirmingSeal = ref(false);
 const sealError = ref<string | null>(null);
 const sealMessage = ref<string | null>(null);
+const isSavingBinding = ref(false);
+const bindingMessage = ref<string | null>(null);
+const bindingError = ref<string | null>(null);
+const bindingConflict = ref<string | null>(null);
 
-function formatSealTime(value: string | null | undefined): string {
-  if (!value) {
-    return '';
-  }
-  return new Date(value).toLocaleString('zh-CN', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+function clearBindingFeedback(): void {
+  bindingMessage.value = null;
+  bindingError.value = null;
+  bindingConflict.value = null;
 }
 
-async function selectVolume(id: string): Promise<void> {
+async function saveBinding(input: UpdateAnnualVolumeBindingInput): Promise<void> {
+  if (isSavingBinding.value) return;
+  isSavingBinding.value = true;
+  clearBindingFeedback();
+  try {
+    await updateBinding(input);
+    deckRef.value?.closeStudio();
+    bindingMessage.value = NOTEBOOK_BINDING_COPY.saved;
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'ANNUAL_VOLUME_CONFLICT') {
+      bindingConflict.value = NOTEBOOK_BINDING_COPY.conflict;
+    } else {
+      bindingError.value = toFriendlySharedSpaceMessage(error);
+    }
+  } finally {
+    isSavingBinding.value = false;
+  }
+}
+
+async function reloadBinding(): Promise<void> {
+  if (isSavingBinding.value) return;
+  isSavingBinding.value = true;
+  clearBindingFeedback();
+  try {
+    await reloadVolume();
+    deckRef.value?.syncDraft();
+  } catch (error) {
+    bindingError.value = toFriendlySharedSpaceMessage(error);
+  } finally {
+    isSavingBinding.value = false;
+  }
+}
+
+function chapterQuarter(
+  chapters: ReadonlyArray<{ id: string; quarter?: number }>,
+  chapterId: string | null,
+): number | null {
+  if (!chapterId) return null;
+  const idx = chapters.findIndex((c) => c.id === chapterId);
+  if (idx < 0) return null;
+  const q = chapters[idx]!.quarter;
+  return typeof q === 'number' && q >= 1 && q <= 4 ? q : idx + 1;
+}
+
+async function selectVolume(id: string, preferredQuarter?: number): Promise<void> {
   if (id === volume.value?.id) {
     return;
   }
+  const targetQuarter =
+    preferredQuarter ?? chapterQuarter(volume.value?.chapters ?? [], selectedChapterId.value);
+  const hadAnchor = Boolean(selectedChapterId.value || selectedEntryId.value);
   volumeSwitchError.value = null;
   isSwitchingVolume.value = true;
   try {
     await openVolume(id);
     await loadEntries();
+    const matched =
+      targetQuarter !== null
+        ? volume.value?.chapters.find(
+            (ch, idx) => (typeof ch.quarter === 'number' ? ch.quarter : idx + 1) === targetQuarter,
+          )
+        : undefined;
+    if (matched) {
+      await router.push({
+        name: 'notebook-space',
+        params: { id: spaceId },
+        query: { chapter: matched.id },
+      });
+    } else if (hadAnchor) {
+      await router.push({ name: 'notebook-space', params: { id: spaceId } });
+    }
   } catch (error) {
     volumeSwitchError.value = toFriendlySharedSpaceMessage(error);
   } finally {
     isSwitchingVolume.value = false;
   }
+}
+
+function selectChapter(chapterId: string): void {
+  void router.push({
+    name: 'notebook-space',
+    params: { id: spaceId },
+    query: { chapter: chapterId },
+  });
+}
+
+async function browseCatalog(): Promise<void> {
+  if (selectedChapterId.value) {
+    await router.push({ name: 'notebook-space', params: { id: spaceId } });
+  }
+  readerRef.value?.scrollToReading();
 }
 
 async function openCurrentYearVolume(): Promise<void> {
@@ -294,6 +389,15 @@ async function refresh(): Promise<void> {
   await loadEntries();
 }
 
+function toggleComposer(): void {
+  if (showComposer.value) {
+    showComposer.value = false;
+    editingDraft.value = null;
+  } else {
+    showComposer.value = true;
+  }
+}
+
 function editDraft(item: NotebookEntry): void {
   editingDraft.value = item;
   showComposer.value = true;
@@ -325,185 +429,204 @@ watch(selectedChapterId, (id) => {
 </script>
 
 <template>
-  <div class="page">
-    <PageHeader
-      eyebrow="纪念册"
-      title="共同手帐"
-      description="书房是一份独立的共同创作授权；书册内容只向两位成员可见。"
-    />
+  <div class="page notebook-page">
+    <header class="notebook-masthead mb-5 grid gap-2 pb-3">
+      <RouterLink class="delivery-link justify-self-start text-xs" :to="{ name: 'memories' }">
+        <span aria-hidden="true">←</span> 返回纪念册
+      </RouterLink>
+      <div class="flex flex-wrap items-baseline justify-between gap-3">
+        <div class="flex flex-wrap items-baseline gap-3">
+          <h1 class="masthead-title m-0 font-cover font-bold text-post-navy">共同手帐</h1>
+          <span class="masthead-sep" aria-hidden="true" />
+          <p class="text-xs text-muted">只向两位成员可见的年度共同书册</p>
+        </div>
+        <div v-if="space" class="flex flex-wrap items-center gap-2">
+          <Badge :variant="spaceMeta.variant">{{ spaceMeta.label }}</Badge>
+          <span class="font-num text-xs text-muted">
+            成员 {{ space.memberCount }} / 2 · {{ memberRoleText }}
+          </span>
+        </div>
+      </div>
+    </header>
 
-    <SectionCard title="书架" description="每次打开都会重新确认成员资格与安全边界。">
-      <p v-if="isLoading" class="form-status" role="status">正在读取书房…</p>
+    <p v-if="isLoading" class="form-status" role="status">正在读取书房…</p>
 
-      <div
-        v-else-if="loadError"
-        class="form-alert"
-        role="alert"
-        data-reader-state="denied"
-        data-reader-denied
-      >
-        <p>{{ loadError }}</p>
-        <p>{{ NOTEBOOK_READER_NOTICES.denied }}</p>
-        <RouterLink class="button button-quiet" :to="{ name: 'memories' }">
-          返回纪念册
-        </RouterLink>
+    <div v-else-if="loadError" class="form-alert" role="alert" data-reader-state="denied" data-reader-denied>
+      <p>{{ loadError }}</p>
+      <p>{{ NOTEBOOK_READER_NOTICES.denied }}</p>
+      <RouterLink class="button button-quiet" :to="{ name: 'memories' }">返回纪念册</RouterLink>
+    </div>
+
+    <div
+      v-else-if="space"
+      class="grid gap-6"
+      :data-space-id="space.id"
+      :data-write-closed="writesClosed ? 'true' : undefined"
+    >
+      <NotebookBindingDeck
+        ref="deckRef"
+        :volumes="volumes"
+        :current-year="currentYear"
+        :volume="volume"
+        :selected-chapter-id="selectedChapterId"
+        :treasured-postcard-count="references.length"
+        :has-current-year-volume="hasCurrentYearVolume"
+        :is-shelf-loading="isShelfLoading"
+        :is-creating-volume="isCreatingVolume"
+        :is-switching-volume="isSwitchingVolume"
+        :shelf-error="shelfError"
+        :volume-switch-error="volumeSwitchError"
+        :is-ended="isEnded"
+        :ended-notice="endedNotice"
+        :is-confirming-seal="isConfirmingSeal"
+        :seal-message="sealMessage"
+        :seal-error="sealError"
+        :is-saving-binding="isSavingBinding"
+        :binding-message="bindingMessage"
+        :binding-error="bindingError"
+        :binding-conflict="bindingConflict"
+        @select-volume="selectVolume"
+        @select-chapter="selectChapter"
+        @create-current-volume="openCurrentYearVolume"
+        @confirm-seal="confirmSeal"
+        @save-binding="saveBinding"
+        @reload-binding="reloadBinding"
+        @clear-binding-feedback="clearBindingFeedback"
+      />
+
+      <p v-if="withdrawMessage" class="form-status" role="status" data-withdraw-done>
+        {{ withdrawMessage }}
+      </p>
+      <div v-if="withdrawError" class="form-alert" role="alert" data-withdraw-error>
+        <p>{{ withdrawError }}</p>
       </div>
 
-      <div
-        v-else-if="space"
-        class="passage-card penpal-card"
-        :data-space-id="space.id"
-        :data-write-closed="writesClosed ? 'true' : undefined"
+      <NotebookReader
+        ref="readerRef"
+        :space-id="spaceId"
+        :volume-id="volume?.id ?? ''"
+        :entries="published"
+        :references="references"
+        :page-order="pageOrder"
+        :chapters="volume?.chapters ?? []"
+        :stage="volume?.stage ?? 'OPEN'"
+        :is-ended="isEnded"
+        :volume-title="volume?.cover.title"
+        :volume-year="volume?.year"
+        :volume-epigraph="volume?.cover.epigraph ?? null"
+        :sealed-at="volume?.seal?.sealedAt ?? null"
+        :selected-chapter-id="selectedChapterId"
+        :selected-entry-id="selectedEntryId"
+        :is-loading="isEntriesLoading"
+        :error-code="entriesErrorCode"
+        :error-message="entriesError"
+        :withdrawing-id="withdrawingId"
+        @withdraw="withdraw"
       >
-        <span class="passage-topic">
-          {{ spaceStateLabel }}
-        </span>
-        <p class="field-hint">
-          成员 {{ space.memberCount }} / 2 · 书房内身份：{{
-            space.role === 'OWNER' ? '发起者' : '成员'
-          }}
-        </p>
-
-        <p v-if="isEnded" class="reader-notice" data-space-ended role="status">
-          {{ endedNotice }}
-        </p>
-
-        <section class="volume-shelf" data-volume-shelf aria-label="年度书册">
-          <h3 class="volume-title">年度书册</h3>
-          <ul class="entry-list">
-            <li v-for="item in volumes" :key="item.id">
-              <button
-                class="button button-quiet"
-                type="button"
-                :data-volume-option="item.id"
-                :aria-current="item.id === volume?.id ? 'true' : undefined"
-                :disabled="isSwitchingVolume"
-                @click="selectVolume(item.id)"
-              >
-                {{ item.year }} 年 · {{ stageLabel(item.stage) }}
-                <span v-if="item.id === volume?.id"> · 当前</span>
-              </button>
-            </li>
-          </ul>
-          <button
-            v-if="!hasCurrentYearVolume"
-            class="button button-quiet"
-            type="button"
-            data-create-current-volume
-            :disabled="isCreatingVolume"
-            @click="openCurrentYearVolume"
+        <template #actions>
+          <section
+            class="ac-grid"
+            :class="{ 'is-ro': writesClosed || !volume }"
+            data-action-cards
+            aria-label="手帐快捷入口"
           >
-            {{ isCreatingVolume ? '正在开启…' : `开启 ${currentYear} 年` }}
-          </button>
-          <div v-if="volumeSwitchError" class="form-alert" role="alert" data-volume-switch-error>
-            <p>{{ volumeSwitchError }}</p>
-          </div>
-        </section>
-
-        <p v-if="isShelfLoading" class="form-status" role="status">正在整理书架…</p>
-
-        <div v-else-if="shelfError" class="form-alert" role="alert" data-shelf-error>
-          <p>{{ shelfError }}</p>
-        </div>
-
-        <div v-else-if="volume" class="volume-card" :data-volume-id="volume.id">
-          <h3 class="volume-title">{{ volume.cover.title }}</h3>
-          <span class="passage-topic">{{ stageLabel(volume.stage) }}</span>
-          <p class="field-hint">
-            {{ volume.stats.chapterCount }} 章 · {{ volume.stats.publishedEntryCount }} 页 · 封面：{{
-              volume.cover.preset
-            }}
-          </p>
-        </div>
-
-        <EmptyState
-          v-else
-          title="书架还是空的"
-          description="没有可展示的年册，也不会用对方的草稿或隐藏内容凑出统计。"
-        />
-
-        <section v-if="volume?.seal" class="seal-wrap" data-volume-seal aria-label="合册">
-          <h4 class="volume-title">{{ NOTEBOOK_SEAL_COPY.title }}</h4>
-          <p v-if="volume.seal.sealedAt" class="seal-stamp" data-seal-stamp>
-            {{ NOTEBOOK_SEAL_COPY.stamp }} · {{ formatSealTime(volume.seal.sealedAt) }}
-          </p>
-          <template v-else>
-            <p class="field-hint">{{ NOTEBOOK_SEAL_COPY.hint }}</p>
-            <button
-              v-if="volume.seal.canConfirm && !volume.seal.confirmedByMe"
-              class="button"
-              type="button"
-              data-seal-confirm
-              :disabled="isConfirmingSeal"
-              @click="confirmSeal"
-            >
-              {{ isConfirmingSeal ? NOTEBOOK_SEAL_COPY.confirming : NOTEBOOK_SEAL_COPY.confirm }}
+            <button class="ac-card ac-btn" type="button" data-action-toc @click="browseCatalog">
+              <span class="ac-copy">
+                <span class="ac-head">
+                  <BookOpen class="ac-ico" :size="17" :stroke-width="1.75" aria-hidden="true" />
+                  <strong class="d-title font-cover">书册目录</strong>
+                </span>
+                <span class="ac-desc">
+                  {{
+                    (volume?.stats.publishedEntryCount ?? published.length) > 0
+                      ? `翻阅本年度全部 ${volume?.stats.publishedEntryCount ?? published.length} 页记录与索引。`
+                      : '查看本年度全部章节与书页，快速定位。'
+                  }}
+                </span>
+              </span>
+              <span class="ac-art" aria-hidden="true">
+                <svg viewBox="0 0 88 56" class="ac-svg" fill="none">
+                  <path d="M12 40l40-10 24 8-40 11Zm2-11 38-9 22 8-38 9Zm3-10 36-9 20 7-36 9Z" fill="#e6d3b1" stroke="#8f6e39" />
+                  <path d="M12 40v6l24 9 40-11v-6l-40 11Z" fill="#c79e5e" />
+                  <path d="M14 29v6l22 8 38-9v-6l-38 9Z" fill="#654967" />
+                  <path d="M17 19v5l20 7 36-9v-5l-36 9Z" fill="#6f7f5f" />
+                </svg>
+                <span class="ac-ico">→</span>
+              </span>
             </button>
-            <p v-if="volume.seal.confirmedByMe" class="field-hint" data-seal-mine>
-              {{ NOTEBOOK_SEAL_COPY.mine }}
-            </p>
-            <p v-else-if="volume.seal.counterpartConfirmed" class="field-hint" data-seal-counterpart>
-              {{ NOTEBOOK_SEAL_COPY.counterpart }}
-            </p>
-          </template>
-          <p v-if="sealMessage" class="form-status" role="status" data-seal-message>
-            {{ sealMessage }}
-          </p>
-          <div v-if="sealError" class="form-alert" role="alert" data-seal-error>
-            <p>{{ sealError }}</p>
-          </div>
-        </section>
 
-        <p
-          v-if="volume?.seal?.sealedAt && volume.stage !== 'LOCKED'"
-          class="reader-notice"
-          data-write-closed-notice
-          role="status"
-        >
-          {{ NOTEBOOK_SEAL_COPY.hint }}
-        </p>
+            <div
+              v-if="!writesClosed && volume"
+              class="contents"
+              data-postcard-treasure
+              aria-label="珍藏邮局明信片"
+            >
+              <button
+                class="ac-card ac-btn"
+                :class="{ 'is-open': showTreasure }"
+                type="button"
+                data-treasure-open
+                aria-label="珍藏来信"
+                :aria-expanded="showTreasure"
+                @click="openTreasure"
+              >
+                <span class="ac-copy">
+                  <span class="ac-head">
+                    <Mail class="ac-ico" :size="17" :stroke-width="1.75" aria-hidden="true" />
+                    <strong class="d-title font-cover">珍藏来信</strong>
+                  </span>
+                  <span class="ac-desc">把邮局里已送达的来信收进这本共同书册。</span>
+                </span>
+                <span class="ac-art" aria-hidden="true">
+                  <svg viewBox="0 0 92 58" class="ac-svg" fill="none">
+                    <path d="M14 19l58-8 5 34-58 8Z" fill="#fff7e8" stroke="#b99a61" />
+                    <path d="M15 20l31 14 25-22M19 51l18-18m39 11L55 31" stroke="#b99a61" />
+                    <circle cx="46" cy="33" r="5.5" fill="#b2503a" />
+                    <path d="M62 49c7-9 14-18 22-29m-14 19c-2-6 2-11 6-11" stroke="#6f7f5f" stroke-linecap="round" />
+                  </svg>
+                  <span class="ac-ico">→</span>
+                </span>
+              </button>
+            </div>
 
-        <p v-if="withdrawMessage" class="form-status" role="status" data-withdraw-done>
-          {{ withdrawMessage }}
-        </p>
-        <div v-if="withdrawError" class="form-alert" role="alert" data-withdraw-error>
-          <p>{{ withdrawError }}</p>
-        </div>
+            <div
+              v-if="!writesClosed && volume"
+              class="ac-card ac-write"
+              :class="{ 'is-open': showComposer }"
+              data-entry-composer
+              aria-label="写书页"
+            >
+              <div class="ac-copy">
+                <div class="ac-head">
+                  <Feather class="ac-ico" :size="17" :stroke-width="1.75" aria-hidden="true" />
+                  <strong class="d-title font-cover">我的草稿</strong>
+                </div>
+                <p class="ac-desc">
+                  {{ myDrafts.length > 0 ? `有 ${myDrafts.length} 篇草稿，可继续书写或新写一页。` : '写下日记与留笺，或随时保存私人草稿。' }}
+                </p>
+              </div>
+              <button class="ac-cta" type="button" :aria-expanded="showComposer" @click="toggleComposer">
+                <span>{{ showComposer ? '收起编辑器' : '写书页' }}</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </section>
 
-        <NotebookReader
-          :space-id="spaceId"
-          :volume-id="volume?.id ?? ''"
-          :entries="published"
-          :references="references"
-          :page-order="pageOrder"
-          :chapters="volume?.chapters ?? []"
-          :stage="volume?.stage ?? 'OPEN'"
-          :selected-chapter-id="selectedChapterId"
-          :selected-entry-id="selectedEntryId"
-          :is-loading="isEntriesLoading"
-          :error-code="entriesErrorCode"
-          :error-message="entriesError"
-          :withdrawing-id="withdrawingId"
-          @withdraw="withdraw"
-        />
-
-        <section
-          v-if="!writesClosed && volume"
-          class="treasure-wrap"
-          data-postcard-treasure
-          aria-label="珍藏邮局明信片"
-        >
-          <button class="button button-quiet" type="button" data-treasure-open @click="openTreasure">
-            {{ NOTEBOOK_TREASURE_COPY.open }}
-          </button>
-          <div v-if="showTreasure" class="treasure-panel" data-treasure-panel>
-            <h4 class="volume-title">{{ NOTEBOOK_TREASURE_COPY.title }}</h4>
+          <div
+            v-if="showTreasure && !writesClosed && volume"
+            class="drawer-card grid gap-2"
+            data-treasure-panel
+          >
+            <div class="d-head">
+              <h4 class="d-title font-cover">{{ NOTEBOOK_TREASURE_COPY.title }}</h4>
+              <button class="button button-quiet" type="button" @click="showTreasure = false">收起</button>
+            </div>
             <p class="field-hint">{{ NOTEBOOK_TREASURE_COPY.hint }}</p>
             <p v-if="isTreasureLoading" class="form-status" role="status">正在整理来信…</p>
             <p v-else-if="candidates.length === 0" class="field-hint" data-treasure-empty>
               {{ NOTEBOOK_TREASURE_COPY.empty }}
             </p>
-            <ul v-else class="entry-list">
+            <ul v-else class="flex flex-wrap gap-2">
               <li v-for="item in candidates" :key="item.postcardId">
                 <button
                   class="button button-quiet"
@@ -523,78 +646,85 @@ watch(selectedChapterId, (id) => {
               <p>{{ treasureError }}</p>
             </div>
           </div>
-        </section>
 
-        <section v-if="!writesClosed" class="composer-wrap" data-entry-composer aria-label="写书页">
-          <button class="button button-quiet" type="button" @click="showComposer = !showComposer">
-            {{ showComposer ? '收起编辑器' : '写书页' }}
-          </button>
-          <NotebookEntryComposer
-            v-if="showComposer && volume"
-            :space-id="spaceId"
-            :volume-id="volume.id"
-            :initial="editingDraft"
-            @saved="loadEntries"
-            @published="onPublished"
-          />
-        </section>
-
-        <p v-if="writesClosed && myDrafts.length > 0" class="field-hint" data-drafts-frozen>
-          你的草稿仍只属于你；这本书冻结或合册后不能再发布。
-        </p>
-
-        <section v-if="myDrafts.length > 0 && !writesClosed" class="drafts-wrap" aria-label="我的草稿">
-          <h3 class="volume-title">我的草稿</h3>
-          <ul class="entry-list">
-            <li v-for="item in myDrafts" :key="item.id">
-              <button
-                class="button button-quiet"
-                type="button"
-                :data-draft-id="item.id"
-                @click="editDraft(item)"
-              >
-                继续写：{{ item.title }}
-              </button>
-            </li>
-          </ul>
-        </section>
-
-        <section v-if="selectedChapterId" class="chapter-wrap" aria-label="章节框架">
-          <p v-if="isChapterLoading" class="form-status" role="status">正在打开章节…</p>
-          <div v-else-if="chapterError" class="form-alert" role="alert" data-chapter-error>
-            <p>{{ chapterError }}</p>
-          </div>
-          <div
-            v-else-if="chapter && chapter.entryCount === 0"
-            class="chapter-panel"
-            data-chapter-panel
-            :data-chapter-id="chapter.id"
+          <section
+            v-if="myDrafts.length > 0 && !writesClosed"
+            class="drawer-card grid gap-2"
+            aria-label="我的草稿"
           >
-            <h4 class="volume-title">{{ chapter.title }}</h4>
-            <EmptyState
-              title="这一章还没有内容"
-              description="等两个人写下并发布书页后，它会按服务端时间出现在固定位置。"
+            <div class="d-head">
+              <h3 class="d-title font-cover">我的草稿</h3>
+              <span class="font-num text-xs text-muted">{{ myDrafts.length }} 篇未发布</span>
+            </div>
+            <ul class="flex flex-wrap gap-2">
+              <li v-for="item in myDrafts" :key="item.id">
+                <button
+                  class="button button-quiet"
+                  type="button"
+                  :data-draft-id="item.id"
+                  @click="editDraft(item)"
+                >
+                  继续写：{{ item.title }}
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          <p
+            v-if="writesClosed && myDrafts.length > 0"
+            class="drawer-card text-xs text-muted"
+            data-drafts-frozen
+          >
+            你的草稿仍只属于你；这本书冻结或合册后不能再发布。
+          </p>
+
+          <div v-if="showComposer && !writesClosed && volume" class="drawer-card grid gap-2">
+            <NotebookEntryComposer
+              :space-id="spaceId"
+              :volume-id="volume.id"
+              :initial="editingDraft"
+              @saved="loadEntries"
+              @published="onPublished"
             />
           </div>
-          <div
-            v-else-if="chapter"
-            class="chapter-panel"
-            data-chapter-panel
-            :data-chapter-id="chapter.id"
-          >
-            <h4 class="volume-title">{{ chapter.title }}</h4>
-            <p class="field-hint">{{ chapter.entryCount }} 页 · {{ stageLabel(chapter.stage) }}</p>
-          </div>
-        </section>
 
-        <section
-          v-if="space.state === 'ACTIVE'"
-          class="end-space-wrap"
-          data-space-end-wrap
-          aria-label="结束共同书写"
-        >
+          <section v-if="selectedChapterId" class="drawer-card grid gap-2" aria-label="章节框架">
+            <p v-if="isChapterLoading" class="form-status" role="status">正在打开章节…</p>
+            <div v-else-if="chapterError" class="form-alert" role="alert" data-chapter-error>
+              <p>{{ chapterError }}</p>
+            </div>
+            <div
+              v-else-if="chapter && chapter.entryCount === 0"
+              class="d-head"
+              data-chapter-panel
+              :data-chapter-id="chapter.id"
+            >
+              <h4 class="d-title font-cover">{{ chapter.title }}</h4>
+              <span class="text-xs text-muted">这一章还没有内容 · 按服务端时间固定入册</span>
+            </div>
+            <div v-else-if="chapter" data-chapter-panel :data-chapter-id="chapter.id">
+              <div class="d-head">
+                <h4 class="d-title font-cover">{{ chapter.title }}</h4>
+                <span class="font-num text-xs text-muted">
+                  {{ chapter.entryCount }} 页 · {{ stageLabel(chapter.stage) }}
+                </span>
+              </div>
+            </div>
+          </section>
+        </template>
+      </NotebookReader>
+
+      <footer
+        v-if="space.state === 'ACTIVE'"
+        class="space-footer grid gap-2 pt-4"
+        data-space-end-wrap
+        aria-label="结束共同书写"
+      >
+        <div v-if="!confirmingEnd" class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs text-muted">
+            结束共同书写不可恢复，历史书页仍按权限只读保留。
+          </span>
           <button
-            v-if="!confirmingEnd"
             class="button button-quiet"
             type="button"
             data-space-end
@@ -603,95 +733,74 @@ watch(selectedChapterId, (id) => {
           >
             {{ NOTEBOOK_END_COPY.action }}
           </button>
-          <div v-else class="chapter-panel" data-space-end-confirm>
-            <p class="field-hint">{{ NOTEBOOK_END_COPY.warning }}</p>
-            <div class="form-actions">
-              <button
-                class="button"
-                type="button"
-                data-space-end-confirm-button
-                :disabled="isEndingSpace"
-                @click="endSpace"
-              >
-                {{ isEndingSpace ? NOTEBOOK_END_COPY.ending : NOTEBOOK_END_COPY.confirm }}
-              </button>
-              <button
-                class="button button-quiet"
-                type="button"
-                data-space-end-cancel
-                :disabled="isEndingSpace"
-                @click="confirmingEnd = false"
-              >
-                {{ NOTEBOOK_END_COPY.cancel }}
-              </button>
-            </div>
-          </div>
-          <div v-if="endError" class="form-alert" role="alert" data-space-end-error>
-            <p>{{ endError }}</p>
-          </div>
-        </section>
-
-        <div class="penpal-actions">
-          <RouterLink class="button button-quiet" :to="{ name: 'memories' }">
-            返回纪念册
-          </RouterLink>
         </div>
-      </div>
-    </SectionCard>
+        <div v-else class="drawer-card grid gap-2" data-space-end-confirm>
+          <p class="field-hint">{{ NOTEBOOK_END_COPY.warning }}</p>
+          <div class="form-actions">
+            <button
+              class="button"
+              type="button"
+              data-space-end-confirm-button
+              :disabled="isEndingSpace"
+              @click="endSpace"
+            >
+              {{ isEndingSpace ? NOTEBOOK_END_COPY.ending : NOTEBOOK_END_COPY.confirm }}
+            </button>
+            <button
+              class="button button-quiet"
+              type="button"
+              data-space-end-cancel
+              :disabled="isEndingSpace"
+              @click="confirmingEnd = false"
+            >
+              {{ NOTEBOOK_END_COPY.cancel }}
+            </button>
+          </div>
+        </div>
+        <div v-if="endError" class="form-alert" role="alert" data-space-end-error>
+          <p>{{ endError }}</p>
+        </div>
+      </footer>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.field-hint {
-  margin: 0 0 12px;
+.notebook-page { max-width: 1200px; margin-inline: auto; }
+.notebook-masthead { border-bottom: 1px solid rgba(185, 154, 97, .42); }
+.masthead-title { font-size: clamp(26px, 3vw, 34px); line-height: 1.18; letter-spacing: .04em; }
+.masthead-sep { width: 1px; height: 18px; align-self: center; background: rgba(185, 154, 97, .55); }
+.drawer-card { padding: 16px 20px; border-radius: 10px; border: 1px solid rgba(185, 154, 97, .42); background: rgba(255, 253, 247, .92); }
+.d-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.d-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--post-navy); }
+.ac-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.ac-grid.is-ro { grid-template-columns: minmax(0, 1fr); }
+.ac-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 92px; padding: 16px 18px; border-radius: 10px;
+  border: 1px solid rgba(185, 154, 97, .42);
+  background: linear-gradient(180deg, rgba(255, 253, 247, .96), rgba(248, 239, 223, .92));
+  box-shadow: 0 8px 18px -15px rgba(25, 42, 57, .35);
+  transition: transform var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
 }
-
-.volume-title {
-  margin: 0 0 8px;
+.ac-btn { width: 100%; text-align: left; cursor: pointer; }
+.ac-btn:hover, .ac-card.is-open { border-color: var(--post-gold); }
+.ac-btn:hover { transform: translateY(-2px); }
+.ac-copy { display: grid; gap: 4px; }
+.ac-head { display: flex; align-items: center; gap: 8px; }
+.ac-ico { color: var(--ochre-ink); flex-shrink: 0; }
+.ac-desc { font-size: 12px; color: var(--muted); line-height: 1.5; text-wrap: pretty; }
+.ac-art { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.ac-svg { width: 76px; height: 48px; display: block; }
+.ac-cta {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 38px; padding: 0 16px;
+  border-radius: 7px; border: 1px solid rgba(185, 154, 97, .55); background: var(--post-navy);
+  color: var(--post-cream); font-size: 13px; font-weight: 600; letter-spacing: .08em; cursor: pointer;
 }
-
-.chapter-wrap,
-.composer-wrap,
-.drafts-wrap,
-.end-space-wrap,
-.treasure-wrap,
-.volume-shelf,
-.seal-wrap {
-  margin-top: 12px;
-}
-
-.end-space-wrap,
-.volume-shelf,
-.seal-wrap {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
-
-.seal-stamp {
-  display: inline-block;
-  margin: 0 0 8px;
-  padding: 4px 10px;
-  border: 2px solid var(--red);
-  border-radius: 2px;
-  color: var(--red);
-  font-family: var(--font-kai);
-  font-size: 14px;
-}
-
-.chapter-panel {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
-
-.entry-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.treasure-panel {
-  border-top: 1px solid var(--line);
-  margin-top: 8px;
-  padding-top: 12px;
-}
+.ac-cta:hover { background: #243b50; color: var(--post-apricot); }
+.space-footer { border-top: 1px solid rgba(185, 154, 97, .3); }
+@media (max-width: 960px) { .ac-grid { grid-template-columns: 1fr; gap: 12px; } }
+@media (max-width: 640px) { .masthead-sep { display: none; } }
+@media (max-width: 480px) { .ac-card { padding: 14px; min-height: 82px; } .ac-svg { width: 62px; height: 40px; } .ac-write { flex-wrap: wrap; } .ac-cta { width: 100%; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .ac-btn:hover { transform: none; } }
 </style>

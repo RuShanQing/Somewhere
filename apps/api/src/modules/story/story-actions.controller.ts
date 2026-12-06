@@ -24,7 +24,7 @@ import {
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import {
   CreateStoryDto,
   StoryInviteOptInDto,
@@ -41,7 +41,7 @@ const storyIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 }
 @ApiTags('stories')
 @ApiCookieAuth()
 @Controller('stories')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class StoryActionsController {
   constructor(private readonly stories: StoryService) {}
 

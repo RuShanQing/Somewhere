@@ -5,6 +5,7 @@ import { PassageReader } from '../passage/passage-reader.service';
 import { PostcardReader } from '../postcard/postcard-reader.service';
 import { ProfileReader } from '../profile/profile-reader.service';
 import { summarizeDelivery } from './domain/delivery-progress';
+import { buildPassageExchanges } from './domain/exchanges';
 import { assembleLineage, decodeLineageCursor, paginateLineage } from './domain/lineage';
 import { buildTimeline, decodeCursor, paginateTimeline } from './domain/timeline';
 import type {
@@ -138,8 +139,9 @@ export class JourneyService {
       return null;
     }
 
-    const [deliveryFacts, profiles, diary] = await Promise.all([
+    const [deliveryFacts, exchangeRows, profiles, diary] = await Promise.all([
       this.postcards.listPassageDeliveryFacts([passageId]),
+      this.postcards.listPassageExchanges(passageId),
       this.profiles.findMailProfiles(fact.participantIds),
       fact.completedAt ? this.memories.diaryAvailability(passageId, viewerId) : Promise.resolve(null),
     ]);
@@ -163,6 +165,7 @@ export class JourneyService {
       kind: fact.kind,
       progressStatus: fact.progressStatus,
       deliveryProgress: { ...delivery, asOf: new Date().toISOString() },
+      exchanges: buildPassageExchanges(exchangeRows, viewerId, fact.canSend),
       keepsake: fact.completedAt
         ? {
             theme: fact.topic,

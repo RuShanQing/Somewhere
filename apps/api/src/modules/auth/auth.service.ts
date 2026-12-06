@@ -8,6 +8,7 @@ import {
   normalizeNickname,
 } from './domain/identity';
 import { NotificationWriter } from '../notification/writer/notification-writer.service';
+import { AccountRestrictionReaderService } from '../admin/restriction/account-restriction-reader.service';
 import { PasswordService } from './password.service';
 import { UserRepository } from './repositories/user.repository';
 import { SessionService } from './session.service';
@@ -27,6 +28,7 @@ export class AuthService {
     private readonly passwords: PasswordService,
     private readonly sessions: SessionService,
     private readonly notificationWriter: NotificationWriter,
+    private readonly restrictions: AccountRestrictionReaderService,
   ) {}
 
   async register(input: RegisterInput): Promise<AuthResult> {
@@ -75,6 +77,10 @@ export class AuthService {
     }
 
     const now = new Date();
+    // A-01：有效 LOGIN_SUSPENDED 拒绝登录；不轮换会话、不泄露原因码或内部备注。
+    if (await this.restrictions.hasActive(user.id, ['LOGIN_SUSPENDED'], now)) {
+      throw AppError.accountRestricted('账号当前处于受限状态，暂时无法登录');
+    }
     const { session, revokedCount } = await this.sessions.rotateForUser(user.id, now);
     this.sessions.touchIfStale(user.id, user.lastActiveAt, now);
     if (revokedCount > 0) {

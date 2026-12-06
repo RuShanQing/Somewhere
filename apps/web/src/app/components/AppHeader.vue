@@ -2,13 +2,13 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import BrandMark from './BrandMark.vue';
-import { useAuthStore } from '../../shared/stores/auth';
+import { useUserAuthStore } from '../../shared/stores/user-auth';
 import { useNotificationStore } from '../../shared/stores/notifications';
 import { toFriendlyAuthMessage } from '../../shared/api/error-message';
 import { formatUnreadBadge } from '../../shared/notifications/badge';
 import { NAV_ITEMS, isActiveNavItem } from '../navigation';
 
-const auth = useAuthStore();
+const auth = useUserAuthStore();
 const notifications = useNotificationStore();
 const route = useRoute();
 const router = useRouter();
@@ -78,22 +78,6 @@ async function handleLogout(): Promise<void> {
 
     <div class="utilities">
       <template v-if="auth.isAuthenticated">
-        <RouterLink
-          v-if="auth.isAdmin"
-          class="utility-link"
-          :to="{ name: 'admin-users' }"
-          :aria-current="route.name === 'admin-users' ? 'page' : undefined"
-        >
-          用户管理
-        </RouterLink>
-        <RouterLink
-          v-if="auth.canModerate"
-          class="utility-link"
-          :to="{ name: 'moderation' }"
-          :aria-current="route.name === 'moderation' ? 'page' : undefined"
-        >
-          审核台
-        </RouterLink>
         <RouterLink
           class="utility-link notification-entry"
           :to="{ name: 'notifications' }"

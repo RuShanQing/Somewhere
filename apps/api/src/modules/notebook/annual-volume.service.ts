@@ -3,13 +3,20 @@ import type { SharedSpace, VolumeChapter } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
+import { BlockPolicy } from '../safety/block-policy.service';
 import { NOTEBOOK_CLOCK, type NotebookClock } from './clock';
 import {
   annualVolumeStage,
   CALENDAR_QUARTERS,
-  quarterTitle,
+  normalizeSingleLineTitle,
+  normalizeVolumeEpigraph,
+  resolveChapterTitle,
+  resolveVolumeTitle,
+  VOLUME_CHAPTER_TITLE_MAX,
+  VOLUME_COVER_TITLE_MAX,
   volumeYear,
 } from './domain/annual-volume';
+import type { UpdateAnnualVolumeBindingDto } from './dto/annual-volume-binding.dto';
 import type {
   AnnualVolumeDetailDto,
   AnnualVolumeDto,
@@ -22,6 +29,7 @@ import { SharedSpaceRepository } from './repositories/shared-space.repository';
 import { VolumeSealRepository } from './repositories/volume-seal.repository';
 import { SharedSpaceAccess, type SpaceAccessResult } from './shared-space-access.service';
 import { NotebookVolumeAccess } from './notebook-volume-access.service';
+import { VolumeSealInvalidationWatcher } from './volume-seal-invalidation.service';
 import { VolumeSealService } from './volume-seal.service';
 
 /** 书架与章节框架：阶段只由服务端时钟派生，权限每次读取重新判定。 */
@@ -35,6 +43,8 @@ export class AnnualVolumeService {
     private readonly seals: VolumeSealService,
     private readonly volumeAccess: NotebookVolumeAccess,
     private readonly locks: VolumeSealRepository,
+    private readonly sealInvalidation: VolumeSealInvalidationWatcher,
+    private readonly blocks: BlockPolicy,
     @Inject(NOTEBOOK_CLOCK) private readonly clock: NotebookClock,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
@@ -130,6 +140,110 @@ export class AnnualVolumeService {
     );
   }
 
+  /**
+   * O-06：开放期 / 整理期装帧定制（封面预设 / 书名 / 题词 / 章名）。
+   *
+   * - 任一书房成员（OWNER 或 PARTNER）在 OPEN / GRACE 未合册且书房未结束时可修改；
+   * - 严格复用 `NotebookVolumeAccess.requireWritable` 与 `shared_spaces → annual_volumes` 行锁，
+   *   并在锁内复查成员资格、双向封锁、书房状态、阶段与合册记录；
+   * - 整理期内修改任何装帧字段都会改变 manifestHash，使既有单方合册确认自动失效。
+   */
+  async updateBinding(
+    user: AuthenticatedUser,
+    spaceId: string,
+    volumeId: string,
+    dto: UpdateAnnualVolumeBindingDto,
+  ): Promise<AnnualVolumeDetailDto> {
+    await this.volumeAccess.requireWritable(spaceId, volumeId, user.id);
+
+    const hasMutation =
+      dto.coverPreset !== undefined ||
+      dto.title !== undefined ||
+      dto.epigraph !== undefined ||
+      dto.chapters !== undefined;
+    if (!hasMutation) {
+      throw AppError.validation(['binding:empty']);
+    }
+
+    let coverTitle: string | null | undefined;
+    if (dto.title !== undefined) {
+      const normalized = normalizeSingleLineTitle(dto.title, VOLUME_COVER_TITLE_MAX);
+      if (!normalized.ok) {
+        throw AppError.validation([`title:${normalized.code}`]);
+      }
+      coverTitle = normalized.value;
+    }
+
+    let coverEpigraph: string | null | undefined;
+    if (dto.epigraph !== undefined) {
+      const normalized = normalizeVolumeEpigraph(dto.epigraph);
+      if (!normalized.ok) {
+        throw AppError.validation([`epigraph:${normalized.code}`]);
+      }
+      coverEpigraph = normalized.value;
+    }
+
+    let normalizedChapters: Array<{ chapterId: string; title: string | null }> | undefined;
+    if (dto.chapters !== undefined) {
+      const seen = new Set<string>();
+      normalizedChapters = [];
+      for (const item of dto.chapters) {
+        if (seen.has(item.chapterId)) {
+          throw AppError.validation(['chapters:duplicate']);
+        }
+        seen.add(item.chapterId);
+        const normalized = normalizeSingleLineTitle(item.title, VOLUME_CHAPTER_TITLE_MAX);
+        if (!normalized.ok) {
+          throw AppError.validation([`chapters.title:${normalized.code}`]);
+        }
+        normalizedChapters.push({ chapterId: item.chapterId, title: normalized.value });
+      }
+    }
+
+    const watch = await this.locks.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
+      const memberships = await this.locks.listMemberships(spaceId, tx);
+      if (!memberships.some((item) => item.userId === user.id)) {
+        throw AppError.resourceNotAccessible();
+      }
+      const counterpartId = memberships.find((item) => item.userId !== user.id)?.userId;
+      if (!counterpartId) {
+        throw AppError.resourceNotAccessible();
+      }
+      if (await this.blocks.isBlockedEitherDirection(user.id, counterpartId)) {
+        throw AppError.resourceNotAccessible();
+      }
+
+      const now = this.clock.now();
+      this.volumeAccess.assertSpaceWritable(space.state);
+      this.volumeAccess.assertWritable(volume, this.volumeAccess.stageOf(volume, now));
+
+      if (normalizedChapters) {
+        const existingChapters = await this.volumes.listChapters(volumeId, tx);
+        const chapterIds = new Set(existingChapters.map((item) => item.id));
+        if (normalizedChapters.some((item) => !chapterIds.has(item.chapterId))) {
+          throw AppError.resourceNotAccessible();
+        }
+      }
+
+      const snapshot = await this.sealInvalidation.watchInTx(tx, volume);
+      await this.volumes.updateBinding(
+        {
+          volumeId,
+          expectedBindingRevision: dto.expectedBindingRevision,
+          coverPreset: dto.coverPreset,
+          coverTitle,
+          coverEpigraph,
+          chapters: normalizedChapters,
+        },
+        tx,
+      );
+      return snapshot;
+    });
+    await this.sealInvalidation.notifyIfChanged(watch);
+
+    return this.detail(user, spaceId, volumeId);
+  }
+
   /** 非成员、猜 ID、已封锁与后台角色统一 404，不暴露书册存在性。 */
   private async requireAccess(
     spaceId: string,
@@ -158,13 +272,15 @@ export class AnnualVolumeService {
       stage: this.stageOf(row.volume.year, now),
       cover: {
         preset: row.volume.coverPreset,
-        title: `${row.volume.year} 年 · 我们的书`,
+        title: resolveVolumeTitle(row.volume.year, row.volume.coverTitle),
+        epigraph: row.volume.coverEpigraph,
       },
       stats: {
         chapterCount: row.chapterCount,
         // 只数已发布且当前获授权可读的行；草稿从不进入书架统计。
         publishedEntryCount: await this.entries.countPublished(row.volume.id),
       },
+      bindingRevision: row.volume.bindingRevision,
       createdAt: row.volume.createdAt.toISOString(),
     };
   }
@@ -178,7 +294,7 @@ export class AnnualVolumeService {
       id: chapter.id,
       volumeId: chapter.volumeId,
       quarter: chapter.quarter,
-      title: quarterTitle(chapter.quarter),
+      title: resolveChapterTitle(chapter.quarter, chapter.title),
       stage,
       entryCount,
     };

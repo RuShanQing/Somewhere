@@ -96,6 +96,8 @@ test('MEM2-09 冻结后写入口关闭；双方同版本确认才合册，印章
     expect(((await sealedWrite.json()) as { code: string }).code).toBe('ANNUAL_VOLUME_SEALED');
 
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.reload();
+    await expect(page.locator('[data-seal-stamp]')).toBeVisible();
     await capture(page, 'notebook-sealing-1440');
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();

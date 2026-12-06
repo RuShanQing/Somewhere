@@ -1,18 +1,19 @@
-import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
-import { useAuthStore } from '../shared/stores/auth';
+import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteLocationRaw, type RouteRecordRaw } from 'vue-router';
+import { useUserAuthStore } from '../shared/stores/user-auth';
 import { isChunkLoadError, planChunkRetry } from './chunk-recovery';
 import { NAV_ITEMS } from './navigation';
-import { safeRedirectTarget } from './redirect';
+import { resolvePostAuthTarget } from './redirect';
 
 declare module 'vue-router' {
   interface RouteMeta {
     title?: string;
     requiresAuth?: boolean;
-    requiresModerator?: boolean;
     requiresAdmin?: boolean;
     guestOnly?: boolean;
     mainNav?: boolean;
     shell?: boolean;
+    /** 管理台外壳：/admin/* 独立布局与独立认证域（admin_token）。 */
+    adminShell?: boolean;
   }
 }
 
@@ -103,28 +104,42 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '我的故事', requiresAuth: true, mainNav: true },
   },
   {
-    path: '/admin/users',
-    name: 'admin-users',
-    component: () => import('../features/admin/views/AdminUsersView.vue'),
-    meta: { title: '用户与角色', requiresAuth: true, requiresAdmin: true, shell: true },
-  },
-  {
-    path: '/admin/role-changes',
-    name: 'admin-role-changes',
-    component: () => import('../features/admin/views/RoleChangesView.vue'),
-    meta: { title: '角色变更记录', requiresAuth: true, requiresAdmin: true, shell: true },
-  },
-  {
-    path: '/admin/moderation/reports',
-    name: 'moderation-reports',
-    component: () => import('../features/moderation/views/ReportsView.vue'),
-    meta: { title: '举报处理', requiresAuth: true, requiresModerator: true, shell: true },
-  },
-  {
-    path: '/admin/moderation',
-    name: 'moderation',
-    component: () => import('../features/moderation/views/ModerationView.vue'),
-    meta: { title: '故事审核', requiresAuth: true, requiresModerator: true, shell: true },
+    path: '/admin',
+    component: () => import('./components/AdminShell.vue'),
+    meta: { adminShell: true },
+    children: [
+      { path: '', redirect: { name: 'admin-login' } },
+      {
+        path: 'login',
+        name: 'admin-login',
+        component: () => import('../features/admin/views/AdminLoginView.vue'),
+        meta: { title: '管理员登录' },
+      },
+      {
+        path: 'accounts',
+        name: 'admin-accounts',
+        component: () => import('../features/admin/views/AdminAccountsView.vue'),
+        meta: { title: '管理员账号', requiresAdmin: true },
+      },
+      {
+        path: 'users',
+        name: 'admin-users',
+        component: () => import('../features/admin/views/AdminUsersView.vue'),
+        meta: { title: '用户检索', requiresAdmin: true },
+      },
+      {
+        path: 'moderation/reports',
+        name: 'moderation-reports',
+        component: () => import('../features/moderation/views/ReportsView.vue'),
+        meta: { title: '举报处理', requiresAdmin: true },
+      },
+      {
+        path: 'moderation',
+        name: 'moderation',
+        component: () => import('../features/moderation/views/ModerationView.vue'),
+        meta: { title: '故事审核', requiresAdmin: true },
+      },
+    ],
   },
   {
     path: '/forbidden',
@@ -229,6 +244,24 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '注册', guestOnly: true },
   },
   {
+    path: '/auth/forgot-password',
+    name: 'forgot-password',
+    component: () => import('../features/auth/views/ForgotPasswordView.vue'),
+    meta: { title: '忘记密码' },
+  },
+  {
+    path: '/auth/reset-password',
+    name: 'reset-password',
+    component: () => import('../features/auth/views/ResetPasswordView.vue'),
+    meta: { title: '重置密码' },
+  },
+  {
+    path: '/auth/verify-email',
+    name: 'verify-email',
+    component: () => import('../features/auth/views/VerifyEmailView.vue'),
+    meta: { title: '验证邮箱' },
+  },
+  {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
     component: () => import('../shared/views/NotFoundView.vue'),
@@ -243,8 +276,32 @@ export const router = createRouter({
   scrollBehavior: (to) => (to.query.entry || to.query.chapter ? false : { top: 0 }),
 });
 
-router.beforeEach(async (to) => {
-  const auth = useAuthStore();
+/**
+ * 双认证域守卫：/admin/*（除登录页）只认管理员会话（admin_token），
+ * 其余路由只认 C 端会话（user_token）；两个会话互不授予对方任何能力。
+ * 导出以便用真实守卫逻辑做黑盒路由测试。
+ */
+export async function authGuard(
+  to: RouteLocationNormalized,
+): Promise<RouteLocationRaw | boolean> {
+  if (to.meta.adminShell === true) {
+    // 管理员会话 store 懒加载：C 端入口不携带管理台会话代码。
+    const { useAdminAuthStore } = await import('../shared/stores/admin-auth');
+    const adminAuth = useAdminAuthStore();
+    await adminAuth.ensureLoaded();
+
+    if (to.name === 'admin-login') {
+      return adminAuth.isAuthenticated ? { name: 'moderation' } : true;
+    }
+
+    if (to.meta.requiresAdmin && !adminAuth.isAuthenticated) {
+      return { name: 'admin-login', query: { redirect: to.fullPath } };
+    }
+
+    return true;
+  }
+
+  const auth = useUserAuthStore();
   await auth.ensureLoaded();
 
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
@@ -254,20 +311,14 @@ router.beforeEach(async (to) => {
     };
   }
 
-  if (to.meta.requiresModerator && !auth.canModerate) {
-    return { name: 'forbidden' };
-  }
-
-  if (to.meta.requiresAdmin && !auth.isAdmin) {
-    return { name: 'forbidden' };
-  }
-
   if (to.meta.guestOnly && auth.isAuthenticated) {
-    return safeRedirectTarget(typeof to.query.redirect === 'string' ? to.query.redirect : null);
+    return resolvePostAuthTarget(to.query.redirect, to.query.intent);
   }
 
   return true;
-});
+}
+
+router.beforeEach(authGuard);
 
 // 发版后旧页面点击懒加载路由会拿到 404 的旧 chunk：整页重载一次即可拿到新构建。
 router.onError((error) => {

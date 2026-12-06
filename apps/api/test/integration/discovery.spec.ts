@@ -5,9 +5,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   sessionCookiePair,
   startTestApp,
 } from './helpers';
@@ -103,9 +103,10 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
     };
   }
 
-  async function makeAdmin(account: Account): Promise<Account> {
-    await promoteToAdmin(app, account.id);
-    return account;
+  /** 审核员是独立 admins 账号（无 C 端身份），只持有 admin_token。 */
+  async function makeAdmin(): Promise<Account> {
+    const { admin, cookie } = await seedAdminSession(app);
+    return { id: admin.id, nickname: admin.displayName, cookie };
   }
 
   async function cityAt(index: number): Promise<CityBody> {
@@ -193,7 +194,7 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
 
   it('MAP AC-02 草稿、待审核、驳回与撤回的故事不产生城市', async () => {
     const author = await register('草稿');
-    const admin = await makeAdmin(await register('审核'));
+    const admin = await makeAdmin();
     const city = await cityAt(0);
 
     const draft = await createStory(author, { cityId: city.id });
@@ -219,7 +220,7 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
 
   it('MAP AC-02 聚合计数与故事站城市筛选返回同一 Story ID 集合', async () => {
     const author = await register('同源');
-    const admin = await makeAdmin(await register('同源审核'));
+    const admin = await makeAdmin();
     const cityA = await cityAt(0);
     const cityB = await cityAt(1);
 
@@ -243,7 +244,7 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
 
   it('MAP AC-02 审核通过但在城市容量外排队的故事不计入城市', async () => {
     const author = await register('排队');
-    const admin = await makeAdmin(await register('排队审核'));
+    const admin = await makeAdmin();
     const city = await cityAt(2);
     const now = new Date();
 
@@ -277,7 +278,7 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
 
   it('MAP AC-03 作者撤回后城市消失，重新公开后恢复', async () => {
     const author = await register('恢复');
-    const admin = await makeAdmin(await register('恢复审核'));
+    const admin = await makeAdmin();
     const city = await cityAt(3);
 
     const story = await publishStory(author, admin, { cityId: city.id });
@@ -297,7 +298,7 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
 
   it('MAP AC-03 管理员下架后城市消失', async () => {
     const author = await register('下架');
-    const admin = await makeAdmin(await register('下架审核'));
+    const admin = await makeAdmin();
     const city = await cityAt(4);
 
     const story = await publishStory(author, admin, { cityId: city.id });
@@ -307,9 +308,29 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
     expect((await discovery()).items).toEqual([]);
   });
 
+  it('MAP AC-03 撤回或下架单篇后城市计数实时扣减', async () => {
+    const author = await register('扣减');
+    const admin = await makeAdmin();
+    const city = await cityAt(4);
+
+    const first = await publishStory(author, admin, { cityId: city.id, title: '第一段' });
+    const second = await publishStory(author, admin, { cityId: city.id, title: '第二段' });
+    expect((await discovery()).items[0]?.publicStoryCount).toBe(2);
+
+    await server()
+      .post(`/api/v1/stories/${first.id}/withdraw`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    expect(cityIds(await discovery())).toEqual([city.id]);
+    expect((await discovery()).items[0]?.publicStoryCount).toBe(1);
+
+    await decide(admin, second.id, 'REMOVE');
+    expect((await discovery()).items).toEqual([]);
+  });
+
   it('MAP AC-04 聚合响应不含邮箱、作者 ID 与城市坐标', async () => {
     const author = await register('隐私');
-    const admin = await makeAdmin(await register('隐私审核'));
+    const admin = await makeAdmin();
     const city = await cityAt(5);
     await publishStory(author, admin, { cityId: city.id });
 
@@ -332,7 +353,7 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
 
   it('MAP-02 城市按最近发布时间倒序，不按故事数量排序', async () => {
     const author = await register('排序');
-    const admin = await makeAdmin(await register('排序审核'));
+    const admin = await makeAdmin();
     const busyCity = await cityAt(6);
     const quietCity = await cityAt(7);
 
@@ -350,7 +371,7 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
 
   it('MAP AC-01 主题筛选与故事站主题筛选返回相同城市', async () => {
     const author = await register('主题');
-    const admin = await makeAdmin(await register('主题审核'));
+    const admin = await makeAdmin();
     const rainyCity = await cityAt(8);
     const sunnyCity = await cityAt(9);
 
@@ -380,5 +401,6 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
       .get('/api/v1/stories?cityId=00000000-0000-4000-8000-000000000000')
       .expect(200);
     expect((response.body as PublicListBody).items).toEqual([]);
+    expect((response.body as PublicListBody).nextCursor).toBeNull();
   });
 });

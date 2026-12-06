@@ -8,9 +8,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   seedPassage,
   sessionCookiePair,
   startTestApp,
@@ -292,11 +292,16 @@ describe('MEMORY-02/03 · 双城日记生成、列表与只读双页（真实 Po
     expect(await listDiaries(b)).toHaveLength(1);
     expect(await listDiaries(outsider)).toEqual([]);
 
-    await promoteToAdmin(app, outsider.id);
-    expect(await listDiaries(outsider)).toEqual([]);
+    // 管理台凭据访问 C 端日记列表一律 401
+    const { cookie: adminCookie } = await seedAdminSession(app);
+    const adminList = await server()
+      .get('/api/v1/memories/diaries')
+      .set('Cookie', adminCookie)
+      .expect(401);
+    expect((adminList.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
   });
 
-  it('AC-03 只有双方可读详情，第三人、ADMIN 与非法 ID 统一 404', async () => {
+  it('AC-03 只有双方可读详情，第三人与非法 ID 统一 404，管理台凭据 401', async () => {
     const { a, b, passageId } = await createPassagePair();
     const outsider = await register('局外');
     await completeExchange(a, b, passageId);
@@ -340,11 +345,13 @@ describe('MEMORY-02/03 · 双城日记生成、列表与只读双页（真实 Po
       .expect(404);
     expect((outsiderResponse.body as ApiErrorBody).code).toBe('RESOURCE_NOT_ACCESSIBLE');
 
-    await promoteToAdmin(app, outsider.id);
-    await server()
+    // 管理台凭据访问 C 端日记详情一律 401
+    const { cookie: adminCookie } = await seedAdminSession(app);
+    const adminDetail = await server()
       .get(`/api/v1/memories/diaries/${pageId}`)
-      .set('Cookie', outsider.cookie)
-      .expect(404);
+      .set('Cookie', adminCookie)
+      .expect(401);
+    expect((adminDetail.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
 
     await server()
       .get(`/api/v1/memories/diaries/${randomUUID()}`)

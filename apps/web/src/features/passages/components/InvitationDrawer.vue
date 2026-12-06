@@ -33,6 +33,7 @@ const CLOSED_LABELS: Record<string, string> = {
   DECLINED: '已拒绝',
   CANCELLED: '已取消',
   EXPIRED: '已过期',
+  CANCELLED_BY_RESTRICTION: '已失效',
 };
 
 function closedLabel(state: Invitation['state']): string {
@@ -137,9 +138,6 @@ onBeforeUnmount(() => {
                 <span class="passage-status-badge">{{ kindLabel(invitation.kind) }}</span>
               </span>
               <span class="passage-hint">{{ sourceHint(invitation) }}</span>
-              <span v-if="invitation.hasEscrowedLetter" class="passage-hint">
-                对方已附首封明信片，接受后寄出
-              </span>
               <span class="passage-hint">
                 收到于 {{ formatDateTime(invitation.createdAt) }} ·
                 {{ formatDateTime(invitation.expiresAt) }} 前有效

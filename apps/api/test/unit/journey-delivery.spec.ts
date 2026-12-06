@@ -10,7 +10,74 @@ describe('双邮戳呈现规则', () => {
       selfState: 'NONE',
       counterpartState: 'NONE',
       bilateralDelivered: false,
+      selfDeliveredCount: 0,
+      counterpartDeliveredCount: 0,
     });
+  });
+
+  it('PASS3-04B 对方在途绝不点亮邮戳：收件人视角对方仍为尚未寄出', () => {
+    const summary = summarizeDelivery([{ senderId: PEER, status: 'IN_TRANSIT' }], SELF, PEER);
+    expect(summary.counterpartState).toBe('NONE');
+    expect(summary.counterpartDeliveredCount).toBe(0);
+    expect(summary.bilateralDelivered).toBe(false);
+  });
+
+  it('PASS3-04B 本人寄出在途仍显示在途', () => {
+    const summary = summarizeDelivery([{ senderId: SELF, status: 'IN_TRANSIT' }], SELF, PEER);
+    expect(summary.selfState).toBe('IN_TRANSIT');
+    expect(summary.selfDeliveredCount).toBe(0);
+  });
+
+  it('PASS3-04B 抑止信件整条剔除：不产生状态也不计数', () => {
+    const summary = summarizeDelivery(
+      [
+        { senderId: SELF, status: 'DELIVERED_SUPPRESSED' },
+        { senderId: PEER, status: 'DELIVERED_SUPPRESSED' },
+      ],
+      SELF,
+      PEER,
+    );
+    expect(summary).toEqual({
+      selfState: 'NONE',
+      counterpartState: 'NONE',
+      bilateralDelivered: false,
+      selfDeliveredCount: 0,
+      counterpartDeliveredCount: 0,
+    });
+  });
+
+  it('PASS3-04B 客观抵达计数只数 DELIVERED，不数在途/受限/抑止', () => {
+    const summary = summarizeDelivery(
+      [
+        { senderId: SELF, status: 'DELIVERED' },
+        { senderId: SELF, status: 'DELIVERED' },
+        { senderId: SELF, status: 'IN_TRANSIT' },
+        { senderId: SELF, status: 'RESTRICTED' },
+        { senderId: SELF, status: 'DELIVERED_SUPPRESSED' },
+        { senderId: PEER, status: 'DELIVERED' },
+        { senderId: PEER, status: 'IN_TRANSIT' },
+        { senderId: PEER, status: 'DELIVERED_SUPPRESSED' },
+      ],
+      SELF,
+      PEER,
+    );
+    expect(summary.selfDeliveredCount).toBe(2);
+    expect(summary.counterpartDeliveredCount).toBe(1);
+    expect(summary.selfState).toBe('DELIVERED');
+    expect(summary.counterpartState).toBe('DELIVERED');
+    expect(summary.bilateralDelivered).toBe(true);
+  });
+
+  it('PASS3-04B 对方只有在途与抑止时保持 NONE，不因抑止降级成 UNAVAILABLE', () => {
+    const summary = summarizeDelivery(
+      [
+        { senderId: PEER, status: 'IN_TRANSIT' },
+        { senderId: PEER, status: 'DELIVERED_SUPPRESSED' },
+      ],
+      SELF,
+      PEER,
+    );
+    expect(summary.counterpartState).toBe('NONE');
   });
 
   it('已抵达优先于在途：同一方向有多封时取最强事实', () => {

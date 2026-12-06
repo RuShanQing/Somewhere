@@ -153,7 +153,7 @@ onMounted(() => load(true));
 
     <SectionCard v-else-if="isForbidden" title="没有举报处理权限">
       <EmptyState
-        title="这个页面只对审核员与管理员开放"
+        title="这个页面只对管理员开放"
         description="普通用户无法查看举报队列，也无法通过修改 URL 获得权限。"
         hint="你仍然可以阅读公开故事。"
       />

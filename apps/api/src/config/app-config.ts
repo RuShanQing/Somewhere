@@ -9,6 +9,12 @@ export interface AuthRateLimits {
   registerPerIp: RateLimitRule;
   loginPerIp: RateLimitRule;
   loginPerIdentity: RateLimitRule;
+  passwordChangePerUser: RateLimitRule;
+  passwordForgotPerIp: RateLimitRule;
+  passwordForgotPerIdentity: RateLimitRule;
+  passwordResetPerIp: RateLimitRule;
+  emailVerificationSendPerUser: RateLimitRule;
+  emailVerificationConfirmPerIp: RateLimitRule;
 }
 
 export interface AppConfig {
@@ -17,8 +23,15 @@ export interface AppConfig {
   port: number;
   databaseUrl: string;
   webOrigins: string[];
-  sessionCookieName: string;
+  /** C 端认证域：独立 JWT Secret 与 HttpOnly Cookie（ADR 0015 四重隔离）。 */
+  userJwtSecret: string;
+  userCookieName: string;
+  /** 管理台认证域：与 C 端互斥，Secret / Cookie 均独立。 */
+  adminJwtSecret: string;
+  adminCookieName: string;
   sessionTtlMs: number;
+  /** 密码重置 / 邮箱核验令牌有效期（U-02：短有效期，缺省 30 分钟）。 */
+  accountTokenTtlMs: number;
   secureCookies: boolean;
   authRateLimits: AuthRateLimits;
   /** 演示收件人白名单；未配置时写信页显示真实空态。 */
@@ -81,6 +94,12 @@ export interface AppConfig {
   mediaOrphanMinAgeSeconds: number | null;
   /** 每账号滚动 24 小时最多提交的公开故事举报数量。 */
   reportMaxPerDay: number;
+  /**
+   * POSTCARD_RESTRICTED 通知的随机延迟窗口（U-19 防侧信道）：
+   * 发件人通知在 [min, max] 内随机延迟释放，避免结合日记隐藏时间反推举报人。
+   */
+  postcardRestrictedNoticeMinDelayMs: number;
+  postcardRestrictedNoticeMaxDelayMs: number;
   /** 世界来信本地文学目录（含 approvals.json、approved/、rights/）。 */
   literatureLibraryDir: string;
   /** 每日轮换的重复冷却天数；候选不足时放宽。 */
@@ -91,6 +110,8 @@ export const APP_CONFIG = Symbol('APP_CONFIG');
 
 const HOUR_MS = 60 * 60 * 1000;
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
+const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
 
 function readString(env: NodeJS.ProcessEnv, key: string, fallback?: string): string {
   const raw = env[key];
@@ -125,6 +146,19 @@ function readOptionalPositiveInteger(env: NodeJS.ProcessEnv, key: string): numbe
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
+/** 允许 0 的毫秒数（0 表示立即释放，仅供测试 / 本地覆盖）。 */
+function readNonNegativeInteger(env: NodeJS.ProcessEnv, key: string, fallback: number): number {
+  const raw = env[key];
+  if (raw === undefined || raw.trim() === '') {
+    return fallback;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new Error(`环境变量 ${key} 必须是非负整数`);
+  }
+  return parsed;
+}
+
 function readBoolean(env: NodeJS.ProcessEnv, key: string, fallback: boolean): boolean {
   const raw = env[key];
   if (raw === undefined || raw.trim() === '') {
@@ -155,6 +189,21 @@ function parseNodeEnv(raw: string): AppConfig['nodeEnv'] {
   return 'development';
 }
 
+/** 生产必须显式配置足够长的独立 Secret；开发 / 测试回落到明确标注的本地专用值。 */
+function readJwtSecret(env: NodeJS.ProcessEnv, key: string, nodeEnv: AppConfig['nodeEnv']): string {
+  const raw = env[key]?.trim();
+  if (raw) {
+    if (nodeEnv === 'production' && raw.length < 32) {
+      throw new Error(`生产环境 ${key} 长度必须不少于 32 字符`);
+    }
+    return raw;
+  }
+  if (nodeEnv === 'production') {
+    throw new Error(`生产环境必须显式配置 ${key}，请参考 apps/api/.env.example`);
+  }
+  return `${key.toLowerCase()}-local-dev-only-not-for-production`;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const nodeEnv = parseNodeEnv(readString(env, 'NODE_ENV', 'development'));
   const mediaReadiness = readMediaReadinessConfig(env);
@@ -170,14 +219,40 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
 
+  const userJwtSecret = readJwtSecret(env, 'USER_JWT_SECRET', nodeEnv);
+  const adminJwtSecret = readJwtSecret(env, 'ADMIN_JWT_SECRET', nodeEnv);
+  if (userJwtSecret === adminJwtSecret) {
+    throw new Error('USER_JWT_SECRET 与 ADMIN_JWT_SECRET 必须不同（认证域物理隔离）');
+  }
+
+  const postcardRestrictedNoticeMinDelayMs = readNonNegativeInteger(
+    env,
+    'POSTCARD_RESTRICTED_NOTICE_MIN_DELAY_MS',
+    30 * 60 * 1000,
+  );
+  const postcardRestrictedNoticeMaxDelayMs = readNonNegativeInteger(
+    env,
+    'POSTCARD_RESTRICTED_NOTICE_MAX_DELAY_MS',
+    6 * 60 * 60 * 1000,
+  );
+  if (postcardRestrictedNoticeMaxDelayMs < postcardRestrictedNoticeMinDelayMs) {
+    throw new Error(
+      'POSTCARD_RESTRICTED_NOTICE_MAX_DELAY_MS 必须不小于 POSTCARD_RESTRICTED_NOTICE_MIN_DELAY_MS',
+    );
+  }
+
   return {
     nodeEnv,
     isProduction: nodeEnv === 'production',
     port: readInteger(env, 'PORT', 4301),
     databaseUrl,
     webOrigins,
-    sessionCookieName: readString(env, 'SESSION_COOKIE_NAME', 'sw_session'),
+    userJwtSecret,
+    userCookieName: 'user_token',
+    adminJwtSecret,
+    adminCookieName: 'admin_token',
     sessionTtlMs: readInteger(env, 'SESSION_TTL_HOURS', 168) * HOUR_MS,
+    accountTokenTtlMs: readInteger(env, 'ACCOUNT_TOKEN_TTL_MINUTES', 30) * MINUTE_MS,
     secureCookies: readBoolean(env, 'COOKIE_SECURE', nodeEnv === 'production'),
     authRateLimits: {
       registerPerIp: {
@@ -191,6 +266,30 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       loginPerIdentity: {
         max: readInteger(env, 'AUTH_LOGIN_MAX_PER_IDENTITY', 10),
         windowMs: readInteger(env, 'AUTH_LOGIN_WINDOW_MS', FIVE_MINUTES_MS),
+      },
+      passwordChangePerUser: {
+        max: readInteger(env, 'AUTH_PASSWORD_CHANGE_MAX_PER_USER', 5),
+        windowMs: readInteger(env, 'AUTH_PASSWORD_CHANGE_WINDOW_MS', FIFTEEN_MINUTES_MS),
+      },
+      passwordForgotPerIp: {
+        max: readInteger(env, 'AUTH_PASSWORD_FORGOT_MAX_PER_IP', 5),
+        windowMs: readInteger(env, 'AUTH_PASSWORD_FORGOT_WINDOW_MS', FIFTEEN_MINUTES_MS),
+      },
+      passwordForgotPerIdentity: {
+        max: readInteger(env, 'AUTH_PASSWORD_FORGOT_MAX_PER_IDENTITY', 3),
+        windowMs: readInteger(env, 'AUTH_PASSWORD_FORGOT_WINDOW_MS', FIFTEEN_MINUTES_MS),
+      },
+      passwordResetPerIp: {
+        max: readInteger(env, 'AUTH_PASSWORD_RESET_MAX_PER_IP', 10),
+        windowMs: readInteger(env, 'AUTH_PASSWORD_RESET_WINDOW_MS', FIFTEEN_MINUTES_MS),
+      },
+      emailVerificationSendPerUser: {
+        max: readInteger(env, 'AUTH_EMAIL_VERIFICATION_MAX_PER_USER', 3),
+        windowMs: readInteger(env, 'AUTH_EMAIL_VERIFICATION_WINDOW_MS', FIFTEEN_MINUTES_MS),
+      },
+      emailVerificationConfirmPerIp: {
+        max: readInteger(env, 'AUTH_EMAIL_VERIFICATION_CONFIRM_MAX_PER_IP', 10),
+        windowMs: readInteger(env, 'AUTH_EMAIL_VERIFICATION_WINDOW_MS', FIFTEEN_MINUTES_MS),
       },
     },
     postcardDemoRecipientEmails: readList(env, 'POSTCARD_DEMO_RECIPIENT_EMAILS'),
@@ -226,6 +325,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     mediaMaxInflightUploads: readInteger(env, 'MEDIA_MAX_INFLIGHT_UPLOADS', 4),
     mediaOrphanMinAgeSeconds: readOptionalPositiveInteger(env, 'MEDIA_ORPHAN_MIN_AGE_SECONDS'),
     reportMaxPerDay: readInteger(env, 'REPORT_MAX_PER_DAY', 5),
+    postcardRestrictedNoticeMinDelayMs,
+    postcardRestrictedNoticeMaxDelayMs,
     literatureLibraryDir: readString(env, 'LITERATURE_LIBRARY_DIR', '../../content/literature'),
     literatureRotationCooldownDays: readInteger(env, 'LITERATURE_ROTATION_COOLDOWN_DAYS', 30),
   };

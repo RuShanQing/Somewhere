@@ -3,7 +3,7 @@ import {
   capture,
   captureViewport,
   chooseFirstCityAndSave,
-  grantAdmin,
+  createAndLoginAdmin,
   loginViaUi,
   registerViaUi,
   uniqueEmail,
@@ -45,16 +45,13 @@ test('MAP AC-05 城市入口与故事站指向同一 Story ID，撤回后同时�
   await capture(page, 'map-empty');
 
   const adminEmail = uniqueEmail('map-admin');
-  await registerViaUi(page, { email: adminEmail, nickname: '地图管理员' });
-  grantAdmin(adminEmail);
-  await page.goto('/discover');
-  await page.reload();
-  await page.getByRole('link', { name: '审核台' }).click();
+  await createAndLoginAdmin(page, { email: adminEmail, name: '地图管理员' });
   await expect(page.locator('.admin-queue-title').filter({ hasText: STORY_TITLE })).toBeVisible();
   await page.getByRole('button', { name: '通过' }).click();
   await expect(page.getByText('已通过。')).toBeVisible();
 
   await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
   await page.goto('/discover/map');
   const cityLink = page.getByRole('link', { name: cityName });
   await expect(cityLink).toBeVisible();

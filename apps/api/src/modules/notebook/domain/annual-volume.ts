@@ -5,6 +5,19 @@ export type AnnualVolumeStage = (typeof ANNUAL_VOLUME_STAGES)[number];
 export const CALENDAR_QUARTERS = [1, 2, 3, 4] as const;
 export type CalendarQuarter = (typeof CALENDAR_QUARTERS)[number];
 
+/** O-06：开放期 / 整理期允许的封面纸面预设，与 Web `binding.ts` 保持同一词表。 */
+export const ANNUAL_VOLUME_COVER_PRESETS = ['ivory', 'lavender', 'sage', 'parchment'] as const;
+export type AnnualVolumeCoverPreset = (typeof ANNUAL_VOLUME_COVER_PRESETS)[number];
+
+export const VOLUME_COVER_TITLE_MAX = 60;
+export const VOLUME_COVER_EPIGRAPH_MAX = 160;
+export const VOLUME_COVER_EPIGRAPH_MAX_LINES = 3;
+export const VOLUME_CHAPTER_TITLE_MAX = 40;
+
+export type BindingTextResult =
+  | { ok: true; value: string | null }
+  | { ok: false; code: 'blank' | 'tooLong' | 'controlChar' | 'tooManyLines' };
+
 export interface VolumeStageInput {
   year: number;
   now: Date;
@@ -65,7 +78,7 @@ export function canConfirmVolumeSeal(input: {
   return input.stage === 'GRACE' || input.stage === 'LOCKED';
 }
 
-/** 四个日历季度章节的固定标题，稳定 ID 由落库的 UUID 提供。 */
+/** 四个日历季度章节的固定默认标题，稳定 ID 由落库的 UUID 提供。 */
 export function quarterTitle(quarter: number): string {
   switch (quarter) {
     case 1:
@@ -79,4 +92,75 @@ export function quarterTitle(quarter: number): string {
     default:
       return `第 ${quarter} 季`;
   }
+}
+
+export function defaultVolumeTitle(year: number): string {
+  return `${year} 年 · 我们的书`;
+}
+
+export function resolveVolumeTitle(year: number, customTitle: string | null | undefined): string {
+  return customTitle ?? defaultVolumeTitle(year);
+}
+
+export function resolveChapterTitle(
+  quarter: number,
+  customTitle: string | null | undefined,
+): string {
+  return customTitle ?? quarterTitle(quarter);
+}
+
+function hasControlChar(value: string, allowNewline: boolean): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (allowNewline && code === 0x0a) {
+      continue;
+    }
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** 单行标题（书名 / 章名）：null 恢复默认；非空字符串去首尾空白，拒绝空白与控制字符。 */
+export function normalizeSingleLineTitle(
+  raw: string | null,
+  maxLength: number,
+): BindingTextResult {
+  if (raw === null) {
+    return { ok: true, value: null };
+  }
+  if (hasControlChar(raw, false)) {
+    return { ok: false, code: 'controlChar' };
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return { ok: false, code: 'blank' };
+  }
+  if (Array.from(trimmed).length > maxLength) {
+    return { ok: false, code: 'tooLong' };
+  }
+  return { ok: true, value: trimmed };
+}
+
+/** 封面题词 / 扉页献词：null 或纯空白清空；允许最多 3 行、160 字，统一换行为 `\n`。 */
+export function normalizeVolumeEpigraph(raw: string | null): BindingTextResult {
+  if (raw === null) {
+    return { ok: true, value: null };
+  }
+  const unified = raw.replace(/\r\n?/g, '\n');
+  if (hasControlChar(unified, true)) {
+    return { ok: false, code: 'controlChar' };
+  }
+  const trimmed = unified.trim();
+  if (trimmed.length === 0) {
+    return { ok: true, value: null };
+  }
+  if (trimmed.split('\n').length > VOLUME_COVER_EPIGRAPH_MAX_LINES) {
+    return { ok: false, code: 'tooManyLines' };
+  }
+  if (Array.from(trimmed).length > VOLUME_COVER_EPIGRAPH_MAX) {
+    return { ok: false, code: 'tooLong' };
+  }
+  return { ok: true, value: trimmed };
 }

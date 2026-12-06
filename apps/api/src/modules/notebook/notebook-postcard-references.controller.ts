@@ -12,7 +12,7 @@ import {
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import { CreatePostcardReferenceDto } from './dto/postcard-reference.dto';
 import {
   NotebookPostcardCandidateListDto,
@@ -29,7 +29,7 @@ const uuidPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
 @ApiTags('notebooks')
 @ApiCookieAuth()
 @Controller('memories/notebooks/spaces/:spaceId/volumes/:volumeId')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class NotebookPostcardReferencesController {
   constructor(private readonly references: NotebookPostcardReferenceService) {}
 

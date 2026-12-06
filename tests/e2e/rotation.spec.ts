@@ -21,7 +21,7 @@ test('SMOKE-01 再次登录后旧会话立即失效', async ({ page }) => {
 
   const replayContext = await playwrightRequest.newContext();
   const replay = await replayContext.get(`${API_URL}/api/v1/auth/me`, {
-    headers: { cookie: `sw_session=${oldCookie.value}` },
+    headers: { cookie: `user_token=${oldCookie.value}` },
   });
   expect(replay.status()).toBe(401);
   await replayContext.dispose();

@@ -48,7 +48,7 @@ describe('信友展示辅助', () => {
     expect(text).toContain('完成一段共途');
   });
 
-  it('信友发起新共途的错误提示不泄露账号是否存在', () => {
+  it('信友直开新共途的错误提示不泄露账号是否存在', () => {
     expect(
       toFriendlyPenpalPassageMessage(
         new ApiError('RESOURCE_NOT_ACCESSIBLE', 404, '当前内容不可访问'),
@@ -61,14 +61,14 @@ describe('信友展示辅助', () => {
     ).toContain('不接收新的共途邀请');
     expect(
       toFriendlyPenpalPassageMessage(
-        new ApiError('INVITATION_STATE_CONFLICT', 409, '状态冲突'),
+        new ApiError('PASSAGE_ACTIVE_LIMIT_REACHED', 409, '状态冲突'),
       ),
-    ).toContain('尚未归档');
+    ).toContain('先走完一段');
     expect(
       toFriendlyPenpalPassageMessage(
-        new ApiError('RATE_LIMITED', 429, '请求过多'),
+        new ApiError('VALIDATION_ERROR', 422, '提交的内容不符合要求'),
       ),
-    ).toContain('邀请已经够多');
+    ).toContain('1–80');
   });
 });
 

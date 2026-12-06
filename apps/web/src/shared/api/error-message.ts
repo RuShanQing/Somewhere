@@ -3,6 +3,9 @@ import { ApiError } from './client';
 const FIELD_LABELS: Record<string, string> = {
   email: '邮箱',
   password: '密码（至少 12 个字符）',
+  currentPassword: '当前密码',
+  newPassword: '新密码（至少 12 个字符）',
+  token: '链接令牌',
   nickname: '昵称（1–32 个字符）',
   adultConfirmed: '成年人声明',
   cityId: '城市',
@@ -40,7 +43,12 @@ export function toFriendlyAuthMessage(error: unknown): string {
       case 'REGISTRATION_CONFLICT':
         return '无法完成注册，请检查填写内容或直接登录。';
       case 'VALIDATION_ERROR':
+        if (error.details?.includes('currentPassword:incorrect')) {
+          return '当前密码不正确。';
+        }
         return describeValidationDetails(error.details) ?? '请检查填写内容后重试。';
+      case 'ACCOUNT_TOKEN_INVALID':
+        return '链接无效或已过期，请重新申请。';
       case 'RATE_LIMITED':
         return '尝试次数过多，请稍后再试。';
       case 'ORIGIN_NOT_ALLOWED':
@@ -49,6 +57,8 @@ export function toFriendlyAuthMessage(error: unknown): string {
         return '当前无法与这位用户联系。若你曾封锁对方，可在设置中解除。';
       case 'DRAFT_ESCROWED':
         return '草稿托管锁定中，不可改、删或寄出。';
+      case 'ACCOUNT_RESTRICTED':
+        return '账号当前处于受限状态，暂时无法进行此操作。';
       case 'SERVICE_UNAVAILABLE':
         return '服务暂时不可用，请稍后再试。';
       default:

@@ -5,9 +5,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToAdmin,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   seedPassage,
   sessionCookiePair,
   startTestApp,
@@ -431,14 +431,13 @@ describe('PENPAL · 双向信友授权与邮局接入（真实 PostgreSQL）', (
     expect((endedDenied.body as ApiErrorBody).code).toBe('RESOURCE_NOT_ACCESSIBLE');
   });
 
-  it('AC-05 第三方不能看到两人的信友关系，ADMIN 也没有直通权限', async () => {
+  it('AC-05 第三方不能看到两人的信友关系，管理台凭据一律 401', async () => {
     const a = await register('甲');
     const b = await register('乙');
     const c = await register('丙');
     await seedCompletedPassage(a, b);
     await consent(a, b.id);
     await consent(b, a.id);
-    await promoteToAdmin(app, c.id);
 
     const cOverview = await overview(c);
     expect(cOverview).toEqual({ active: [], incoming: [], outgoing: [] });
@@ -449,6 +448,20 @@ describe('PENPAL · 双向信友授权与邮局接入（真实 PostgreSQL）', (
       .send({ counterpartId: a.id })
       .expect(404);
     expect((cConsent.body as ApiErrorBody).code).toBe('RESOURCE_NOT_ACCESSIBLE');
+
+    // 管理台凭据访问 C 端信友接口一律 401
+    const { cookie: adminCookie } = await seedAdminSession(app);
+    const adminOverview = await server()
+      .get('/api/v1/penpals')
+      .set('Cookie', adminCookie)
+      .expect(401);
+    expect((adminOverview.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
+    const adminConsent = await server()
+      .post('/api/v1/penpals/consent')
+      .set('Cookie', adminCookie)
+      .send({ counterpartId: a.id })
+      .expect(401);
+    expect((adminConsent.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
   });
 
   it('AC-06 有效信友成为邮局收件人并可寄信；撤销与封锁后立即失效', async () => {

@@ -25,7 +25,7 @@ import {
 import { CurrentUser } from '../../common/http/current-user.decorator';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
-import { SessionGuard } from '../auth/guards/session.guard';
+import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import {
   CreatePersonalMemoryDto,
   UpdatePersonalMemoryDto,
@@ -42,7 +42,7 @@ const memoryIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 
 @ApiTags('memories')
 @ApiCookieAuth()
 @Controller('memories/personal')
-@UseGuards(SessionGuard)
+@UseGuards(UserAuthGuard)
 export class MemoriesController {
   constructor(private readonly memories: MemoryService) {}
 

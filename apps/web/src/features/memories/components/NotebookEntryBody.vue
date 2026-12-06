@@ -42,33 +42,18 @@ const nodes = computed<MemoryContentNode[]>(() => {
 </template>
 
 <style scoped>
-.entry-body {
-  overflow-wrap: anywhere;
-  line-height: 1.8;
-  font-size: 14px;
-}
-
-.entry-body :deep(:is(h1,h2,h3)) {
-  margin: 0 0 6px;
-  font-size: 15px;
-}
-
-.entry-body :deep(:is(p,li,blockquote)) {
-  margin: 0 0 4px;
-}
-
-.entry-body :deep(:is(ul,ol)) {
-  margin: 0 0 6px;
-  padding-inline-start: 1.5em;
-}
-
-.entry-body :deep(ul) {
-  list-style: disc;
-}
-
-.entry-body :deep(blockquote) {
-  border-left: 2px solid var(--line);
-  padding-left: 8px;
-  color: var(--muted);
-}
+.entry-body { max-width: 62ch; overflow-wrap: anywhere; font-size: 15.5px; line-height: 1.9; color: var(--ink); letter-spacing: .01em; }
+.entry-body :deep(:is(h1,h2,h3)) { margin: 1.15em 0 .45em; font-family: var(--post-serif); font-weight: 700; line-height: 1.4; color: var(--post-navy); }
+.entry-body :deep(:is(h1,h2,h3):first-child) { margin-top: 0; }
+.entry-body :deep(h1) { font-size: 1.24em; }
+.entry-body :deep(h2) { font-size: 1.12em; }
+.entry-body :deep(h3) { font-size: 1.03em; }
+.entry-body :deep(p) { margin: 0 0 .85em; }
+.entry-body :deep(:is(ul,ol)) { margin: 0 0 .9em; padding-inline-start: 1.45em; }
+.entry-body :deep(ul) { list-style: disc; }
+.entry-body :deep(ol) { list-style: decimal; }
+.entry-body :deep(li) { margin: 0 0 .35em; }
+.entry-body :deep(li > p) { margin: 0; }
+.entry-body :deep(blockquote) { margin: .9em 0; padding: .25em 0 .25em 14px; border-left: 2px solid var(--post-gold); font-family: var(--font-kai); color: var(--ink-soft); }
+.entry-body :deep(> :last-child) { margin-bottom: 0; }
 </style>

@@ -10,13 +10,23 @@ function buildConfig(max: number, windowMs: number): AppConfig {
     port: 4301,
     databaseUrl: 'postgresql://user:pass@localhost:5432/somewhere_test',
     webOrigins: ['http://localhost:5273'],
-    sessionCookieName: 'sw_session',
+    userJwtSecret: 'unit-test-user-secret',
+    userCookieName: 'user_token',
+    adminJwtSecret: 'unit-test-admin-secret',
+    adminCookieName: 'admin_token',
     sessionTtlMs: 1_000,
+    accountTokenTtlMs: 1_800_000,
     secureCookies: false,
     authRateLimits: {
       registerPerIp: { max, windowMs },
       loginPerIp: { max, windowMs },
       loginPerIdentity: { max, windowMs },
+      passwordChangePerUser: { max, windowMs },
+      passwordForgotPerIp: { max, windowMs },
+      passwordForgotPerIdentity: { max, windowMs },
+      passwordResetPerIp: { max, windowMs },
+      emailVerificationSendPerUser: { max, windowMs },
+      emailVerificationConfirmPerIp: { max, windowMs },
     },
     postcardDemoRecipientEmails: [],
     postcardMaxSendsPerDay: 10,
@@ -42,6 +52,8 @@ function buildConfig(max: number, windowMs: number): AppConfig {
     mediaMaxInflightUploads: 4,
     mediaOrphanMinAgeSeconds: null,
     reportMaxPerDay: 5,
+    postcardRestrictedNoticeMinDelayMs: 30 * 60 * 1000,
+    postcardRestrictedNoticeMaxDelayMs: 6 * 60 * 60 * 1000,
     literatureLibraryDir: '/tmp/somewhere-literature',
     literatureRotationCooldownDays: 30,
   };
@@ -76,5 +88,36 @@ describe('认证限流', () => {
     limiter.consume('register', '127.0.0.1', 0);
     expect(() => limiter.consume('register', '127.0.0.1', 500)).toThrowError(AppError);
     expect(() => limiter.consume('register', '127.0.0.1', 1_500)).not.toThrow();
+  });
+
+  it('ROLES-P0-04 密码与邮箱核验各桶独立计数、互不串桶', () => {
+    const limiter = new AuthRateLimiter(buildConfig(1, 60_000));
+    const now = 1_000_000;
+    const kinds = [
+      'password-change',
+      'password-forgot-ip',
+      'password-forgot-identity',
+      'password-reset',
+      'email-verification-send',
+      'email-verification-confirm',
+    ] as const;
+    for (const kind of kinds) {
+      limiter.consume(kind, 'same-key', now);
+      expect(() => limiter.consume(kind, 'same-key', now + 1)).toThrowError(AppError);
+      // 同一 key 在其他桶不受影响
+      for (const other of kinds) {
+        if (other !== kind) {
+          expect(() => limiter.consume(other, `probe-${kind}-${other}`, now + 1)).not.toThrow();
+        }
+      }
+    }
+  });
+
+  it('ROLES-P0-04 密码修改按账号限流：不同用户互不影响', () => {
+    const limiter = new AuthRateLimiter(buildConfig(1, 60_000));
+    const now = 1_000_000;
+    limiter.consume('password-change', 'user-a', now);
+    expect(() => limiter.consume('password-change', 'user-a', now + 1)).toThrowError(AppError);
+    expect(() => limiter.consume('password-change', 'user-b', now + 1)).not.toThrow();
   });
 });

@@ -10,15 +10,6 @@ defineProps<{
   <div class="empty-state">
     <p class="empty-title">{{ title }}</p>
     <p class="empty-description">{{ description }}</p>
-    <p v-if="hint" class="empty-hint">{{ hint }}</p>
+    <p v-if="hint" class="mt-1.5 text-xs leading-[1.75] text-muted opacity-85">{{ hint }}</p>
   </div>
 </template>
-
-<style scoped>
-.empty-hint {
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  opacity: 0.85;
-}
-</style>

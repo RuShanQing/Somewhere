@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccountRestrictionReaderModule } from '../admin/restriction/account-restriction-reader.module';
 import { AuthModule } from '../auth/auth.module';
 import { PassageModule } from '../passage/passage.module';
 import { PostcardModule } from '../postcard/postcard.module';
@@ -13,7 +14,7 @@ import { EncounterRepository } from './repositories/encounter.repository';
  * 邀请创建调用 PassageModule 导出的服务，匿名回复健康度经 PostcardReader 只读聚合，无循环依赖。
  */
 @Module({
-  imports: [AuthModule, ProfileModule, SafetyModule, PassageModule, PostcardModule],
+  imports: [AuthModule, AccountRestrictionReaderModule, ProfileModule, SafetyModule, PassageModule, PostcardModule],
   controllers: [EncounterController],
   providers: [EncounterService, EncounterRepository],
 })

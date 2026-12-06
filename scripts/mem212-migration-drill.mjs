@@ -2,7 +2,7 @@
  * MEM2-12 · 迁移重放与备份恢复演练（D-A / D-B）。
  *
  * 只操作「本机 + 明确命名」的隔离 scratch 库：
- *   1. 新建 `somewhere_mem212_replay_*`，用仓库现有 40 条迁移做 `prisma migrate deploy` 全量重放；
+ *   1. 新建 `somewhere_mem212_replay_*`，用仓库现有全部迁移做 `prisma migrate deploy` 全量重放；
  *   2. 断言迁移账本、表清单、两条手写 partial unique index 的实际谓词、CHECK 约束；
  *   3. `prisma migrate diff` 断言 scratch 库与 schema.prisma 无差异；
  *   4. 写入跨表夹具 → `pg_dump` 备份 → 新建 `somewhere_mem212_restore_*` → `pg_restore`；
@@ -82,8 +82,12 @@ function assert(label, condition, detail = '') {
 const FORBIDDEN_DATABASES = new Set(['postgres', 'template0', 'template1', 'somewhere_dev', 'somewhere_test']);
 const SCRATCH_PATTERN = /^somewhere_mem212_(replay|restore)_[0-9a-z]{10,}$/;
 
-// 40 条迁移后的业务表清单（不含 _prisma_migrations）；任何增删都必须显式更新这里。
+// 全量迁移后的业务表清单（不含 _prisma_migrations）；任何增删都必须显式更新这里。
 const EXPECTED_TABLES = [
+  'account_restriction_orders',
+  'account_tokens',
+  'admin_account_audit_logs',
+  'admins',
   'annual_volumes',
   'cities',
   'diary_pages',
@@ -117,7 +121,6 @@ const EXPECTED_TABLES = [
   'profiles',
   'report_evidence',
   'reports',
-  'role_changes',
   'sessions',
   'shared_space_invitations',
   'shared_space_memberships',
@@ -297,7 +300,7 @@ try {
   const restoreDb = `somewhere_mem212_restore_${suffix}`;
   summary.databases = [replayDb, restoreDb];
 
-  log('[drill] 阶段 1/6：新建隔离 scratch 库并全量重放 40 条迁移');
+  log('[drill] 阶段 1/6：新建隔离 scratch 库并全量重放全部迁移');
   createDatabase(maintenanceUrl, replayDb);
   createdDatabases.push(replayDb);
   const replayUrl = urlFor(baseUrl, replayDb);
@@ -331,7 +334,7 @@ try {
   summary.tables = tables;
   const missingTables = EXPECTED_TABLES.filter((name) => !tables.includes(name));
   const unexpectedTables = tables.filter((name) => !EXPECTED_TABLES.includes(name));
-  assert('业务表清单与 40 条迁移的预期完全一致', missingTables.length === 0 && unexpectedTables.length === 0, `缺失 [${missingTables.join(', ')}] 额外 [${unexpectedTables.join(', ')}]`);
+  assert('业务表清单与全量迁移的预期完全一致', missingTables.length === 0 && unexpectedTables.length === 0, `缺失 [${missingTables.join(', ')}] 额外 [${unexpectedTables.join(', ')}]`);
 
   const indexRows = query(
     replayUrl,

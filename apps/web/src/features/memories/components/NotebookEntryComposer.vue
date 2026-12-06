@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import {
   api,
   ApiError,
@@ -66,6 +66,100 @@ const surpriseText = ref('');
 const surpriseBusy = ref(false);
 const surpriseMessage = ref<string | null>(null);
 let timer: ReturnType<typeof setTimeout> | null = null;
+
+const SEASON_PROMPTS = [
+  ['春日来信', ['窗外最早发芽的那棵树', '这周偶然路过的一阵风', '想留到春天读完的小事']],
+  ['城市散步', ['街角亮着灯的一间小店', '傍晚绕远路时看见的天色', '这一程记在口袋里的票根']],
+  ['海边周末', ['风里带着潮气的一个午后', '想和对方共享的一阵浪声', '盛夏傍晚慢慢变凉的时刻']],
+  ['冬夜絮语', ['今晚窗前最暖的一盏灯', '今年想夹进书页的片段', '冬夜里忽然想起的一句话']],
+] as const;
+
+const SURPRISE_PRESETS = [
+  ['month', '1 个月后'],
+  ['quarter', '下季初'],
+  ['year-end', '跨年夜'],
+] as const;
+
+const activeSeason = ref(Math.floor(new Date().getMonth() / 3));
+const promptIndex = ref(0);
+const currentPrompt = computed(
+  () => SEASON_PROMPTS[activeSeason.value]?.[1][promptIndex.value] ?? '',
+);
+
+function selectSeason(index: number): void {
+  activeSeason.value = index;
+  promptIndex.value = 0;
+}
+
+function nextPrompt(): void {
+  const list = SEASON_PROMPTS[activeSeason.value]?.[1];
+  if (list) promptIndex.value = (promptIndex.value + 1) % list.length;
+}
+
+function applyPromptToTitle(): void {
+  if (currentPrompt.value) title.value = currentPrompt.value;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+function isValidZone(tz: string): boolean {
+  if (!tz || tz.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function applySurprisePreset(preset: (typeof SURPRISE_PRESETS)[number][0]): void {
+  const now = new Date();
+  const tz = surpriseZone.value.trim();
+  let y = now.getFullYear();
+  let m = now.getMonth() + 1;
+  let d = now.getDate();
+  let h = now.getHours();
+  let min = now.getMinutes();
+  if (isValidZone(tz)) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(now);
+    const num = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+    y = num('year');
+    m = num('month');
+    d = num('day');
+    h = num('hour');
+    min = num('minute');
+  }
+  if (preset === 'month') {
+    const ty = m === 12 ? y + 1 : y;
+    const tm = m === 12 ? 1 : m + 1;
+    const td = Math.min(d, new Date(ty, tm, 0).getDate());
+    surpriseDateTime.value = `${ty}-${pad2(tm)}-${pad2(td)}T09:00`;
+  } else if (preset === 'quarter') {
+    const nextM = Math.floor((m - 1) / 3) * 3 + 4;
+    surpriseDateTime.value = `${nextM > 12 ? y + 1 : y}-${pad2(nextM > 12 ? 1 : nextM)}-01T09:00`;
+  } else {
+    const ty = m === 12 && d === 31 && (h > 23 || (h === 23 && min >= 50)) ? y + 1 : y;
+    surpriseDateTime.value = `${ty}-12-31T23:59`;
+  }
+}
+
+const surpriseScheduleSummary = computed(() => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(surpriseDateTime.value);
+  if (!match) return '';
+  const tz = surpriseZone.value.trim();
+  if (!isValidZone(tz)) {
+    return '请填写有效的 IANA 时区（如 Asia/Shanghai 或 UTC）';
+  }
+  return `将按 ${tz} 于 ${match[1]}年${Number(match[2])}月${Number(match[3])}日 ${match[4]}:${match[5]} 后开放拆封`;
+});
 
 function currentRefNode(): MemoryContentNode | null {
   return surpriseId.value
@@ -351,28 +445,61 @@ onBeforeUnmount(clearTimer);
 <template>
   <div class="composer" data-entry-composer-root>
     <div class="composer-row">
-      <label for="notebook-entry-kind">书页类型</label>
-      <select id="notebook-entry-kind" v-model="kind" data-entry-kind>
+      <label class="c-label" for="notebook-entry-kind">书页类型</label>
+      <select id="notebook-entry-kind" v-model="kind" class="c-input c-select" data-entry-kind>
         <option value="DIARY">日记</option>
         <option value="NOTE">留笺</option>
         <option value="ECHO">回音</option>
       </select>
     </div>
 
-    <label for="notebook-entry-title">书页标题</label>
-    <input
-      id="notebook-entry-title"
-      v-model="title"
-      data-entry-title
-      type="text"
-      maxlength="120"
-      placeholder="给这一页起个名字"
-    />
+    <div class="c-field">
+      <label class="c-label" for="notebook-entry-title">书页标题</label>
+      <input
+        id="notebook-entry-title"
+        v-model="title"
+        class="c-input c-title"
+        data-entry-title
+        type="text"
+        maxlength="120"
+        placeholder="给这一页起个名字"
+      />
+    </div>
+
+    <section class="paper-band prompt-bar" data-seasonal-prompts aria-label="四季写作提示">
+      <div class="chip-row">
+        <button
+          v-for="([seasonName], idx) in SEASON_PROMPTS"
+          :key="seasonName"
+          type="button"
+          class="c-chip"
+          :data-prompt-season="idx + 1"
+          :aria-pressed="activeSeason === idx"
+          @click="selectSeason(idx)"
+        >
+          {{ seasonName }}
+        </button>
+      </div>
+      <div class="prompt-foot">
+        <p class="prompt-text" data-prompt-text>{{ currentPrompt }}</p>
+        <div class="chip-row">
+          <button type="button" class="c-chip" data-prompt-next @click="nextPrompt">换一句</button>
+          <button
+            type="button"
+            class="c-chip c-chip-accent"
+            data-prompt-apply
+            @click="applyPromptToTitle"
+          >
+            填入标题
+          </button>
+        </div>
+      </div>
+    </section>
 
     <p class="field-hint">正文支持加粗、小标题、列表、引用与图片/音频卡；任意 HTML / JS 会被服务端拒绝。</p>
     <MemoryEditor v-model="content" @update:plain-text="body = $event" />
 
-    <div class="form-field">
+    <div class="form-field paper-band">
       <label for="notebook-media">添加图片或音频</label>
       <input
         id="notebook-media"
@@ -388,7 +515,7 @@ onBeforeUnmount(clearTimer);
 
     <div v-if="mediaCards.length" class="form-field" data-media-cards>
       <p class="field-hint">已加入 {{ mediaCards.length }} 个媒体</p>
-      <div v-for="(card, index) in mediaCards" :key="index" class="media-card-row">
+      <div v-for="(card, index) in mediaCards" :key="index" class="inline-card media-card-row">
         <NotebookContentNode :node="card" :entry-id="currentId ?? undefined" />
         <button
           type="button"
@@ -401,21 +528,57 @@ onBeforeUnmount(clearTimer);
       </div>
     </div>
 
-    <div v-if="currentId" class="form-field" data-surprise-wrap>
+    <div v-if="currentId" class="form-field paper-band" data-surprise-wrap>
       <p class="field-hint">{{ NOTEBOOK_SURPRISE_COPY.hint }}</p>
-      <label for="surprise-time">{{ NOTEBOOK_SURPRISE_COPY.unlockAt }}</label>
-      <input
-        id="surprise-time"
-        v-model="surpriseDateTime"
-        type="datetime-local"
-        data-surprise-local-time
-      />
-      <label for="surprise-zone">{{ NOTEBOOK_SURPRISE_COPY.timezone }}</label>
-      <input id="surprise-zone" v-model="surpriseZone" type="text" data-surprise-timezone />
+      <div v-if="surpriseId || existingRef" class="inline-card surprise-preview" data-surprise-draft-preview>
+        <span class="preview-tag">已封入附页</span>
+        <span class="preview-title">
+          {{ existingRef?.attrs?.genericLabel || NOTEBOOK_SURPRISE_COPY.labelPlaceholder }}
+        </span>
+        <span class="field-hint">发布书页后到期前仅显封印卡</span>
+      </div>
+      <div class="chip-row" data-surprise-presets role="group" aria-label="快捷拆封时间">
+        <button
+          v-for="[key, label] in SURPRISE_PRESETS"
+          :key="key"
+          type="button"
+          class="c-chip"
+          :data-surprise-preset="key"
+          @click="applySurprisePreset(key)"
+        >
+          {{ label }}
+        </button>
+      </div>
+      <div class="schedule-grid">
+        <div class="c-field">
+          <label for="surprise-time">{{ NOTEBOOK_SURPRISE_COPY.unlockAt }}</label>
+          <input
+            id="surprise-time"
+            v-model="surpriseDateTime"
+            class="c-input"
+            type="datetime-local"
+            data-surprise-local-time
+          />
+        </div>
+        <div class="c-field">
+          <label for="surprise-zone">{{ NOTEBOOK_SURPRISE_COPY.timezone }}</label>
+          <input
+            id="surprise-zone"
+            v-model="surpriseZone"
+            class="c-input"
+            type="text"
+            data-surprise-timezone
+          />
+        </div>
+      </div>
+      <p v-if="surpriseScheduleSummary" class="schedule-note" data-surprise-schedule-summary>
+        {{ surpriseScheduleSummary }}
+      </p>
       <label for="surprise-text">{{ NOTEBOOK_SURPRISE_COPY.secretText }}</label>
       <textarea
         id="surprise-text"
         v-model="surpriseText"
+        class="c-input"
         rows="4"
         maxlength="3000"
         :placeholder="NOTEBOOK_SURPRISE_COPY.secretTextPlaceholder"
@@ -481,21 +644,83 @@ onBeforeUnmount(clearTimer);
 </template>
 
 <style scoped>
-.composer {
-  display: grid;
-  gap: 8px;
-}
-
-.composer-row {
+.composer, .c-field { display: grid; gap: 10px; min-width: 0; }
+.c-field { gap: 4px; }
+.composer-row, .chip-row, .composer-actions, .prompt-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
-
-.composer-actions {
+.prompt-foot { justify-content: space-between; }
+.composer-actions { margin-top: 4px; }
+.c-label { color: var(--muted); font-size: 12px; letter-spacing: .12em; }
+.c-input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(185, 154, 97, .48);
+  border-radius: 6px;
+  background: var(--surface);
+  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.c-input:focus {
+  outline: none;
+  border-color: var(--post-gold);
+  box-shadow: 0 0 0 2px rgba(185, 154, 97, .26);
+}
+.c-select { width: auto; }
+.c-title { font-family: var(--post-serif); font-size: 17px; color: var(--post-navy); }
+.paper-band {
+  padding: 12px 14px;
+  border: 1px solid rgba(185, 154, 97, .38);
+  border-radius: 8px;
+  background: var(--post-paper);
+  gap: 8px;
+}
+.prompt-bar { display: grid; border-left: 3px solid var(--sage); }
+.prompt-text { font-family: var(--font-kai); font-size: 14.5px; color: var(--ink-soft); }
+.c-chip {
+  padding: 4px 10px;
+  border: 1px solid rgba(185, 154, 97, .45);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+.c-chip:hover { background: var(--post-parchment); }
+.c-chip[aria-pressed='true'], .c-chip-accent {
+  border-color: var(--sage);
+  background: var(--sage-soft);
+  color: var(--sage-ink);
+}
+.inline-card {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(185, 154, 97, .42);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.surprise-preview { border-left: 3px solid var(--post-violet); }
+.preview-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--post-lavender);
+  color: var(--post-violet);
+  font-size: 11.5px;
+}
+.preview-title { font-family: var(--font-kai); color: var(--post-navy); font-size: 14px; }
+.schedule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.schedule-note {
+  padding: 6px 10px;
+  border-left: 2px solid var(--post-gold);
+  background: var(--surface);
+  color: var(--sage-ink);
+  font-size: 12.5px;
 }
 </style>

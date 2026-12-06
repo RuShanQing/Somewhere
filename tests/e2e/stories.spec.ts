@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   capture,
   chooseFirstCityAndSave,
-  grantAdmin,
+  createAndLoginAdmin,
   loginViaUi,
   registerViaUi,
   uniqueEmail,
@@ -47,12 +47,7 @@ test('STORY AC-02～06 草稿、审核、公开故事站与撤回闭环', async 
   await expect(page.getByRole('link', { name: STORY_TITLE })).toHaveCount(0);
 
   const adminEmail = uniqueEmail('story-admin');
-  await registerViaUi(page, { email: adminEmail, nickname: '审核管理员' });
-  grantAdmin(adminEmail);
-  await page.goto('/discover');
-  await page.reload();
-  await expect(page.getByRole('link', { name: '审核台' })).toBeVisible();
-  await page.getByRole('link', { name: '审核台' }).click();
+  await createAndLoginAdmin(page, { email: adminEmail, name: '审核管理员' });
   await expect(page).toHaveURL(/\/admin\/moderation$/);
   await expect(page.getByRole('heading', { name: '故事审核台' })).toBeVisible();
   await expect(page.locator('.admin-queue-title').filter({ hasText: STORY_TITLE })).toBeVisible();
@@ -61,6 +56,9 @@ test('STORY AC-02～06 草稿、审核、公开故事站与撤回闭环', async 
   await page.getByRole('button', { name: '通过' }).click();
   await expect(page.getByText('已通过。')).toBeVisible();
   await capture(page, 'story-approved');
+
+  await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
 
   await page.goto('/discover');
   await expect(page.getByRole('link', { name: STORY_TITLE })).toBeVisible();
@@ -71,10 +69,6 @@ test('STORY AC-02～06 草稿、审核、公开故事站与撤回闭环', async 
   await expect(page.getByText(STORY_BODY)).toBeVisible();
   await expect(page.getByText(authorNickname)).toBeVisible();
   await capture(page, 'story-public-detail');
-
-  await page.getByRole('button', { name: '退出' }).click();
-  await page.goto('/discover');
-  await expect(page.getByRole('link', { name: STORY_TITLE })).toBeVisible();
   await capture(page, 'story-public-anonymous');
 
   await loginViaUi(page, authorEmail);
@@ -88,14 +82,14 @@ test('STORY AC-02～06 草稿、审核、公开故事站与撤回闭环', async 
   await expect(page.getByRole('link', { name: STORY_TITLE })).toHaveCount(0);
 });
 
-test('STORY AC-03 普通用户访问审核台进入无权限页', async ({ page }) => {
+test('STORY AC-03 普通用户访问审核台被引导至管理台登录', async ({ page }) => {
   await registerViaUi(page, {
     email: uniqueEmail('story-normal'),
     nickname: '普通读者',
   });
   await page.goto('/admin/moderation');
-  await expect(page).toHaveURL(/\/forbidden$/);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('这里不对外开放');
+  await expect(page).toHaveURL(/\/admin\/login\?redirect=(%2F|\/)admin(%2F|\/)moderation/);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('管理员登录');
   await expect(page.getByText('故事审核台')).toHaveCount(0);
 });
 

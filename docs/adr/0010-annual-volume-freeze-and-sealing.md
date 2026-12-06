@@ -38,8 +38,8 @@ MEM2-03 已让 `OPEN / GRACE / LOCKED` 由注入时钟派生，但阶段只影�
 
 `manifestHash = sha256(canonicalJson(facts))`，facts 包含：
 
-- 年册：`id / spaceId / year / coverPreset`；
-- 章节：`id / quarter / title`（标题由季度派生）；
+- 年册：`id / spaceId / year / coverPreset / coverTitle / coverEpigraph`（O-06 起纳入解析后的书名与题词）；
+- 章节：`id / quarter / title`（解析后的自定义章名或季度默认标题）；
 - **已发布**原创书页：`id / authorId / kind / chapterId / title / content / eventDate / revision / placedAt / placementKey`；
 - 珍藏引用：`id / postcardId / chapterId / placedAt / placementKey`。
 
@@ -114,7 +114,7 @@ MEM2-03 已让 `OPEN / GRACE / LOCKED` 由注入时钟派生，但阶段只影�
 ## 7. 已知限制
 
 - O-10 精确时区与截止日仍 OPEN；本票按 UTC 日历边界 + `NOTEBOOK_VOLUME_GRACE_DAYS`（默认 30）执行，并标注为临时规则（D1=A）。
-- 封面 / 书名 / 题词 / 章名当前没有写接口；冻结只覆盖现有 4 条写面（D3=A）。未来新增装帧写接口必须复用 `requireWritable`。
+- 封面 / 书名 / 题词 / 章名写接口已于 2026-11-30（O-06：`PATCH .../volumes/:volumeId/binding`）补充落地，严格复用 `requireWritable` 与 `withVolumeLock`，并将解析后的 `coverTitle` / `coverEpigraph` / `chapters[].title` 纳入 `manifestHash`；`LOCKED` / `SEALED` / `ENDED` 一律 409 拒绝。
 - 没有「撤回本人待确认票」端点；确认后若内容不变但改变主意，只能等对方确认或保持未合册。票据未要求，留待票据 10。
 - 合册后作者草稿仍私有但不能再发布；没有「草稿移出」或「草稿补录」。
 - 只保存 `sealed_manifest_hash`，不保存内容快照；审计只能确认版本标识，不能从哈希反推正文。

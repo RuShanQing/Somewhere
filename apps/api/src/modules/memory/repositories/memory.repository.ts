@@ -104,13 +104,14 @@ export class MemoryRepository {
     return { leftIds, rightIds, allIds };
   }
 
+  /** 返回实际新建的页；重复候选由唯一键 + skipDuplicates 收敛。 */
   async createDiaryPages(
     rows: Array<{ passageId: string; leftId: string; rightId: string }>,
-  ): Promise<number> {
+  ): Promise<DiaryPage[]> {
     if (rows.length === 0) {
-      return 0;
+      return [];
     }
-    const result = await this.prisma.diaryPage.createMany({
+    return this.prisma.diaryPage.createManyAndReturn({
       data: rows.map((row) => ({
         passageId: row.passageId,
         postcardLeftId: row.leftId,
@@ -118,6 +119,5 @@ export class MemoryRepository {
       })),
       skipDuplicates: true,
     });
-    return result.count;
   }
 }

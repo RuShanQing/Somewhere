@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { MediaReaderModule } from '../media/media-reader.module';
+import { NotificationWriterModule } from '../notification/writer/notification-writer.module';
 import { PostcardModule } from '../postcard/postcard.module';
 import { ProfileModule } from '../profile/profile.module';
 import { SafetyModule } from '../safety/safety.module';
@@ -21,6 +22,7 @@ import { NotebookSurpriseRepository } from './repositories/notebook-surprise.rep
 import { PostcardReferenceRepository } from './repositories/postcard-reference.repository';
 import { SharedSpaceRepository } from './repositories/shared-space.repository';
 import { VolumeSealRepository } from './repositories/volume-seal.repository';
+import { VolumeSealInvalidationWatcher } from './volume-seal-invalidation.service';
 import { VolumeSealService } from './volume-seal.service';
 import { SharedSpaceAccess } from './shared-space-access.service';
 import { NotebookSurpriseReader } from './notebook-surprise-reader.service';
@@ -29,7 +31,7 @@ import { SharedSpaceReader } from './shared-space-reader.service';
 import { SharedSpaceService } from './shared-space.service';
 
 @Module({
-  imports: [AuthModule, ProfileModule, SafetyModule, MediaReaderModule, PostcardModule],
+  imports: [AuthModule, ProfileModule, SafetyModule, MediaReaderModule, PostcardModule, NotificationWriterModule],
   controllers: [
     NotebookSpacesController,
     NotebookInvitationsController,
@@ -54,6 +56,7 @@ import { SharedSpaceService } from './shared-space.service';
     NotebookPostcardReferenceService,
     PostcardReferenceRepository,
     VolumeSealService,
+    VolumeSealInvalidationWatcher,
     VolumeSealRepository,
     { provide: NOTEBOOK_CLOCK, useValue: systemClock() },
   ],

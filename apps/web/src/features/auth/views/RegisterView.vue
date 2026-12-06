@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { safeRedirectTarget } from '../../../app/redirect';
+import { safeAuthQuery } from '../../../app/redirect';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import AuthPageShell from '../components/AuthPageShell.vue';
-import { useAuthStore } from '../../../shared/stores/auth';
+import { useUserAuthStore } from '../../../shared/stores/user-auth';
 
-const auth = useAuthStore();
+const auth = useUserAuthStore();
 const route = useRoute();
 const router = useRouter();
+
+const authQuery = computed(() => safeAuthQuery(route.query.redirect, route.query.intent));
+const activeIntent = computed(() => authQuery.value.intent ?? null);
 
 const form = reactive({
   email: '',
@@ -50,12 +53,7 @@ async function handleSubmit(): Promise<void> {
       password: form.password,
       adultConfirmed: form.adultConfirmed,
     });
-    const target = safeRedirectTarget(route.query.redirect);
-    await router.replace(
-      target !== '/post-office'
-        ? { name: 'onboarding', query: { redirect: target } }
-        : { name: 'onboarding' },
-    );
+    await router.replace({ name: 'onboarding', query: authQuery.value });
   } catch (error) {
     submitError.value = toFriendlyAuthMessage(error);
   } finally {
@@ -69,6 +67,10 @@ async function handleSubmit(): Promise<void> {
     title="写第一封信之前"
     subtitle="创建一个只属于你的账号。邮箱不会展示给其他人，密码只以不可逆哈希形式保存。"
   >
+    <p v-if="activeIntent" class="field-hint">
+      {{ activeIntent === 'invite' ? '注册完成后将回到原故事继续发起共途邀请。' : '注册完成后将回到原故事展开举报面板。' }}
+    </p>
+
     <form class="auth-form" novalidate @submit.prevent="handleSubmit">
       <div class="form-field">
         <label for="register-email">邮箱</label>
@@ -149,7 +151,7 @@ async function handleSubmit(): Promise<void> {
 
     <template #footer>
       已经有账号？
-      <RouterLink :to="{ name: 'login', query: route.query }">去登录</RouterLink>
+      <RouterLink :to="{ name: 'login', query: authQuery }">去登录</RouterLink>
     </template>
   </AuthPageShell>
 </template>

@@ -9,6 +9,7 @@ export const INVITATION_STATES = [
   'DECLINED',
   'CANCELLED',
   'EXPIRED',
+  'CANCELLED_BY_RESTRICTION',
 ] as const;
 
 export class InvitationStoryDto {
@@ -42,7 +43,10 @@ export class InvitationDto {
   @ApiProperty({ enum: INVITATION_DIRECTIONS, description: '收到的或发出的邀请' })
   direction!: (typeof INVITATION_DIRECTIONS)[number];
 
-  @ApiProperty({ enum: INVITATION_STATES, description: '邀请状态' })
+  @ApiProperty({
+    enum: INVITATION_STATES,
+    description: '邀请状态；CANCELLED_BY_RESTRICTION 仅表示中性失效，不暴露限制或治理原因',
+  })
   state!: (typeof INVITATION_STATES)[number];
 
   @ApiProperty({ enum: INVITATION_SOURCES, description: '邀请来源：故事 / 续程（含信友）/ 相遇' })
@@ -55,7 +59,8 @@ export class InvitationDto {
   topic!: string;
 
   @ApiProperty({
-    description: '是否附带托管首封明信片；接受前绝不返回正文或摘要',
+    description:
+      '是否附带托管首封明信片；仅发起方本人（OUTGOING）可见真实值，受邀方（INCOMING）恒为 false，接受前绝不返回正文或摘要',
   })
   hasEscrowedLetter!: boolean;
 

@@ -12,6 +12,9 @@ import { PostcardRepository } from './repositories/postcard.repository';
 
 export type DiaryPostcardStatus = 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
 
+/** 旅程事实的状态口径；DELIVERED_SUPPRESSED 随 roles-p0/06 入库后天然兼容。 */
+export type PassageFactStatus = 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED' | 'DELIVERED_SUPPRESSED';
+
 export interface DiaryCityRecord {
   id: string;
   name: string;
@@ -138,7 +141,7 @@ export class PostcardReader {
    * 四态判定属于旅程呈现规则，放在 JourneyModule 的 domain 里。
    */
   async listPassageDeliveryFacts(passageIds: string[]): Promise<
-    Array<{ passageId: string; senderId: string; status: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED' }>
+    Array<{ passageId: string; senderId: string; status: PassageFactStatus }>
   > {
     const rows = await this.postcards.listDeliveryFactsByPassages(passageIds);
     return rows.flatMap((row) =>
@@ -153,10 +156,25 @@ export class PostcardReader {
       senderId: string;
       sentAt: Date;
       deliveredAt: Date | null;
-      status: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+      status: PassageFactStatus;
     }>
   > {
     return this.postcards.listTimelineFactsByPassage(passageId);
+  }
+
+  /** PASS3-04B 本程往来只读事实：查询不选 body，可见性过滤由 JourneyModule 的 domain 决定。 */
+  async listPassageExchanges(passageId: string): Promise<
+    Array<{
+      id: string;
+      senderId: string;
+      receiverId: string;
+      status: PassageFactStatus;
+      sentAt: Date;
+      deliveredAt: Date | null;
+      replyToPostcardId: string | null;
+    }>
+  > {
+    return this.postcards.listExchangeFactsByPassage(passageId);
   }
 
   async listDiaryCandidates(

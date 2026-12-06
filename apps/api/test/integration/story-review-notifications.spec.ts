@@ -6,9 +6,9 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
   ensureCitiesSeeded,
-  promoteToRole,
   registerPayload,
   resetDatabase,
+  seedAdminSession,
   sessionCookiePair,
   startTestApp,
 } from './helpers';
@@ -87,6 +87,12 @@ describe('NOTICE · 审核结论通知（真实 PostgreSQL）', () => {
     };
   }
 
+  /** 审核员是独立 admins 账号（无 C 端身份），只持有 admin_token。 */
+  async function makeModerator(): Promise<Account> {
+    const { admin, cookie } = await seedAdminSession(app, { role: 'CONTENT_MODERATOR' });
+    return { id: admin.id, nickname: admin.displayName, cookie };
+  }
+
   async function city(): Promise<CityBody> {
     const response = await server().get('/api/v1/cities').expect(200);
     const first = (response.body as CityBody[])[0];
@@ -149,11 +155,10 @@ describe('NOTICE · 审核结论通知（真实 PostgreSQL）', () => {
 
   it('APPROVE 后作者立即收到一条通知，审核员与第三人没有', async () => {
     const author = await register('故事作者');
-    const moderator = await register('审核员');
+    const moderator = await makeModerator();
     const other = await register('路人');
     const cityBody = await city();
     await setCity(author, cityBody.id);
-    await promoteToRole(app, moderator.id, 'MODERATOR');
 
     const storyId = await createPendingStory(author, cityBody.id);
     await decideStory(moderator, storyId, 'APPROVE');
@@ -170,16 +175,20 @@ describe('NOTICE · 审核结论通知（真实 PostgreSQL）', () => {
     const action = await reviewAction(storyId);
     expect(list.items[0]?.createdAt).toBe(action.createdAt.toISOString());
 
-    expect((await listNotifications(moderator)).items).toHaveLength(0);
+    // 审核员没有 C 端账号，通知接口只认 user_token，admin_token 一律 401
+    const moderatorDenied = await server()
+      .get('/api/v1/notifications')
+      .set('Cookie', moderator.cookie)
+      .expect(401);
+    expect((moderatorDenied.body as ApiErrorBody).code).toBe('AUTH_REQUIRED');
     expect((await listNotifications(other)).items).toHaveLength(0);
   });
 
   it('REJECT 也通知，且不泄露标题、正文、原因或审核员', async () => {
     const author = await register('被驳回作者');
-    const moderator = await register('审核员');
+    const moderator = await makeModerator();
     const cityBody = await city();
     await setCity(author, cityBody.id);
-    await promoteToRole(app, moderator.id, 'MODERATOR');
 
     const storyId = await createPendingStory(author, cityBody.id);
     await decideStory(moderator, storyId, 'REJECT');
@@ -199,11 +208,10 @@ describe('NOTICE · 审核结论通知（真实 PostgreSQL）', () => {
 
   it('举报触发的 REMOVE 同样生成审核结论通知', async () => {
     const author = await register('被举报作者');
-    const moderator = await register('审核员');
+    const moderator = await makeModerator();
     const reporter = await register('举报人');
     const cityBody = await city();
     await setCity(author, cityBody.id);
-    await promoteToRole(app, moderator.id, 'MODERATOR');
 
     const storyId = await createPendingStory(author, cityBody.id);
     await decideStory(moderator, storyId, 'APPROVE');
@@ -243,10 +251,9 @@ describe('NOTICE · 审核结论通知（真实 PostgreSQL）', () => {
 
   it('通知丢失后可在 7 天内由同步补齐，重复同步不重复', async () => {
     const author = await register('补发作者');
-    const moderator = await register('审核员');
+    const moderator = await makeModerator();
     const cityBody = await city();
     await setCity(author, cityBody.id);
-    await promoteToRole(app, moderator.id, 'MODERATOR');
 
     const storyId = await createPendingStory(author, cityBody.id);
     await decideStory(moderator, storyId, 'APPROVE');
@@ -260,10 +267,9 @@ describe('NOTICE · 审核结论通知（真实 PostgreSQL）', () => {
 
   it('超过 7 天的审核动作不再补发', async () => {
     const author = await register('过期作者');
-    const moderator = await register('审核员');
+    const moderator = await makeModerator();
     const cityBody = await city();
     await setCity(author, cityBody.id);
-    await promoteToRole(app, moderator.id, 'MODERATOR');
 
     const storyId = await createPendingStory(author, cityBody.id);
     await decideStory(moderator, storyId, 'APPROVE');
@@ -278,11 +284,10 @@ describe('NOTICE · 审核结论通知（真实 PostgreSQL）', () => {
 
   it('他人不能读取或标记作者的通知', async () => {
     const author = await register('通知作者');
-    const moderator = await register('审核员');
+    const moderator = await makeModerator();
     const other = await register('其他人');
     const cityBody = await city();
     await setCity(author, cityBody.id);
-    await promoteToRole(app, moderator.id, 'MODERATOR');
 
     const storyId = await createPendingStory(author, cityBody.id);
     await decideStory(moderator, storyId, 'APPROVE');
@@ -304,10 +309,9 @@ describe('NOTICE · 审核结论通知（真实 PostgreSQL）', () => {
 
   it('通知写入失败不影响审核结果', async () => {
     const author = await register('失败隔离作者');
-    const moderator = await register('审核员');
+    const moderator = await makeModerator();
     const cityBody = await city();
     await setCity(author, cityBody.id);
-    await promoteToRole(app, moderator.id, 'MODERATOR');
 
     const storyId = await createPendingStory(author, cityBody.id);
     await prisma.$executeRawUnsafe(

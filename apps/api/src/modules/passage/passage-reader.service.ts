@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PassageKind, PassageProgressStatus } from '@prisma/client';
+import { BlockPolicy } from '../safety/block-policy.service';
 import { selectLatestEndedPassage } from './domain/passage-continuation';
 import { canSendPassage } from './domain/passage-policy';
 import { PassageInvitationRepository } from './repositories/passage-invitation.repository';
@@ -13,6 +14,8 @@ export interface PassageJourneyFact {
   completedAt: Date | null;
   endedAt: Date | null;
   participantIds: string[];
+  /** 当前查看者能否在这段共途继续通信；封锁与双方意愿已收敛在内，不暴露原因。 */
+  canSend: boolean;
 }
 
 export interface PassageStateEventRow {
@@ -83,6 +86,7 @@ export class PassageReader {
   constructor(
     private readonly passages: PassageRepository,
     private readonly invitations: PassageInvitationRepository,
+    private readonly blocks: BlockPolicy,
   ) {}
 
   /** 相遇候选池只读：与 viewer 有未归档共途的对方 ID。 */
@@ -133,16 +137,34 @@ export class PassageReader {
     passageIds: string[],
     viewerId: string,
   ): Promise<PassageJourneyFact[]> {
-    const records = await this.passages.findForUserMany(passageIds, viewerId);
-    return records.map((record) => ({
-      id: record.id,
-      topic: record.topic,
-      kind: record.kind,
-      progressStatus: record.progressStatus,
-      completedAt: record.completedAt,
-      endedAt: record.endedAt,
-      participantIds: record.participants.map((participant) => participant.userId),
-    }));
+    const [records, blockedIds] = await Promise.all([
+      this.passages.findForUserMany(passageIds, viewerId),
+      this.blocks.listRelatedBlockedIds(viewerId),
+    ]);
+    return records.map((record) => {
+      const participants = record.participants.map((participant) => ({
+        userId: participant.userId,
+        consentState: participant.consentState,
+      }));
+      const counterpart = participants.find((participant) => participant.userId !== viewerId);
+      return {
+        id: record.id,
+        topic: record.topic,
+        kind: record.kind,
+        progressStatus: record.progressStatus,
+        completedAt: record.completedAt,
+        endedAt: record.endedAt,
+        participantIds: participants.map((participant) => participant.userId),
+        canSend:
+          counterpart !== undefined &&
+          !blockedIds.has(counterpart.userId) &&
+          canSendPassage({
+            viewerId,
+            progressStatus: record.progressStatus,
+            participants,
+          }),
+      };
+    });
   }
 
   /**
