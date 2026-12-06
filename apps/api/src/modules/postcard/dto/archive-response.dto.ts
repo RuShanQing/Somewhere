@@ -10,11 +10,11 @@ export class ArchiveItemDto {
   direction!: ArchiveDirection;
 
   @ApiProperty({
-    description: '档案只收已送达的信件',
-    enum: ['DELIVERED'],
+    description: '档案收录已送达信件；RESTRICTED 为原已送达后被安全处置的受限占位',
+    enum: ['DELIVERED', 'RESTRICTED'],
     example: 'DELIVERED',
   })
-  status!: 'DELIVERED';
+  status!: 'DELIVERED' | 'RESTRICTED';
 
   @ApiProperty({ type: () => PostcardParticipantDto, description: '对方：收到为寄件人，寄出为收件人' })
   counterpart!: PostcardParticipantDto;

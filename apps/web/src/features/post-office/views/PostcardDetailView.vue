@@ -54,6 +54,12 @@ const statusLabel = computed(() =>
 );
 const isDelivered = computed(() => detail.value?.status === 'DELIVERED');
 const isInTransit = computed(() => detail.value?.status === 'IN_TRANSIT');
+/** 受限占位若曾真实送达，时间行仍展示「抵达」，不泄露处置细节。 */
+const hasArrived = computed(
+  () =>
+    isDelivered.value ||
+    (detail.value?.status === 'RESTRICTED' && detail.value.deliveredAt !== null),
+);
 const viewerId = computed(() => auth.user?.id ?? '');
 const viewerRole = computed<'sender' | 'receiver' | 'guest'>(() => {
   if (!detail.value || !viewerId.value) {
@@ -301,8 +307,8 @@ onMounted(() => {
 
         <p v-if="readableBody" class="letter-body">{{ readableBody }}</p>
         <div v-else class="empty-state">
-          <p class="empty-title">这封信目前只显示受限提示。</p>
-          <p class="empty-description">安全处置中的内容不会返回正文或举报细节。</p>
+          <p class="empty-title">该记录因安全规范限制不可查看</p>
+          <p class="empty-description">正文与相关处置细节均不会展示。</p>
         </div>
 
         <p v-if="readableBody" class="letter-sign">
@@ -317,8 +323,8 @@ onMounted(() => {
           <dd>{{ formatDateTime(detail.sentAt) }}</dd>
         </div>
         <div>
-          <dt>{{ isDelivered ? '抵达' : '预计抵达' }}</dt>
-          <dd>{{ formatDateTime(isDelivered ? detail.deliveredAt : detail.deliverAt) }}</dd>
+          <dt>{{ hasArrived ? '抵达' : '预计抵达' }}</dt>
+          <dd>{{ formatDateTime(hasArrived ? detail.deliveredAt : detail.deliverAt) }}</dd>
         </div>
       </dl>
 

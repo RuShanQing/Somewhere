@@ -24,6 +24,39 @@ export class BlockRepository {
     });
   }
 
+  /** U-05：在调用方事务内批量复检给定用户对之间的双向封锁（投递行锁内使用）。 */
+  async findBlockedPairsInTx(
+    tx: Prisma.TransactionClient,
+    pairs: ReadonlyArray<readonly [string, string]>,
+  ): Promise<BlockEdge[]> {
+    const unique = new Map<string, readonly [string, string]>();
+    for (const pair of pairs) {
+      const [firstUserId, secondUserId] = pair;
+      if (firstUserId === secondUserId) {
+        continue;
+      }
+      const key =
+        firstUserId < secondUserId
+          ? `${firstUserId}:${secondUserId}`
+          : `${secondUserId}:${firstUserId}`;
+      if (!unique.has(key)) {
+        unique.set(key, pair);
+      }
+    }
+    if (unique.size === 0) {
+      return [];
+    }
+    return tx.userBlock.findMany({
+      where: {
+        OR: [...unique.values()].flatMap(([firstUserId, secondUserId]) => [
+          { blockerId: firstUserId, blockedId: secondUserId },
+          { blockerId: secondUserId, blockedId: firstUserId },
+        ]),
+      },
+      select: { blockerId: true, blockedId: true },
+    });
+  }
+
   /**
    * 封锁幂等：重复调用返回已有记录，不重复写审计或时间。
    * afterCreateInTx 在同一事务内执行跨模块联动（如取消发起方待回应邀请）；

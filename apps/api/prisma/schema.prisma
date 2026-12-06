@@ -42,6 +42,7 @@ enum PostcardStatus {
   IN_TRANSIT
   DELIVERED
   RESTRICTED
+  DELIVERED_SUPPRESSED
 }
 
 /// 后台管理员细分角色（admins 池专属，与前台 users 物理隔离，ADR 0015）。
@@ -480,6 +481,8 @@ model Postcard {
   // 档案：收到按 deliveredAt、寄出按 sentAt 的 keyset 分页
   @@index([receiverId, status, deliveredAt(sort: Desc), id(sort: Desc)])
   @@index([senderId, status, sentAt(sort: Desc), id(sort: Desc)])
+  @@index([receiverId, deliveredAt(sort: Desc), id(sort: Desc)])
+  @@index([senderId, sentAt(sort: Desc), id(sort: Desc)])
   @@map("postcards")
 }
 

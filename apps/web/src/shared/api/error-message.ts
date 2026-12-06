@@ -55,6 +55,8 @@ export function toFriendlyAuthMessage(error: unknown): string {
         return '当前页面来源不被允许，请从 Somewhere 页面重试。';
       case 'CONTACT_BLOCKED':
         return '当前无法与这位用户联系。若你曾封锁对方，可在设置中解除。';
+      case 'RECIPIENT_UNAVAILABLE':
+        return '当前暂时无法向这位收件人寄出明信片。';
       case 'DRAFT_ESCROWED':
         return '草稿托管锁定中，不可改、删或寄出。';
       case 'ACCOUNT_RESTRICTED':

@@ -28,7 +28,7 @@ interface CityBody {
 interface ArchiveItem {
   id: string;
   direction: 'received' | 'sent';
-  status: 'DELIVERED';
+  status: 'DELIVERED' | 'RESTRICTED';
   counterpart: {
     id: string;
     nickname: string;
@@ -50,7 +50,7 @@ interface ArchivePage {
 interface PostcardSeed {
   senderId: string;
   receiverId: string;
-  status?: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+  status?: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED' | 'DELIVERED_SUPPRESSED';
   sentAt: Date;
   deliverAt: Date;
   deliveredAt?: Date | null;
@@ -370,7 +370,7 @@ describe('POSTCARD ARCHIVE · 通信档案（真实 PostgreSQL）', () => {
     expect((mismatch.body as { details?: string[] }).details).toContain('cursor:invalid');
   });
 
-  it('受限信件不进入档案，但双方仍能打开详情且正文为空', async () => {
+  it('U-06 原已送达的受限信纳入档案占位，双方详情正文为空', async () => {
     const alice = await register('受限收件人');
     const bob = await register('受限寄件人');
     const carol = await register('第三人');
@@ -384,8 +384,15 @@ describe('POSTCARD ARCHIVE · 通信档案（真实 PostgreSQL）', () => {
       deliveredAt: new Date('2026-11-05T09:00:00.000Z'),
     });
 
-    const page = await archive(alice, { from: NOV_FROM, to: NOV_TO });
-    expect(page.items).toHaveLength(0);
+    const received = await archive(alice, { from: NOV_FROM, to: NOV_TO });
+    expect(received.items.map((item) => item.id)).toEqual([restricted.id]);
+    expect(received.items[0]?.status).toBe('RESTRICTED');
+    expect(received.items[0]?.deliveredAt).toBe('2026-11-05T09:00:00.000Z');
+    expect(JSON.stringify(received)).not.toMatch(/"body"/);
+
+    const sent = await archive(bob, { direction: 'sent', from: NOV_FROM, to: NOV_TO });
+    expect(sent.items.map((item) => item.id)).toEqual([restricted.id]);
+    expect(sent.items[0]?.status).toBe('RESTRICTED');
 
     for (const account of [alice, bob]) {
       const detail = await server()
@@ -404,6 +411,71 @@ describe('POSTCARD ARCHIVE · 通信档案（真实 PostgreSQL）', () => {
 
     const carolPage = await archive(carol, { from: NOV_FROM, to: NOV_TO });
     expect(carolPage.items).toHaveLength(0);
+  });
+
+  it('U-06 严格排除在途、抑止完结态与未曾送达的受限信（收到与寄出双向）', async () => {
+    const alice = await register('排除收件人');
+    const bob = await register('排除寄件人');
+
+    const delivered = await seedPostcard({
+      senderId: bob.id,
+      receiverId: alice.id,
+      sentAt: new Date('2026-11-02T08:00:00.000Z'),
+      deliverAt: new Date('2026-11-04T08:00:00.000Z'),
+    });
+    const inTransit = await seedPostcard({
+      senderId: bob.id,
+      receiverId: alice.id,
+      status: 'IN_TRANSIT',
+      sentAt: new Date('2026-11-06T08:00:00.000Z'),
+      deliverAt: new Date('2027-01-01T08:00:00.000Z'),
+    });
+    const suppressed = await seedPostcard({
+      senderId: bob.id,
+      receiverId: alice.id,
+      status: 'DELIVERED_SUPPRESSED',
+      sentAt: new Date('2026-11-06T09:00:00.000Z'),
+      deliverAt: new Date('2026-11-08T09:00:00.000Z'),
+    });
+    const neverDeliveredRestricted = await seedPostcard({
+      senderId: bob.id,
+      receiverId: alice.id,
+      status: 'RESTRICTED',
+      sentAt: new Date('2026-11-06T10:00:00.000Z'),
+      deliverAt: new Date('2026-11-08T10:00:00.000Z'),
+      deliveredAt: null,
+    });
+    const excludedIds = [inTransit.id, suppressed.id, neverDeliveredRestricted.id];
+
+    const received = await archive(alice, { from: NOV_FROM, to: NOV_TO });
+    expect(received.items.map((item) => item.id)).toEqual([delivered.id]);
+
+    const sent = await archive(bob, { direction: 'sent', from: NOV_FROM, to: NOV_TO });
+    expect(sent.items.map((item) => item.id)).toEqual([delivered.id]);
+    for (const page of [received, sent]) {
+      for (const item of page.items) {
+        expect(excludedIds).not.toContain(item.id);
+      }
+    }
+
+    // 抑止信对收件人详情统一 404，寄件人看到中性已送达投影。
+    await server()
+      .get(`/api/v1/postcards/${suppressed.id}`)
+      .set('Cookie', alice.cookie)
+      .expect(404);
+    const senderView = await server()
+      .get(`/api/v1/postcards/${suppressed.id}`)
+      .set('Cookie', bob.cookie)
+      .expect(200);
+    const senderBody = senderView.body as { status: string; deliveredAt: string | null };
+    expect(senderBody.status).toBe('DELIVERED');
+    expect(senderBody.deliveredAt).toBe('2026-11-08T09:00:00.000Z');
+
+    // 未曾送达的受限信对收件人也是 404。
+    await server()
+      .get(`/api/v1/postcards/${neverDeliveredRestricted.id}`)
+      .set('Cookie', alice.cookie)
+      .expect(404);
   });
 
   it('索引存在，且 600 封信的首页查询保持稳定', async () => {
@@ -433,6 +505,8 @@ describe('POSTCARD ARCHIVE · 通信档案（真实 PostgreSQL）', () => {
     const names = indexes.map((row) => row.indexname);
     expect(names).toContain('postcards_receiver_id_status_delivered_at_id_idx');
     expect(names).toContain('postcards_sender_id_status_sent_at_id_idx');
+    expect(names).toContain('postcards_receiver_id_delivered_at_id_idx');
+    expect(names).toContain('postcards_sender_id_sent_at_id_idx');
 
     const started = performance.now();
     const page = await archive(alice, { from: NOV_FROM, to: NOV_TO });
@@ -442,12 +516,14 @@ describe('POSTCARD ARCHIVE · 通信档案（真实 PostgreSQL）', () => {
     expect(page.nextCursor).toBeTruthy();
     expect(elapsed).toBeLessThan(1500);
 
+    // 批量插入后先刷新统计信息，避免规划器在缺省估计下误选旧索引。
+    await prisma.$executeRawUnsafe('ANALYZE postcards');
     const plan = await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe('SET LOCAL enable_seqscan = off');
       return tx.$queryRawUnsafe<Array<{ 'QUERY PLAN': unknown }>>(
         `EXPLAIN (FORMAT JSON)
          SELECT id FROM postcards
-         WHERE receiver_id = $1::uuid AND status = 'DELIVERED'
+         WHERE receiver_id = $1::uuid AND status IN ('DELIVERED', 'RESTRICTED')
            AND delivered_at >= $2 AND delivered_at < $3
          ORDER BY delivered_at DESC, id DESC
          LIMIT 21`,
@@ -456,8 +532,8 @@ describe('POSTCARD ARCHIVE · 通信档案（真实 PostgreSQL）', () => {
         new Date(NOV_TO),
       );
     });
-    expect(JSON.stringify(plan)).toContain(
-      'postcards_receiver_id_status_delivered_at_id_idx',
-    );
+    const planJson = JSON.stringify(plan);
+    expect(planJson).toContain('postcards_receiver_id_delivered_at_id_idx');
+    expect(planJson).not.toContain('"Node Type":"Sort"');
   });
 });

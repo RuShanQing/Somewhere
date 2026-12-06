@@ -264,15 +264,15 @@ describe('PASSAGE-POSTCARD · 共途通信许可接入邮局（真实 PostgreSQL
     expect(stored.passageId).toBe(passageId);
   });
 
-  it('AC-05 共途许可不能绕过接信状态', async () => {
+  it('AC-05/U-04 共途许可不能绕过接信状态，RESTING 返回中性不可达', async () => {
     const { a, passageId } = await pairWithCities({ bReception: 'RESTING' });
     const draft = await createDraft(a, { body: '对方正在休息。', passageId });
 
     const response = await server()
       .post(`/api/v1/postcards/drafts/${draft.id}/send`)
       .set('Cookie', a.cookie)
-      .expect(422);
-    expect((response.body as ApiErrorBody).code).toBe('VALIDATION_ERROR');
+      .expect(409);
+    expect((response.body as ApiErrorBody).code).toBe('RECIPIENT_UNAVAILABLE');
     expect(await prisma.postcard.count()).toBe(0);
   });
 

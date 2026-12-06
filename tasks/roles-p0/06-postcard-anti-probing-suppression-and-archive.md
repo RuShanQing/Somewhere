@@ -4,7 +4,7 @@
 
 **Blocked by:** 03: 前台用户脱敏治理与能力限制单管控
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] 规范依据：`docs/roles_dev_spec.md`（`U-04`、`U-05`、`U-06`、`U-14`）
 - [ ] 数据模型与迁移：为 `PostcardStatus` 枚举新增 `DELIVERED_SUPPRESSED`；确认游标索引兼容；`pnpm verify:migrations` 重放通过

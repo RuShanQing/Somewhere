@@ -168,27 +168,67 @@ describe('旅程时间轴装配与分页', () => {
     expect(sender[0]?.relatedResource).toEqual({ type: 'POSTCARD', id: 'peer-transit' });
   });
 
-  it('PASS3-04B 抑止信件对双方都不产生任何事件', () => {
+  it('U-05 抑止信对收件人不产生任何事件；寄件人得到中性 SENT + DELIVERED', () => {
     const postcards = [
       {
         id: 'suppressed-1',
         senderId: PEER,
         sentAt: new Date('2026-10-02T00:00:00.000Z'),
-        deliveredAt: new Date('2026-10-03T00:00:00.000Z'),
+        deliverAt: new Date('2026-10-04T00:00:00.000Z'),
+        deliveredAt: null,
         status: 'DELIVERED_SUPPRESSED' as const,
       },
     ];
-    for (const viewerId of [VIEWER, PEER]) {
-      const events = buildTimeline({
-        passageId: PASSAGE,
-        viewerId,
-        createdAt: new Date('2026-10-01T00:00:00.000Z'),
-        previousPassage: null,
-        stateEvents: [],
-        postcards,
-      });
-      expect(events).toEqual([]);
-    }
+    const recipient = buildTimeline({
+      passageId: PASSAGE,
+      viewerId: VIEWER,
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      previousPassage: null,
+      stateEvents: [],
+      postcards,
+    });
+    expect(recipient).toEqual([]);
+
+    const sender = buildTimeline({
+      passageId: PASSAGE,
+      viewerId: PEER,
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      previousPassage: null,
+      stateEvents: [],
+      postcards,
+    });
+    expect(sender.map((event) => event.kind)).toEqual(['SENT', 'DELIVERED']);
+    expect(sender[0]?.occurredAt).toBe('2026-10-02T00:00:00.000Z');
+    expect(sender[1]?.occurredAt).toBe('2026-10-04T00:00:00.000Z');
+    expect(sender[1]?.relatedResource).toEqual({ type: 'POSTCARD', id: 'suppressed-1' });
+    expect(JSON.stringify(sender)).not.toContain('SUPPRESSED');
+  });
+
+  it('U-05 抑止信缺 deliverAt 时 DELIVERED 节点回退 sentAt', () => {
+    const events = buildTimeline({
+      passageId: PASSAGE,
+      viewerId: VIEWER,
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      previousPassage: null,
+      stateEvents: [],
+      postcards: [
+        {
+          id: 'suppressed-2',
+          senderId: VIEWER,
+          sentAt: new Date('2026-10-02T00:00:00.000Z'),
+          deliveredAt: null,
+          status: 'DELIVERED_SUPPRESSED' as const,
+        },
+      ],
+    });
+    // 回退 sentAt 时两节点同一时刻，按既有 ID 稳定排序；只断言节点齐全与时间锚点。
+    expect(events.map((event) => event.kind).sort()).toEqual(['DELIVERED', 'SENT']);
+    expect(events.find((event) => event.kind === 'DELIVERED')?.occurredAt).toBe(
+      '2026-10-02T00:00:00.000Z',
+    );
+    expect(events.find((event) => event.kind === 'SENT')?.occurredAt).toBe(
+      '2026-10-02T00:00:00.000Z',
+    );
   });
 
   it('PASS3-04B 对方已送达信件对收件人生成带入口的 SENT 与 DELIVERED', () => {

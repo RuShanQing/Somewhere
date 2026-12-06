@@ -1,4 +1,8 @@
-export type PostcardStatusValue = 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+export type PostcardStatusValue =
+  | 'IN_TRANSIT'
+  | 'DELIVERED'
+  | 'RESTRICTED'
+  | 'DELIVERED_SUPPRESSED';
 export type PostcardRole = 'SENDER' | 'RECEIVER' | 'OTHER';
 
 export interface PostcardAccessSnapshot {
@@ -19,8 +23,9 @@ export function postcardRoleFor(viewerId: string, postcard: PostcardAccessSnapsh
 }
 
 /**
- * 寄件人始终可以查看自己写下的内容；收件人必须在服务端时间到达后，
- * 且状态已经是 DELIVERED。RESTRICTED 的正文对双方都不返回。
+ * 寄件人始终可以查看自己写下的内容（含抑止完结态）；收件人必须在服务端时间到达后，
+ * 且状态已经是 DELIVERED。RESTRICTED 的正文对双方都不返回；
+ * DELIVERED_SUPPRESSED 对收件人永不投递。
  */
 export function canReadPostcardBody(
   viewerId: string,

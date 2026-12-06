@@ -78,13 +78,21 @@ const destinationName = computed(() => props.destinationCity || HIDDEN_CITY);
 const timeFormatter = computed(() => (isFull.value ? formatRouteDateTime : formatRouteTime));
 
 const sentLabel = computed(() => timeFormatter.value(props.sentAt));
-const arrivalLabel = computed(() =>
-  props.status === 'DELIVERED'
-    ? timeFormatter.value(props.deliveredAt ?? props.deliverAt)
-    : timeFormatter.value(props.deliverAt),
+/** 受限但曾真实送达：时间行展示「抵达」，印章改为「内容受限」，避免时间与印章矛盾。 */
+const restrictedArrived = computed(
+  () => props.status === 'RESTRICTED' && Boolean(props.deliveredAt),
 );
-const arrivalPrefix = computed(() => {
+const arrivalLabel = computed(() => {
   if (props.status === 'DELIVERED') {
+    return timeFormatter.value(props.deliveredAt ?? props.deliverAt);
+  }
+  if (restrictedArrived.value) {
+    return timeFormatter.value(props.deliveredAt);
+  }
+  return timeFormatter.value(props.deliverAt);
+});
+const arrivalPrefix = computed(() => {
+  if (props.status === 'DELIVERED' || restrictedArrived.value) {
     return '抵达';
   }
   if (props.status === 'RESTRICTED') {
@@ -125,7 +133,9 @@ const arrivalPrefix = computed(() => {
         <span class="route-arrival-art"></span>
       </span>
 
-      <span v-if="status === 'RESTRICTED'" class="route-hold">暂停投递</span>
+      <span v-if="status === 'RESTRICTED'" class="route-hold">
+        {{ restrictedArrived ? '内容受限' : '暂停投递' }}
+      </span>
     </div>
 
     <div v-if="showStatus" class="route-foot">

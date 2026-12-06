@@ -19,8 +19,9 @@ export interface DeliverySummary {
  * 本人方向优先级：DELIVERED > IN_TRANSIT > UNAVAILABLE > NONE。
  * 对方方向绝不显示 IN_TRANSIT（DELIVERED > UNAVAILABLE > NONE）：
  * 收件人不能借邮戳窥探对方已寄未送达的信（含托管首信）。
- * 抑止（DELIVERED_SUPPRESSED）整条剔除；安全受限单列为 UNAVAILABLE。
- * 抵达计数只数客观 DELIVERED，仅供展示，不驱动任何状态迁移。
+ * 抑止（DELIVERED_SUPPRESSED）对收件人整条剔除；对寄件人投影为中性 DELIVERED，
+ * 使邮戳由在途转入已寄出完结态而不是倒退回 NONE。安全受限单列为 UNAVAILABLE。
+ * 抵达计数与双边判定只数客观 DELIVERED，抑止信绝不推进或伪造双边送达。
  */
 export function summarizeDelivery(
   rows: DeliveryFactRow[],
@@ -44,13 +45,18 @@ export function summarizeDelivery(
   const deliveredCount = (senderId: string): number =>
     visible.filter((row) => row.senderId === senderId && row.status === 'DELIVERED').length;
 
-  const selfState = stateFor(selfId, true);
+  const selfSuppressed = rows.some(
+    (row) => row.senderId === selfId && row.status === 'DELIVERED_SUPPRESSED',
+  );
+  const selfState = selfSuppressed ? 'DELIVERED' : stateFor(selfId, true);
   const counterpartState = stateFor(counterpartId, false);
+  const selfDeliveredCount = deliveredCount(selfId);
+  const counterpartDeliveredCount = deliveredCount(counterpartId);
   return {
     selfState,
     counterpartState,
-    bilateralDelivered: selfState === 'DELIVERED' && counterpartState === 'DELIVERED',
-    selfDeliveredCount: deliveredCount(selfId),
-    counterpartDeliveredCount: deliveredCount(counterpartId),
+    bilateralDelivered: selfDeliveredCount > 0 && counterpartDeliveredCount > 0,
+    selfDeliveredCount,
+    counterpartDeliveredCount,
   };
 }

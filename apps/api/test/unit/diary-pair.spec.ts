@@ -102,6 +102,12 @@ describe('MEMORY-02 · 双城日记配对规则', () => {
     expect(diaryPairBlockReason(pair({ leftStatus: 'RESTRICTED' }))).toBe('LEFT_NOT_DELIVERED');
     expect(diaryPairBlockReason(pair({ rightStatus: 'IN_TRANSIT' }))).toBe('RIGHT_NOT_DELIVERED');
     expect(diaryPairBlockReason(pair({ rightStatus: 'RESTRICTED' }))).toBe('RIGHT_NOT_DELIVERED');
+    expect(diaryPairBlockReason(pair({ leftStatus: 'DELIVERED_SUPPRESSED' }))).toBe(
+      'LEFT_NOT_DELIVERED',
+    );
+    expect(diaryPairBlockReason(pair({ rightStatus: 'DELIVERED_SUPPRESSED' }))).toBe(
+      'RIGHT_NOT_DELIVERED',
+    );
     expect(
       diaryPairBlockReason(
         pair({
@@ -192,6 +198,34 @@ describe('PASS3-02 · pairCrossingPostcards 错身保底纯函数', () => {
     const sameMsResult = pairCrossingPostcards([sameMsA, sameMsB]);
     expect(sameMsResult).toHaveLength(1);
     expect(sameMsResult[0]).toEqual({ passageId: 'passage-1', left: sameMsB, right: sameMsA });
+  });
+
+  it('U-14 抑止完结态信件绝不参与错身配对', () => {
+    const a1 = crossingCandidate({
+      id: '00000000-0000-4000-8000-000000000001',
+      sentAt: new Date('2026-12-01T08:00:00.000Z'),
+    });
+    const bSuppressed = crossingCandidate({
+      id: '00000000-0000-4000-8000-000000000002',
+      senderId: 'user-b',
+      receiverId: 'user-a',
+      status: 'DELIVERED_SUPPRESSED',
+      sentAt: new Date('2026-12-01T09:00:00.000Z'),
+    });
+    expect(pairCrossingPostcards([a1, bSuppressed])).toEqual([]);
+
+    const aSuppressed = crossingCandidate({
+      id: '00000000-0000-4000-8000-000000000003',
+      status: 'DELIVERED_SUPPRESSED',
+      sentAt: new Date('2026-12-01T07:00:00.000Z'),
+    });
+    const b1 = crossingCandidate({
+      id: '00000000-0000-4000-8000-000000000004',
+      senderId: 'user-b',
+      receiverId: 'user-a',
+      sentAt: new Date('2026-12-01T09:00:00.000Z'),
+    });
+    expect(pairCrossingPostcards([aSuppressed, b1])).toEqual([]);
   });
 
   it('单边连寄多封不自配对；多封来往各自成对且不跨页错配', () => {

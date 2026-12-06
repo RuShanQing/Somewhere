@@ -11,6 +11,7 @@ import EnvelopeCard from '../../../shared/ui/EnvelopeCard.vue';
 const props = defineProps<{ item: PostcardArchiveItem }>();
 
 const isReceived = computed(() => props.item.direction === 'received');
+const isRestricted = computed(() => props.item.status === 'RESTRICTED');
 
 const title = computed(() =>
   isReceived.value
@@ -42,13 +43,14 @@ const meta = computed(() => {
   <EnvelopeCard
     class="archive-card"
     :to="{ name: 'postcard-detail', params: { id: item.id } }"
-    status="DELIVERED"
+    :status="item.status"
     :title="title"
     :address="address"
     :meta="meta"
-    :stamp="{ variant: isReceived ? 'airmail' : 'standard' }"
-    :postmark="{ city: item.destinationCity.name, at: item.deliveredAt }"
-    action-label="打开"
+    :note="isRestricted ? '该记录因安全规范限制不可查看' : ''"
+    :stamp="isRestricted ? null : { variant: isReceived ? 'airmail' : 'standard' }"
+    :postmark="isRestricted ? null : { city: item.destinationCity.name, at: item.deliveredAt }"
+    :action-label="isRestricted ? '查看说明' : '打开'"
     :data-direction="item.direction"
   />
 </template>

@@ -28,7 +28,7 @@ describe('双邮戳呈现规则', () => {
     expect(summary.selfDeliveredCount).toBe(0);
   });
 
-  it('PASS3-04B 抑止信件整条剔除：不产生状态也不计数', () => {
+  it('U-05 抑止信对收件人整条剔除；寄件人邮戳呈中性 DELIVERED，客观计数仍为 0', () => {
     const summary = summarizeDelivery(
       [
         { senderId: SELF, status: 'DELIVERED_SUPPRESSED' },
@@ -38,12 +38,42 @@ describe('双邮戳呈现规则', () => {
       PEER,
     );
     expect(summary).toEqual({
-      selfState: 'NONE',
+      selfState: 'DELIVERED',
       counterpartState: 'NONE',
       bilateralDelivered: false,
       selfDeliveredCount: 0,
       counterpartDeliveredCount: 0,
     });
+  });
+
+  it('U-05 寄件人只有抑止与在途时邮戳转入 DELIVERED，不倒退回 NONE', () => {
+    const summary = summarizeDelivery(
+      [
+        { senderId: SELF, status: 'IN_TRANSIT' },
+        { senderId: SELF, status: 'DELIVERED_SUPPRESSED' },
+      ],
+      SELF,
+      PEER,
+    );
+    expect(summary.selfState).toBe('DELIVERED');
+    expect(summary.selfDeliveredCount).toBe(0);
+    expect(summary.bilateralDelivered).toBe(false);
+  });
+
+  it('U-05 抑止的中性 DELIVERED 绝不伪造双边送达', () => {
+    const summary = summarizeDelivery(
+      [
+        { senderId: SELF, status: 'DELIVERED_SUPPRESSED' },
+        { senderId: PEER, status: 'DELIVERED' },
+      ],
+      SELF,
+      PEER,
+    );
+    expect(summary.selfState).toBe('DELIVERED');
+    expect(summary.counterpartState).toBe('DELIVERED');
+    expect(summary.bilateralDelivered).toBe(false);
+    expect(summary.selfDeliveredCount).toBe(0);
+    expect(summary.counterpartDeliveredCount).toBe(1);
   });
 
   it('PASS3-04B 客观抵达计数只数 DELIVERED，不数在途/受限/抑止', () => {

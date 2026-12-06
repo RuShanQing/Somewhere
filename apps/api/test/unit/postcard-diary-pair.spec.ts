@@ -68,6 +68,8 @@ describe('PASS3-02 · PostcardReader 对称日记配对校验', () => {
     expect(isValidDiaryPostcardPair({ ...left, status: 'RESTRICTED' }, right)).toBe(false);
     expect(isValidDiaryPostcardPair(left, { ...right, status: 'RESTRICTED' })).toBe(false);
     expect(isValidDiaryPostcardPair({ ...left, status: 'IN_TRANSIT' }, right)).toBe(false);
+    expect(isValidDiaryPostcardPair({ ...left, status: 'DELIVERED_SUPPRESSED' }, right)).toBe(false);
+    expect(isValidDiaryPostcardPair(left, { ...right, status: 'DELIVERED_SUPPRESSED' })).toBe(false);
     expect(isValidDiaryPostcardPair(left, { ...right, passageId: 'passage-2' })).toBe(false);
     expect(isValidDiaryPostcardPair(left, { ...right, receiverId: 'user-c' })).toBe(false);
     expect(isValidDiaryPostcardPair({ ...left, replyToPostcardId: 'earlier' }, right)).toBe(false);

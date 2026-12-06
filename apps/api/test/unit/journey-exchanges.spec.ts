@@ -54,13 +54,52 @@ describe('本程往来只读清单（PASS3-04B）', () => {
     expect(items.every((item) => item.postcardId !== null)).toBe(true);
   });
 
-  it('抑止信件对双方整条剔除', () => {
+  it('U-05 抑止信对收件人整条剔除；寄件人保留中性 DELIVERED 完结态', () => {
     const rows = [
-      row({ id: 'mine-suppressed', status: 'DELIVERED_SUPPRESSED' }),
-      row({ id: 'peer-suppressed', senderId: PEER, receiverId: VIEWER, status: 'DELIVERED_SUPPRESSED' }),
+      row({
+        id: 'mine-suppressed',
+        status: 'DELIVERED_SUPPRESSED',
+        deliveredAt: null,
+        deliverAt: new Date('2026-10-05T00:00:00.000Z'),
+      }),
     ];
-    expect(buildPassageExchanges(rows, VIEWER, true)).toEqual([]);
+    // 收件人视角：对方的抑止信整条隐匿，不输出占位行。
     expect(buildPassageExchanges(rows, PEER, true)).toEqual([]);
+
+    const senderView = buildPassageExchanges(rows, VIEWER, true);
+    expect(senderView).toHaveLength(1);
+    expect(senderView[0]).toMatchObject({
+      postcardId: 'mine-suppressed',
+      direction: 'SENT',
+      status: 'DELIVERED',
+      deliveredAt: '2026-10-05T00:00:00.000Z',
+      canOpen: true,
+      canReply: false,
+    });
+    expect(JSON.stringify(senderView)).not.toContain('SUPPRESSED');
+  });
+
+  it('U-05 抑止信缺 deliverAt 时 deliveredAt 依次回退 deliveredAt → deliverAt → sentAt', () => {
+    const withDelivered = buildPassageExchanges(
+      [
+        row({
+          id: 's1',
+          status: 'DELIVERED_SUPPRESSED',
+          deliveredAt: new Date('2026-10-06T00:00:00.000Z'),
+          deliverAt: new Date('2026-10-05T00:00:00.000Z'),
+        }),
+      ],
+      VIEWER,
+      true,
+    );
+    expect(withDelivered[0]?.deliveredAt).toBe('2026-10-06T00:00:00.000Z');
+
+    const withoutDeliverAt = buildPassageExchanges(
+      [row({ id: 's2', status: 'DELIVERED_SUPPRESSED', deliveredAt: null })],
+      VIEWER,
+      true,
+    );
+    expect(withoutDeliverAt[0]?.deliveredAt).toBe('2026-10-02T00:00:00.000Z');
   });
 
   it('对方回信仍在途时本人看到的 hasReply 为 false，不泄露已回信事实', () => {

@@ -40,4 +40,13 @@ describe('认证错误文案', () => {
     );
     expect(msg).toContain('首封明信片正文');
   });
+
+  it('U-04 RECIPIENT_UNAVAILABLE 是中性不可达提示，不暴露封锁或接信状态', () => {
+    const message = toFriendlyAuthMessage(
+      new ApiError('RECIPIENT_UNAVAILABLE', 409, '当前暂时无法向这位收件人寄出明信片'),
+    );
+    expect(message).toBe('当前暂时无法向这位收件人寄出明信片。');
+    expect(message).not.toContain('封锁');
+    expect(message).not.toContain('休息');
+  });
 });

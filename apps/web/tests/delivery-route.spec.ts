@@ -142,6 +142,37 @@ describe('DeliveryRoute 时间与状态', () => {
     expect(wrapper.find('.route-walker').exists()).toBe(false);
   });
 
+  it('U-06 受限但曾真实送达：时间行显示「抵达」与实际送达时间，印章改为「内容受限」', () => {
+    const wrapper = mount(DeliveryRoute, {
+      props: {
+        ...baseProps,
+        status: 'RESTRICTED',
+        deliveredAt: DELIVERED_AT,
+        size: 'full',
+      },
+    });
+
+    expect(wrapper.attributes('data-status')).toBe('RESTRICTED');
+    expect(wrapper.text()).toContain('抵达');
+    expect(wrapper.text()).not.toContain('原定');
+    expect(wrapper.text()).not.toContain('预计');
+    expect(wrapper.text()).toContain(formatRouteDateTime(DELIVERED_AT));
+    expect(wrapper.get('.route-hold').text()).toBe('内容受限');
+    expect(wrapper.text()).not.toContain('暂停投递');
+    expect(wrapper.find('.route-walker').exists()).toBe(false);
+  });
+
+  it('U-06 受限且未曾送达：保留「原定」与「暂停投递」', () => {
+    const wrapper = mount(DeliveryRoute, {
+      props: { ...baseProps, status: 'RESTRICTED', deliveredAt: null, size: 'full' },
+    });
+
+    expect(wrapper.text()).toContain('原定');
+    expect(wrapper.text()).toContain(formatRouteDateTime(DELIVER_AT));
+    expect(wrapper.get('.route-hold').text()).toBe('暂停投递');
+    expect(wrapper.text()).not.toContain('内容受限');
+  });
+
   it('抵达后终点换成正面的抵达动画，不再显示终点圆点', () => {
     const wrapper = mount(DeliveryRoute, {
       props: {

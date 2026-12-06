@@ -41,6 +41,7 @@ export interface PostcardTimelineRow {
   id: string;
   senderId: string;
   sentAt: Date;
+  deliverAt?: Date;
   deliveredAt: Date | null;
   status: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED' | 'DELIVERED_SUPPRESSED';
 }
@@ -108,11 +109,32 @@ export function buildTimeline(input: BuildTimelineInput): TimelineEvent[] {
   }
 
   for (const postcard of input.postcards) {
-    if (postcard.status === 'RESTRICTED' || postcard.status === 'DELIVERED_SUPPRESSED') {
+    if (postcard.status === 'RESTRICTED') {
+      continue;
+    }
+    const isSelf = postcard.senderId === input.viewerId;
+    // U-05：抑止信对收件人整条隐匿；对寄件人投影为中性寄出 + 抵达完结态。
+    if (postcard.status === 'DELIVERED_SUPPRESSED') {
+      if (!isSelf) {
+        continue;
+      }
+      events.push({
+        id: `sent:${postcard.id}`,
+        kind: 'SENT',
+        occurredAt: postcard.sentAt.toISOString(),
+        source: 'POSTCARD',
+        relatedResource: { type: 'POSTCARD', id: postcard.id },
+      });
+      events.push({
+        id: `delivered:${postcard.id}`,
+        kind: 'DELIVERED',
+        occurredAt: (postcard.deliveredAt ?? postcard.deliverAt ?? postcard.sentAt).toISOString(),
+        source: 'POSTCARD',
+        relatedResource: { type: 'POSTCARD', id: postcard.id },
+      });
       continue;
     }
     // U-05/U-12 在途绝对隔离：对方未送达的信对收件人整条隐匿，连寄出事件也不生成。
-    const isSelf = postcard.senderId === input.viewerId;
     if (!isSelf && (postcard.status === 'IN_TRANSIT' || postcard.deliveredAt === null)) {
       continue;
     }

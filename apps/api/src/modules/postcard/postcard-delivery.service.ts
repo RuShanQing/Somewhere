@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PassageCompletionService } from '../passage/passage-completion.service';
+import { BlockPolicy } from '../safety/block-policy.service';
 import { PostcardRepository } from './repositories/postcard.repository';
 
 const DEFAULT_BATCH_SIZE = 50;
@@ -18,10 +19,13 @@ export class PostcardDeliveryService {
   constructor(
     private readonly postcards: PostcardRepository,
     private readonly passages: PassageCompletionService,
+    private readonly blocks: BlockPolicy,
   ) {}
 
   async deliverDue(batchSize = DEFAULT_BATCH_SIZE): Promise<number> {
-    const delivered = await this.postcards.deliverDue(batchSize);
+    const delivered = await this.postcards.deliverDue(batchSize, (tx, pairs) =>
+      this.blocks.findBlockedPairsInTx(tx, pairs),
+    );
     await this.completeEligiblePassages(
       Math.max(batchSize, COMPLETION_CANDIDATE_LIMIT),
       delivered.passageIds,

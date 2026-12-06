@@ -37,6 +37,7 @@ export type ErrorCode =
   | 'ACCOUNT_RESTRICTED'
   | 'RESTRICTION_STATE_CONFLICT'
   | 'CONTACT_BLOCKED'
+  | 'RECIPIENT_UNAVAILABLE'
   | 'MEDIA_UPLOAD_DISABLED'
   | 'PAYLOAD_TOO_LARGE'
   | 'SERVICE_UNAVAILABLE'
@@ -252,6 +253,11 @@ export class AppError extends Error {
 
   static contactBlocked(): AppError {
     return new AppError('CONTACT_BLOCKED', 403, '当前无法与这位用户联系');
+  }
+
+  /** U-04 抗探测：单向封锁与对方不接信返回完全一致的中性不可达响应。 */
+  static recipientUnavailable(): AppError {
+    return new AppError('RECIPIENT_UNAVAILABLE', 409, '当前暂时无法向这位收件人寄出明信片');
   }
 
   /** RELEASE-01：服务端上传闸门关闭时的权威拒绝；读取历史媒体不受影响。 */

@@ -216,4 +216,28 @@ describe('通信档案页', () => {
     expect(wrapper.findAll('.archive-card')).toHaveLength(1);
     expect(wrapper.get('.archive-card').attributes('data-direction')).toBe('sent');
   });
+
+  it('U-06 受限占位卡片展示合规提示，不渲染邮票与邮戳', async () => {
+    vi.mocked(api.postcardArchive).mockResolvedValue({
+      items: [archiveItem({ id: 'restricted-1', status: 'RESTRICTED' }), archiveItem()],
+      nextCursor: null,
+    });
+    const { wrapper } = await mountArchive();
+
+    const cards = wrapper.findAll('.archive-card');
+    expect(cards).toHaveLength(2);
+    const restricted = cards[0]!;
+    expect(restricted.attributes('data-status')).toBe('RESTRICTED');
+    expect(restricted.text()).toContain('该记录因安全规范限制不可查看');
+    expect(restricted.text()).toContain('查看说明');
+    expect(restricted.text()).toContain('暂停投递');
+    expect(restricted.find('.envelope-postmark').exists()).toBe(false);
+    expect(restricted.find('.letter-body').exists()).toBe(false);
+
+    const delivered = cards[1]!;
+    expect(delivered.attributes('data-status')).toBe('DELIVERED');
+    expect(delivered.text()).toContain('打开');
+    expect(delivered.text()).not.toContain('该记录因安全规范限制不可查看');
+    expect(delivered.find('.envelope-postmark').exists()).toBe(true);
+  });
 });

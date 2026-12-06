@@ -6,6 +6,7 @@ export interface ExchangeFactRow {
   receiverId: string;
   status: ExchangeVisibleStatus | 'DELIVERED_SUPPRESSED';
   sentAt: Date;
+  deliverAt?: Date;
   deliveredAt: Date | null;
   replyToPostcardId: string | null;
 }
@@ -26,6 +27,8 @@ export interface PassageExchangeItem {
  *
  * 收件人视角整条隐匿对方在途与抑止信件：不输出占位行，也不借 hasReply
  * 泄露对方已回信——回信关系只在过滤后的可见集合内判定。
+ * 寄件人视角保留自己的抑止信并投影为中性 DELIVERED 完结态，
+ * 绝不暴露 DELIVERED_SUPPRESSED 或封锁原因。
  */
 export function buildPassageExchanges(
   rows: ExchangeFactRow[],
@@ -33,22 +36,25 @@ export function buildPassageExchanges(
   canSend: boolean,
 ): PassageExchangeItem[] {
   const visibleRows = rows.filter(
-    (row): row is ExchangeFactRow & { status: ExchangeVisibleStatus } =>
-      row.status !== 'DELIVERED_SUPPRESSED' &&
-      !(row.senderId !== viewerId && row.status === 'IN_TRANSIT'),
+    (row) =>
+      row.senderId === viewerId ||
+      (row.status !== 'DELIVERED_SUPPRESSED' && row.status !== 'IN_TRANSIT'),
   );
   return visibleRows.map((row) => {
     const isSelf = row.senderId === viewerId;
+    const suppressed = row.status === 'DELIVERED_SUPPRESSED';
     const hasReply = visibleRows.some((item) => item.replyToPostcardId === row.id);
     return {
       direction: isSelf ? 'SENT' : 'RECEIVED',
-      status: row.status,
+      status: row.status === 'DELIVERED_SUPPRESSED' ? 'DELIVERED' : row.status,
       sentAt: row.sentAt.toISOString(),
-      deliveredAt: row.deliveredAt?.toISOString() ?? null,
-      canOpen: isSelf || row.status !== 'IN_TRANSIT',
+      deliveredAt: suppressed
+        ? (row.deliveredAt ?? row.deliverAt ?? row.sentAt).toISOString()
+        : (row.deliveredAt?.toISOString() ?? null),
+      canOpen: suppressed || isSelf || row.status !== 'IN_TRANSIT',
       postcardId: row.id,
       hasReply,
-      canReply: !isSelf && row.status === 'DELIVERED' && !hasReply && canSend,
+      canReply: !suppressed && !isSelf && row.status === 'DELIVERED' && !hasReply && canSend,
     };
   });
 }

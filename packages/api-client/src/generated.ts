@@ -2748,11 +2748,11 @@ export interface components {
              */
             direction: "received" | "sent";
             /**
-             * @description 档案只收已送达的信件
+             * @description 档案收录已送达信件；RESTRICTED 为原已送达后被安全处置的受限占位
              * @example DELIVERED
              * @enum {string}
              */
-            status: "DELIVERED";
+            status: "DELIVERED" | "RESTRICTED";
             /** @description 对方：收到为寄件人，寄出为收件人 */
             counterpart: components["schemas"]["PostcardParticipantDto"];
             originCity: components["schemas"]["PostcardCityDto"];

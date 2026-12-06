@@ -1,30 +1,32 @@
 # 当前开发任务
 
-状态：**ROLES-P0-05 全量门禁已交付（DONE，11/11 PASS）**（2026-12-06）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**ROLES-P0-06 已完成实现与快测回归（in-progress，待补跑全量 `pnpm verify`）**（2026-12-06）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 本次任务：ROLES-P0-05 受限交互登录引导回跳与内容失效统一降级
+## 0. 本次任务：ROLES-P0-06 邮局写寄抗探测、在途封锁抑止与档案受限占位
 
-- 票据来源：`tasks/roles-p0/05-guest-redirect-and-unified-degradation.md`（`done`）
-- 规范依据：`docs/roles_dev_spec.md`（`G-02`、`G-01`）
+- 票据来源：`tasks/roles-p0/06-postcard-anti-probing-suppression-and-archive.md`（`in-progress`）
+- 规范依据：`docs/roles_dev_spec.md`（`U-04`、`U-05`、`U-06`、`U-14`）
 - 授权范围与验收条件：
-  1. 登录引导与意图回跳：`LoginView.vue`、`RegisterView.vue` 与 `OnboardingView.vue` 保留并透传经 `apps/web/src/app/redirect.ts` `safeRedirectTarget` / `safeAuthIntent` 白名单校验的安全回跳路径与 `intent` 参数（`invite | report`），防开放重定向；完成认证 + 引导后自动回到目标页并展开对应交互面板（`StoryDetailView.vue`）。
-  2. 抗探测失效统一降级：校验 `StoriesController`、`DiscoveryController` 与 `LiteraturePublicController` 对不存在、未过审、已撤回与已下架资源返回完全一致的 `404` 状态码与 JSON 结构（含非法 UUID v4）；抽取共用失效降级组件 `ContentUnavailableState.vue` 供 `StoryDetailView.vue`、`MapCityView.vue` 与 `LiteratureDetailView.vue`（及 `InviteView.vue` 404 分支）复用，仅展示固定根路径入口 `/discover` 或 `/discover/literature/archive`（绝不动态拼接历史城市 `/discover/map/:cityId` 或泄露撤回/审核原因/作者身份）。
-  3. 残留旧文案清理：清理 `apps/web/src/app/navigation.ts` 简介中的「善意接力」与 `apps/web/src/features/post-office/views/ComposeView.vue` 空收件人引导中的「公开信与主动探索」，统一转向现有有效发现入口（城市故事 / 相遇推荐）。
-  4. 按用户批准将 `scripts/check-web-bundle.mjs` 前端 JS 总预算从 `860 KB` 上调至 `900 KB`（`entry 160 KB`、`CSS 120 KB` 保持不变），完成全量 `VERIFY_TASK=ROLES-P0-05 E2E_TASK=ROLES-P0-05 pnpm verify` 11/11 PASS、`pnpm check:test-focus` 通过且实测构建体积保持在预算内。
+  1. 数据模型与迁移：为 `PostcardStatus` 枚举新增 `DELIVERED_SUPPRESSED` 抑止完结态；确认游标索引兼容并保持手写 partial unique index；`pnpm verify:migrations` 重放通过。
+  2. 写寄抗探测收敛（`U-04`）：将 `PostcardService` 写寄校验中暴露单向封锁（`contactBlocked`）与对方不接信（`recipient:notReceiving`）的差异化报错统一收敛为中性不可达错误码（`RECIPIENT_UNAVAILABLE`，409）与一致文案，`getRecipients` 对封锁对象等价过滤；保持 `Idempotency-Key` 并发唯一性与 `DRAFT_ESCROWED` 409 锁定，并保留 `U-12` 共途内被封锁伪装为停泊逻辑。
+  3. 在途到期封锁抑止（`U-05`、`U-14`）：改造 `PostcardRepository.deliverDue` 与 `PostcardDeliveryService` 在行锁内通过 `BlockPolicy` 复检双向封锁，命中封锁的到期信件写为 `DELIVERED_SUPPRESSED`（`deliveredAt = null`，不触发送达通知、`findBilateralDeliveredPassages` 排除、不入 `DiaryPage`，解封不补发）；同步更新 `DiaryPostcardStatus` 等联合类型并维持寄件方中性已寄出完结态，不向外暴露 `DELIVERED_SUPPRESSED`。
+  4. 按月档案受限占位（`U-06`）：改造 `PostcardRepository.listArchivePage` 纳入 `status IN ('DELIVERED', 'RESTRICTED')` 且 `deliveredAt !== null`（严格排除 `IN_TRANSIT`、`DELIVERED_SUPPRESSED` 与草稿）；在 `ArchiveItemDto`、`PostcardService.getPostcard` 与前端 `ArchiveCard.vue` / `ArchiveView.vue` / `PostcardDetailView.vue` 统一展示「该记录因安全规范限制不可查看」占位，维持游标方向绑定校验（错传 422），不新增多余 scoped CSS。
+  5. OpenAPI 与客户端类型同步；本轮执行相关快测、迁移重放、契约、架构与构建体积检查。
 
-### 本轮实测（2026-12-06，全量门禁 DONE）
+### 本轮实测（2026-12-06，Review 问题收口后快测与迁移全通）
 
-- 全量门禁 PASS：`VERIFY_TASK=ROLES-P0-05 E2E_TASK=ROLES-P0-05 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` **11/11 PASS（exit 0）**：
-  - `lint`（3.5s）/ `typecheck`（2.9s）/ `build`（7.6s）/ `check:web-css`（0.1s）/ `test:architecture`（6 项，150 Web / 332 API / 19 共享 UI / 2 api-client 文件，0.1s）均 PASS；
-  - `check:web-bundle` PASS（0.1s）：**entry 137.2 / JS 859.9 / CSS 118.8 KB**（预算 **160 / 900 / 120 KB**，75 JS / 39 CSS；按用户批准仅上调 JS 总预算 860 → 900 KB，JS 余量 ~40.1 KB、CSS 余量 ~1.2 KB）；
-  - `test:unit` PASS（7.0s）：API 70 文件 / 501 用例、Web 50 文件 / 424 用例（含新增 `guest-intent-and-unavailable.spec.ts` 20 例与 `redirect.spec.ts` 27 例）；
-  - `test:integration` PASS（98.9s）：64 文件 / 532 用例（含 `stories.spec.ts`、`literature-public.spec.ts` 抗探测一致 404 用例与 `discovery.spec.ts` 计数扣减用例）；
-  - `test:contract` PASS（0.7s）：104 条路径与 Cookie 安全方案已验证，与 `packages/api-client/src/generated.ts` 一致；
-  - `test:e2e` PASS（164.2s）：84 passed（含同步更新文案断言的 `ol-01-onboarding.spec.ts` 与 `literature.spec.ts`）；
-  - `test:smoke` PASS（4.0s）：31 项全通。
-  - 证据：`artifacts/verification/ROLES-P0-05/verify/2026-12-06T05-07-21-526Z/summary.json`（先前快测轮次另含 `pnpm check:test-focus` 244 文件 PASS）。
-- 未执行：`pnpm test:visual`（手动视觉基线不进 `pnpm verify`）。
-- 遗留：CSS 余量仍较紧（约 1.2 KB），后续前端改动须继续避免新增不必要 `<style scoped>`；`StoryDetailView` `intent=invite|report` 端到端跳转当前主要通过 Web 单元/路由测试（`guest-intent-and-unavailable.spec.ts`）验证，E2E 未单独新增 `intent=report` 用例。
+- `pnpm verify:migrations`（`BypassSandbox: true`，最近一次改动后实测）→ **PASS（exit 0）**：53/53 迁移（含 `20261206120000_roles_p0_06_delivered_suppressed` 与 `20261206123000_roles_p0_06_archive_cursor_indexes`）重放一致，手写 partial unique index 完好，`schema.prisma` 无差异（证据：`artifacts/verification/MEM2-12/migration/2026-12-06T07-21-33-878Z`）。
+- 静态与契约门禁 → **全部 PASS（exit 0）**：
+  - `pnpm lint` PASS（0 warnings，最近一次改动后复跑）；
+  - `pnpm typecheck` PASS（最近一次改动后复跑）；
+  - `pnpm check:test-focus` PASS（扫描 246 个测试文件，0 `skip`/`only`/`todo`，最近一次改动后复跑）；
+  - `pnpm build && pnpm check:web-bundle` PASS（修复轮代码/前端定稿后实测）：**entry 137.3 / JS 860.3 / CSS 118.8 KB**（预算 **160 / 900 / 120 KB**；CSS 零增量，余量约 1.2 KB）；
+  - `pnpm check:web-css` / `pnpm test:architecture` / `pnpm test:contract` PASS（104 条路径与 `packages/api-client/src/generated.ts` 一致，修复轮代码定稿后实测）。
+- 单元与针对性集成回归 → **全部 PASS（exit 0）**：
+  - `pnpm --filter @somewhere/api test:unit`：**70 文件 / 509 用例 PASS**（含更新后的 `journey-delivery`、`journey-exchanges`、`journey-timeline`、`block-policy`、`diary-pair`、`postcard-diary-pair`、`postcard-domain`）；
+  - `pnpm --filter @somewhere/web test:unit`：**51 文件 / 432 用例 PASS**（含更新后的 `delivery-route.spec.ts` 17 例、`postcard-detail-view.spec.ts` 4 例、`archive-view.spec.ts` 8 例、`error-message.spec.ts` 7 例）；
+  - 9 个关联 API 集成测试文件（`BypassSandbox: true`，最近一次索引迁移与测试定稿后实测，13.45s）：**9 文件 / 80 用例 PASS**（含新增 `postcard-anti-probing-suppression.spec.ts` 5 例、`postcards.spec.ts`、`postcard-archive.spec.ts` 含 `postcards_receiver_id_delivered_at_id_idx` 无 Sort EXPLAIN 核验、`postcard-replies.spec.ts`、`postcard-reports.spec.ts`、`safety-blocks.spec.ts`、`penpals.spec.ts`、`passage-postcards.spec.ts`、`memories-diaries.spec.ts`）。
+- 未执行：全量 `pnpm verify`（含 Playwright E2E 与 `test:smoke`）、`pnpm test:visual`（票据状态暂保持 `in-progress`）。
 
 
 ## 1. 历史归档索引

@@ -458,12 +458,15 @@ describe('POSTCARD · 草稿、距离延迟、在途保密与投递（真实 Pos
     expect((notAllowed.body as ApiErrorBody).code).toBe('RESOURCE_NOT_ACCESSIBLE');
 
     await setCity(recipient, city.id, 'RESTING');
-    const restingDraft = await createDraft(sender, { recipientId: recipient.id });
+    // RESTING 时草稿接口同样拒绝；直接落库，专门验证发送层的中性响应。
+    const restingDraft = await prisma.postcardDraft.create({
+      data: { ownerId: sender.id, recipientId: recipient.id, body: '休息中发送。' },
+    });
     const resting = await server()
       .post(`/api/v1/postcards/drafts/${restingDraft.id}/send`)
       .set('Cookie', sender.cookie)
-      .expect(422);
-    expect((resting.body as ApiErrorBody).details?.join(',')).toContain('recipient:notReceiving');
+      .expect(409);
+    expect((resting.body as ApiErrorBody).code).toBe('RECIPIENT_UNAVAILABLE');
   });
 
   it('AC-03 每日上限为 10 张成功寄出，第 11 张返回 429', async () => {

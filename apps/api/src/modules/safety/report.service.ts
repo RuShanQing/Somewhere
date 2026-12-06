@@ -251,7 +251,7 @@ export class ReportService {
     return {
       reportId,
       targetId: report.targetId,
-      targetStatus: target?.status ?? null,
+      targetStatus: target && target.status !== 'DELIVERED_SUPPRESSED' ? target.status : null,
       excerpt: viewed.excerpt,
       metadata: parsePostcardEvidenceMetadata(viewed.metadata),
       createdAt: viewed.createdAt.toISOString(),
@@ -406,7 +406,7 @@ export class ReportService {
       const evidence = evidenceByReportId.get(row.id);
       postcard = {
         id: row.targetId,
-        status: target?.status ?? 'RESTRICTED',
+        status: target && target.status !== 'DELIVERED_SUPPRESSED' ? target.status : 'RESTRICTED',
         evidenceAvailable: evidence ? !isEvidenceExpired(evidence.expiresAt, new Date()) : false,
         evidenceExpiresAt: evidence?.expiresAt.toISOString() ?? null,
         evidenceViewed: evidence !== undefined && evidence.firstViewedAt !== null,

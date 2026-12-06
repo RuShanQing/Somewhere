@@ -1,4 +1,8 @@
-export type DiaryPostcardStatus = 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+export type DiaryPostcardStatus =
+  | 'IN_TRANSIT'
+  | 'DELIVERED'
+  | 'RESTRICTED'
+  | 'DELIVERED_SUPPRESSED';
 
 /**
  * 一张双页必须来自同一段共途的一次完整交换：

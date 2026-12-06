@@ -10,7 +10,11 @@ import {
 } from './domain/visibility';
 import { PostcardRepository } from './repositories/postcard.repository';
 
-export type DiaryPostcardStatus = 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+export type DiaryPostcardStatus =
+  | 'IN_TRANSIT'
+  | 'DELIVERED'
+  | 'RESTRICTED'
+  | 'DELIVERED_SUPPRESSED';
 
 /** 旅程事实的状态口径；DELIVERED_SUPPRESSED 随 roles-p0/06 入库后天然兼容。 */
 export type PassageFactStatus = 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED' | 'DELIVERED_SUPPRESSED';
@@ -155,6 +159,7 @@ export class PostcardReader {
       id: string;
       senderId: string;
       sentAt: Date;
+      deliverAt?: Date;
       deliveredAt: Date | null;
       status: PassageFactStatus;
     }>
@@ -170,6 +175,7 @@ export class PostcardReader {
       receiverId: string;
       status: PassageFactStatus;
       sentAt: Date;
+      deliverAt?: Date;
       deliveredAt: Date | null;
       replyToPostcardId: string | null;
     }>

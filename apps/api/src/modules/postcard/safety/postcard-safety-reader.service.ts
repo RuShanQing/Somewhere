@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PostcardSafetyRepository } from './postcard-safety.repository';
 
-export type SafetyPostcardStatus = 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+export type SafetyPostcardStatus =
+  | 'IN_TRANSIT'
+  | 'DELIVERED'
+  | 'RESTRICTED'
+  | 'DELIVERED_SUPPRESSED';
 
 /** 私人内容举报的唯一可举报形态：收件人视角、已送达、已到点。 */
 export interface ReportablePostcard {

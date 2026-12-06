@@ -244,8 +244,8 @@ describe('SAFETY-BLOCK · 最小封锁与通信拦截（真实 PostgreSQL）', (
       .post('/api/v1/postcards/drafts')
       .set('Cookie', a.cookie)
       .send({ body: '这封不应该建立。', recipientId: b.id })
-      .expect(403);
-    expect((blockedDraft.body as ApiErrorBody).code).toBe('CONTACT_BLOCKED');
+      .expect(409);
+    expect((blockedDraft.body as ApiErrorBody).code).toBe('RECIPIENT_UNAVAILABLE');
     expect(await prisma.postcardDraft.count()).toBe(0);
 
     await server()
@@ -260,7 +260,7 @@ describe('SAFETY-BLOCK · 最小封锁与通信拦截（真实 PostgreSQL）', (
     expect((after.body as Array<{ id: string }>).map((item) => item.id)).toContain(b.id);
   });
 
-  it('AC-02 已保存草稿在封锁后发送 403，不创建明信片、不消耗草稿或额度', async () => {
+  it('AC-02/U-04 已保存草稿在封锁后发送 409 中性不可达，不创建明信片、不消耗草稿或额度', async () => {
     const a = await register('甲');
     const b = await register('乙', 'postcard.recipient@example.test');
     const city = await cityAt(0);
@@ -274,8 +274,8 @@ describe('SAFETY-BLOCK · 最小封锁与通信拦截（真实 PostgreSQL）', (
       .post(`/api/v1/postcards/drafts/${draft.id}/send`)
       .set('Cookie', a.cookie)
       .set('Idempotency-Key', `blocked-${Date.now()}`)
-      .expect(403);
-    expect((response.body as ApiErrorBody).code).toBe('CONTACT_BLOCKED');
+      .expect(409);
+    expect((response.body as ApiErrorBody).code).toBe('RECIPIENT_UNAVAILABLE');
 
     expect(await prisma.postcard.count()).toBe(0);
     const stored = await prisma.postcardDraft.findUniqueOrThrow({ where: { id: draft.id } });

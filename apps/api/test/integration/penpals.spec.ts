@@ -527,8 +527,8 @@ describe('PENPAL · 双向信友授权与邮局接入（真实 PostgreSQL）', (
       .post('/api/v1/postcards/drafts')
       .set('Cookie', a.cookie)
       .send({ body: '封锁后不该建立。', recipientId: b.id })
-      .expect(403);
-    expect((blockedDraft.body as ApiErrorBody).code).toBe('CONTACT_BLOCKED');
+      .expect(409);
+    expect((blockedDraft.body as ApiErrorBody).code).toBe('RECIPIENT_UNAVAILABLE');
   });
 
   it('AC-06 非 OPEN 的信友不出现在收件人列表，但同意记录不受影响', async () => {

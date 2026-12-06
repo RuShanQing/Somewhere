@@ -66,6 +66,18 @@ describe('明信片可见性', () => {
     expect(canReadPostcardBody('sender', snapshot('RESTRICTED'), NOW)).toBe(false);
     expect(canReadPostcardBody('receiver', snapshot('RESTRICTED'), NOW)).toBe(false);
   });
+
+  it('U-05 抑止完结态：寄件人仍可读自己的正文，收件人永不可读、不可珍藏', () => {
+    expect(canReadPostcardBody('sender', snapshot('DELIVERED_SUPPRESSED'), NOW)).toBe(true);
+    expect(canReadPostcardBody('receiver', snapshot('DELIVERED_SUPPRESSED'), NOW)).toBe(false);
+    expect(canReadPostcardBody('stranger', snapshot('DELIVERED_SUPPRESSED'), NOW)).toBe(false);
+    expect(canTreasurePostcard('sender', 'receiver', snapshot('DELIVERED_SUPPRESSED'), NOW)).toBe(
+      false,
+    );
+    expect(canTreasurePostcard('receiver', 'sender', snapshot('DELIVERED_SUPPRESSED'), NOW)).toBe(
+      false,
+    );
+  });
 });
 
 describe('明信片珍藏资格（MEM2-08）', () => {

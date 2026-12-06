@@ -1,4 +1,8 @@
-export type PostcardDiaryStatus = 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED';
+export type PostcardDiaryStatus =
+  | 'IN_TRANSIT'
+  | 'DELIVERED'
+  | 'RESTRICTED'
+  | 'DELIVERED_SUPPRESSED';
 
 export interface PostcardDiaryPairSide {
   id: string;

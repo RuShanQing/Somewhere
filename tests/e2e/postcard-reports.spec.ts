@@ -91,6 +91,6 @@ test('SAFETY AC-01～06 收件人举报私人明信片、证据审阅与受限�
   await page.goto(`/postcards/${postcardId}`);
   await expect(page.locator('.letter-body')).toHaveCount(0);
   await expect(page.locator('.status-pill')).toHaveText('暂时受限');
-  await expect(page.getByText('这封信目前只显示受限提示。')).toBeVisible();
+  await expect(page.getByText('该记录因安全规范限制不可查看')).toBeVisible();
   await capture(page, 'postcard-restricted');
 });

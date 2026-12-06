@@ -38,6 +38,7 @@ export interface TransitPostcardRow {
 
 export interface ArchivePostcardRow {
   id: string;
+  status: PostcardStatus;
   passageId: string | null;
   sentAt: Date;
   deliverAt: Date;
@@ -50,6 +51,7 @@ export interface ArchivePostcardRow {
 
 const archiveSelect = {
   id: true,
+  status: true,
   passageId: true,
   sentAt: true,
   deliverAt: true,
@@ -186,13 +188,14 @@ export class PostcardRepository {
       id: string;
       senderId: string;
       sentAt: Date;
+      deliverAt: Date;
       deliveredAt: Date | null;
       status: PostcardStatus;
     }>
   > {
     return this.prisma.postcard.findMany({
       where: { passageId },
-      select: { id: true, senderId: true, sentAt: true, deliveredAt: true, status: true },
+      select: { id: true, senderId: true, sentAt: true, deliverAt: true, deliveredAt: true, status: true },
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     });
   }
@@ -217,6 +220,7 @@ export class PostcardRepository {
       receiverId: string;
       status: PostcardStatus;
       sentAt: Date;
+      deliverAt: Date;
       deliveredAt: Date | null;
       replyToPostcardId: string | null;
     }>
@@ -229,6 +233,7 @@ export class PostcardRepository {
         receiverId: true,
         status: true,
         sentAt: true,
+        deliverAt: true,
         deliveredAt: true,
         replyToPostcardId: true,
       },
@@ -300,8 +305,9 @@ export class PostcardRepository {
   }
 
   /**
-   * 通信档案：只查已送达；收到按 deliveredAt、寄出按 sentAt 做 keyset 分页。
-   * 游标条件与范围条件用 AND 组合，保证新信插入时不会重复或跳过。
+   * 通信档案：已送达与原已送达后受限（deliveredAt 非空）的信；
+   * 严格排除 IN_TRANSIT、DELIVERED_SUPPRESSED、未曾送达的 RESTRICTED 与草稿。
+   * 收到按 deliveredAt、寄出按 sentAt 做 keyset 分页；游标条件与范围条件用 AND 组合。
    */
   async listArchivePage(input: ArchivePageQuery): Promise<ArchivePostcardRow[]> {
     const { direction, userId, from, to, limit, cursor } = input;
@@ -310,7 +316,7 @@ export class PostcardRepository {
       return this.prisma.postcard.findMany({
         where: {
           receiverId: userId,
-          status: 'DELIVERED',
+          status: { in: ['DELIVERED', 'RESTRICTED'] },
           deliverAt: { lte: new Date() },
           deliveredAt: { gte: from, lt: to },
           ...(cursor
@@ -335,7 +341,8 @@ export class PostcardRepository {
     return this.prisma.postcard.findMany({
       where: {
         senderId: userId,
-        status: 'DELIVERED',
+        status: { in: ['DELIVERED', 'RESTRICTED'] },
+        deliveredAt: { not: null },
         sentAt: { gte: from, lt: to },
         ...(cursor
           ? {
@@ -445,34 +452,74 @@ export class PostcardRepository {
     }
   }
 
-  /** Worker 领取到期信件；SKIP LOCKED 保证多个进程不会重复处理同一行。 */
-  async deliverDue(limit: number): Promise<DeliverDueResult> {
-    const rows = await this.prisma.$queryRaw<
-      Array<{ id: string; passage_id: string | null }>
-    >(Prisma.sql`
-      UPDATE "postcards"
-      SET "status" = 'DELIVERED',
-          "delivered_at" = NOW(),
-          "updated_at" = NOW()
-      WHERE "id" IN (
-        SELECT "id"
+  /**
+   * Worker 领取到期信件；SKIP LOCKED 保证多个进程不会重复处理同一行。
+   * U-05/U-14：同一事务内在行锁内复检双向封锁（经由 SafetyModule 的回调，
+   * 本仓储不直接查 user_blocks）；命中封锁的行静默转 DELIVERED_SUPPRESSED，
+   * deliveredAt 保持 NULL，不进入推进共途完成的 passageIds，解除封锁也不补发。
+   */
+  async deliverDue(
+    limit: number,
+    findBlockedPairsInTx: (
+      tx: Prisma.TransactionClient,
+      pairs: ReadonlyArray<readonly [string, string]>,
+    ) => Promise<(firstUserId: string, secondUserId: string) => boolean>,
+  ): Promise<DeliverDueResult> {
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        Array<{ id: string; passage_id: string | null; sender_id: string; receiver_id: string }>
+      >(Prisma.sql`
+        SELECT "id", "passage_id", "sender_id", "receiver_id"
         FROM "postcards"
         WHERE "status" = 'IN_TRANSIT'
           AND "deliver_at" <= NOW()
         ORDER BY "deliver_at" ASC
         LIMIT ${limit}
         FOR UPDATE SKIP LOCKED
-      )
-      RETURNING "id", "passage_id"
-    `);
-    const passageIds = [
-      ...new Set(
-        rows
-          .map((row) => row.passage_id)
-          .filter((id): id is string => id !== null),
-      ),
-    ];
-    return { count: rows.length, passageIds };
+      `);
+      if (rows.length === 0) {
+        return { count: 0, passageIds: [] };
+      }
+
+      const isBlocked = await findBlockedPairsInTx(
+        tx,
+        rows.map((row) => [row.sender_id, row.receiver_id] as const),
+      );
+      const deliveredIds: string[] = [];
+      const suppressedIds: string[] = [];
+      const passageIds = new Set<string>();
+      for (const row of rows) {
+        if (isBlocked(row.sender_id, row.receiver_id)) {
+          suppressedIds.push(row.id);
+        } else {
+          deliveredIds.push(row.id);
+          if (row.passage_id !== null) {
+            passageIds.add(row.passage_id);
+          }
+        }
+      }
+
+      if (deliveredIds.length > 0) {
+        await tx.$executeRaw(Prisma.sql`
+          UPDATE "postcards"
+          SET "status" = 'DELIVERED',
+              "delivered_at" = NOW(),
+              "updated_at" = NOW()
+          WHERE "id" IN (${Prisma.join(deliveredIds.map((id) => Prisma.sql`${id}::uuid`))})
+        `);
+      }
+      if (suppressedIds.length > 0) {
+        await tx.$executeRaw(Prisma.sql`
+          UPDATE "postcards"
+          SET "status" = 'DELIVERED_SUPPRESSED',
+              "delivered_at" = NULL,
+              "updated_at" = NOW()
+          WHERE "id" IN (${Prisma.join(suppressedIds.map((id) => Prisma.sql`${id}::uuid`))})
+        `);
+      }
+
+      return { count: deliveredIds.length, passageIds: [...passageIds] };
+    });
   }
 
   /**
@@ -558,6 +605,7 @@ export class PostcardRepository {
             FROM "postcards" r
             WHERE r."sender_id" = p."receiver_id"
               AND r."status" <> 'RESTRICTED'::"PostcardStatus"
+              AND r."status" <> 'DELIVERED_SUPPRESSED'::"PostcardStatus"
               AND (
                 r."reply_to_postcard_id" = p."id"
                 OR (p."passage_id" IS NOT NULL AND r."passage_id" = p."passage_id")

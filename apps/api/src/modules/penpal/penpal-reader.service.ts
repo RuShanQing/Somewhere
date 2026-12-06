@@ -1,30 +1,23 @@
 import { Injectable } from '@nestjs/common';
-import { BlockPolicy } from '../safety/block-policy.service';
 import { indexPenpalPairs, toPenpalView } from './domain/penpal-policy';
 import { PenpalRepository } from './repositories/penpal.repository';
 
 /**
  * PenpalModule 对邮局公开的最小读取入口。
- * 只返回当前可联系的信友 ID，不暴露同意方向、时间或撤销原因。
+ * 只返回双方同意仍 ACTIVE 的信友 ID，不暴露同意方向、时间或撤销原因。
+ * 封锁不在这里预过滤：U-04 要求封锁与不接信返回完全一致的中性不可达响应，
+ * 由邮局抗探测层统一降级；收件人列表的等价过滤由邮局自行叠加。
  */
 @Injectable()
 export class PenpalReader {
-  constructor(
-    private readonly penpals: PenpalRepository,
-    private readonly blocks: BlockPolicy,
-  ) {}
+  constructor(private readonly penpals: PenpalRepository) {}
 
   async listActiveCounterpartIds(userId: string): Promise<string[]> {
-    const [rows, blockedIds] = await Promise.all([
-      this.penpals.listForUser(userId),
-      this.blocks.listRelatedBlockedIds(userId),
-    ]);
+    const rows = await this.penpals.listForUser(userId);
     const pairById = indexPenpalPairs(userId, rows);
 
     return Array.from(pairById.entries())
-      .filter(([counterpartId, pair]) => {
-        return !blockedIds.has(counterpartId) && toPenpalView(pair) === 'ACTIVE';
-      })
+      .filter(([, pair]) => toPenpalView(pair) === 'ACTIVE')
       .map(([counterpartId]) => counterpartId);
   }
 }

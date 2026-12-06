@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { blockPairKey } from '../../src/modules/safety/block-policy.service';
 import {
   canContact,
   isBlockedBetween,
@@ -41,5 +42,17 @@ describe('SAFETY · 封锁关系纯策略', () => {
 
     expect(isBlockedBetween('a', 'b', edges)).toBe(true);
     expect(canContact('a', 'b', edges)).toBe(false);
+  });
+});
+
+describe('SAFETY · 用户对键（U-05 投递锁内复检）', () => {
+  it('方向无关：正反序得到同一个键', () => {
+    expect(blockPairKey('a', 'b')).toBe(blockPairKey('b', 'a'));
+    expect(blockPairKey('a', 'a')).toBe(blockPairKey('a', 'a'));
+  });
+
+  it('不同用户对不会碰撞', () => {
+    expect(blockPairKey('a', 'b')).not.toBe(blockPairKey('a', 'c'));
+    expect(blockPairKey('a', 'b')).not.toBe(blockPairKey('c', 'd'));
   });
 });

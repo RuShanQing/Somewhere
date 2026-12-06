@@ -340,6 +340,7 @@ export class PostcardService {
 
     let receiverId = draft.recipientId;
     let passageId: string | null = draft.passageId;
+    let reachableRecipient: MailProfile | null = null;
 
     if (draft.replyToPostcardId) {
       const target = await this.postcards.findById(draft.replyToPostcardId);
@@ -374,13 +375,11 @@ export class PostcardService {
       if (receiverId === user.id) {
         throw AppError.validation(['recipient:self']);
       }
-      if (await this.blocks.isBlockedEitherDirection(user.id, receiverId)) {
-        throw AppError.contactBlocked();
-      }
       const allowed = await this.allowedRecipientIds(user);
       if (!allowed.has(receiverId)) {
         throw AppError.resourceNotAccessible();
       }
+      reachableRecipient = await this.assertRecipientReachable(user.id, receiverId);
     }
 
     if (!receiverId) {
@@ -390,9 +389,11 @@ export class PostcardService {
       throw AppError.validation(['recipient:self']);
     }
 
-    const [senderProfile, recipientProfile] = await this.profiles.findMailProfiles([
-      user.id,
-      receiverId,
+    const [senderProfile, recipientProfile] = await Promise.all([
+      this.profiles.findMailProfiles([user.id]).then((rows) => rows[0]),
+      reachableRecipient
+        ? Promise.resolve(reachableRecipient)
+        : this.profiles.findMailProfiles([receiverId]).then((rows) => rows[0]),
     ]);
     if (!senderProfile) {
       throw AppError.resourceNotAccessible();
@@ -407,7 +408,7 @@ export class PostcardService {
       throw AppError.validation(['recipient:cityRequired']);
     }
     if (recipientProfile.receptionMode !== 'OPEN') {
-      throw AppError.validation(['recipient:notReceiving']);
+      throw AppError.recipientUnavailable();
     }
 
     const [originCity, destinationCity] = await Promise.all([
@@ -548,6 +549,16 @@ export class PostcardService {
     if (role === 'RECEIVER' && postcard.status === 'IN_TRANSIT') {
       throw AppError.resourceNotAccessible();
     }
+    if (role === 'RECEIVER' && postcard.status === 'DELIVERED_SUPPRESSED') {
+      throw AppError.resourceNotAccessible();
+    }
+    if (
+      role === 'RECEIVER' &&
+      postcard.status === 'RESTRICTED' &&
+      postcard.deliveredAt === null
+    ) {
+      throw AppError.resourceNotAccessible();
+    }
     if (
       role === 'RECEIVER' &&
       postcard.status === 'DELIVERED' &&
@@ -574,15 +585,19 @@ export class PostcardService {
       postcard.receiverId,
     ]);
     const avatarById = new Map(avatarProfiles.map((profile) => [profile.userId, profile.avatar]));
+    // U-05：抑止完结态对寄件人投影为中性已送达，不泄露抑止或封锁原因。
+    const suppressed = postcard.status === 'DELIVERED_SUPPRESSED';
     return {
       id: postcard.id,
-      status: postcard.status,
+      status: postcard.status === 'DELIVERED_SUPPRESSED' ? 'DELIVERED' : postcard.status,
       passageId: postcard.passageId,
       canReply,
       body: canRead ? postcard.body : null,
       sentAt: postcard.sentAt.toISOString(),
       deliverAt: postcard.deliverAt.toISOString(),
-      deliveredAt: postcard.deliveredAt?.toISOString() ?? null,
+      deliveredAt: suppressed
+        ? (postcard.deliveredAt ?? postcard.deliverAt).toISOString()
+        : (postcard.deliveredAt?.toISOString() ?? null),
       sender: this.toParticipant(sender[0], avatarById.get(postcard.senderId) ?? null),
       receiver: this.toParticipant(receiver[0], avatarById.get(postcard.receiverId) ?? null),
       originCity: this.toCity(originCity),
@@ -718,13 +733,27 @@ export class PostcardService {
     if (!recipientId) {
       return;
     }
-    if (await this.blocks.isBlockedEitherDirection(user.id, recipientId)) {
-      throw AppError.contactBlocked();
-    }
     const allowed = await this.allowedRecipientIds(user);
     if (!allowed.has(recipientId)) {
       throw AppError.resourceNotAccessible();
     }
+    await this.assertRecipientReachable(user.id, recipientId);
+  }
+
+  /**
+   * U-04 抗探测：单向封锁与对方不接信（RESTING/CLOSED）命中任意一个，
+   * 都返回完全一致的 409 RECIPIENT_UNAVAILABLE；草稿阶段不检查收件人城市。
+   * 返回已取到的收件人资料，供发送路径复用，避免重复查询。
+   */
+  private async assertRecipientReachable(userId: string, recipientId: string): Promise<MailProfile> {
+    if (await this.blocks.isBlockedEitherDirection(userId, recipientId)) {
+      throw AppError.recipientUnavailable();
+    }
+    const profile = (await this.profiles.findMailProfiles([recipientId]))[0];
+    if (!profile || profile.receptionMode !== 'OPEN') {
+      throw AppError.recipientUnavailable();
+    }
+    return profile;
   }
 
   private async allowedRecipientIds(user: AuthenticatedUser): Promise<Set<string>> {
@@ -786,7 +815,7 @@ export class PostcardService {
   private toSendResponse(postcard: Postcard): SendPostcardResponseDto {
     return {
       postcardId: postcard.id,
-      status: postcard.status as PostcardStatusValue,
+      status: postcard.status === 'DELIVERED_SUPPRESSED' ? 'DELIVERED' : postcard.status,
       sentAt: postcard.sentAt.toISOString(),
       deliverAt: postcard.deliverAt.toISOString(),
     };
@@ -808,7 +837,7 @@ export class PostcardService {
     return {
       id: row.id,
       direction,
-      status: 'DELIVERED',
+      status: row.status === 'RESTRICTED' ? 'RESTRICTED' : 'DELIVERED',
       counterpart: {
         id: counterpart.id,
         nickname: counterpart.nickname,
