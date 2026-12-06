@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { api, ApiError, type DailyEncounters, type PassageKind } from '../../../shared/api/client';
+import {
+  api,
+  ApiError,
+  type DailyEncounters,
+  type EncounterCard,
+  type PassageKind,
+} from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import DiscoverNav from '../../../shared/ui/DiscoverNav.vue';
 import FirstLetterEscrowField, {
@@ -13,8 +19,12 @@ import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 
 const router = useRouter();
 const daily = ref<DailyEncounters | null>(null);
+const cards = ref<EncounterCard[]>([]);
+const nextCursor = ref<string | null>(null);
 const isLoading = ref(true);
+const isLoadingMore = ref(false);
 const loadError = ref<string | null>(null);
+const loadMoreError = ref<string | null>(null);
 const invitingId = ref<string | null>(null);
 const topic = ref('');
 const kind = ref<PassageKind>('ONE_OFF');
@@ -33,8 +43,11 @@ const DORMANT_TEXT: Record<string, string> = {
 async function load(): Promise<void> {
   isLoading.value = true;
   loadError.value = null;
+  loadMoreError.value = null;
   try {
     daily.value = await api.encountersDaily();
+    cards.value = daily.value.cards;
+    nextCursor.value = daily.value.nextCursor ?? null;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await router.replace({ name: 'login', query: { redirect: '/discover/encounters' } });
@@ -43,6 +56,34 @@ async function load(): Promise<void> {
     loadError.value = toFriendlyAuthMessage(error);
   } finally {
     isLoading.value = false;
+  }
+}
+
+async function loadMore(): Promise<void> {
+  if (!nextCursor.value || isLoadingMore.value) {
+    return;
+  }
+  isLoadingMore.value = true;
+  loadMoreError.value = null;
+  try {
+    const page = await api.encountersDaily({ cursor: nextCursor.value });
+    if (!page.active) {
+      daily.value = page;
+      cards.value = [];
+      nextCursor.value = null;
+      return;
+    }
+    const seen = new Set(cards.value.map((card) => card.userId));
+    cards.value = [...cards.value, ...page.cards.filter((card) => !seen.has(card.userId))];
+    nextCursor.value = page.nextCursor ?? null;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await router.replace({ name: 'login', query: { redirect: '/discover/encounters' } });
+      return;
+    }
+    loadMoreError.value = toFriendlyAuthMessage(error);
+  } finally {
+    isLoadingMore.value = false;
   }
 }
 
@@ -81,7 +122,11 @@ async function submitInvite(userId: string): Promise<void> {
       ? '邀请已发出，首封明信片已锁定托管，接受后寄出。'
       : '邀请已发出。对方接受后，你们会开始一段共途。';
     resetInvite();
-    await load();
+    // 本地移除已邀请卡片，保持当前翻页进度；当前页清空且有下一页时自动续载。
+    cards.value = cards.value.filter((card) => card.userId !== userId);
+    if (cards.value.length === 0 && nextCursor.value) {
+      await loadMore();
+    }
   } catch (error) {
     submitError.value = toFriendlyAuthMessage(error);
   } finally {
@@ -97,7 +142,7 @@ onMounted(load);
     <PageHeader
       eyebrow="发现 · 相遇"
       title="每天，认识几个远方的人"
-      description="每天最多三张卡片，当日固定、没有排名。你们因共同的话题相遇，由你发起邀请，对方接受后才开始共途。"
+      description="当日推荐固定，可以按自己的节奏加载更多。你们因共同的话题相遇，由你发起邀请，对方接受后才开始共途。"
     />
     <DiscoverNav active="encounters" />
 
@@ -116,12 +161,12 @@ onMounted(load);
         <RouterLink class="button button-quiet" to="/settings">前往设置</RouterLink>
       </div>
 
-      <div v-else-if="daily.cards.length === 0" class="section-card">
+      <div v-else-if="cards.length === 0" class="section-card">
         <p class="empty-description">今天没有符合条件的相遇。明天再来看看，或调整你的相遇偏好。</p>
       </div>
 
       <ul v-else class="encounter-list">
-        <li v-for="card in daily.cards" :key="card.userId" class="section-card encounter-card">
+        <li v-for="card in cards" :key="card.userId" class="section-card encounter-card">
           <div class="encounter-head">
             <UserAvatar :user-id="card.userId" :avatar="card.avatar" :size="56" label="对方头像" />
             <div>
@@ -166,6 +211,13 @@ onMounted(load);
           </button>
         </li>
       </ul>
+
+      <p v-if="loadMoreError" class="form-alert" role="alert">{{ loadMoreError }}</p>
+      <div v-if="daily.active && nextCursor" class="form-actions">
+        <button class="button button-quiet" type="button" :disabled="isLoadingMore" @click="loadMore">
+          {{ isLoadingMore ? '正在加载…' : '加载更多' }}
+        </button>
+      </div>
     </template>
   </div>
 </template>

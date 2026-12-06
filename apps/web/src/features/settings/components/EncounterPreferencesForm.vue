@@ -198,6 +198,9 @@ async function save(): Promise<void> {
   } catch (error) {
     if (error instanceof ApiError && error.status === 422) {
       saveError.value = '偏好不符合要求：语言/话题需在词表内，范围与排除项有上限。';
+    } else if (error instanceof ApiError && error.status === 429) {
+      // 保留后端每日配额专用文案，不用通用「尝试次数过多」覆盖。
+      saveError.value = error.message;
     } else {
       saveError.value = toFriendlyAuthMessage(error);
     }

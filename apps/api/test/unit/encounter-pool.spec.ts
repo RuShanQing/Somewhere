@@ -216,6 +216,61 @@ describe('两阶段匹配引擎（Stage 2 软排序）', () => {
     expect(otherViewer).not.toBe(a1);
   });
 
+  it('语义相似度替代 Jaccard：有向量用余弦，无向量平滑降级 Jaccard；分值钳位 [0,1]', () => {
+    const viewer = profile({ userId: 'viewer-sem', topicTags: ['写作', '大自然'] });
+    const dateKey = '2026-11-11';
+    // 标签重合低但 bio 语义相近（余弦 0.9）
+    const semanticNear = profile({ userId: 'c-sem', topicTags: ['写作'], lastActiveAt: NOW });
+    // 标签全重合但语义远（无向量）
+    const tagNear = profile({ userId: 'c-tag', topicTags: ['写作', '大自然'], lastActiveAt: NOW });
+
+    const withVectors = rankEncounterCandidates(viewer, [tagNear, semanticNear], {
+      dateKey,
+      now: NOW,
+      semanticSimilarityByUserId: new Map([['c-sem', 0.9]]),
+    });
+    expect(withVectors.map((c) => c.userId)).toEqual(['c-sem', 'c-tag']);
+
+    // 双方向量缺失（map 无条目）→ 降级 Jaccard：标签全重合者靠前
+    const withoutVectors = rankEncounterCandidates(viewer, [semanticNear, tagNear], {
+      dateKey,
+      now: NOW,
+    });
+    expect(withoutVectors.map((c) => c.userId)).toEqual(['c-tag', 'c-sem']);
+
+    // 部分候选有向量：各自用各自口径，互不影响
+    expect(
+      scoreEncounterCandidate(viewer, semanticNear, dateKey, NOW, null, 1.5),
+    ).toBe(scoreEncounterCandidate(viewer, semanticNear, dateKey, NOW, null, 1));
+    expect(
+      scoreEncounterCandidate(viewer, semanticNear, dateKey, NOW, null, -0.2),
+    ).toBe(scoreEncounterCandidate(viewer, semanticNear, dateKey, NOW, null, 0));
+    // null / undefined 均降级 Jaccard
+    expect(scoreEncounterCandidate(viewer, semanticNear, dateKey, NOW, null, null)).toBe(
+      scoreEncounterCandidate(viewer, semanticNear, dateKey, NOW),
+    );
+    // 非有限值（NaN / Infinity）降级 Jaccard，不得污染排序
+    expect(scoreEncounterCandidate(viewer, semanticNear, dateKey, NOW, null, Number.NaN)).toBe(
+      scoreEncounterCandidate(viewer, semanticNear, dateKey, NOW),
+    );
+    expect(
+      scoreEncounterCandidate(viewer, semanticNear, dateKey, NOW, null, Number.POSITIVE_INFINITY),
+    ).toBe(scoreEncounterCandidate(viewer, semanticNear, dateKey, NOW));
+  });
+
+  it('每日快照不再硬截断 3 张：未传 limit 返回全部排序候选', () => {
+    const viewer = profile({ userId: 'viewer-pool', topicTags: ['写作'] });
+    const candidates = ['p1', 'p2', 'p3', 'p4', 'p5'].map((id) =>
+      profile({ userId: id, topicTags: ['写作'], lastActiveAt: NOW }),
+    );
+    const ranked = rankEncounterCandidates(viewer, candidates, {
+      dateKey: '2026-11-11',
+      now: NOW,
+    });
+    expect(ranked).toHaveLength(5);
+    expect(new Set(ranked.map((c) => c.userId)).size).toBe(5);
+  });
+
   it('综合排序：兴趣权重主导；新号先验高于低回复老号；活跃衰减生效；输入顺序无关', () => {
     const viewer = profile({ userId: 'viewer-rank', topicTags: ['写作', '编程', '设计'] });
     const dateKey = '2026-11-11';

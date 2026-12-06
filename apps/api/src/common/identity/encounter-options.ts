@@ -73,8 +73,9 @@ export const MAX_EXCLUDED_TOPICS = 10;
 export const MAX_EXCLUDED_CITIES = 10;
 export const MAX_BIO_LENGTH = 300;
 
-/** 每日推荐张量、活跃窗口与冷却窗口（ADR-0014）。 */
-export const ENCOUNTER_DAILY_COUNT = 3;
+/** 每日推荐快照分页（U-07）、活跃窗口与冷却窗口（ADR-0014 / ADR-0016）。 */
+export const ENCOUNTER_DAILY_DEFAULT_LIMIT = 12;
+export const ENCOUNTER_DAILY_MAX_LIMIT = 50;
 export const ENCOUNTER_COOLDOWN_DAYS = 30;
 export const ENCOUNTER_ACTIVE_WINDOW_DAYS = 14;
 export const ACTIVITY_TOUCH_INTERVAL_MS = 15 * 60 * 1000;

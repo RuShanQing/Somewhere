@@ -45,6 +45,7 @@ const PUBLIC_MODULE_API = [
   /\/notification-writer\.service$/,
   /\/story-review-reader\.service$/,
   /\/account-restriction-reader\.service$/,
+  /\/embedding\.service$/,
 ];
 
 function walk(dir, files = []) {

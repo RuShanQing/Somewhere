@@ -36,6 +36,7 @@ interface DailyBody {
   active: boolean;
   reason: string | null;
   cards: EncounterCard[];
+  nextCursor: string | null;
 }
 
 let sequence = 0;
@@ -169,18 +170,19 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
     expect((me.body as { city: { id: string } }).city.id).toBe(cityA);
   });
 
-  it('AC-15/16/18 推荐互相可见、每日 3 张确定性、字段白名单', async () => {
+  it('AC-15/16/18 推荐互相可见、当日快照确定性、突破 3 张、字段白名单', async () => {
     const viewer = await participating('viewer', cityA);
     await participating('c1', cityB);
     await participating('c2', cityB);
     await participating('c3', cityB);
-    await participating('c4', cityB); // 第 4 个，超出每日 3 张
+    await participating('c4', cityB); // U-07：不再硬截断 3 张
 
     const first = await daily(viewer.cookie);
     expect(first.active).toBe(true);
-    expect(first.cards).toHaveLength(3);
+    expect(first.cards).toHaveLength(4);
+    expect(first.nextCursor).toBeNull();
     const ids = first.cards.map((c) => c.userId);
-    expect(new Set(ids).size).toBe(3);
+    expect(new Set(ids).size).toBe(4);
     expect(ids).not.toContain(viewer.userId);
 
     // 当日刷新不变
@@ -203,7 +205,7 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
     expect((await daily(b.cookie)).cards.map((c) => c.userId)).toEqual([a.userId]);
   });
 
-  it('AC-15 语言/话题/性别/年龄/排除地区过滤', async () => {
+  it('AC-15 语言/性别/年龄/排除地区硬过滤；话题零重合不再硬过滤（方案 A）', async () => {
     const viewer = await participating('v', cityA, {
       languages: ['zh'],
       topicTags: ['写作'],
@@ -213,19 +215,24 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
     // 匹配：女，25–34，zh，写作
     const match = await participating('match', cityB, { ...base, gender: 'FEMALE', ageBand: 'AGE_25_34' });
     // 语言不符
-    await participating('lang', cityB, { ...base, gender: 'FEMALE', ageBand: 'AGE_25_34', languages: ['en'] });
+    const lang = await participating('lang', cityB, { ...base, gender: 'FEMALE', ageBand: 'AGE_25_34', languages: ['en'] });
     // 性别不符
-    await participating('gender', cityB, { ...base, gender: 'MALE', ageBand: 'AGE_25_34' });
+    const gender = await participating('gender', cityB, { ...base, gender: 'MALE', ageBand: 'AGE_25_34' });
     // 性别未填（不穿透范围）
-    await participating('nogender', cityB, { ...base, ageBand: 'AGE_25_34' });
+    const nogender = await participating('nogender', cityB, { ...base, ageBand: 'AGE_25_34' });
     // 年龄不符
-    await participating('age', cityB, { ...base, gender: 'FEMALE', ageBand: 'AGE_35_44' });
-    // 话题不符
-    await participating('topic', cityB, { gender: 'FEMALE', ageBand: 'AGE_25_34', topicTags: ['编程'] });
+    const age = await participating('age', cityB, { ...base, gender: 'FEMALE', ageBand: 'AGE_35_44' });
+    // 话题零重合：U-07 方案 A 不再硬过滤，可被召回（语义排序见 encounters-semantic.spec.ts）
+    const topicZero = await participating('topic', cityB, { gender: 'FEMALE', ageBand: 'AGE_25_34', topicTags: ['编程'] });
 
     const body = await daily(viewer.cookie);
     const ids = body.cards.map((c) => c.userId);
-    expect(ids).toEqual([match.userId]);
+    expect(ids).toContain(match.userId);
+    expect(ids).toContain(topicZero.userId);
+    expect(ids[0]).toBe(match.userId);
+    for (const filtered of [lang, gender, nogender, age]) {
+      expect(ids).not.toContain(filtered.userId);
+    }
 
     // 排除地区单向：viewer2 排除 cityB → 看不到 match
     const viewer2 = await participating('v2', cityA, {
@@ -645,15 +652,16 @@ describe('ENCOUNTER · 相遇推荐与偏好（真实 PostgreSQL）', () => {
     expect(silentMetric).toEqual({ receivedCount: 6, repliedCount: 0, replyRate: 0 });
     expect(JSON.stringify(Array.from(metrics.entries()))).not.toContain('SECRET_');
 
-    // 验证 GET /encounters/daily 经 Stage 2 软排序选出最优 3 人（保护新号，淘汰长期不回与低重合旧号）
+    // 验证 GET /encounters/daily 经 Stage 2 软排序全量返回（U-07 不再截断 3 张），
+    // 最优 3 人（保护新号）排前，长期不回与低重合旧号沉底
     const res = await daily(viewer.cookie);
     const ids = res.cards.map((c) => c.userId);
-    expect(ids).toHaveLength(3);
-    expect(new Set(ids)).toEqual(
+    expect(ids).toHaveLength(5);
+    expect(new Set(ids.slice(0, 3))).toEqual(
       new Set([bestInterest.userId, healthyResponder.userId, freshNewcomer.userId]),
     );
-    expect(ids).not.toContain(silentVeteran.userId);
-    expect(ids).not.toContain(lowOverlapStale.userId);
+    expect(ids.indexOf(silentVeteran.userId)).toBeGreaterThanOrEqual(3);
+    expect(ids.indexOf(lowOverlapStale.userId)).toBeGreaterThanOrEqual(3);
 
     // 严格白名单：绝不暴露 lastActiveAt / replyRate / score / excludedTopicTags
     for (const card of res.cards) {

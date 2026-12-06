@@ -208,6 +208,15 @@ export class AppError extends Error {
     );
   }
 
+  /** U-07 防二分枚举探测：偏好当日实际修改次数已达上限；文案不暴露配额数值。 */
+  static encounterPreferenceChangeLimitReached(): AppError {
+    return new AppError(
+      'RATE_LIMITED',
+      429,
+      '今天调整相遇偏好的次数已经够多了，明天再来慢慢调整吧',
+    );
+  }
+
   static reportAlreadyOpen(): AppError {
     return new AppError(
       'REPORT_ALREADY_OPEN',

@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import request from 'supertest';
 import { createApp } from '../../src/app.factory';
 import { hashPassword } from '../../src/modules/auth/domain/password-hashing';
+import { ProfileService } from '../../src/modules/profile/profile.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 
 interface CitySeed {
@@ -80,6 +81,8 @@ export async function resetDatabase(app: INestApplication): Promise<void> {
     throw new Error('拒绝清空非测试数据库');
   }
   const prisma = app.get(PrismaService);
+  // 等待在途名片向量异步任务，避免 TRUNCATE 与异步写回竞态
+  await app.get(ProfileService).waitForPendingEmbeddings();
   // cities 是静态目录，跨测试保留；只清空用户、故事、邮局、共途、信友与书房相关数据
   await prisma.$executeRawUnsafe(
     'TRUNCATE TABLE "literature_audit_records", "literature_sync_records", "literary_daily_issue_revisions", "literary_daily_issues", "literary_public_grants", "literary_approvals", "literary_versions", "literary_works", "account_restriction_orders", "admin_account_audit_logs", "admins", "notifications", "reports", "diary_pages", "passage_invitations", "personal_memories", "penpal_consents", "user_blocks", "passage_events", "passage_participants", "passages", "story_review_actions", "stories", "postcard_drafts", "postcards", "media_contexts", "media_reservations", "media_usage", "media_assets", "postcard_references", "notebook_surprises", "notebook_entries", "volume_seal_confirmations", "volume_chapters", "annual_volumes", "shared_space_invitations", "shared_space_memberships", "shared_spaces", "profiles", "account_tokens", "sessions", "users" RESTART IDENTITY CASCADE',

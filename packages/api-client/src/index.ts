@@ -23,6 +23,10 @@ export type AvatarComposition = components['schemas']['AvatarCompositionDto'];
 export type AvatarCatalog = components['schemas']['AvatarCatalogDto'];
 export type EncounterCard = components['schemas']['EncounterCardDto'];
 export type DailyEncounters = components['schemas']['DailyEncountersDto'];
+export interface EncounterDailyParams {
+  cursor?: string;
+  limit?: number;
+}
 export type EncounterPreferences = components['schemas']['EncounterPreferencesDto'];
 export type EncounterPreferencesInput = components['schemas']['EncounterPreferencesInputDto'];
 export type CreateEncounterInvitationInput = components['schemas']['CreateEncounterInvitationDto'];
@@ -285,7 +289,7 @@ export interface ApiClient {
   profileMe(): Promise<Profile>;
   updateProfile(input: UpdateProfileInput): Promise<Profile>;
   avatarCatalog(): Promise<AvatarCatalog>;
-  encountersDaily(): Promise<DailyEncounters>;
+  encountersDaily(params?: EncounterDailyParams): Promise<DailyEncounters>;
   createEncounterInvitation(input: CreateEncounterInvitationInput): Promise<EncounterInvitationResult>;
   postOfficeSummary(): Promise<PostOfficeSummary>;
   postcardRecipients(passageId?: string): Promise<PostcardRecipient[]>;
@@ -567,7 +571,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     updateProfile: (input) =>
       request<Profile>('/api/v1/profile/me', { method: 'PATCH', body: input }),
     avatarCatalog: () => request<AvatarCatalog>('/api/v1/avatar/catalog'),
-    encountersDaily: () => request<DailyEncounters>('/api/v1/encounters/daily'),
+    encountersDaily: (params) =>
+      request<DailyEncounters>(withQuery('/api/v1/encounters/daily', params)),
     createEncounterInvitation: (input) =>
       request<EncounterInvitationResult>('/api/v1/encounters/invitations', { method: 'POST', body: input }),
     postOfficeSummary: () => request<PostOfficeSummary>('/api/v1/post-office/summary'),

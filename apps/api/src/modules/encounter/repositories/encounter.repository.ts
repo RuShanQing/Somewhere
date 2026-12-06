@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import type { EncounterView } from '@prisma/client';
+import { Prisma, type EncounterView } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /** 相遇推荐展示记录（encounter_views）持久化。只记展示事实，不含正文。 */
@@ -11,7 +11,7 @@ export class EncounterRepository {
   async listShownOn(viewerId: string, shownOn: Date): Promise<EncounterView[]> {
     return this.prisma.encounterView.findMany({
       where: { viewerId, shownOn },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ rank: 'asc' }, { counterpartId: 'asc' }],
     });
   }
 
@@ -28,18 +28,38 @@ export class EncounterRepository {
     return new Set(rows.map((row) => row.counterpartId));
   }
 
-  async recordViews(viewerId: string, counterpartIds: string[], shownOn: Date): Promise<void> {
-    if (counterpartIds.length === 0) {
-      return;
-    }
-    await this.prisma.encounterView.createMany({
-      data: counterpartIds.map((counterpartId) => ({
-        id: randomUUID(),
-        viewerId,
-        counterpartId,
-        shownOn,
-      })),
-      skipDuplicates: true,
+  /**
+   * U-07 并发安全的当日快照幂等写入：锁定 viewer 的 users 行后复查，
+   * 仅为空时按 rank=0..n-1 写入；始终返回权威持久化快照（可能来自并发胜者）。
+   */
+  async recordSnapshotIfEmpty(
+    viewerId: string,
+    counterpartIds: string[],
+    shownOn: Date,
+  ): Promise<EncounterView[]> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw(Prisma.sql`SELECT 1 FROM "users" WHERE "id" = ${viewerId}::uuid FOR UPDATE`);
+      const existing = await tx.encounterView.findMany({
+        where: { viewerId, shownOn },
+        orderBy: [{ rank: 'asc' }, { counterpartId: 'asc' }],
+      });
+      if (existing.length > 0 || counterpartIds.length === 0) {
+        return existing;
+      }
+      await tx.encounterView.createMany({
+        data: counterpartIds.map((counterpartId, rank) => ({
+          id: randomUUID(),
+          viewerId,
+          counterpartId,
+          shownOn,
+          rank,
+        })),
+        skipDuplicates: true,
+      });
+      return tx.encounterView.findMany({
+        where: { viewerId, shownOn },
+        orderBy: [{ rank: 'asc' }, { counterpartId: 'asc' }],
+      });
     });
   }
 }

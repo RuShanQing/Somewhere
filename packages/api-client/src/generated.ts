@@ -1257,7 +1257,7 @@ export interface paths {
         };
         /**
          * 每日相遇推荐
-         * @description 本人；每日最多 3 张，当日固定；休眠时 active=false。
+         * @description 本人；当日候选池快照固定，支持 cursor/limit 分页（默认 12，最大 50）；休眠时 active=false。
          */
         get: operations["EncounterController_daily"];
         put?: never;
@@ -3467,8 +3467,10 @@ export interface components {
              * @enum {string|null}
              */
             reason?: "NOT_PARTICIPATING" | "NOT_OPEN" | "NO_CITY" | "RESTRICTED" | null;
-            /** @description 今日推荐卡（最多 3 张，当日固定） */
+            /** @description 今日推荐卡分页（当日快照固定，默认每页 12 张，可加载更多） */
             cards: components["schemas"]["EncounterCardDto"][];
+            /** @description 下一页游标；没有更多卡片时为 null */
+            nextCursor: string | null;
         };
         CreateEncounterInvitationDto: {
             /** @description 被邀请的当日推荐卡用户 ID */
@@ -7521,14 +7523,19 @@ export interface operations {
     };
     EncounterController_daily: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 上一页返回的 nextCursor，不透明字符串；跨天或非法返回 422 */
+                cursor?: string;
+                /** @description 返回数量，1–50，默认 12 */
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description 今日推荐 */
+            /** @description 今日推荐分页 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7539,6 +7546,15 @@ export interface operations {
             };
             /** @description 未登录 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description cursor/limit 非法 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

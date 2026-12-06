@@ -77,6 +77,7 @@ export type {
   DiarySummary,
   DailyEncounters,
   EncounterCard,
+  EncounterDailyParams,
   EncounterInvitationResult,
   EncounterPreferences,
   Invitation,

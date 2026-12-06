@@ -22,6 +22,8 @@ END
 \$\$;
 SQL
 
+psql -d template1 -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector;" >/dev/null
+
 for database in "${DEV_DB}" "${TEST_DB}"; do
   if ! psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='${database}'" | grep -q 1; then
     createdb -O "${ROLE_NAME}" "${database}"
@@ -29,6 +31,7 @@ for database in "${DEV_DB}" "${TEST_DB}"; do
   else
     echo "database ${database} already exists"
   fi
+  psql -d "${database}" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector;" >/dev/null
 done
 
 echo "数据库准备完成：${DEV_DB}（开发） / ${TEST_DB}（测试）"

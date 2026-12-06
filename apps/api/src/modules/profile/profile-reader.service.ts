@@ -168,6 +168,17 @@ export class ProfileReader {
     });
   }
 
+  /**
+   * viewer 与候选的名片向量余弦相似度（pgvector <=>，[0, 1]）。
+   * 仅返回双方向量均非空的候选；无向量的候选由调用方降级 Jaccard。分值绝不对外返回。
+   */
+  async findSemanticSimilarities(
+    viewerUserId: string,
+    candidateUserIds: string[],
+  ): Promise<Map<string, number>> {
+    return this.profiles.findProfileCosineSimilarities(viewerUserId, candidateUserIds);
+  }
+
   /** 单个用户的相遇视图（含偏好默认值与内部活跃时间）；账号不存在返回 null。 */
   async findEncounterProfile(userId: string): Promise<EncounterCandidate | null> {
     const [accounts, lastActiveAt, profile, preferences] = await Promise.all([

@@ -4,11 +4,11 @@
 
 **Blocked by:** 03: 前台用户脱敏治理与能力限制单管控
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
-- [ ] 规范依据：`docs/roles_dev_spec.md`（`U-07`、第三章 §2）
-- [ ] 数据库与共享 `EmbeddingModule`：显式迁移启用 `CREATE EXTENSION IF NOT EXISTS vector`，为 `profiles` 新增 `profile_embedding Unsupported("vector(dim)")?` 与 `embedding_text_hash`（保留既有 partial unique index）；新增共享模块 `apps/api/src/modules/embedding/` 暴露 `EmbeddingService`（`EMBEDDING_PROVIDER=mock` 供本地测试隔离外网；入参严禁含私人明信片/手记/手帐、`email`、`gender` 或 `ageBand`）；`pnpm verify:migrations` 重放通过
-- [ ] 名片向量异步刷新与偏好限次：`ProfileService.updateForUser` 更新 `bio`/`topicTags`/`languages` 后触发 `profile_embedding` 异步更新；对修改 `EncounterPreference` 增加自然日修改配额计数校验（超限返回 429 防二分反推他人隐藏属性）
-- [ ] 日级快照分页与语义排序：移除 `ENCOUNTER_DAILY_COUNT = 3` 截断上限，按自然日生成用户推荐池快照并记录 `EncounterView`，扩展 `GET /api/v1/encounters/daily?cursor=&limit=` 支持分页；`EncounterRepository` + `encounter-pool.ts` 在硬过滤（14 天活跃、`INVITE_RESTRICTED`/`LOGIN_SUSPENDED`、双向偏好、封锁、共途/冷却）之后接入 pgvector `<=>` 余弦相似度与回复健康度/活跃衰减融合排序（无向量时降级 Jaccard）；响应卡严禁暴露向量分值、`lastActiveAt`、`replyRate`、`gender` 或 `ageBand`
-- [ ] 前端升级：`EncountersView.vue` 更新页头文案并支持加载更多分页浏览当日推荐卡片，保持无横向溢出与键盘可达
+- [x] 规范依据：`docs/roles_dev_spec.md`（`U-07`、第三章 §2）
+- [x] 数据库与共享 `EmbeddingModule`：显式迁移启用 `CREATE EXTENSION IF NOT EXISTS vector`，为 `profiles` 新增 `profile_embedding Unsupported("vector(dim)")?` 与 `embedding_text_hash`（保留既有 partial unique index）；新增共享模块 `apps/api/src/modules/embedding/` 暴露 `EmbeddingService`（`EMBEDDING_PROVIDER=mock` 供本地测试隔离外网；入参严禁含私人明信片/手记/手帐、`email`、`gender` 或 `ageBand`）；`pnpm verify:migrations` 重放通过
+- [x] 名片向量异步刷新与偏好限次：`ProfileService.updateForUser` 更新 `bio`/`topicTags`/`languages` 后触发 `profile_embedding` 异步更新；对修改 `EncounterPreference` 增加自然日修改配额计数校验（超限返回 429 防二分反推他人隐藏属性）
+- [x] 日级快照分页与语义排序：移除 `ENCOUNTER_DAILY_COUNT = 3` 截断上限，按自然日生成用户推荐池快照并记录 `EncounterView`，扩展 `GET /api/v1/encounters/daily?cursor=&limit=` 支持分页；`EncounterRepository` + `encounter-pool.ts` 在硬过滤（14 天活跃、`INVITE_RESTRICTED`/`LOGIN_SUSPENDED`、双向偏好、封锁、共途/冷却）之后接入 pgvector `<=>` 余弦相似度与回复健康度/活跃衰减融合排序（无向量时降级 Jaccard）；响应卡严禁暴露向量分值、`lastActiveAt`、`replyRate`、`gender` 或 `ageBand`
+- [x] 前端升级：`EncountersView.vue` 更新页头文案并支持加载更多分页浏览当日推荐卡片，保持无横向溢出与键盘可达
 - [ ] OpenAPI 与客户端类型同步；`VERIFY_TASK=ROLES-P0-07 E2E_TASK=ROLES-P0-07 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内

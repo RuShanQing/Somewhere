@@ -1,32 +1,36 @@
 # 当前开发任务
 
-状态：**ROLES-P0-06 已完成实现与快测回归（in-progress，待补跑全量 `pnpm verify`）**（2026-12-06）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**ROLES-P0-07 已完成实现与快测回归（in-progress，待补跑全量 `pnpm verify`）**（2026-12-06）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 本次任务：ROLES-P0-06 邮局写寄抗探测、在途封锁抑止与档案受限占位
+## 0. 本次任务：ROLES-P0-07 统一 pgvector 向量引擎与每日相遇语义推荐
 
-- 票据来源：`tasks/roles-p0/06-postcard-anti-probing-suppression-and-archive.md`（`in-progress`）
-- 规范依据：`docs/roles_dev_spec.md`（`U-04`、`U-05`、`U-06`、`U-14`）
+- 票据来源：`tasks/roles-p0/07-pgvector-embedding-and-semantic-encounters.md`（`in-progress`）
+- 规范依据：`docs/roles_dev_spec.md`（`U-07`、第三章 §2）、`docs/adr/0016-unified-pgvector-and-privacy-boundary.md`
 - 授权范围与验收条件：
-  1. 数据模型与迁移：为 `PostcardStatus` 枚举新增 `DELIVERED_SUPPRESSED` 抑止完结态；确认游标索引兼容并保持手写 partial unique index；`pnpm verify:migrations` 重放通过。
-  2. 写寄抗探测收敛（`U-04`）：将 `PostcardService` 写寄校验中暴露单向封锁（`contactBlocked`）与对方不接信（`recipient:notReceiving`）的差异化报错统一收敛为中性不可达错误码（`RECIPIENT_UNAVAILABLE`，409）与一致文案，`getRecipients` 对封锁对象等价过滤；保持 `Idempotency-Key` 并发唯一性与 `DRAFT_ESCROWED` 409 锁定，并保留 `U-12` 共途内被封锁伪装为停泊逻辑。
-  3. 在途到期封锁抑止（`U-05`、`U-14`）：改造 `PostcardRepository.deliverDue` 与 `PostcardDeliveryService` 在行锁内通过 `BlockPolicy` 复检双向封锁，命中封锁的到期信件写为 `DELIVERED_SUPPRESSED`（`deliveredAt = null`，不触发送达通知、`findBilateralDeliveredPassages` 排除、不入 `DiaryPage`，解封不补发）；同步更新 `DiaryPostcardStatus` 等联合类型并维持寄件方中性已寄出完结态，不向外暴露 `DELIVERED_SUPPRESSED`。
-  4. 按月档案受限占位（`U-06`）：改造 `PostcardRepository.listArchivePage` 纳入 `status IN ('DELIVERED', 'RESTRICTED')` 且 `deliveredAt !== null`（严格排除 `IN_TRANSIT`、`DELIVERED_SUPPRESSED` 与草稿）；在 `ArchiveItemDto`、`PostcardService.getPostcard` 与前端 `ArchiveCard.vue` / `ArchiveView.vue` / `PostcardDetailView.vue` 统一展示「该记录因安全规范限制不可查看」占位，维持游标方向绑定校验（错传 422），不新增多余 scoped CSS。
-  5. OpenAPI 与客户端类型同步；本轮执行相关快测、迁移重放、契约、架构与构建体积检查。
+  1. 数据库与共享 `EmbeddingModule`：显式迁移启用 `CREATE EXTENSION IF NOT EXISTS vector`，为 `profiles` 新增 `profile_embedding Unsupported("vector(1536)")?` 与 `embedding_text_hash`（保留既有 partial unique index），为 `encounter_preferences` 新增每日修改计数列并扩展 `encounter_views.rank` 排序索引；新增共享模块 `apps/api/src/modules/embedding/` 暴露 `EmbeddingService`（`EMBEDDING_PROVIDER=mock|openai`，测试缺省 `mock` 隔离外网；入参严禁含私人明信片/手记/手帐、`email`、`gender` 或 `ageBand`）；`pnpm verify:migrations` 重放通过。
+  2. 名片向量异步刷新与偏好限次：`ProfileService.updateForUser` 更新 `bio`/`topicTags`/`languages` 后触发 `profile_embedding` 异步更新（按 `embedding_text_hash` 去重，提供可等待收尾句柄）；对修改 `EncounterPreference` 增加自然日实际变更配额计数校验（超限返回 `429 RATE_LIMITED` 防二分反推他人隐藏属性）。
+  3. 日级快照分页与语义排序：移除 `ENCOUNTER_DAILY_COUNT = 3` 截断上限，按自然日生成全部高匹配推荐池快照并记录 `EncounterView.rank`，扩展 `GET /api/v1/encounters/daily?cursor=&limit=` 支持游标分页，`createInvitation` 按当日完整有效快照校验；`ProfileReader` 经 `ProfileRepository` 查询 `pgvector` `<=>` 余弦相似度并交由 `encounter-pool.ts` Stage 2 与回复健康度（0.30）、活跃衰减（0.15）融合排序（无向量时平滑降级 Jaccard），保留全部硬过滤边界；响应卡严禁暴露向量分值、`lastActiveAt`、`replyRate`、`gender` 或 `ageBand`。
+  4. 前端升级：`EncountersView.vue` 更新页头文案并支持「加载更多」分页浏览当日推荐卡片，保持无横向溢出、键盘可达与 CSS 体积预算受控。
+  5. OpenAPI 与客户端类型同步；本轮执行 `prisma generate`、`pnpm verify:migrations`、静态检查、契约/架构检查、单元与针对性集成测试、前端构建与体积预算检查。
 
-### 本轮实测（2026-12-06，Review 问题收口后快测与迁移全通）
+### 本轮实测（2026-12-06，Review 6+5 问题收口后复测全通）
 
-- `pnpm verify:migrations`（`BypassSandbox: true`，最近一次改动后实测）→ **PASS（exit 0）**：53/53 迁移（含 `20261206120000_roles_p0_06_delivered_suppressed` 与 `20261206123000_roles_p0_06_archive_cursor_indexes`）重放一致，手写 partial unique index 完好，`schema.prisma` 无差异（证据：`artifacts/verification/MEM2-12/migration/2026-12-06T07-21-33-878Z`）。
-- 静态与契约门禁 → **全部 PASS（exit 0）**：
-  - `pnpm lint` PASS（0 warnings，最近一次改动后复跑）；
-  - `pnpm typecheck` PASS（最近一次改动后复跑）；
-  - `pnpm check:test-focus` PASS（扫描 246 个测试文件，0 `skip`/`only`/`todo`，最近一次改动后复跑）；
-  - `pnpm build && pnpm check:web-bundle` PASS（修复轮代码/前端定稿后实测）：**entry 137.3 / JS 860.3 / CSS 118.8 KB**（预算 **160 / 900 / 120 KB**；CSS 零增量，余量约 1.2 KB）；
-  - `pnpm check:web-css` / `pnpm test:architecture` / `pnpm test:contract` PASS（104 条路径与 `packages/api-client/src/generated.ts` 一致，修复轮代码定稿后实测）。
+- 前置环境：`pgvector 0.8.7` 已针对本机 `/opt/homebrew/opt/postgresql@17/bin/pg_config` 编译安装，并在 `template1`、`somewhere_dev`、`somewhere_test` 启用 `vector` 扩展。
+- `pnpm --filter @somewhere/api exec prisma generate` → **PASS（exit 0）**。
+- `pnpm verify:migrations`（`BypassSandbox: true`，含 `pg_restore --no-comments` 跨环境兼容改造后实测）→ **PASS（exit 0）**：54/54 迁移重放一致，手写 partial unique index 完好，`schema.prisma` 无差异（证据：`artifacts/verification/MEM2-12/migration/2026-12-06T09-07-37-741Z`）。
+- 静态、契约与构建检查 → **全部 PASS（exit 0）**：
+  - `pnpm lint` PASS（0 warnings）；
+  - `pnpm typecheck` PASS；
+  - `pnpm check:test-focus` PASS（扫描 250 个测试文件，0 `skip`/`only`/`todo`）；
+  - `pnpm check:web-css` PASS；
+  - `pnpm test:architecture` PASS（6 项依赖边界检查全部通过，含新增 `EmbeddingModule` 白名单）；
+  - `pnpm test:contract` PASS（104 条 OpenAPI 路径与 `packages/api-client/src/generated.ts` 完全一致）；
+  - `pnpm build && pnpm check:web-bundle` PASS：**entry 137.3 / JS 861.3 / CSS 118.8 KB**（预算 **160 / 900 / 120 KB**；CSS 零增量，余量约 1.2 KB）。
 - 单元与针对性集成回归 → **全部 PASS（exit 0）**：
-  - `pnpm --filter @somewhere/api test:unit`：**70 文件 / 509 用例 PASS**（含更新后的 `journey-delivery`、`journey-exchanges`、`journey-timeline`、`block-policy`、`diary-pair`、`postcard-diary-pair`、`postcard-domain`）；
-  - `pnpm --filter @somewhere/web test:unit`：**51 文件 / 432 用例 PASS**（含更新后的 `delivery-route.spec.ts` 17 例、`postcard-detail-view.spec.ts` 4 例、`archive-view.spec.ts` 8 例、`error-message.spec.ts` 7 例）；
-  - 9 个关联 API 集成测试文件（`BypassSandbox: true`，最近一次索引迁移与测试定稿后实测，13.45s）：**9 文件 / 80 用例 PASS**（含新增 `postcard-anti-probing-suppression.spec.ts` 5 例、`postcards.spec.ts`、`postcard-archive.spec.ts` 含 `postcards_receiver_id_delivered_at_id_idx` 无 Sort EXPLAIN 核验、`postcard-replies.spec.ts`、`postcard-reports.spec.ts`、`safety-blocks.spec.ts`、`penpals.spec.ts`、`passage-postcards.spec.ts`、`memories-diaries.spec.ts`）。
-- 未执行：全量 `pnpm verify`（含 Playwright E2E 与 `test:smoke`）、`pnpm test:visual`（票据状态暂保持 `in-progress`）。
+  - `pnpm --filter @somewhere/api test:unit`：**72 文件 / 531 用例 PASS**（2.89s，含 `embedding.spec.ts` 14 例、`encounter-cursor.spec.ts` 6 例、`encounter-pool.spec.ts` 21 例）；
+  - `pnpm --filter @somewhere/web test:unit`：**52 文件 / 440 用例 PASS**（5.97s，含 `encounters-view.spec.ts` 8 例）；
+  - 关联 API 集成测试（`prepare-test-db.mjs` + `encounters.spec.ts` + `encounters-semantic.spec.ts` + `profile.spec.ts`，`BypassSandbox: true`，5.72s）：**3 文件 / 32 用例 PASS**（覆盖并发偏好配额 429 与单事务无半更新、并发首次快照锁行一致、乱序异步写回字段条件丢弃、非拉丁脚本单位向量与注入零向量排除 `NaN`、`participate=false` 零调用与退选清 `NULL`、方案 A 零标签重合经 `<=>` 召回排第一且保留双向排除标签/性别/年龄/语言/城市硬过滤）。
+- 未执行：全量 `pnpm verify`（含其余集成回归、Playwright E2E 与 `test:smoke`）、`pnpm test:visual`、`EMBEDDING_PROVIDER=openai` 真实端点联调（仅过 `mock` 离线单测；`ROLES-P0-07` 状态暂保持 `in-progress`）。
 
 
 ## 1. 历史归档索引

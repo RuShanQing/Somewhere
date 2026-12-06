@@ -51,6 +51,8 @@ export interface RankEncounterOptions {
   dateKey: string;
   now: Date;
   replyHealthByUserId?: ReadonlyMap<string, ReplyHealthMetric>;
+  /** pgvector 余弦相似度（[0, 1]）；缺失的候选平滑降级 Jaccard 标签重合度。 */
+  semanticSimilarityByUserId?: ReadonlyMap<string, number>;
   limit?: number;
 }
 
@@ -273,15 +275,19 @@ export function computeDeterministicJitter(
   return rand() * JITTER_AMPLITUDE;
 }
 
-/** Stage 2 内部软排序综合分（绝不对外返回）。 */
+/** Stage 2 内部软排序综合分（绝不对外返回）；有向量时用余弦相似度替代 Jaccard。 */
 export function scoreEncounterCandidate(
   viewer: EncounterProfile,
   candidate: EncounterProfile,
   dateKey: string,
   now: Date,
   replyHealth?: ReplyHealthMetric | null,
+  semanticSimilarity?: number | null,
 ): number {
-  const interest = computeInterestScore(viewer.topicTags, candidate.topicTags);
+  const interest =
+    typeof semanticSimilarity === 'number' && Number.isFinite(semanticSimilarity)
+      ? Math.max(0, Math.min(1, semanticSimilarity))
+      : computeInterestScore(viewer.topicTags, candidate.topicTags);
   const replyHealthScore = computeReplyHealthScore(replyHealth);
   const activity = computeActivityScore(candidate.lastActiveAt, now);
   const jitter = computeDeterministicJitter(viewer.userId, dateKey, candidate.userId);
@@ -307,6 +313,7 @@ export function rankEncounterCandidates<T extends EncounterProfile>(
       options.dateKey,
       options.now,
       options.replyHealthByUserId?.get(candidate.userId),
+      options.semanticSimilarityByUserId?.get(candidate.userId),
     ),
   }));
   scored.sort((left, right) => {

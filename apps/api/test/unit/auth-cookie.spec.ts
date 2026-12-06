@@ -57,6 +57,12 @@ function buildConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     mediaMaxUploadBytes: null,
     mediaMaxInflightUploads: 4,
     mediaOrphanMinAgeSeconds: null,
+    embeddingProvider: overrides.embeddingProvider ?? 'mock',
+    embeddingApiBaseUrl: null,
+    embeddingApiKey: null,
+    embeddingModel: null,
+    embeddingTimeoutMs: 10_000,
+    encounterPreferenceMaxChangesPerDay: 5,
   };
 }
 

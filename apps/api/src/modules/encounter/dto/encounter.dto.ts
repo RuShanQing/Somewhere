@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
 import { AvatarCompositionDto } from '../../../common/http/avatar-composition.dto';
+import { ENCOUNTER_DAILY_MAX_LIMIT } from '../../../common/identity/encounter-options';
 
 const ENCOUNTER_PASSAGE_KINDS = ['ONE_OFF', 'ONGOING'] as const;
 
@@ -36,6 +38,21 @@ export class EncounterCardDto {
   topicTags!: string[];
 }
 
+export class DailyEncountersQueryDto {
+  @ApiPropertyOptional({ description: '上一页返回的 nextCursor，不透明字符串；跨天或非法返回 422' })
+  @IsOptional()
+  @IsString({ message: 'cursor:invalid' })
+  cursor?: string;
+
+  @ApiPropertyOptional({ description: '返回数量，1–50，默认 12', minimum: 1, maximum: ENCOUNTER_DAILY_MAX_LIMIT })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'limit 必须是整数' })
+  @Min(1)
+  @Max(ENCOUNTER_DAILY_MAX_LIMIT)
+  limit?: number;
+}
+
 export class DailyEncountersDto {
   @ApiProperty({ description: '是否处于活跃可推荐状态' })
   active!: boolean;
@@ -47,8 +64,18 @@ export class DailyEncountersDto {
   })
   reason!: 'NOT_PARTICIPATING' | 'NOT_OPEN' | 'NO_CITY' | 'RESTRICTED' | null;
 
-  @ApiProperty({ description: '今日推荐卡（最多 3 张，当日固定）', type: () => [EncounterCardDto] })
+  @ApiProperty({
+    description: '今日推荐卡分页（当日快照固定，默认每页 12 张，可加载更多）',
+    type: () => [EncounterCardDto],
+  })
   cards!: EncounterCardDto[];
+
+  @ApiProperty({
+    description: '下一页游标；没有更多卡片时为 null',
+    nullable: true,
+    type: String,
+  })
+  nextCursor!: string | null;
 }
 
 export class CreateEncounterInvitationDto {

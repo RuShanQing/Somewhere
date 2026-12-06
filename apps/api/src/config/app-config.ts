@@ -104,6 +104,14 @@ export interface AppConfig {
   literatureLibraryDir: string;
   /** 每日轮换的重复冷却天数；候选不足时放宽。 */
   literatureRotationCooldownDays: number;
+  /** 统一向量引擎（ADR 0016）：mock 零外网请求；openai 对接兼容 OpenAI 格式的向量接口。 */
+  embeddingProvider: 'mock' | 'openai';
+  embeddingApiBaseUrl: string | null;
+  embeddingApiKey: string | null;
+  embeddingModel: string | null;
+  embeddingTimeoutMs: number;
+  /** U-07 防二分枚举探测：每 UTC 自然日 EncounterPreference 实际修改次数上限。 */
+  encounterPreferenceMaxChangesPerDay: number;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -241,6 +249,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     );
   }
 
+  const embeddingProviderRaw = readString(env, 'EMBEDDING_PROVIDER', 'mock');
+  if (embeddingProviderRaw !== 'mock' && embeddingProviderRaw !== 'openai') {
+    throw new Error('环境变量 EMBEDDING_PROVIDER 必须是 mock 或 openai');
+  }
+  const embeddingProvider = embeddingProviderRaw;
+  const embeddingApiBaseUrl = env.EMBEDDING_API_BASE_URL?.trim() || null;
+  const embeddingApiKey = env.EMBEDDING_API_KEY?.trim() || null;
+  const embeddingModel = env.EMBEDDING_MODEL?.trim() || null;
+  if (
+    embeddingProvider === 'openai' &&
+    (!embeddingApiBaseUrl || !embeddingApiKey || !embeddingModel)
+  ) {
+    throw new Error(
+      'EMBEDDING_PROVIDER=openai 时必须配置 EMBEDDING_API_BASE_URL、EMBEDDING_API_KEY 与 EMBEDDING_MODEL',
+    );
+  }
+
   return {
     nodeEnv,
     isProduction: nodeEnv === 'production',
@@ -329,5 +354,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     postcardRestrictedNoticeMaxDelayMs,
     literatureLibraryDir: readString(env, 'LITERATURE_LIBRARY_DIR', '../../content/literature'),
     literatureRotationCooldownDays: readInteger(env, 'LITERATURE_ROTATION_COOLDOWN_DAYS', 30),
+    embeddingProvider,
+    embeddingApiBaseUrl,
+    embeddingApiKey,
+    embeddingModel,
+    embeddingTimeoutMs: readInteger(env, 'EMBEDDING_TIMEOUT_MS', 10_000),
+    encounterPreferenceMaxChangesPerDay: readInteger(env, 'ENCOUNTER_PREFERENCE_MAX_CHANGES_PER_DAY', 5),
   };
 }

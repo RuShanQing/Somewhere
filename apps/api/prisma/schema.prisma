@@ -381,6 +381,8 @@ model Profile {
   topicTags     String[]      @default([]) @map("topic_tags")
   gender        Gender?       @map("gender")
   ageBand       AgeBand?      @map("age_band")
+  profileEmbedding Unsupported("vector(1536)")? @map("profile_embedding")
+  embeddingTextHash String?    @map("embedding_text_hash") @db.VarChar(64)
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -397,6 +399,8 @@ model EncounterPreference {
   excludedTopicTags String[]   @default([]) @map("excluded_topic_tags")
   genderRange       Gender[]   @default([]) @map("gender_range")
   ageBandRange      AgeBand[]  @default([]) @map("age_band_range")
+  dailyChangeDate   DateTime?  @map("daily_change_date") @db.Date
+  dailyChangeCount  Int        @default(0) @map("daily_change_count")
   updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
   user              User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -408,12 +412,14 @@ model EncounterView {
   viewerId      String   @map("viewer_id") @db.Uuid
   counterpartId String   @map("counterpart_id") @db.Uuid
   shownOn       DateTime @map("shown_on") @db.Date
+  rank          Int      @default(0)
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   viewer        User     @relation("EncounterViewer", fields: [viewerId], references: [id], onDelete: Cascade)
   counterpart   User     @relation("EncounterCounterpart", fields: [counterpartId], references: [id], onDelete: Cascade)
 
   @@unique([viewerId, counterpartId, shownOn])
   @@index([viewerId, shownOn])
+  @@index([viewerId, shownOn, rank, counterpartId])
   @@map("encounter_views")
 }
 

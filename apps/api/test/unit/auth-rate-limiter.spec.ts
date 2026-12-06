@@ -56,6 +56,12 @@ function buildConfig(max: number, windowMs: number): AppConfig {
     postcardRestrictedNoticeMaxDelayMs: 6 * 60 * 60 * 1000,
     literatureLibraryDir: '/tmp/somewhere-literature',
     literatureRotationCooldownDays: 30,
+    embeddingProvider: 'mock',
+    embeddingApiBaseUrl: null,
+    embeddingApiKey: null,
+    embeddingModel: null,
+    embeddingTimeoutMs: 10_000,
+    encounterPreferenceMaxChangesPerDay: 5,
   };
 }
 

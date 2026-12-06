@@ -390,7 +390,7 @@ try {
   secretUrls.add(restoreUrl);
   assertIdentity(restoreUrl, restoreDb);
 
-  const restore = run('pg_restore', 'pg_restore', ['--no-owner', '--no-privileges', '--dbname', restoreUrl, dumpPath]);
+  const restore = run('pg_restore', 'pg_restore', ['--no-owner', '--no-privileges', '--no-comments', '--dbname', restoreUrl, dumpPath]);
   assert('pg_restore 成功', restore.status === 0);
 
   const restoredApplied = query(
