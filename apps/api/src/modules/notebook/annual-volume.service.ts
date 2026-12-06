@@ -6,6 +6,7 @@ import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { BlockPolicy } from '../safety/block-policy.service';
 import { NOTEBOOK_CLOCK, type NotebookClock } from './clock';
 import {
+  annualVolumeLifecycleState,
   annualVolumeStage,
   CALENDAR_QUARTERS,
   normalizeSingleLineTitle,
@@ -15,6 +16,7 @@ import {
   VOLUME_CHAPTER_TITLE_MAX,
   VOLUME_COVER_TITLE_MAX,
   volumeYear,
+  type AnnualVolumeStage,
 } from './domain/annual-volume';
 import type { UpdateAnnualVolumeBindingDto } from './dto/annual-volume-binding.dto';
 import type {
@@ -50,30 +52,38 @@ export class AnnualVolumeService {
   ) {}
 
   async shelf(user: AuthenticatedUser, spaceId: string): Promise<NotebookShelfDto> {
-    await this.requireAccess(spaceId, user.id);
+    const { space, access } = await this.requireAccess(spaceId, user.id);
     const now = this.clock.now();
+    const spaceClosed = space.state === 'ENDED' || access.blocked;
     const rows = await this.volumes.listVolumes(spaceId);
     return {
       spaceId,
       currentYear: volumeYear(now),
-      items: await Promise.all(rows.map((row) => this.toVolumeDto(row, now))),
+      items: await Promise.all(rows.map((row) => this.toVolumeDto(row, now, spaceClosed))),
     };
   }
 
   /**
    * 开启今年：与结束书房、内容写共用同一把 `shared_spaces` 行锁，
-   * 避免「结束已提交后又建出一本新年册」。锁内重新判断书房状态。
+   * 避免「结束已提交后又建出一本新年册」。锁内重新判断书房状态与封锁。
    */
   async create(user: AuthenticatedUser, spaceId: string): Promise<AnnualVolumeDto> {
-    await this.volumeAccess.requireSpaceWritable(spaceId, user.id);
+    const { access } = await this.volumeAccess.requireSpaceWritable(spaceId, user.id);
+    const counterpartId = access.memberships.find(
+      (membership) => membership.userId !== user.id,
+    )?.userId;
     const now = this.clock.now();
     const volume = await this.locks.withSpaceLock(spaceId, async (tx, space) => {
-      this.volumeAccess.assertSpaceWritable(space.state);
+      const blocked = counterpartId
+        ? await this.blocks.isBlockedEitherDirectionInTx(tx, user.id, counterpartId)
+        : false;
+      this.volumeAccess.assertSpaceWritable(space.state, blocked);
       return this.volumes.createVolume({ spaceId, year: volumeYear(now), now }, tx);
     });
     return this.toVolumeDto(
       { volume, chapterCount: CALENDAR_QUARTERS.length },
       now,
+      false,
     );
   }
 
@@ -96,14 +106,16 @@ export class AnnualVolumeService {
     }
     const chapters = await this.volumes.listChapters(volumeId);
     const stage = this.stageOf(row.volume.year, now);
+    const spaceClosed = space.state === 'ENDED' || access.blocked;
     const seal = await this.seals.describe({
       volume: row.volume,
       space,
       viewerId: user.id,
       counterpartId,
+      spaceClosed,
     });
     return {
-      ...(await this.toVolumeDto(row, now)),
+      ...(await this.toVolumeDto(row, now, spaceClosed)),
       chapters: await Promise.all(
         chapters.map(async (chapter) =>
           this.toChapterDto(
@@ -209,12 +221,10 @@ export class AnnualVolumeService {
       if (!counterpartId) {
         throw AppError.resourceNotAccessible();
       }
-      if (await this.blocks.isBlockedEitherDirection(user.id, counterpartId)) {
-        throw AppError.resourceNotAccessible();
-      }
+      const blocked = await this.blocks.isBlockedEitherDirectionInTx(tx, user.id, counterpartId);
 
       const now = this.clock.now();
-      this.volumeAccess.assertSpaceWritable(space.state);
+      this.volumeAccess.assertSpaceWritable(space.state, blocked);
       this.volumeAccess.assertWritable(volume, this.volumeAccess.stageOf(volume, now));
 
       if (normalizedChapters) {
@@ -244,7 +254,7 @@ export class AnnualVolumeService {
     return this.detail(user, spaceId, volumeId);
   }
 
-  /** 非成员、猜 ID、已封锁与后台角色统一 404，不暴露书册存在性。 */
+  /** 非成员、猜 ID 与后台角色统一 404；成员遇封锁按只读归档降级，不暴露书册存在性差异。 */
   private async requireAccess(
     spaceId: string,
     viewerId: string,
@@ -260,16 +270,26 @@ export class AnnualVolumeService {
     return { space, access };
   }
 
-  private stageOf(year: number, now: Date): string {
+  private stageOf(year: number, now: Date): AnnualVolumeStage {
     return annualVolumeStage({ year, now, graceDays: this.config.notebookVolumeGraceDays });
   }
 
-  private async toVolumeDto(row: VolumeRow, now: Date): Promise<AnnualVolumeDto> {
+  private async toVolumeDto(
+    row: VolumeRow,
+    now: Date,
+    spaceClosed: boolean,
+  ): Promise<AnnualVolumeDto> {
+    const stage = this.stageOf(row.volume.year, now);
     return {
       id: row.volume.id,
       spaceId: row.volume.spaceId,
       year: row.volume.year,
-      stage: this.stageOf(row.volume.year, now),
+      stage,
+      lifecycleState: annualVolumeLifecycleState({
+        stage,
+        sealedAt: row.volume.sealedAt,
+        spaceClosed,
+      }),
       cover: {
         preset: row.volume.coverPreset,
         title: resolveVolumeTitle(row.volume.year, row.volume.coverTitle),

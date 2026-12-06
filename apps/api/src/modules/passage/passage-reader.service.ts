@@ -104,6 +104,11 @@ export class PassageReader {
     return this.invitations.listDeclinedCounterpartIds(userId);
   }
 
+  /** U-16 书房定向候选：与本人至少共同完成过一段共途的对方 ID；不暴露主题或事件。 */
+  async listCompletedCounterpartIds(userId: string): Promise<string[]> {
+    return this.passages.listCompletedCounterpartIds(userId);
+  }
+
   /** 信友请求资格：只返回是否存在至少一段已完成共途，不暴露主题或内容。 */
   async hasCompletedPassageWith(userId: string, counterpartId: string): Promise<boolean> {
     return this.passages.hasCompletedBetween(userId, counterpartId);

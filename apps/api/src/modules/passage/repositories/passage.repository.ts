@@ -200,6 +200,26 @@ export class PassageRepository {
     return ids;
   }
 
+  /** U-16 书房定向候选：与本人至少共同完成过一段共途的对方 ID（去重，不含主题或事件）。 */
+  async listCompletedCounterpartIds(userId: string): Promise<string[]> {
+    const rows = await this.prisma.passage.findMany({
+      where: {
+        completedAt: { not: null },
+        participants: { some: { userId } },
+      },
+      select: { participants: { select: { userId: true } } },
+    });
+    const ids = new Set<string>();
+    for (const row of rows) {
+      for (const participant of row.participants) {
+        if (participant.userId !== userId) {
+          ids.add(participant.userId);
+        }
+      }
+    }
+    return Array.from(ids);
+  }
+
   /** 信友入口：读取双方所有已结束共途的窄信息，由纯函数选最近一段。 */
   async listEndedBetween(
     firstUserId: string,

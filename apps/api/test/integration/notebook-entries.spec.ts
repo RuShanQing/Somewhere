@@ -385,7 +385,7 @@ describe('MEM2-04 · 原创书页：草稿、发布与稳定入册排序（真�
     }
   });
 
-  it('MEM2-04-AC-05 非成员、猜 ID 与封锁一律 404；发布后统计只数已发布行', async () => {
+  it('MEM2-04-AC-05/U-16 非成员与猜 ID 一律 404；封锁按只读降级；统计只数已发布行', async () => {
     const { owner, partner, stranger, spaceId, volumeId } = await establish();
     const draft = (await createEntry(owner, spaceId, volumeId, {
       kind: 'DIARY', title: '待发布', content: doc('一'),
@@ -418,7 +418,12 @@ describe('MEM2-04 · 原创书页：草稿、发布与稳定入册排序（真�
       .set('Cookie', owner.cookie)
       .send({ userId: partner.id })
       .expect(200);
-    expect((await listEntries(owner, spaceId, volumeId)).status).toBe(404);
-    expect((await listEntries(partner, spaceId, volumeId)).status).toBe(404);
+    // U-16：封锁后按 CLOSED_UNSEALED 只读呈现，历史已发布内容双方仍可读。
+    for (const actor of [owner, partner]) {
+      const list = (await listEntries(actor, spaceId, volumeId).expect(200))
+        .body as EntryListBody;
+      expect(list.items.map((item) => item.id).sort()).toEqual([draft.id, second.id].sort());
+      expect(list.items.every((item) => item.state === 'PUBLISHED')).toBe(true);
+    }
   });
 });

@@ -18,6 +18,7 @@ import PageHeader from '../../../shared/ui/PageHeader.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { Button } from '../../../shared/ui/button';
 import EncounterPreferencesForm from '../components/EncounterPreferencesForm.vue';
+import SettingsUserIdCard from '../components/SettingsUserIdCard.vue';
 import { useUserAuthStore } from '../../../shared/stores/user-auth';
 
 interface SettingsForm {
@@ -326,6 +327,11 @@ onMounted(loadSettings);
         <span v-if="profile" class="field-hint">当前昵称：{{ profile.nickname }}</span>
       </div>
     </form>
+
+    <SettingsUserIdCard
+      v-if="!isLoading && !loadError && account"
+      :user-id="account.id"
+    />
 
     <section
       v-if="!isLoading && !loadError"

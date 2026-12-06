@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   acceptBlockReason,
   effectiveInvitationState,
+  effectiveSharedSpaceState,
   membershipRole,
   spaceEndable,
   spaceWriteClosed,
@@ -53,15 +54,23 @@ describe('MEM2-02 · 书房状态与对象级授权纯策略', () => {
     ).toBeNull();
   });
 
-  it('封锁优先于书房成员资格，非成员一律不可读', () => {
+  it('U-16 成员资格只看成员行；非成员（含管理员）一律不可读', () => {
     const memberships = [
       { userId: 'owner', role: 'OWNER' as const },
       { userId: 'partner', role: 'PARTNER' as const },
     ];
-    expect(membershipRole('owner', memberships, false)).toBe('OWNER');
-    expect(membershipRole('partner', memberships, false)).toBe('PARTNER');
-    expect(membershipRole('stranger', memberships, false)).toBeNull();
-    expect(membershipRole('partner', memberships, true)).toBeNull();
+    expect(membershipRole('owner', memberships)).toBe('OWNER');
+    expect(membershipRole('partner', memberships)).toBe('PARTNER');
+    expect(membershipRole('stranger', memberships)).toBeNull();
+  });
+
+  it('U-16 封锁对既有成员按已结束只读呈现；待邀请与已结束保持原样', () => {
+    expect(effectiveSharedSpaceState('ACTIVE', true)).toBe('ENDED');
+    expect(effectiveSharedSpaceState('PAUSED', true)).toBe('ENDED');
+    expect(effectiveSharedSpaceState('ENDED', true)).toBe('ENDED');
+    expect(effectiveSharedSpaceState('PENDING_PARTNER', true)).toBe('PENDING_PARTNER');
+    expect(effectiveSharedSpaceState('ACTIVE', false)).toBe('ACTIVE');
+    expect(effectiveSharedSpaceState('PAUSED', false)).toBe('PAUSED');
   });
 
   it('MEM2-10 只有 ENDED 关闭写入；待邀请 / 已成立 / 暂停都仍可写', () => {

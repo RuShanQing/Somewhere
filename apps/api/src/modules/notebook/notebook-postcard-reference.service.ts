@@ -4,6 +4,7 @@ import type { PostcardReference } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { PostcardReader } from '../postcard/postcard-reader.service';
+import { BlockPolicy } from '../safety/block-policy.service';
 import { NOTEBOOK_CLOCK, type NotebookClock } from './clock';
 import { calendarQuarter } from './domain/notebook-entry';
 import { postcardExcerpt } from './domain/postcard-reference';
@@ -37,6 +38,7 @@ export class NotebookPostcardReferenceService {
     private readonly seals: VolumeSealRepository,
     private readonly postcards: PostcardReader,
     private readonly sealInvalidation: VolumeSealInvalidationWatcher,
+    private readonly blocks: BlockPolicy,
     @Inject(NOTEBOOK_CLOCK) private readonly clock: NotebookClock,
   ) {}
 
@@ -60,7 +62,8 @@ export class NotebookPostcardReferenceService {
     }
     // 与条目写共用卷行锁：LOCKED / SEALED 的珍藏不能在合册或阶段边界上绕过。
     const { row, watch } = await this.seals.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
-      this.volumeAccess.assertSpaceWritable(space.state);
+      const blocked = await this.blocks.isBlockedEitherDirectionInTx(tx, user.id, counterpartId);
+      this.volumeAccess.assertSpaceWritable(space.state, blocked);
       this.volumeAccess.assertWritable(volume, this.volumeAccess.stageOf(volume, now));
       const chapterId = await this.entries.findChapterByQuarter(
         volumeId,
@@ -111,8 +114,18 @@ export class NotebookPostcardReferenceService {
     spaceId: string,
     volumeId: string,
   ): Promise<NotebookPostcardCandidateListDto> {
-    const { counterpartId } = await this.volumeAccess.require(spaceId, volumeId, user.id);
+    const ctx = await this.volumeAccess.require(spaceId, volumeId, user.id);
+    const { counterpartId } = ctx;
     const now = this.clock.now();
+    // 终态只读归档（结束 / 封锁降级 / 期满冻结）不再提供新的珍藏候选。
+    const { lifecycleState } = this.volumeAccess.closureOf(ctx.volume, ctx.space, ctx.access.blockedAt, now);
+    if (
+      lifecycleState === 'CLOSED_UNSEALED' ||
+      lifecycleState === 'FROZEN_UNSEALED' ||
+      lifecycleState === 'SEALED'
+    ) {
+      return { items: [] };
+    }
     const [delivered, taken] = await Promise.all([
       this.postcards.listTreasurableBetween(user.id, counterpartId, now, CANDIDATE_LIMIT),
       this.references.listPostcardIds(volumeId),

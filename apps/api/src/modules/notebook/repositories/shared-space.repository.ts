@@ -7,6 +7,7 @@ import type {
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { effectiveInvitationState } from '../domain/shared-space';
+import { VolumeSealRepository } from './volume-seal.repository';
 
 export interface AcceptResult {
   space: SharedSpace;
@@ -19,7 +20,10 @@ export interface AcceptResult {
 /** 书房域唯一的数据访问点；并发占座由条件更新与唯一约束在事务内保证。 */
 @Injectable()
 export class SharedSpaceRepository {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly seals: VolumeSealRepository,
+  ) {}
 
   async createPending(input: {
     ownerId: string;
@@ -114,12 +118,16 @@ export class SharedSpaceRepository {
     });
   }
 
-  /** 同一对用户不允许同时存在待回应邀请或已成立的书房。 */
-  async findOpenPair(firstUserId: string, secondUserId: string): Promise<boolean> {
+  /**
+   * 同一对用户不允许同时存在未过期待回应邀请或已成立的书房。
+   * 自然过期的邀请不再占位（PENDING_PARTNER 空壳由未过期邀请查询表达）。
+   */
+  async findOpenPair(firstUserId: string, secondUserId: string, now: Date): Promise<boolean> {
     const [pending, spaces] = await Promise.all([
       this.prisma.sharedSpaceInvitation.findFirst({
         where: {
           state: 'PENDING',
+          expiresAt: { gt: now },
           OR: [
             { inviterId: firstUserId, inviteeId: secondUserId },
             { inviterId: secondUserId, inviteeId: firstUserId },
@@ -129,7 +137,7 @@ export class SharedSpaceRepository {
       }),
       this.prisma.sharedSpace.findFirst({
         where: {
-          state: { in: ['PENDING_PARTNER', 'ACTIVE', 'PAUSED'] },
+          state: { in: ['ACTIVE', 'PAUSED'] },
           OR: [
             { ownerId: firstUserId, partnerId: secondUserId },
             { ownerId: secondUserId, partnerId: firstUserId },
@@ -139,6 +147,39 @@ export class SharedSpaceRepository {
       }),
     ]);
     return pending !== null || spaces !== null;
+  }
+
+  /** U-16 定向候选：与 findOpenPair 同口径，批量返回已有开放书房 / 未过期待回应邀请的对方 ID。 */
+  async listOpenPairCounterpartIds(userId: string, now: Date): Promise<Set<string>> {
+    const [invitations, spaces] = await Promise.all([
+      this.prisma.sharedSpaceInvitation.findMany({
+        where: {
+          state: 'PENDING',
+          expiresAt: { gt: now },
+          OR: [{ inviterId: userId }, { inviteeId: userId }],
+        },
+        select: { inviterId: true, inviteeId: true },
+      }),
+      this.prisma.sharedSpace.findMany({
+        where: {
+          state: { in: ['ACTIVE', 'PAUSED'] },
+          OR: [{ ownerId: userId }, { partnerId: userId }],
+        },
+        select: { ownerId: true, partnerId: true },
+      }),
+    ]);
+    const ids = new Set<string>();
+    for (const invitation of invitations) {
+      ids.add(invitation.inviterId === userId ? invitation.inviteeId : invitation.inviterId);
+    }
+    for (const space of spaces) {
+      const counterpart = space.ownerId === userId ? space.partnerId : space.ownerId;
+      if (counterpart !== null && counterpart !== userId) {
+        ids.add(counterpart);
+      }
+    }
+    ids.delete(userId);
+    return ids;
   }
 
   async acceptInvitation(input: {
@@ -254,6 +295,8 @@ export class SharedSpaceRepository {
       if (updated.count === 0) {
         throw AppError.sharedSpaceConflict('这间书房还没有成立，请先撤回邀请');
       }
+      // U-16 CLOSED_UNSEALED：结束即中止合册，同事务清除全部未合册年册的确认票。
+      await this.seals.deleteUnsealedConfirmationsForSpace(input.spaceId, tx);
       return tx.sharedSpace.findUniqueOrThrow({ where: { id: input.spaceId } });
     });
   }

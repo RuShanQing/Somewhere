@@ -358,7 +358,7 @@ describe('O-06 · 年册装帧定制与冻结 / 合册联动（真实 PostgreSQL
     });
   });
 
-  it('AC-3 未登录与管理台凭据 401；非成员、跨书房、跨年册章节与双向封锁统一 404（优先于 409）', async () => {
+  it('AC-3/U-16 未登录与管理台凭据 401；非成员与跨书房 404；封锁写入 409 SHARED_SPACE_ENDED', async () => {
     const ctx = await withClock(new Date('2028-06-01T00:00:00.000Z'), () => establish());
     const other = await withClock(new Date('2028-06-01T00:00:00.000Z'), () => establish());
     const otherDetail = (await detail(other.owner, other).expect(200)).body as VolumeDetailBody;
@@ -413,7 +413,7 @@ describe('O-06 · 年册装帧定制与冻结 / 合册联动（真实 PostgreSQL
       expect((lockedStranger.body as { code: string }).code).toBe('RESOURCE_NOT_ACCESSIBLE');
     });
 
-    // 封锁优先于书房成员资格：双向均 404
+    // U-16：封锁后装帧写入按已结束只读拒绝（409 SHARED_SPACE_ENDED），不暴露封锁。
     await withClock(new Date('2028-06-02T00:00:00.000Z'), async () => {
       await server()
         .post('/api/v1/safety/blocks')
@@ -423,8 +423,8 @@ describe('O-06 · 年册装帧定制与冻结 / 合册联动（真实 PostgreSQL
 
       for (const actor of [ctx.owner, ctx.partner]) {
         const res = await patchBinding(actor, ctx, { coverPreset: 'sage' });
-        expect(res.status).toBe(404);
-        expect((res.body as { code: string }).code).toBe('RESOURCE_NOT_ACCESSIBLE');
+        expect(res.status).toBe(409);
+        expect((res.body as { code: string }).code).toBe('SHARED_SPACE_ENDED');
       }
     });
   });

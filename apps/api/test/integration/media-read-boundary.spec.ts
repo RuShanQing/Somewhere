@@ -199,7 +199,8 @@ describe('MEM2-07 · 媒体字节读取权限边界（真实 HTTP 黑盒 / RED�
       .post(`${base}/${entryId}/surprises`)
       .set('Cookie', owner.cookie)
       .send({
-        localDateTime: '2027-06-01T10:00',
+        // U-16：解锁点落在 GRACE 窗口内；期满冻结后的媒体截止由 notebook-seal-manifest 覆盖。
+        localDateTime: '2027-01-20T10:00',
         timezone: 'UTC',
         content: {
           schemaVersion: 1,
@@ -243,7 +244,7 @@ describe('MEM2-07 · 媒体字节读取权限边界（真实 HTTP 黑盒 / RED�
       throw new Error('服务端时钟未注入');
     }
     const original = clock.now;
-    clock.now = () => new Date('2027-06-01T10:00:01.000Z');
+    clock.now = () => new Date('2027-01-20T10:00:01.000Z');
     try {
       expect((await read(other.cookie, mediaId, query)).status).toBe(404);
       expect((await read(owner.cookie, mediaId, query)).status).toBe(404);

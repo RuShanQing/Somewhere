@@ -79,6 +79,9 @@ export default defineConfig({
         MEDIA_UPLOAD_ENABLED: 'true',
         STORY_MAX_SUBMISSIONS_PER_WINDOW: '3',
         STORY_SUBMISSION_WINDOW_DAYS: '7',
+        // ROLES-P0-09：E2E 固定 700 天整理期，使「退 1 年 → GRACE、退 3 年 → LOCKED」
+        // 在任意运行日期都成立；确认合册只允许 GRACE（U-16）。
+        NOTEBOOK_VOLUME_GRACE_DAYS: '700',
       },
     },
     {

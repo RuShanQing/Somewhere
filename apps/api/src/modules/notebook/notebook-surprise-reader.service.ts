@@ -1,5 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { contentHasSurpriseRef } from '../../common/memory-content';
+import { NOTEBOOK_CLOCK, type NotebookClock } from '../../common/notebook-clock';
+import { APP_CONFIG, type AppConfig } from '../../config/app-config';
+import { BlockPolicy } from '../safety/block-policy.service';
+import {
+  annualVolumeLifecycleState,
+  annualVolumeStage,
+  unsealedSurpriseCutoffAt,
+} from './domain/annual-volume';
+import { AnnualVolumeRepository } from './repositories/annual-volume.repository';
 import { NotebookEntryRepository } from './repositories/notebook-entry.repository';
 import { NotebookSurpriseRepository } from './repositories/notebook-surprise.repository';
 import { SharedSpaceRepository } from './repositories/shared-space.repository';
@@ -9,6 +18,8 @@ import { SharedSpaceRepository } from './repositories/shared-space.repository';
  *
  * 每次都重新读取：附页是否仍绑定该书页、父条目是否已撤回、引用是否还在、
  * 当前读者是否仍是书房成员。任何一项失效都让秘密媒体不可读。
+ * U-16：书册进入 FROZEN_UNSEALED / CLOSED_UNSEALED 后，截止点之后才解锁的
+ * 附页媒体同样不可读（与附页读取端点同口径）。
  */
 export interface SurpriseMediaFacts {
   id: string;
@@ -32,6 +43,10 @@ export class NotebookSurpriseReader {
     private readonly surprises: NotebookSurpriseRepository,
     private readonly entries: NotebookEntryRepository,
     private readonly spaces: SharedSpaceRepository,
+    private readonly volumes: AnnualVolumeRepository,
+    private readonly blocks: BlockPolicy,
+    @Inject(NOTEBOOK_CLOCK) private readonly clock: NotebookClock,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async readForMedia(viewerId: string, surpriseId: string): Promise<SurpriseMediaFacts | null> {
@@ -43,11 +58,38 @@ export class NotebookSurpriseReader {
     if (!entry) {
       return null;
     }
-    const [membership, space] = await Promise.all([
-      this.spaces.findMembership(row.spaceId, viewerId),
+    const [memberships, space, volumeRow] = await Promise.all([
+      this.spaces.listMemberships(row.spaceId),
       this.spaces.findSpaceById(row.spaceId),
+      this.volumes.findVolume(row.spaceId, row.volumeId),
     ]);
-    if (!space) {
+    if (!space || !volumeRow) {
+      return null;
+    }
+    const isMember = memberships.some((item) => item.userId === viewerId);
+    const counterpartId = isMember
+      ? memberships.find((item) => item.userId !== viewerId)?.userId
+      : undefined;
+    const blockedAt = counterpartId
+      ? await this.blocks.findEarliestBlockedAt(viewerId, counterpartId)
+      : null;
+    const lifecycleState = annualVolumeLifecycleState({
+      stage: annualVolumeStage({
+        year: volumeRow.volume.year,
+        now: this.clock.now(),
+        graceDays: this.config.notebookVolumeGraceDays,
+      }),
+      sealedAt: volumeRow.volume.sealedAt,
+      spaceClosed: space.state === 'ENDED' || blockedAt !== null,
+    });
+    const cutoffAt = unsealedSurpriseCutoffAt({
+      lifecycleState,
+      year: volumeRow.volume.year,
+      graceDays: this.config.notebookVolumeGraceDays,
+      endedAt: space.endedAt,
+      blockedAt,
+    });
+    if (cutoffAt !== null && row.unlockAt.getTime() > cutoffAt.getTime()) {
       return null;
     }
     return {
@@ -62,7 +104,7 @@ export class NotebookSurpriseReader {
       entryState: entry.state,
       entryWithdrawnAt: entry.withdrawnAt,
       refPresent: contentHasSurpriseRef(entry.contentJson, row.id),
-      isMember: membership !== null,
+      isMember,
       spaceState: space.state,
     };
   }

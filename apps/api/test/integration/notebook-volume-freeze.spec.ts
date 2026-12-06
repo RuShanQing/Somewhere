@@ -42,6 +42,7 @@ interface SealBody {
 interface VolumeBody {
   id: string;
   stage: string;
+  lifecycleState: string;
   seal: SealBody | null;
 }
 
@@ -504,8 +505,12 @@ describe('MEM2-09 · 年度冻结与双人同版本合册（真实 HTTP 黑盒�
         .set('Cookie', ctx.owner.cookie)
         .send({ userId: ctx.partner.id })
         .expect(200);
-      expect((await detail(ctx.owner, ctx)).status).toBe(404);
-      expect((await detail(ctx.partner, ctx)).status).toBe(404);
+      // U-16：封锁按已结束只读呈现；已合册的 SEALED 事实与印章保留。
+      for (const actor of [ctx.owner, ctx.partner]) {
+        const blockedDetail = (await detail(actor, ctx).expect(200)).body as VolumeBody;
+        expect(blockedDetail.lifecycleState).toBe('SEALED');
+        expect(blockedDetail.seal?.sealedAt).toBeTruthy();
+      }
       expect(await prisma.annualVolume.count({ where: { sealedAt: { not: null } } })).toBe(1);
     });
   });

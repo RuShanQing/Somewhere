@@ -42,16 +42,26 @@ export function acceptBlockReason(input: {
   return null;
 }
 
-/** 封锁优先于书房成员资格；非成员一律返回 null（外部统一 404）。 */
+/** 只判成员资格；非成员（含管理员与第三人）一律 null（外部统一 404）。 */
 export function membershipRole(
   viewerId: string,
   memberships: Array<{ userId: string; role: SharedSpaceRole }>,
-  blocked: boolean,
 ): SharedSpaceRole | null {
-  if (blocked) {
-    return null;
-  }
   return memberships.find((item) => item.userId === viewerId)?.role ?? null;
+}
+
+/**
+ * U-16：单向 / 双向封锁对既有成员统一按「已结束只读」呈现，不暴露封锁事实。
+ * 只降级已成立的书房；待邀请态与已 ENDED 保持原样（幂等）。
+ */
+export function effectiveSharedSpaceState(
+  state: SharedSpaceState,
+  blocked: boolean,
+): SharedSpaceState {
+  if (blocked && (state === 'ACTIVE' || state === 'PAUSED')) {
+    return 'ENDED';
+  }
+  return state;
 }
 
 /**

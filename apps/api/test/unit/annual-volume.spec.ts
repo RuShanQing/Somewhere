@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   ANNUAL_VOLUME_COVER_PRESETS,
+  ANNUAL_VOLUME_LIFECYCLE_STATES,
+  annualVolumeLifecycleState,
   annualVolumeStage,
   canConfirmVolumeSeal,
   CALENDAR_QUARTERS,
   defaultVolumeTitle,
+  graceEndAt,
   normalizeSingleLineTitle,
   normalizeVolumeEpigraph,
   quarterTitle,
   resolveChapterTitle,
   resolveVolumeTitle,
+  unsealedSurpriseCutoffAt,
   VOLUME_CHAPTER_TITLE_MAX,
   VOLUME_COVER_EPIGRAPH_MAX,
   VOLUME_COVER_TITLE_MAX,
@@ -67,16 +71,93 @@ describe('MEM2-03 · 年册阶段与季度章节纯策略（注入时钟）', ()
     expect(volumeWriteClosed({ stage: 'LOCKED', sealedAt: new Date() })).toBe('SEALED');
   });
 
-  it('MEM2-09：只有 ACTIVE、有第二位成员且 GRACE / LOCKED 才能确认合册', () => {
+  it('U-16：只有 ACTIVE、有第二位成员、未封锁且 GRACE 才能确认合册', () => {
     const base = { sealedAt: null, spaceState: 'ACTIVE' as const, hasCounterpart: true };
     expect(canConfirmVolumeSeal({ ...base, stage: 'OPEN' })).toBe(false);
     expect(canConfirmVolumeSeal({ ...base, stage: 'GRACE' })).toBe(true);
-    expect(canConfirmVolumeSeal({ ...base, stage: 'LOCKED' })).toBe(true);
-    expect(canConfirmVolumeSeal({ ...base, stage: 'LOCKED', sealedAt: new Date() })).toBe(false);
+    expect(canConfirmVolumeSeal({ ...base, stage: 'LOCKED' })).toBe(false);
+    expect(canConfirmVolumeSeal({ ...base, stage: 'GRACE', blocked: true })).toBe(false);
+    expect(canConfirmVolumeSeal({ ...base, stage: 'GRACE', sealedAt: new Date() })).toBe(false);
     expect(
-      canConfirmVolumeSeal({ ...base, stage: 'LOCKED', spaceState: 'PENDING_PARTNER' }),
+      canConfirmVolumeSeal({ ...base, stage: 'GRACE', spaceState: 'PENDING_PARTNER' }),
     ).toBe(false);
-    expect(canConfirmVolumeSeal({ ...base, stage: 'LOCKED', hasCounterpart: false })).toBe(false);
+    expect(canConfirmVolumeSeal({ ...base, stage: 'GRACE', hasCounterpart: false })).toBe(false);
+  });
+
+  it('U-16 生命周期：SEALED 优先，其次 CLOSED_UNSEALED，LOCKED 未合册即 FROZEN_UNSEALED', () => {
+    expect(ANNUAL_VOLUME_LIFECYCLE_STATES).toEqual([
+      'OPEN',
+      'GRACE',
+      'SEALED',
+      'FROZEN_UNSEALED',
+      'CLOSED_UNSEALED',
+    ]);
+    const sealedAt = new Date('2029-01-10T00:00:00.000Z');
+    expect(
+      annualVolumeLifecycleState({ stage: 'GRACE', sealedAt, spaceClosed: true }),
+    ).toBe('SEALED');
+    expect(annualVolumeLifecycleState({ stage: 'OPEN', sealedAt: null, spaceClosed: true })).toBe(
+      'CLOSED_UNSEALED',
+    );
+    expect(annualVolumeLifecycleState({ stage: 'LOCKED', sealedAt: null, spaceClosed: true })).toBe(
+      'CLOSED_UNSEALED',
+    );
+    expect(annualVolumeLifecycleState({ stage: 'LOCKED', sealedAt: null, spaceClosed: false })).toBe(
+      'FROZEN_UNSEALED',
+    );
+    expect(annualVolumeLifecycleState({ stage: 'GRACE', sealedAt: null, spaceClosed: false })).toBe(
+      'GRACE',
+    );
+    expect(annualVolumeLifecycleState({ stage: 'OPEN', sealedAt: null, spaceClosed: false })).toBe(
+      'OPEN',
+    );
+  });
+
+  it('U-16 附页截止点：冻结按整理期截止，关闭取结束 / 封锁更早者，其余不收窄', () => {
+    const graceEnd = graceEndAt(2028, 30);
+    expect(graceEnd.toISOString()).toBe('2029-01-31T00:00:00.000Z');
+    const endedAt = new Date('2028-06-05T00:00:00.000Z');
+    const blockedAt = new Date('2028-06-03T00:00:00.000Z');
+    const base = { year: 2028, graceDays: 30, endedAt: null, blockedAt: null };
+    expect(
+      unsealedSurpriseCutoffAt({ ...base, lifecycleState: 'FROZEN_UNSEALED' })?.getTime(),
+    ).toBe(graceEnd.getTime());
+    expect(
+      unsealedSurpriseCutoffAt({
+        ...base,
+        lifecycleState: 'CLOSED_UNSEALED',
+        endedAt,
+        blockedAt,
+      })?.getTime(),
+    ).toBe(blockedAt.getTime());
+    expect(
+      unsealedSurpriseCutoffAt({ ...base, lifecycleState: 'CLOSED_UNSEALED', endedAt })?.getTime(),
+    ).toBe(endedAt.getTime());
+    // 无任何关闭事实时也不晚于整理期截止。
+    expect(
+      unsealedSurpriseCutoffAt({ ...base, lifecycleState: 'CLOSED_UNSEALED' })?.getTime(),
+    ).toBe(graceEnd.getTime());
+    // 回归：期满后才封锁 / 结束，截止点绝不后移（已失效附页不复活）。
+    const lateBlockedAt = new Date('2029-02-15T00:00:00.000Z');
+    const lateEndedAt = new Date('2029-03-01T00:00:00.000Z');
+    expect(
+      unsealedSurpriseCutoffAt({
+        ...base,
+        lifecycleState: 'CLOSED_UNSEALED',
+        blockedAt: lateBlockedAt,
+      })?.getTime(),
+    ).toBe(graceEnd.getTime());
+    expect(
+      unsealedSurpriseCutoffAt({
+        ...base,
+        lifecycleState: 'CLOSED_UNSEALED',
+        endedAt: lateEndedAt,
+        blockedAt: lateBlockedAt,
+      })?.getTime(),
+    ).toBe(graceEnd.getTime());
+    expect(unsealedSurpriseCutoffAt({ ...base, lifecycleState: 'OPEN' })).toBeNull();
+    expect(unsealedSurpriseCutoffAt({ ...base, lifecycleState: 'GRACE' })).toBeNull();
+    expect(unsealedSurpriseCutoffAt({ ...base, lifecycleState: 'SEALED' })).toBeNull();
   });
 
   it('O-06：装帧预设词表、默认回退与单行标题 / 题词规范化纯策略', () => {

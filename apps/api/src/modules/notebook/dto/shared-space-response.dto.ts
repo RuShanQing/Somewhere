@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { AvatarCompositionDto } from '../../../common/http/avatar-composition.dto';
 
 export const SHARED_SPACE_STATES = ['PENDING_PARTNER', 'ACTIVE', 'PAUSED', 'ENDED'] as const;
 export const SHARED_SPACE_ROLES = ['OWNER', 'PARTNER'] as const;
@@ -7,6 +8,11 @@ export const SHARED_SPACE_INVITATION_STATES = [
   'ACCEPTED',
   'CANCELLED',
   'EXPIRED',
+] as const;
+export const SHARED_SPACE_CANDIDATE_RELATIONS = [
+  'PENPAL',
+  'COMPLETED_PASSAGE',
+  'BOTH',
 ] as const;
 
 export class SharedSpaceInvitationDto {
@@ -77,4 +83,46 @@ export class SharedSpaceInvitationListDto {
 
   @ApiProperty({ type: () => [SharedSpaceInvitationDto], description: '本人发出的邀请' })
   outgoing!: SharedSpaceInvitationDto[];
+}
+
+/** 候选对象的城市级公开信息；绝不包含邮箱、精确位置或私人字段。 */
+export class SharedSpaceCandidateCityDto {
+  @ApiProperty({ description: '城市 ID（UUID）' })
+  id!: string;
+
+  @ApiProperty({ description: '城市名称' })
+  name!: string;
+
+  @ApiProperty({ description: 'ISO 3166-1 alpha-2 国家代码' })
+  countryCode!: string;
+}
+
+/** U-16 定向候选：互为信友或已完成共途、未封锁且无开放书房的对象。 */
+export class SharedSpaceCandidateDto {
+  @ApiProperty({ description: '对方公开账号 ID' })
+  userId!: string;
+
+  @ApiProperty({ description: '对方公开昵称' })
+  nickname!: string;
+
+  @ApiProperty({
+    type: () => SharedSpaceCandidateCityDto,
+    nullable: true,
+    description: '对方公开的城市级信息；未设置为 null',
+  })
+  city!: SharedSpaceCandidateCityDto | null;
+
+  @ApiProperty({ type: () => AvatarCompositionDto, description: '已解析头像组合（含默认回退）' })
+  avatar!: AvatarCompositionDto;
+
+  @ApiProperty({
+    enum: SHARED_SPACE_CANDIDATE_RELATIONS,
+    description: '与本人的既有关系：信友 / 已完成共途 / 两者皆是',
+  })
+  relation!: string;
+}
+
+export class SharedSpaceCandidateListDto {
+  @ApiProperty({ type: () => [SharedSpaceCandidateDto] })
+  items!: SharedSpaceCandidateDto[];
 }

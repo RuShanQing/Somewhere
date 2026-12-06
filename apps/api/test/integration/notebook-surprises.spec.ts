@@ -33,8 +33,9 @@ interface Ctx {
 
 const CLOCK = Symbol.for('NOTEBOOK_CLOCK');
 const MARKER = 'SECRET_MARKER_NEVER_LEAK_123';
-const UNLOCK_LOCAL = '2027-06-01T10:00';
-const UNLOCK_AT = new Date('2027-06-01T10:00:00.000Z');
+// U-16：解锁点落在当年册的 GRACE 窗口内（2027-01），期满冻结后的截止行为由 notebook-closure 专项覆盖。
+const UNLOCK_LOCAL = '2027-01-20T10:00';
+const UNLOCK_AT = new Date('2027-01-20T10:00:00.000Z');
 const PNG_BYTES = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
@@ -264,8 +265,12 @@ describe('MEM2-11 · 隐藏附页：服务端时间锁与独立存储（真实 H
       .send({ mediaId, surpriseId });
   }
 
-  async function sealHash(ctx: Ctx, account: Account): Promise<string> {
-    return withClock(new Date('2027-01-15T00:00:00.000Z'), async () => {
+  async function sealHash(
+    ctx: Ctx,
+    account: Account,
+    now = new Date('2027-01-15T00:00:00.000Z'),
+  ): Promise<string> {
+    return withClock(now, async () => {
       const response = await server()
         .get(volumePath(ctx))
         .set('Cookie', account.cookie)
@@ -274,8 +279,13 @@ describe('MEM2-11 · 隐藏附页：服务端时间锁与独立存储（真实 H
     });
   }
 
-  function confirmSeal(ctx: Ctx, account: Account, manifestHash: string) {
-    return withClock(new Date('2027-01-15T00:00:00.000Z'), async () =>
+  function confirmSeal(
+    ctx: Ctx,
+    account: Account,
+    manifestHash: string,
+    now = new Date('2027-01-15T00:00:00.000Z'),
+  ) {
+    return withClock(now, async () =>
       server()
         .post(`${volumePath(ctx)}/seal-confirmations`)
         .set('Cookie', account.cookie)
@@ -360,7 +370,7 @@ describe('MEM2-11 · 隐藏附页：服务端时间锁与独立存储（真实 H
     expect(JSON.stringify(preview.body)).toContain(MARKER);
     expect(preview.body.unlockAt).toBe(UNLOCK_AT.toISOString());
 
-    await withClock(new Date('2027-06-01T09:59:59.000Z'), async () => {
+    await withClock(new Date('2027-01-20T09:59:59.000Z'), async () => {
       await getSurprise(ctx.partner, ctx, surpriseId).expect(404);
       await getSurprise(ctx.stranger, ctx, surpriseId).expect(404);
     });
@@ -467,7 +477,7 @@ describe('MEM2-11 · 隐藏附页：服务端时间锁与独立存储（真实 H
     }).expect(422);
   });
 
-  it('P7 载荷修改改变 manifestHash，另一成员持旧 hash 确认返回 SEAL_VERSION_CHANGED', async () => {
+  it('P7/U-16 未到期附页不入清单；到点解锁使旧单方确认 409 并触发中性通知', async () => {
     const ctx = await establish();
     const { surpriseId, version } = await setupSurprise(ctx);
     const oldHash = await sealHash(ctx, ctx.owner);
@@ -475,11 +485,35 @@ describe('MEM2-11 · 隐藏附页：服务端时间锁与独立存储（真实 H
       expectedVersion: version,
       content: secretDoc(`${MARKER}：改写后的秘密`),
     }).expect(200);
-    const newHash = await sealHash(ctx, ctx.owner);
+    // 未到期附页（含载荷版本变化）不进入 manifest：哈希保持不变。
+    expect(await sealHash(ctx, ctx.owner)).toBe(oldHash);
+    expect((await confirmSeal(ctx, ctx.owner, oldHash)).status).toBe(200);
+
+    // 到点解锁（仍在 GRACE 内）后清单纳入附页：旧哈希提交必须 409。
+    const afterUnlock = new Date('2027-01-25T00:00:00.000Z');
+    const newHash = await sealHash(ctx, ctx.owner, afterUnlock);
     expect(newHash).not.toBe(oldHash);
-    const stale = await confirmSeal(ctx, ctx.partner, oldHash);
+    const stale = await confirmSeal(ctx, ctx.partner, oldHash, afterUnlock);
     expect(stale.status).toBe(409);
-    expect(stale.body.code).toBe('SEAL_VERSION_CHANGED');
+    expect((stale.body as { code: string }).code).toBe('SEAL_VERSION_CHANGED');
+
+    // 持票成员收到中性失效提醒；载荷标记全链路零命中。
+    const notifications = await server()
+      .get('/api/v1/notifications')
+      .set('Cookie', ctx.owner.cookie)
+      .expect(200);
+    const invalidated = (
+      notifications.body as { items: Array<{ kind: string; target: { type: string; id: string } }> }
+    ).items.filter((item) => item.kind === 'VOLUME_SEAL_INVALIDATED');
+    expect(invalidated).toHaveLength(1);
+    expect(invalidated[0]?.target).toEqual({ type: 'ANNUAL_VOLUME', id: ctx.volumeId });
+    expect(JSON.stringify(notifications.body)).not.toContain(MARKER);
+
+    // 重新确认当前版本才合册。
+    expect((await confirmSeal(ctx, ctx.owner, newHash, afterUnlock)).status).toBe(200);
+    const sealed = await confirmSeal(ctx, ctx.partner, newHash, afterUnlock);
+    expect(sealed.status).toBe(200);
+    expect((sealed.body as { seal: { sealedAt: string | null } }).seal.sealedAt).toBeTruthy();
   });
 
   it('P7/AC-3 GRACE 合册后写入全拒；未到期纯读取解锁且不改 sealedManifestHash', async () => {
@@ -530,15 +564,16 @@ describe('MEM2-11 · 隐藏附页：服务端时间锁与独立存储（真实 H
     });
   });
 
-  it('P6 ENDED 后到期仍可读取；封锁与撤回继续优先', async () => {
+  it('P6/U-16 结束前已解锁的附页保留只读；结束 / 封锁后才到期的附页随书房关闭', async () => {
     const ctx = await establish();
     const { surpriseId } = await setupSurprise(ctx);
-    await server()
-      .post(`/api/v1/memories/notebooks/spaces/${ctx.spaceId}/end`)
-      .set('Cookie', ctx.owner.cookie)
-      .expect(200);
-
+    // 先解锁、后结束：endedAt 不早于 unlockAt，历史只读保留。
     await withClock(UNLOCK_AT, async () => {
+      await getSurprise(ctx.partner, ctx, surpriseId).expect(200);
+      await server()
+        .post(`/api/v1/memories/notebooks/spaces/${ctx.spaceId}/end`)
+        .set('Cookie', ctx.owner.cookie)
+        .expect(200);
       await getSurprise(ctx.partner, ctx, surpriseId).expect(200);
     });
     // 结束后写入全部关闭。
@@ -547,6 +582,19 @@ describe('MEM2-11 · 隐藏附页：服务端时间锁与独立存储（真实 H
       content: secretDoc('结束后改写'),
     }).expect(409);
 
+    // 先结束、后到期：unlockAt 晚于 endedAt，附页随 CLOSED_UNSEALED 失效。
+    const closed = await establish();
+    const closedSurprise = await setupSurprise(closed);
+    await server()
+      .post(`/api/v1/memories/notebooks/spaces/${closed.spaceId}/end`)
+      .set('Cookie', closed.owner.cookie)
+      .expect(200);
+    await withClock(UNLOCK_AT, async () => {
+      await getSurprise(closed.partner, closed, closedSurprise.surpriseId).expect(404);
+      await getSurprise(closed.owner, closed, closedSurprise.surpriseId).expect(404);
+    });
+
+    // 先封锁、后到期：同样关闭，且不暴露封锁事实。
     const blocked = await establish();
     const blockedSurprise = await setupSurprise(blocked);
     await server()

@@ -49,6 +49,8 @@ export type {
   DiaryList,
   CreateSharedSpaceInput,
   SharedSpace,
+  SharedSpaceCandidate,
+  SharedSpaceCandidateList,
   SharedSpaceInvitation,
   SharedSpaceInvitationList,
   SharedSpaceList,

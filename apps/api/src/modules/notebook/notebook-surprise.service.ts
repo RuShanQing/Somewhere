@@ -12,6 +12,7 @@ import {
   type SurpriseRef,
 } from '../../common/memory-content';
 import { MediaReaderService } from '../media/media-reader.service';
+import { BlockPolicy } from '../safety/block-policy.service';
 import { NOTEBOOK_CLOCK, type NotebookClock } from './clock';
 import { surpriseMutationBlock, surpriseViewerState } from './domain/surprise';
 import {
@@ -54,6 +55,7 @@ export class NotebookSurpriseService {
     private readonly media: MediaReaderService,
     private readonly volumeAccess: NotebookVolumeAccess,
     private readonly locks: VolumeSealRepository,
+    private readonly blocks: BlockPolicy,
     @Inject(NOTEBOOK_CLOCK) private readonly clock: NotebookClock,
   ) {}
 
@@ -70,7 +72,13 @@ export class NotebookSurpriseService {
     const unlockAt = this.resolveSchedule(dto.localDateTime, dto.timezone, now);
 
     const row = await this.locks.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
-      this.volumeAccess.assertSpaceWritable(space.state);
+      const memberships = await this.locks.listMemberships(spaceId, tx);
+      const recipientId = memberships.find((item) => item.userId !== user.id)?.userId;
+      if (!recipientId) {
+        throw AppError.resourceNotAccessible();
+      }
+      const blocked = await this.blocks.isBlockedEitherDirectionInTx(tx, user.id, recipientId);
+      this.volumeAccess.assertSpaceWritable(space.state, blocked);
       this.volumeAccess.assertWritable(volume, this.volumeAccess.stageOf(volume, now));
       const entry = await this.entries.findEntry(volumeId, entryId, tx);
       if (!entry || entry.authorId !== user.id || entry.withdrawnAt !== null) {
@@ -79,11 +87,6 @@ export class NotebookSurpriseService {
       const existing = await this.surprises.findActiveByEntry(volumeId, entryId, tx);
       if (existing) {
         throw AppError.notebookSurpriseConflict('这一页已经有一个隐藏附页');
-      }
-      const memberships = await this.locks.listMemberships(spaceId, tx);
-      const recipientId = memberships.find((item) => item.userId !== user.id)?.userId;
-      if (!recipientId) {
-        throw AppError.resourceNotAccessible();
       }
       await this.media.assertInsertable(payload.mediaIds, user.id, tx);
       await this.media.assertNotEntryMedia(payload.mediaIds, tx);
@@ -123,7 +126,7 @@ export class NotebookSurpriseService {
     surpriseId: string,
     dto: UpdateNotebookSurpriseDto,
   ): Promise<NotebookSurpriseDto> {
-    await this.volumeAccess.requireWritable(spaceId, volumeId, user.id);
+    const { counterpartId } = await this.volumeAccess.requireWritable(spaceId, volumeId, user.id);
     if ((dto.localDateTime === undefined) !== (dto.timezone === undefined)) {
       throw AppError.validation(['localDateTime:timezoneRequired']);
     }
@@ -137,7 +140,8 @@ export class NotebookSurpriseService {
     const now = this.clock.now();
 
     const updated = await this.locks.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
-      this.volumeAccess.assertSpaceWritable(space.state);
+      const blocked = await this.blocks.isBlockedEitherDirectionInTx(tx, user.id, counterpartId);
+      this.volumeAccess.assertSpaceWritable(space.state, blocked);
       this.volumeAccess.assertWritable(volume, this.volumeAccess.stageOf(volume, now));
       const row = await this.surprises.findById(volumeId, surpriseId, tx);
       if (!row || row.authorId !== user.id) {
@@ -210,16 +214,26 @@ export class NotebookSurpriseService {
     return this.toDto(updated, ref ?? this.defaultRef(updated.id), 'AUTHOR');
   }
 
-  /** 作者预览或接收人到期读取；未解锁 / 已撤销 / 引用已移除统一 404。 */
+  /** 作者预览或接收人到期读取；未解锁 / 已撤销 / 引用已移除 / 终态截止后统一 404。 */
   async get(
     user: AuthenticatedUser,
     spaceId: string,
     volumeId: string,
     surpriseId: string,
   ): Promise<NotebookSurpriseDto> {
-    await this.volumeAccess.require(spaceId, volumeId, user.id);
+    const ctx = await this.volumeAccess.require(spaceId, volumeId, user.id);
     const row = await this.surprises.findById(volumeId, surpriseId);
     if (!row) {
+      throw AppError.resourceNotAccessible();
+    }
+    // FROZEN_UNSEALED / CLOSED_UNSEALED：截止点之后才解锁的附页随书册一起失效。
+    const { cutoffAt } = this.volumeAccess.closureOf(
+      ctx.volume,
+      ctx.space,
+      ctx.access.blockedAt,
+      this.clock.now(),
+    );
+    if (cutoffAt !== null && row.unlockAt.getTime() > cutoffAt.getTime()) {
       throw AppError.resourceNotAccessible();
     }
     const entry = await this.entries.findEntry(volumeId, row.entryId);
@@ -337,8 +351,13 @@ export class NotebookSurpriseService {
     surprise: NotebookSurprise | null,
     viewerId: string,
     now: Date,
+    cutoffAt: Date | null = null,
   ): NotebookSurpriseSummaryDto | null {
     if (!surprise || surprise.revokedAt !== null) {
+      return null;
+    }
+    // 终态截止点之后才解锁的附页已随书册失效，摘要不再暴露其存在性。
+    if (cutoffAt !== null && surprise.unlockAt.getTime() > cutoffAt.getTime()) {
       return null;
     }
     const ref = findSurpriseRefs(content).find((item) => item.surpriseId === surprise.id);

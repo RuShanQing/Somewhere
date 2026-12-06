@@ -174,6 +174,22 @@ export class PostcardRepository {
     return this.prisma.postcard.findMany({ where: { id: { in: ids } } });
   }
 
+  /** U-16 合册清单实时复检：只返回未被管理员限制的明信片 ID，可在调用方事务内执行。 */
+  async findNonRestrictedIds(
+    ids: string[],
+    tx?: Prisma.TransactionClient,
+  ): Promise<Set<string>> {
+    if (ids.length === 0) {
+      return new Set();
+    }
+    const db = tx ?? (this.prisma as unknown as Prisma.TransactionClient);
+    const rows = await db.postcard.findMany({
+      where: { id: { in: ids }, status: { not: 'RESTRICTED' } },
+      select: { id: true },
+    });
+    return new Set(rows.map((row) => row.id));
+  }
+
   /**
    * TASK-019：窗口内已送达的明信片，只供通知派生使用。
    * 只返回 ID、收件人与送达时间；正文与寄件人不得离开 PostcardModule。

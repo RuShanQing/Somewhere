@@ -1,5 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ANNUAL_VOLUME_STAGES } from '../domain/annual-volume';
+import {
+  ANNUAL_VOLUME_LIFECYCLE_STATES,
+  ANNUAL_VOLUME_STAGES,
+} from '../domain/annual-volume';
 
 /** 封面装帧：OPEN / GRACE 未合册时可由书房任一成员定制，LOCKED / SEALED / ENDED 只读。 */
 export class AnnualVolumeCoverDto {
@@ -38,6 +41,13 @@ export class AnnualVolumeDto {
 
   @ApiProperty({ enum: ANNUAL_VOLUME_STAGES, description: '由服务端时钟派生的阶段，不落库' })
   stage!: string;
+
+  @ApiProperty({
+    enum: ANNUAL_VOLUME_LIFECYCLE_STATES,
+    description:
+      'U-16 生命周期呈现态：SEALED / FROZEN_UNSEALED（期满未双签）/ CLOSED_UNSEALED（结束或封锁降级）；动态推导，不落库',
+  })
+  lifecycleState!: string;
 
   @ApiProperty({ type: () => AnnualVolumeCoverDto })
   cover!: AnnualVolumeCoverDto;
@@ -116,6 +126,12 @@ export class AnnualVolumeDetailDto {
 
   @ApiProperty({ enum: ANNUAL_VOLUME_STAGES })
   stage!: string;
+
+  @ApiProperty({
+    enum: ANNUAL_VOLUME_LIFECYCLE_STATES,
+    description: 'U-16 生命周期呈现态；与 AnnualVolumeDto 同口径',
+  })
+  lifecycleState!: string;
 
   @ApiProperty({ type: () => AnnualVolumeCoverDto })
   cover!: AnnualVolumeCoverDto;

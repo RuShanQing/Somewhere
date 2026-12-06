@@ -2,8 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { AnnualVolume, Prisma } from '@prisma/client';
 import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { NOTEBOOK_CLOCK, type NotebookClock } from './clock';
-import { hashVolumeManifest } from './domain/volume-seal';
 import { NotebookVolumeAccess } from './notebook-volume-access.service';
+import { VolumeManifestService } from './volume-manifest.service';
 import { VolumeSealRepository } from './repositories/volume-seal.repository';
 
 export interface VolumeSealWatch {
@@ -15,9 +15,9 @@ export interface VolumeSealWatch {
 /**
  * PASS3-04A / U-19：整理期（GRACE）内容写使既有单方合册确认失效时的中性提醒。
  *
- * - 写前在卷行锁内快照：仅 GRACE、未合册且已有至少一条确认票时才记录旧哈希；
- * - 事务提交后重算 manifestHash，哈希变化才向持票成员幂等写入通知；
- * - 确认票本身不删除：失效由读取时的哈希比对表达，这里只补提醒。
+ * - 写前在卷行锁内快照：仅 GRACE、未合册且已有「与当前 manifest 同版本」的确认票时才记录；
+ * - 事务提交后重算 manifestHash，哈希变化才向旧版本持票成员幂等写入通知；
+ * - 已确认其他版本的成员不在提醒范围；确认票本身不删除，失效由读取时的哈希比对表达。
  */
 @Injectable()
 export class VolumeSealInvalidationWatcher {
@@ -25,6 +25,7 @@ export class VolumeSealInvalidationWatcher {
 
   constructor(
     private readonly seals: VolumeSealRepository,
+    private readonly manifest: VolumeManifestService,
     private readonly volumeAccess: NotebookVolumeAccess,
     private readonly notificationWriter: NotificationWriter,
     @Inject(NOTEBOOK_CLOCK) private readonly clock: NotebookClock,
@@ -44,11 +45,15 @@ export class VolumeSealInvalidationWatcher {
     if (confirmations.length === 0) {
       return null;
     }
-    const facts = await this.seals.manifestFacts(volume.id, tx);
+    const beforeHash = await this.manifest.hash(volume.id, this.clock.now(), tx);
+    const matching = confirmations.filter((row) => row.manifestHash === beforeHash);
+    if (matching.length === 0) {
+      return null;
+    }
     return {
       volumeId: volume.id,
-      beforeHash: hashVolumeManifest(facts),
-      userIds: Array.from(new Set(confirmations.map((row) => row.userId))),
+      beforeHash,
+      userIds: Array.from(new Set(matching.map((row) => row.userId))),
     };
   }
 
@@ -58,8 +63,7 @@ export class VolumeSealInvalidationWatcher {
       return;
     }
     try {
-      const facts = await this.seals.manifestFacts(watch.volumeId);
-      const afterHash = hashVolumeManifest(facts);
+      const afterHash = await this.manifest.hash(watch.volumeId, this.clock.now());
       if (afterHash === watch.beforeHash) {
         return;
       }

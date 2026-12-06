@@ -7,7 +7,7 @@ const DOC = {
   content: [{ type: 'paragraph', content: [{ type: 'text', text: '合册前写下的一页。' }] }],
 };
 
-test('MEM2-09 冻结后写入口关闭；双方同版本确认才合册，印章时间来自服务端', async ({
+test('MEM2-09/U-16 GRACE 内双方同版本确认才合册；合册后写入口关闭，印章时间来自服务端', async ({
   page,
   browser,
 }) => {
@@ -51,23 +51,20 @@ test('MEM2-09 冻结后写入口关闭；双方同版本确认才合册，印章
       (await page.request.post(`${entriesPath}/${entryId}/publish`, { data: {} })).status(),
     ).toBe(200);
 
-    // 只改测试库年份，让服务端时钟把这本书推导为 LOCKED；不伪造 sealedAt。
-    backdateAnnualVolume(volumeId as string);
+    // 只改测试库年份（退 1 年 + E2E 固定 700 天整理期 → GRACE）；不伪造 sealedAt。
+    // U-16：确认合册只允许 GRACE；LOCKED 未合册是期满冻结态，由单元 / 集成覆盖。
+    backdateAnnualVolume(volumeId as string, 1);
     await page.reload();
 
-    await expect(page.locator('[data-space-id]')).toHaveAttribute('data-write-closed', 'true');
-    await expect(page.locator('[data-entry-composer]')).toHaveCount(0);
-    await expect(page.locator('[data-postcard-treasure]')).toHaveCount(0);
-    await expect(page.locator('[data-reader-locked]')).toContainText('已冻结');
     await expect(page.locator('[data-seal-confirm]')).toBeVisible();
     await expect(page.locator('[data-seal-stamp]')).toHaveCount(0);
     await expect(page.locator('[data-entry-id]')).toHaveCount(1);
 
-    const writeBlocked = await page.request.post(entriesPath, {
-      data: { kind: 'NOTE', title: '冻结后不能写', content: DOC },
+    // GRACE 仍可写；合册确认入口开放。
+    const graceWrite = await page.request.post(entriesPath, {
+      data: { kind: 'NOTE', title: '整理期仍可写', content: DOC },
     });
-    expect(writeBlocked.status()).toBe(409);
-    expect(((await writeBlocked.json()) as { code: string }).code).toBe('ANNUAL_VOLUME_LOCKED');
+    expect(graceWrite.status()).toBe(201);
 
     // 单方确认：只出现等待，不出现印章或时间。
     await page.locator('[data-seal-confirm]').click();
@@ -85,9 +82,10 @@ test('MEM2-09 冻结后写入口关闭；双方同版本确认才合册，印章
 
     await page.reload();
     await expect(page.locator('[data-seal-stamp]')).toBeVisible();
-    await expect(page.locator('[data-reader-locked]')).toBeVisible();
     await expect(page.locator('[data-space-id]')).toHaveAttribute('data-write-closed', 'true');
     await expect(page.locator('[data-entry-composer]')).toHaveCount(0);
+    await expect(page.locator('[data-postcard-treasure]')).toHaveCount(0);
+    await expect(page.locator('[data-seal-confirm]')).toHaveCount(0);
 
     const sealedWrite = await page.request.post(entriesPath, {
       data: { kind: 'NOTE', title: '合册后不能写', content: DOC },

@@ -228,16 +228,17 @@ export function seedPassageForEmails(options: {
 }
 
 /**
- * 测试专用：只允许测试库，把未合册年册退到两年前，让服务端时钟推导为 LOCKED。
+ * 测试专用：只允许测试库，把未合册年册退回指定年数。
+ * E2E 服务端固定 NOTEBOOK_VOLUME_GRACE_DAYS=700：退 1 年 → GRACE，退 3 年 → LOCKED。
  * 不开放生产 HTTP 接口，也不修改阶段公式或合册记录。
  */
-export function backdateAnnualVolume(volumeId: string): void {
+export function backdateAnnualVolume(volumeId: string, yearsAgo = 3): void {
   const apiRoot = resolve(__dirname, '../../apps/api');
   const testDatabaseUrl = process.env.E2E_TEST_DATABASE_URL;
   if (!testDatabaseUrl) {
     throw new Error('E2E 缺少 E2E_TEST_DATABASE_URL');
   }
-  execFileSync('node', ['scripts/test-backdate-volume.mjs', volumeId], {
+  execFileSync('node', ['scripts/test-backdate-volume.mjs', volumeId, String(yearsAgo)], {
     cwd: apiRoot,
     env: {
       ...process.env,

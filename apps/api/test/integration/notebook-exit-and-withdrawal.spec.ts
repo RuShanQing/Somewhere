@@ -667,7 +667,7 @@ describe('MEM2-10 · 退出书房、作者撤回与历史只读（真实 HTTP �
     expect(await prisma.notebookEntry.count({ where: { withdrawnAt: { not: null } } })).toBe(0);
   });
 
-  it('AC-4 封锁不影响作者撤回自己的作品，普通读取仍遵守封锁优先', async () => {
+  it('AC-4/U-16 封锁不影响作者撤回自己的作品，普通读取按已结束只读降级', async () => {
     const ctx = await establish();
     const mine = await publishEntryWithText(ctx, ctx.partner, '对方写的一页', '对方写下的正文');
     const second = await publishEntryWithText(ctx, ctx.partner, '另一页', '另一页正文');
@@ -678,9 +678,11 @@ describe('MEM2-10 · 退出书房、作者撤回与历史只读（真实 HTTP �
       .send({ userId: ctx.partner.id })
       .expect(200);
 
-    // 普通读取按封锁优先：双方都 404。
-    await listEntries(ctx.owner, ctx).expect(404);
-    await listEntries(ctx.partner, ctx).expect(404);
+    // U-16：普通读取不再 404，双方按 CLOSED_UNSEALED 只读浏览历史已发布内容。
+    for (const actor of [ctx.owner, ctx.partner]) {
+      const list = (await listEntries(actor, ctx).expect(200)).body as EntryListBody;
+      expect(list.items.map((item) => item.id).sort()).toEqual([mine.id, second.id].sort());
+    }
     // 但被封锁的一方仍能撤回自己的作品（隐私权不取决于对方是否解除封锁）。
     const withdrawn = await withdrawEntry(ctx.partner, ctx, mine.id).expect(200);
     expect((withdrawn.body as EntryBody).withdrawn).toBe(true);
@@ -716,8 +718,11 @@ describe('MEM2-10 · 退出书房、作者撤回与历史只读（真实 HTTP �
         .set('Cookie', ctx.partner.cookie)
         .send({ userId: ctx.owner.id })
         .expect(200);
-      await detail(ctx.owner, ctx).expect(404);
-      await detail(ctx.partner, ctx).expect(404);
+      // U-16：封锁期间按已结束只读呈现（已合册保留 SEALED），不再 404 暴露封锁。
+      for (const actor of [ctx.owner, ctx.partner]) {
+        const blockedDetail = (await detail(actor, ctx).expect(200)).body as VolumeBody;
+        expect(blockedDetail.seal?.sealedAt).toBeTruthy();
+      }
 
       await server()
         .delete(`/api/v1/safety/blocks/${ctx.owner.id}`)
@@ -809,10 +814,12 @@ describe('MEM2-10 · 退出书房、作者撤回与历史只读（真实 HTTP �
       if (volume.sealedAt !== null) {
         // 两种合法顺序：合册先完成（endedAt 更晚）或结束先完成（不会被封存）。
         expect(space.endedAt!.getTime()).toBeGreaterThanOrEqual(volume.sealedAt.getTime());
+        expect(await prisma.volumeSealConfirmation.count()).toBe(2);
       } else {
         expect((confirmResponse.body as { code?: string }).code).toBe('SHARED_SPACE_ENDED');
+        // U-16 CLOSED_UNSEALED：结束同事务清除未决单方确认。
+        expect(await prisma.volumeSealConfirmation.count()).toBe(0);
       }
-      expect(await prisma.volumeSealConfirmation.count()).toBe(1);
     });
   });
 
@@ -945,7 +952,7 @@ describe('MEM2-10 · 退出书房、作者撤回与历史只读（真实 HTTP �
     );
   });
 
-  it('AC-1 历史只读阶段草稿仍私有：对方读不到，也不能被发布', async () => {
+  it('AC-1/U-16 历史只读阶段草稿关闭：双方都读不到，也不能被发布，行保留', async () => {
     const ctx = await establish();
     const draft = await createEntry(ctx.owner, ctx, { title: '私有草稿', content: doc('草稿正文') })
       .expect(201);
@@ -962,9 +969,18 @@ describe('MEM2-10 · 退出书房、作者撤回与历史只读（真实 HTTP �
       'SHARED_SPACE_ENDED',
     );
 
+    // CLOSED_UNSEALED：未发布草稿随书册失效，作者本人也不再可见；行不删除。
     const ownList = (await listEntries(ctx.owner, ctx).expect(200)).body as EntryListBody;
-    expect(ownList.items.map((item) => item.id)).toEqual([draftId]);
-    expect(ownList.items[0]?.state).toBe('DRAFT');
+    expect(ownList.items).toHaveLength(0);
+    await getEntry(ctx.owner, ctx, draftId).expect(404);
+    const draftsView = (
+      await server()
+        .get(`${entriesPath(ctx)}?state=DRAFT`)
+        .set('Cookie', ctx.owner.cookie)
+        .expect(200)
+    ).body as EntryListBody;
+    expect(draftsView.items).toHaveLength(0);
+    expect(await prisma.notebookEntry.count({ where: { id: draftId, state: 'DRAFT' } })).toBe(1);
   });
 
   it('AC-1 结束书房幂等：重复请求 200 且不改写 endedAt', async () => {

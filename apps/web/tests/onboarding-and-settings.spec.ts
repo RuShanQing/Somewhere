@@ -177,4 +177,50 @@ describe('OL-01 冷启动引导与资料扩展', () => {
       expect.objectContaining({ bio: '新的简介内容' }),
     );
   });
+
+  it('U-16 SettingsView 个人识别码一键复制条只展示本人 userId，并给出可访问的复制反馈', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const router = makeRouter();
+    await router.push('/settings');
+    await router.isReady();
+
+    const wrapper = mount(SettingsView, { global: { plugins: [router, createPinia()] } });
+    await flushPromises();
+
+    const idBar = wrapper.find('[data-settings-user-id]');
+    expect(idBar.exists()).toBe(true);
+    expect(idBar.text()).toBe('user-1');
+    expect(idBar.text()).not.toContain('new@example.test');
+
+    await wrapper.find('[data-copy-user-id]').trigger('click');
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith('user-1');
+    expect(wrapper.find('[data-copy-user-id-status]').attributes('role')).toBe('status');
+    expect(wrapper.find('[data-copy-user-id-status]').text()).toContain('已复制');
+  });
+
+  it('U-16 复制失败时如实提示手动复制，不假装成功', async () => {
+    const writeText = vi.fn(async () => {
+      throw new Error('clipboard denied');
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const router = makeRouter();
+    await router.push('/settings');
+    await router.isReady();
+
+    const wrapper = mount(SettingsView, { global: { plugins: [router, createPinia()] } });
+    await flushPromises();
+
+    await wrapper.find('[data-copy-user-id]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-copy-user-id-status]').attributes('role')).toBe('alert');
+    expect(wrapper.find('[data-copy-user-id-status]').text()).toContain('手动');
+  });
 });

@@ -11,6 +11,7 @@ import {
   validateMemoryContent,
 } from '../../common/memory-content';
 import { MediaReaderService } from '../media/media-reader.service';
+import { BlockPolicy } from '../safety/block-policy.service';
 import { NOTEBOOK_CLOCK, type NotebookClock } from './clock';
 import {
   calendarQuarter,
@@ -56,6 +57,7 @@ export class NotebookEntryService {
     private readonly surprises: NotebookSurpriseRepository,
     private readonly surpriseService: NotebookSurpriseService,
     private readonly sealInvalidation: VolumeSealInvalidationWatcher,
+    private readonly blocks: BlockPolicy,
     @Inject(NOTEBOOK_CLOCK) private readonly clock: NotebookClock,
   ) {}
 
@@ -65,7 +67,7 @@ export class NotebookEntryService {
     volumeId: string,
     dto: CreateNotebookEntryDto,
   ): Promise<NotebookEntryDto> {
-    await this.volumeAccess.requireWritable(spaceId, volumeId, user.id);
+    const { counterpartId } = await this.volumeAccess.requireWritable(spaceId, volumeId, user.id);
     const kind = dto.kind as NotebookEntryKind;
     if (!entryTitleValid(dto.title)) {
       throw AppError.validation(['title:blank']);
@@ -84,7 +86,8 @@ export class NotebookEntryService {
 
     const row = await this.seals.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
       const now = this.clock.now();
-      this.volumeAccess.assertSpaceWritable(space.state);
+      const blocked = await this.blocks.isBlockedEitherDirectionInTx(tx, user.id, counterpartId);
+      this.volumeAccess.assertSpaceWritable(space.state, blocked);
       this.volumeAccess.assertWritable(volume, this.volumeAccess.stageOf(volume, now));
       await this.media.assertNotSurpriseMedia(mediaIds, tx);
       const parent = dto.parentEntryId
@@ -120,19 +123,34 @@ export class NotebookEntryService {
     query: NotebookEntryListQueryDto,
   ): Promise<NotebookEntryListDto> {
     // counterpartId 只来自服务端已通过的书房 ACL；下面用于复查珍藏引用的「本册双方」。
-    const { counterpartId } = await this.volumeAccess.require(spaceId, volumeId, user.id);
+    const ctx = await this.volumeAccess.require(spaceId, volumeId, user.id);
+    const { counterpartId } = ctx;
+    const now = this.clock.now();
+    const { lifecycleState, cutoffAt } = this.volumeAccess.closureOf(
+      ctx.volume,
+      ctx.space,
+      ctx.access.blockedAt,
+      now,
+    );
+    // FROZEN_UNSEALED / CLOSED_UNSEALED：未发布草稿随书册一起失效，作者也不再可见。
+    const draftsClosed =
+      lifecycleState === 'FROZEN_UNSEALED' || lifecycleState === 'CLOSED_UNSEALED';
     const state = (query.state ?? 'ALL') as EntryListState;
+    if (draftsClosed && state === 'DRAFT') {
+      return { items: [], postcardReferences: [], pageOrder: [] };
+    }
     const search = query.query?.trim();
-    const rows = await this.entries.listEntries({
-      volumeId,
-      viewerId: user.id,
-      state,
-      query: search,
-      chapterId: query.chapterId,
-    });
+    const rows = (
+      await this.entries.listEntries({
+        volumeId,
+        viewerId: user.id,
+        state,
+        query: search,
+        chapterId: query.chapterId,
+      })
+    ).filter((row) => !draftsClosed || row.state !== 'DRAFT');
     // 珍藏引用只出现在阅读流里：搜索只命中条目正文，草稿视图也不包含引用。
     const includeReferences = !search && (state === 'ALL' || state === 'PUBLISHED');
-    const now = this.clock.now();
     const postcardReferences = includeReferences
       ? await this.references.listResolved(volumeId, user.id, counterpartId, now, query.chapterId)
       : [];
@@ -158,7 +176,9 @@ export class NotebookEntryService {
     );
     const surpriseByEntry = new Map(surpriseRows.map((row) => [row.entryId, row]));
     return {
-      items: rows.map((row) => this.toDto(row, user.id, surpriseByEntry.get(row.id) ?? null)),
+      items: rows.map((row) =>
+        this.toDto(row, user.id, surpriseByEntry.get(row.id) ?? null, cutoffAt),
+      ),
       postcardReferences,
       pageOrder,
     };
@@ -170,10 +190,22 @@ export class NotebookEntryService {
     volumeId: string,
     entryId: string,
   ): Promise<NotebookEntryDto> {
-    await this.volumeAccess.require(spaceId, volumeId, user.id);
+    const ctx = await this.volumeAccess.require(spaceId, volumeId, user.id);
+    const { lifecycleState, cutoffAt } = this.volumeAccess.closureOf(
+      ctx.volume,
+      ctx.space,
+      ctx.access.blockedAt,
+      this.clock.now(),
+    );
     const row = await this.readVisible(volumeId, entryId, user.id);
+    if (
+      row.state === 'DRAFT' &&
+      (lifecycleState === 'FROZEN_UNSEALED' || lifecycleState === 'CLOSED_UNSEALED')
+    ) {
+      throw AppError.resourceNotAccessible();
+    }
     const surprise = await this.surprises.findActiveByEntry(volumeId, entryId);
-    return this.toDto(row, user.id, surprise);
+    return this.toDto(row, user.id, surprise, cutoffAt);
   }
 
   /**
@@ -192,37 +224,46 @@ export class NotebookEntryService {
     entryId: string,
   ): Promise<NotebookEntryDto> {
     // 撤回是作者对自己作品的隐私处置：不看阶段、不看合册，也不因对方封锁而失效。
-    // 因此这里不走 require / requireWritable（它们会因封锁直接 404），
-    // 只要求「书房存在 + 年册属于该书房 + 读者仍是成员 + 是这一页的作者」。
-    // 这比普通读取更窄，不扩大任何读取面。
-    const { row, watch } = await this.seals.withVolumeLock(spaceId, volumeId, async (tx, volume) => {
-      const memberships = await this.seals.listMemberships(spaceId, tx);
-      if (!memberships.some((item) => item.userId === user.id)) {
-        throw AppError.resourceNotAccessible();
-      }
-      const existing = await this.entries.findEntry(volumeId, entryId, tx);
-      if (!existing || existing.authorId !== user.id) {
-        throw AppError.resourceNotAccessible();
-      }
-      if (existing.state !== 'PUBLISHED') {
-        throw AppError.notebookEntryConflict('草稿还没有发布，不需要撤回');
-      }
-      const now = this.clock.now();
-      const snapshot = await this.sealInvalidation.watchInTx(tx, volume);
-      const result = await this.entries.withdrawEntry(
-        { id: entryId, volumeId, authorId: user.id, now },
-        tx,
-      );
-      // 同一事务内撤销媒体上下文：对方不能再通过 entryId 取到字节或票据。
-      await this.media.revokeEntryContexts(entryId, user.id, tx);
-      // 附页行保留给作者预览，但秘密媒体上下文必须随撤回一起失效。
-      await this.surpriseService.revokeMediaForEntryInTx(tx, entryId, user.id);
-      return { row: result.row, watch: snapshot };
-    });
+    // 因此这里不走 requireWritable，只要求「书房存在 + 年册属于该书房 +
+    // 读者仍是成员 + 是这一页的作者」。这比普通读取更窄，不扩大任何读取面。
+    const { row, watch, volume, space, counterpartId } = await this.seals.withVolumeLock(
+      spaceId,
+      volumeId,
+      async (tx, volume, space) => {
+        const memberships = await this.seals.listMemberships(spaceId, tx);
+        if (!memberships.some((item) => item.userId === user.id)) {
+          throw AppError.resourceNotAccessible();
+        }
+        const counterpartId = memberships.find((item) => item.userId !== user.id)?.userId ?? null;
+        const existing = await this.entries.findEntry(volumeId, entryId, tx);
+        if (!existing || existing.authorId !== user.id) {
+          throw AppError.resourceNotAccessible();
+        }
+        if (existing.state !== 'PUBLISHED') {
+          throw AppError.notebookEntryConflict('草稿还没有发布，不需要撤回');
+        }
+        const now = this.clock.now();
+        const snapshot = await this.sealInvalidation.watchInTx(tx, volume);
+        const result = await this.entries.withdrawEntry(
+          { id: entryId, volumeId, authorId: user.id, now },
+          tx,
+        );
+        // 同一事务内撤销媒体上下文：对方不能再通过 entryId 取到字节或票据。
+        await this.media.revokeEntryContexts(entryId, user.id, tx);
+        // 附页行保留给作者预览，但秘密媒体上下文必须随撤回一起失效。
+        await this.surpriseService.revokeMediaForEntryInTx(tx, entryId, user.id);
+        return { row: result.row, watch: snapshot, volume, space, counterpartId };
+      },
+    );
     await this.sealInvalidation.notifyIfChanged(watch);
 
     const surprise = await this.surprises.findActiveByEntry(volumeId, entryId);
-    return this.toDto(row, user.id, surprise);
+    // 截止点复用锁内已读的书房 / 年册 / 对方 ID，只补一次封锁时间查询。
+    const blockedAt = counterpartId
+      ? await this.blocks.findEarliestBlockedAt(user.id, counterpartId)
+      : null;
+    const { cutoffAt } = this.volumeAccess.closureOf(volume, space, blockedAt, this.clock.now());
+    return this.toDto(row, user.id, surprise, cutoffAt);
   }
 
   async update(
@@ -232,7 +273,7 @@ export class NotebookEntryService {
     entryId: string,
     dto: UpdateNotebookEntryDto,
   ): Promise<NotebookEntryDto> {
-    await this.volumeAccess.requireWritable(spaceId, volumeId, user.id);
+    const { counterpartId } = await this.volumeAccess.requireWritable(spaceId, volumeId, user.id);
     const patch: { title?: string; content?: object; body?: string } = {};
     let mediaIds: string[] | null = null;
     let contentRefs: ReturnType<typeof findSurpriseRefs> | null = null;
@@ -257,7 +298,8 @@ export class NotebookEntryService {
 
     const row = await this.seals.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
       const now = this.clock.now();
-      this.volumeAccess.assertSpaceWritable(space.state);
+      const blocked = await this.blocks.isBlockedEitherDirectionInTx(tx, user.id, counterpartId);
+      this.volumeAccess.assertSpaceWritable(space.state, blocked);
       this.volumeAccess.assertWritable(volume, this.volumeAccess.stageOf(volume, now));
       const own = await this.readOwn(volumeId, entryId, user.id, tx);
       if (own.withdrawnAt !== null) {
@@ -311,10 +353,11 @@ export class NotebookEntryService {
     volumeId: string,
     entryId: string,
   ): Promise<NotebookEntryDto> {
-    await this.volumeAccess.requireWritable(spaceId, volumeId, user.id);
+    const { counterpartId } = await this.volumeAccess.requireWritable(spaceId, volumeId, user.id);
     const { row, watch } = await this.seals.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
       const now = this.clock.now();
-      this.volumeAccess.assertSpaceWritable(space.state);
+      const blocked = await this.blocks.isBlockedEitherDirectionInTx(tx, user.id, counterpartId);
+      this.volumeAccess.assertSpaceWritable(space.state, blocked);
       this.volumeAccess.assertWritable(volume, this.volumeAccess.stageOf(volume, now));
       const own = await this.readOwn(volumeId, entryId, user.id, tx);
       if (own.withdrawnAt !== null) {
@@ -392,6 +435,7 @@ export class NotebookEntryService {
     row: NotebookEntry,
     viewerId: string,
     surprise: NotebookSurprise | null,
+    cutoffAt: Date | null = null,
   ): NotebookEntryDto {
     const view = this.viewOf(row, viewerId);
     const placeholder = view === 'WITHDRAWN_OTHER';
@@ -426,6 +470,7 @@ export class NotebookEntryService {
             surprise,
             viewerId,
             this.clock.now(),
+            cutoffAt,
           ),
     };
   }

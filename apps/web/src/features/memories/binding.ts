@@ -56,6 +56,16 @@ const STAGE_META: Record<string, VolumeStageMeta> = {
     badgeVariant: 'pill',
     summary: '书页与装帧已定稿，仅可翻阅或等待双方共同确认封存。',
   },
+  FROZEN_UNSEALED: {
+    label: '期满只读',
+    badgeVariant: 'pill',
+    summary: '整理期届满未集齐双方确认，本书不再合册；已发布内容只读保留，草稿与未到期附页已失效。',
+  },
+  CLOSED_UNSEALED: {
+    label: '历史只读',
+    badgeVariant: 'pill',
+    summary: '共同书写已结束，本书作为历史书册只读保留，不再新增或修改内容。',
+  },
 };
 
 const CHAPTER_THEMES: Record<number, ChapterThemeMeta> = {
@@ -107,7 +117,12 @@ export function coverPresetMeta(preset: string | null | undefined): CoverPresetM
 export function volumeStageMeta(
   stage: string | null | undefined,
   isEnded = false,
+  lifecycleState?: string | null,
 ): VolumeStageMeta {
+  // U-16 终态优先：期满冻结 / 结束归档直接使用生命周期文案。
+  if (lifecycleState === 'FROZEN_UNSEALED' || lifecycleState === 'CLOSED_UNSEALED') {
+    return STAGE_META[lifecycleState]!;
+  }
   if (isEnded && stage !== 'LOCKED') {
     return {
       label: '历史只读',

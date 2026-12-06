@@ -29,7 +29,7 @@
 | `U-13` | 普通用户 | 双向信友关系管理 | ✅ 已实现 | 核心已落地 |
 | `U-14` | 普通用户 | 双城日记自动错身配对与只读浏览 | ✅ 已实现 | 核心已落地 |
 | `U-15` | 普通用户 | 私人手记与多媒体记录 | ✅ 已实现 | 核心已落地 |
-| `U-16` | 普通用户 | 双人书房（共同手帐）定向发起与协作合册 | 🚧 部分实现待对齐 | P0 核心必补 |
+| `U-16` | 普通用户 | 双人书房（共同手帐）定向发起与协作合册 | ✅ 已实现 | P0 核心必补（ROLES-P0-09 落地） |
 | `U-17` | 普通用户 | 隐藏附页到期中性唤醒与合册确认核对清单 | ⬜ 未实现 | P1 答辩加分 |
 | `U-18` | 普通用户 | 私人手记与年度书册脱敏静态归档导出 | ⬜ 未实现 | P1 答辩加分 |
 | `U-19` | 普通用户 | 异步协作全事件站内通知中心 | 🚧 部分实现待对齐 | P0 核心必补 |
@@ -307,7 +307,7 @@
   1. 非本人尝试编辑、删除手记或读取他人媒体字节时统一返回 `404`。
   2. 上传图片或录音并保存手记后，仅作者本人可通过鉴权端点读取/播放私有媒体字节。
 
-#### `U-16` 双人书房（共同手帐）定向发起与协作合册（🚧 部分实现待对齐）
+#### `U-16` 双人书房（共同手帐）定向发起与协作合册（✅ 已实现 · ROLES-P0-09，2026-12-06）
 - **权限与安全约束**：
   - 全链路强制 `UserAuthGuard`（现为 `SessionGuard`）+ 对象级 ACL（`SharedSpaceAccess`：必须是 `SharedSpaceMembership` 成员，管理员越权读取统一 `404`）。
   - 草稿 `DRAFT` 仅作者可读；作者撤回 `withdrawnAt` 不受 `LOCKED`/`SEALED`/`ENDED` 限制，撤回后作者仍可读原文、对方仅见安全占位；`NotebookSurprise` 接收人由服务端推导，到期前仅作者可读，且**未到期的隐藏附页严禁纳入合册内容清单与 `manifestHash` 计算**。
@@ -318,7 +318,7 @@
     4. 珍藏明信片在合册前被置为 `RESTRICTED` 时自动排除出合册清单与 `manifestHash`；在合册后被置为 `RESTRICTED` 时保留历史版位与既有 `sealedManifestHash`，但阅读鉴权层实时将正文与元数据替换为统一合规占位提示。
 - **代码锚点与改动范围**：
   - 现有锚点：`MemoriesView.vue`、`NotebookSpaceView.vue`（`/memories/notebooks/:id`）、`NotebookBindingDeck.vue`、`NotebookReader.vue`、`NotebookEntryComposer.vue`、`NotebookSpacesController`、`NotebookInvitationsController`、`NotebookVolumesController`、`NotebookEntriesController`、`NotebookSurprisesController`、`NotebookPostcardReferencesController`、`SharedSpaceAccess`、`AnnualVolumeService`、`VolumeSealService`、`VolumeSealRepository`、`apps/api/src/modules/notebook/domain/annual-volume.ts`。
-  - 待改动范围：
+  - ROLES-P0-09 已落地改动（零迁移，生命周期动态推导）：
     - **补齐定向选人发起**：后端 `NotebookSpacesController` 新增 `GET /api/v1/memories/notebooks/candidates`（跨模块调用 `PenpalReader` 与 `PassageReader` + `BlockPolicy` + `SharedSpaceRepository` 返回候选卡）；前端改造 `MemoriesView.vue` 第 245～269 行表单优先点选候选对象并折叠识别码输入框，在 `SettingsView.vue` 增加个人名片识别码（`userId`）一键复制条。
     - **改造合册清单与锁内校验**：修改 `VolumeSealRepository.manifestFacts`（当前纳入未到期附页且未过滤 `RESTRICTED` 珍藏引用）——仅纳入 `unlockAt <= now` 的已到期附页与非 `RESTRICTED` 的珍藏引用，并在 `VolumeSealService.confirm` 行锁内按实时 `now` 复算 `manifestHash`。
     - **改造期满与单方封锁/退出态**：修改 `domain/annual-volume.ts`（现 `canConfirmVolumeSeal` 允许 `LOCKED` 阶段确认，需限制为仅 `GRACE` 阶段允许确认；`LOCKED` 阶段无 `sealedAt` 统一视为 `FROZEN_UNSEALED`），清理旧单方确认并关闭草稿/未到期附页；改造 `SharedSpaceAccess.read`（现第 24～28 行遇 `blocked === true` 直接返回 `null` 即 `404`）——遇双向/单向封锁时不再直接 `404`，而是以“视同 `ENDED` / 未封存书册转为 `CLOSED_UNSEALED` 只读态”放行只读浏览与导出，同时封堵全部写与合册接口。

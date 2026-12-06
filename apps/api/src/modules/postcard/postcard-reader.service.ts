@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { City, Postcard } from '@prisma/client';
+import type { City, Postcard, Prisma } from '@prisma/client';
 import { AccountService } from '../auth/account.service';
 import { CityService } from '../profile/city.service';
 import { isValidDiaryPostcardPair } from './domain/diary-pair';
@@ -258,6 +258,17 @@ export class PostcardReader {
       left: this.toRecord(left, leftSender.nickname, leftCity),
       right: this.toRecord(right, rightSender.nickname, rightCity),
     };
+  }
+
+  /**
+   * U-16：合册清单实时复检。只回答「哪些明信片当前未被管理员限制」，
+   * 不返回正文、方向或受限原因；可在调用方行锁事务内执行。
+   */
+  async findNonRestrictedIds(
+    postcardIds: string[],
+    tx?: Prisma.TransactionClient,
+  ): Promise<Set<string>> {
+    return this.postcards.findNonRestrictedIds(postcardIds, tx);
   }
 
   /**

@@ -5,6 +5,7 @@ import { formatDateTime } from '../../../shared/format/postcard';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
+import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { Badge } from '../../../shared/ui/badge';
 import { Button } from '../../../shared/ui/button';
 import { useSharedSpaces } from '../composables/useSharedSpaces';
@@ -21,11 +22,19 @@ const {
   endedSpaces,
   pendingSpace,
   pendingIncoming,
+  candidates,
   load: loadNotebook,
   createSpace,
+  createSpaceFor,
   acceptPending,
   cancelPending,
 } = useSharedSpaces();
+
+const CANDIDATE_RELATION_LABELS: Record<string, string> = {
+  BOTH: '信友 · 已完成共途',
+  PENPAL: '信友',
+  COMPLETED_PASSAGE: '已完成共途',
+};
 
 const diaries = ref<DiarySummary[]>([]);
 const diariesLoading = ref(true);
@@ -237,36 +246,91 @@ onMounted(() => {
 
           <template v-else>
             <EmptyState
-              v-if="endedSpaces.length === 0"
+              v-if="endedSpaces.length === 0 && candidates.length === 0"
               title="还没有书房"
               description="共同手帐需要两个人自愿建立；不由共途、信友或相遇推荐自动创建。"
               hint="邀请只发给一位你指定的人，且需要对方明确接受。"
             />
-            <form class="compose-form" novalidate @submit.prevent="createSpace">
-              <div class="form-field">
-                <label for="notebook-partner">对方的账号 ID</label>
-                <input
-                  id="notebook-partner"
-                  v-model="partnerId"
-                  name="partnerId"
-                  type="text"
-                  autocomplete="off"
-                  aria-describedby="notebook-partner-hint"
-                />
-                <p id="notebook-partner-hint" class="field-hint">
-                  只使用对方公开的账号 ID；不会公开邮箱、精确位置或私人记录。
-                </p>
-              </div>
-              <div class="form-actions">
-                <Button
-                  data-notebook-create
-                  type="submit"
-                  :disabled="isPending || partnerId.trim().length === 0"
+            <section
+              v-if="candidates.length > 0"
+              class="grid gap-2"
+              data-notebook-candidates
+              aria-label="可发起书房的候选对象"
+            >
+              <p class="field-hint m-0">
+                从已建立信友或已完成共途的人里点选发起；仍然需要对方明确接受。
+              </p>
+              <ul class="passage-grid m-0 list-none p-0">
+                <li
+                  v-for="candidate in candidates"
+                  :key="candidate.userId"
+                  class="passage-card"
+                  :data-notebook-candidate="candidate.userId"
                 >
-                  {{ isPending ? '正在发送…' : '发起书房' }}
-                </Button>
-              </div>
-            </form>
+                  <div class="flex items-center gap-2.5">
+                    <UserAvatar
+                      :user-id="candidate.userId"
+                      :avatar="candidate.avatar"
+                      :size="36"
+                      :label="`${candidate.nickname} 的头像`"
+                    />
+                    <div class="grid min-w-0 gap-0.5">
+                      <span class="passage-topic">{{ candidate.nickname }}</span>
+                      <span class="field-hint">
+                        {{ candidate.city ? `${candidate.city.name} · ${candidate.city.countryCode}` : '未设置城市' }}
+                      </span>
+                    </div>
+                  </div>
+                  <Badge variant="pill-sage">
+                    {{ CANDIDATE_RELATION_LABELS[candidate.relation] ?? candidate.relation }}
+                  </Badge>
+                  <div class="penpal-actions">
+                    <Button
+                      data-notebook-candidate-create
+                      type="button"
+                      :disabled="isPending"
+                      @click="createSpaceFor(candidate.userId)"
+                    >
+                      {{ isPending ? '正在发送…' : '发起书房' }}
+                    </Button>
+                  </div>
+                </li>
+              </ul>
+            </section>
+            <details
+              class="grid gap-2"
+              :open="candidates.length === 0"
+              data-notebook-manual-fallback
+            >
+              <summary class="cursor-pointer text-xs text-muted">
+                手动输入对方的账号 ID 发起
+              </summary>
+              <form class="compose-form" novalidate @submit.prevent="createSpace">
+                <div class="form-field">
+                  <label for="notebook-partner">对方的账号 ID</label>
+                  <input
+                    id="notebook-partner"
+                    v-model="partnerId"
+                    name="partnerId"
+                    type="text"
+                    autocomplete="off"
+                    aria-describedby="notebook-partner-hint"
+                  />
+                  <p id="notebook-partner-hint" class="field-hint">
+                    只使用对方公开的账号 ID；不会公开邮箱、精确位置或私人记录。
+                  </p>
+                </div>
+                <div class="form-actions">
+                  <Button
+                    data-notebook-create
+                    type="submit"
+                    :disabled="isPending || partnerId.trim().length === 0"
+                  >
+                    {{ isPending ? '正在发送…' : '发起书房' }}
+                  </Button>
+                </div>
+              </form>
+            </details>
           </template>
 
           <section

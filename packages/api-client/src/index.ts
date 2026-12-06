@@ -130,6 +130,8 @@ export type SharedSpaceList = components['schemas']['SharedSpaceListDto'];
 export type SharedSpaceInvitation = components['schemas']['SharedSpaceInvitationDto'];
 export type SharedSpaceInvitationList = components['schemas']['SharedSpaceInvitationListDto'];
 export type CreateSharedSpaceInput = components['schemas']['CreateSharedSpaceDto'];
+export type SharedSpaceCandidate = components['schemas']['SharedSpaceCandidateDto'];
+export type SharedSpaceCandidateList = components['schemas']['SharedSpaceCandidateListDto'];
 export type NotebookShelf = components['schemas']['NotebookShelfDto'];
 export type AnnualVolume = components['schemas']['AnnualVolumeDto'];
 export type AnnualVolumeDetail = components['schemas']['AnnualVolumeDetailDto'];
@@ -392,6 +394,8 @@ export interface ApiClient {
   sharedSpaces(): Promise<SharedSpaceList>;
   sharedSpace(id: string): Promise<SharedSpace>;
   createSharedSpace(input: CreateSharedSpaceInput): Promise<SharedSpace>;
+  /** U-16 定向候选：互为信友或已完成共途、未封锁且无开放书房的对象。 */
+  notebookCandidates(): Promise<SharedSpaceCandidateList>;
   notebookInvitations(): Promise<SharedSpaceInvitationList>;
   acceptNotebookInvitation(id: string): Promise<SharedSpace>;
   cancelNotebookInvitation(id: string): Promise<SharedSpaceInvitation>;
@@ -829,6 +833,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     sharedSpace: (id) => request<SharedSpace>(spacesPath(id)),
     createSharedSpace: (input) =>
       request<SharedSpace>(spacesPath(), { method: 'POST', body: input }),
+    notebookCandidates: () =>
+      request<SharedSpaceCandidateList>(`${NOTEBOOK_ROOT}/candidates`),
     notebookInvitations: () =>
       request<SharedSpaceInvitationList>(`${NOTEBOOK_ROOT}/invitations`),
     acceptNotebookInvitation: (id) =>

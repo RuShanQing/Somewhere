@@ -22,6 +22,7 @@ interface VolumeBody {
   spaceId: string;
   year: number;
   stage: string;
+  lifecycleState: string;
   cover: { preset: string; title: string };
   stats: { chapterCount: number; publishedEntryCount: number };
   createdAt: string;
@@ -44,6 +45,7 @@ interface ChapterBody {
 
 interface VolumeDetailBody extends VolumeBody {
   chapters: ChapterBody[];
+  seal: { canConfirm: boolean; sealedAt: string | null } | null;
 }
 
 interface SpaceBody {
@@ -256,7 +258,7 @@ describe('MEM2-03 · 年度书册、季度章节与书架（真实 PostgreSQL / 
     expect((await volumeDetail(another.owner, spaceId, volume.id)).status).toBe(404);
   });
 
-  it('MEM2-03-AC-04 封锁优先于书房授权：双方都读不到书架与章节', async () => {
+  it('MEM2-03-AC-04/U-16 封锁后书架与章节按 CLOSED_UNSEALED 只读呈现', async () => {
     const { owner, partner, spaceId } = await establishSpace();
     const volume = (await createVolume(owner, spaceId).expect(201)).body as VolumeBody;
     const chapters = (await volumeDetail(owner, spaceId, volume.id).expect(200)).body as VolumeDetailBody;
@@ -267,12 +269,17 @@ describe('MEM2-03 · 年度书册、季度章节与书架（真实 PostgreSQL / 
       .send({ userId: partner.id })
       .expect(200);
 
-    expect((await shelf(owner, spaceId)).status).toBe(404);
-    expect((await shelf(partner, spaceId)).status).toBe(404);
-    expect((await volumeDetail(partner, spaceId, volume.id)).status).toBe(404);
-    expect(
-      (await chapterDetail(partner, spaceId, volume.id, chapters.chapters[0]?.id as string)).status,
-    ).toBe(404);
+    for (const actor of [owner, partner]) {
+      const shelfBody = (await shelf(actor, spaceId).expect(200)).body as ShelfBody;
+      expect(shelfBody.items[0]?.lifecycleState).toBe('CLOSED_UNSEALED');
+      const detailBody = (await volumeDetail(actor, spaceId, volume.id).expect(200))
+        .body as VolumeDetailBody;
+      expect(detailBody.lifecycleState).toBe('CLOSED_UNSEALED');
+      expect(detailBody.seal?.canConfirm ?? false).toBe(false);
+      expect(
+        (await chapterDetail(actor, spaceId, volume.id, chapters.chapters[0]?.id as string)).status,
+      ).toBe(200);
+    }
   });
 
   it('MEM2-03-AC-05 OPEN / GRACE / LOCKED 由注入的服务端时钟判定，客户端不能指定年份', async () => {

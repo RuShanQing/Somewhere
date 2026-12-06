@@ -2,6 +2,19 @@
 export const ANNUAL_VOLUME_STAGES = ['OPEN', 'GRACE', 'LOCKED'] as const;
 export type AnnualVolumeStage = (typeof ANNUAL_VOLUME_STAGES)[number];
 
+/**
+ * U-16 生命周期呈现态：由阶段 + 合册记录 + 书房关闭事实动态推导，不落库。
+ * FROZEN_UNSEALED = 整理期届满未双签；CLOSED_UNSEALED = 结束 / 封锁降级归档。
+ */
+export const ANNUAL_VOLUME_LIFECYCLE_STATES = [
+  'OPEN',
+  'GRACE',
+  'SEALED',
+  'FROZEN_UNSEALED',
+  'CLOSED_UNSEALED',
+] as const;
+export type AnnualVolumeLifecycleState = (typeof ANNUAL_VOLUME_LIFECYCLE_STATES)[number];
+
 export const CALENDAR_QUARTERS = [1, 2, 3, 4] as const;
 export type CalendarQuarter = (typeof CALENDAR_QUARTERS)[number];
 
@@ -32,6 +45,11 @@ export function volumeYear(now: Date): number {
   return now.getUTCFullYear();
 }
 
+/** 整理期截止瞬时（UTC 日历边界 + 可配置天数）；O-10 批准前不引入 IANA 时区协议。 */
+export function graceEndAt(year: number, graceDays: number): Date {
+  return new Date(Date.UTC(year + 1, 0, 1) + graceDays * DAY_MS);
+}
+
 /**
  * 当年为 OPEN；次年起的整理期为 GRACE，之后 LOCKED。
  * 这里暂按 UTC 日历边界 + 可配置天数计算：O-10 批准前不把某个 IANA 时区
@@ -41,8 +59,49 @@ export function annualVolumeStage(input: VolumeStageInput): AnnualVolumeStage {
   if (volumeYear(input.now) <= input.year) {
     return 'OPEN';
   }
-  const graceEndMs = Date.UTC(input.year + 1, 0, 1) + input.graceDays * DAY_MS;
-  return input.now.getTime() < graceEndMs ? 'GRACE' : 'LOCKED';
+  return input.now.getTime() < graceEndAt(input.year, input.graceDays).getTime()
+    ? 'GRACE'
+    : 'LOCKED';
+}
+
+/** 生命周期呈现态：SEALED 优先，其次书房关闭（结束 / 封锁降级），再按时间阶段推导。 */
+export function annualVolumeLifecycleState(input: {
+  stage: AnnualVolumeStage;
+  sealedAt: Date | null;
+  spaceClosed: boolean;
+}): AnnualVolumeLifecycleState {
+  if (input.sealedAt !== null) {
+    return 'SEALED';
+  }
+  if (input.spaceClosed) {
+    return 'CLOSED_UNSEALED';
+  }
+  return input.stage === 'LOCKED' ? 'FROZEN_UNSEALED' : input.stage;
+}
+
+/**
+ * 未合册终态的附页截止点：截止点之后才解锁的隐藏附页随书册一起失效。
+ * FROZEN_UNSEALED 以整理期截止为界；CLOSED_UNSEALED 取整理期截止 / 结束 / 封锁中最早者——
+ * 期满后再结束或封锁绝不把截止点向后推，已失效的附页不会复活。
+ * OPEN / GRACE / SEALED 不额外收窄（返回 null），仍按 unlockAt 动态判定。
+ */
+export function unsealedSurpriseCutoffAt(input: {
+  lifecycleState: AnnualVolumeLifecycleState;
+  year: number;
+  graceDays: number;
+  endedAt: Date | null;
+  blockedAt: Date | null;
+}): Date | null {
+  if (input.lifecycleState === 'FROZEN_UNSEALED') {
+    return graceEndAt(input.year, input.graceDays);
+  }
+  if (input.lifecycleState === 'CLOSED_UNSEALED') {
+    const candidates = [graceEndAt(input.year, input.graceDays), input.endedAt, input.blockedAt].filter(
+      (value): value is Date => value !== null,
+    );
+    return new Date(Math.min(...candidates.map((value) => value.getTime())));
+  }
+  return null;
 }
 
 /** 写关闭原因；SEALED 优先于 LOCKED，便于前端显示「已合册」而不是只显示「已冻结」。 */
@@ -63,19 +122,26 @@ export function volumeWriteClosed(input: {
 }
 
 /**
- * 合册确认资格：只有 ACTIVE 书房、已有两位成员、阶段为 GRACE 或 LOCKED、
- * 且尚未合册时才可确认。OPEN 不允许提前冻结整年（D2=B）。
+ * 合册确认资格：只有 ACTIVE 书房、已有两位成员、未被封锁、阶段为 GRACE
+ * 且尚未合册时才可确认。OPEN 不允许提前冻结整年（D2=B）；
+ * U-16：LOCKED 未合册即 FROZEN_UNSEALED，期满不再接受任何确认。
  */
 export function canConfirmVolumeSeal(input: {
   stage: AnnualVolumeStage;
   sealedAt: Date | null;
   spaceState: 'PENDING_PARTNER' | 'ACTIVE' | 'PAUSED' | 'ENDED';
   hasCounterpart: boolean;
+  blocked?: boolean;
 }): boolean {
-  if (input.sealedAt !== null || input.spaceState !== 'ACTIVE' || !input.hasCounterpart) {
+  if (
+    input.sealedAt !== null ||
+    input.spaceState !== 'ACTIVE' ||
+    !input.hasCounterpart ||
+    input.blocked === true
+  ) {
     return false;
   }
-  return input.stage === 'GRACE' || input.stage === 'LOCKED';
+  return input.stage === 'GRACE';
 }
 
 /** 四个日历季度章节的固定默认标题，稳定 ID 由落库的 UUID 提供。 */

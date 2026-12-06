@@ -5,16 +5,21 @@ import { NOTEBOOK_CLOCK, type NotebookClock } from './clock';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { NotificationWriter } from '../notification/writer/notification-writer.service';
+import { PassageReader } from '../passage/passage-reader.service';
+import { PenpalReader } from '../penpal/penpal-reader.service';
 import { ProfileReader } from '../profile/profile-reader.service';
 import { BlockPolicy } from '../safety/block-policy.service';
 import {
   acceptBlockReason,
   effectiveInvitationState,
+  effectiveSharedSpaceState,
   spaceEndable,
   type SharedSpaceRole,
 } from './domain/shared-space';
 import type { CreateSharedSpaceDto } from './dto/shared-space.dto';
 import type {
+  SharedSpaceCandidateDto,
+  SharedSpaceCandidateListDto,
   SharedSpaceDto,
   SharedSpaceInvitationDto,
   SharedSpaceInvitationListDto,
@@ -33,6 +38,8 @@ export class SharedSpaceService {
     private readonly spaces: SharedSpaceRepository,
     private readonly profiles: ProfileReader,
     private readonly blocks: BlockPolicy,
+    private readonly penpals: PenpalReader,
+    private readonly passages: PassageReader,
     private readonly accessReader: SharedSpaceAccess,
     private readonly notificationWriter: NotificationWriter,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -58,7 +65,14 @@ export class SharedSpaceService {
       }
       const invitation = latest.get(space.id);
       items.push(
-        this.toSpaceDto(space, access.role, access.memberships.length, invitation ?? null, now),
+        this.toSpaceDto(
+          space,
+          access.role,
+          access.memberships.length,
+          invitation ?? null,
+          now,
+          access.blockedAt,
+        ),
       );
     }
     return { items };
@@ -81,7 +95,58 @@ export class SharedSpaceService {
       access.memberships.length,
       invitations[0] ?? null,
       now,
+      access.blockedAt,
     );
+  }
+
+  /**
+   * U-16 定向候选：互为信友或已完成共途的对象，排除本人、任一方向封锁
+   * 与已有开放书房 / 待回应邀请的对象。只返回公开名片字段，不泄露封锁事实。
+   */
+  async listCandidates(user: AuthenticatedUser): Promise<SharedSpaceCandidateListDto> {
+    const [penpalIds, completedIds, blockedIds, openPairIds] = await Promise.all([
+      this.penpals.listActiveCounterpartIds(user.id),
+      this.passages.listCompletedCounterpartIds(user.id),
+      this.blocks.listRelatedBlockedIds(user.id),
+      this.spaces.listOpenPairCounterpartIds(user.id, new Date()),
+    ]);
+    const penpalSet = new Set(penpalIds);
+    const completedSet = new Set(completedIds);
+    const candidateIds = Array.from(new Set([...penpalIds, ...completedIds])).filter(
+      (id) => id !== user.id && !blockedIds.has(id) && !openPairIds.has(id),
+    );
+    if (candidateIds.length === 0) {
+      return { items: [] };
+    }
+    const [profiles, avatars] = await Promise.all([
+      this.profiles.findMailProfiles(candidateIds),
+      this.profiles.findResolvedAvatars(candidateIds),
+    ]);
+    const relationRank: Record<string, number> = { BOTH: 0, PENPAL: 1, COMPLETED_PASSAGE: 2 };
+    const items: SharedSpaceCandidateDto[] = profiles.map((profile) => {
+      const isPenpal = penpalSet.has(profile.userId);
+      const isCompleted = completedSet.has(profile.userId);
+      return {
+        userId: profile.userId,
+        nickname: profile.nickname,
+        city: profile.city
+          ? {
+              id: profile.city.id,
+              name: profile.city.name,
+              countryCode: profile.city.countryCode,
+            }
+          : null,
+        avatar: avatars.get(profile.userId)!,
+        relation: isPenpal && isCompleted ? 'BOTH' : isPenpal ? 'PENPAL' : 'COMPLETED_PASSAGE',
+      };
+    });
+    items.sort(
+      (left, right) =>
+        (relationRank[left.relation] ?? 3) - (relationRank[right.relation] ?? 3) ||
+        left.nickname.localeCompare(right.nickname, 'zh-CN') ||
+        left.userId.localeCompare(right.userId),
+    );
+    return { items };
   }
 
   async create(user: AuthenticatedUser, input: CreateSharedSpaceDto): Promise<SharedSpaceDto> {
@@ -97,7 +162,7 @@ export class SharedSpaceService {
     if (await this.blocks.isBlockedEitherDirection(user.id, partnerId)) {
       throw AppError.contactBlocked();
     }
-    if (await this.spaces.findOpenPair(user.id, partnerId)) {
+    if (await this.spaces.findOpenPair(user.id, partnerId, now)) {
       throw AppError.sharedSpaceConflict('你们之间已经有一间等待回应或正在书写的书房');
     }
     const since = new Date(now.getTime() - DAY_MS);
@@ -196,7 +261,8 @@ export class SharedSpaceService {
    * - 已结束时幂等返回 200，保留原 `endedAt`；
    * - 待邀请态不能结束（还没有共同书写），由撤回邀请处理；
    * - 结束后一切内容写入 409，读取按原 ACL 继续；
-   * - 不生成任何合册时间或确认票。
+   * - 不生成任何合册时间或确认票；
+   * - U-16：遇封锁时按已结束只读幂等呈现，不落库 endedAt（解除封锁后恢复原状态）。
    */
   async end(user: AuthenticatedUser, id: string): Promise<SharedSpaceDto> {
     // 结束时间与合册时间必须来自同一服务端时钟，否则 endedAt / sealedAt 无法排序比较。
@@ -208,6 +274,17 @@ export class SharedSpaceService {
     const access = await this.access(user.id, space);
     if (!access) {
       throw AppError.resourceNotAccessible();
+    }
+    if (access.blocked && space.state !== 'PENDING_PARTNER') {
+      const invitations = await this.spaces.listInvitationsForSpaces([space.id]);
+      return this.toSpaceDto(
+        space,
+        access.role,
+        access.memberships.length,
+        invitations[0] ?? null,
+        now,
+        access.blockedAt,
+      );
     }
     if (space.state !== 'ENDED' && !spaceEndable(space.state)) {
       throw AppError.sharedSpaceConflict('这间书房还没有成立，请先撤回邀请');
@@ -252,17 +329,24 @@ export class SharedSpaceService {
     memberCount: number,
     invitation: SharedSpaceInvitation | null,
     now: Date,
+    blockedAt: Date | null = null,
   ): SharedSpaceDto {
+    const blocked = blockedAt !== null;
     return {
       id: row.id,
-      state: row.state,
+      // 封锁对既有成员统一按已结束只读呈现；绝不携带 blocked 布尔或封锁方向。
+      state: effectiveSharedSpaceState(row.state, blocked),
       role,
       memberCount,
       partnerId: row.partnerId,
       invitation: invitation ? this.toInvitationDto(invitation, now) : null,
       createdAt: row.createdAt.toISOString(),
       acceptedAt: row.acceptedAt?.toISOString() ?? null,
-      endedAt: row.endedAt?.toISOString() ?? null,
+      // 抗探测：封锁降级与主动结束呈现完全一致（含 endedAt 时间戳），
+      // 但不落库——解除封锁且未真实结束时恢复原状态。
+      endedAt:
+        row.endedAt?.toISOString() ??
+        (blocked && row.state !== 'PENDING_PARTNER' ? blockedAt.toISOString() : null),
     };
   }
 }

@@ -1,34 +1,39 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { AnnualVolume, SharedSpace } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
+import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { BlockPolicy } from '../safety/block-policy.service';
 import { NOTEBOOK_CLOCK, type NotebookClock } from './clock';
-import { canConfirmVolumeSeal, type AnnualVolumeStage } from './domain/annual-volume';
-import {
-  deriveSealConfirmationView,
-  hashVolumeManifest,
-  type SealConfirmationFact,
-} from './domain/volume-seal';
+import { canConfirmVolumeSeal } from './domain/annual-volume';
+import { deriveSealConfirmationView, type SealConfirmationFact } from './domain/volume-seal';
 import type { AnnualVolumeSealDto } from './dto/annual-volume-response.dto';
 import type { ConfirmVolumeSealDto } from './dto/volume-seal.dto';
 import { NotebookVolumeAccess } from './notebook-volume-access.service';
+import { VolumeManifestService } from './volume-manifest.service';
 import { VolumeSealRepository } from './repositories/volume-seal.repository';
 
 /**
- * MEM2-09 双人同版本合册。
+ * MEM2-09 双人同版本合册（U-16 收口）。
  *
- * - 只有 ACTIVE 书房、GRACE 或 LOCKED 阶段、两位成员都已存在时才允许确认。
- * - 客户端提交它看到的 manifestHash；服务端在卷行锁内重新计算，旧版本 409。
+ * - 只有 ACTIVE 书房、GRACE 阶段、两位成员都已存在且未封锁时才允许确认。
+ * - 客户端提交它看到的 manifestHash；服务端在卷行锁内按实时 now 重新计算，旧版本 409。
  * - 同一哈希的两张票才写 sealed_at；单票永远不封存，也没有自动合册。
+ * - LOCKED 未合册即 FROZEN_UNSEALED：在锁内事务清除未决确认后提交，再抛 409；
+ *   结束 / 封锁降级（CLOSED_UNSEALED）统一 409 SHARED_SPACE_ENDED，不暴露封锁。
+ * - 哈希不一致只清除旧版本票并提醒旧票持有人；已确认最新版本的成员不受影响。
  * - 合册后 sealed_at 不撤销；作者撤回 / 封锁 / 源信失权仍是读取时的动态检查。
  */
 @Injectable()
 export class VolumeSealService {
+  private readonly logger = new Logger(VolumeSealService.name);
+
   constructor(
     private readonly seals: VolumeSealRepository,
+    private readonly manifest: VolumeManifestService,
     private readonly volumeAccess: NotebookVolumeAccess,
     private readonly blocks: BlockPolicy,
+    private readonly notificationWriter: NotificationWriter,
     @Inject(NOTEBOOK_CLOCK) private readonly clock: NotebookClock,
   ) {}
 
@@ -38,6 +43,8 @@ export class VolumeSealService {
     space: SharedSpace;
     viewerId: string;
     counterpartId: string;
+    /** 书房已结束或遇封锁降级；CLOSED_UNSEALED 不再允许确认。 */
+    spaceClosed: boolean;
   }): Promise<AnnualVolumeSealDto | null> {
     const now = this.clock.now();
     const stage = this.volumeAccess.stageOf(input.volume, now);
@@ -59,12 +66,23 @@ export class VolumeSealService {
       };
     }
 
-    if (stage === 'OPEN') {
+    if (stage === 'OPEN' && !input.spaceClosed) {
       return null;
     }
 
-    const facts = await this.seals.manifestFacts(input.volume.id);
-    const manifestHash = hashVolumeManifest(facts);
+    const manifestHash = await this.manifest.hash(input.volume.id, now);
+
+    // FROZEN_UNSEALED / CLOSED_UNSEALED：未决确认已失效，不再呈现任何单方确认。
+    if (stage === 'LOCKED' || input.spaceClosed) {
+      return {
+        manifestHash,
+        canConfirm: false,
+        confirmedByMe: false,
+        counterpartConfirmed: false,
+        sealedAt: null,
+      };
+    }
+
     const confirmations = await this.seals.listConfirmations(input.volume.id);
     const view = deriveSealConfirmationView({
       confirmations: this.toFacts(confirmations),
@@ -98,8 +116,12 @@ export class VolumeSealService {
       // 重复确认是幂等的：已合册不再写任何确认票。
       return;
     }
-    this.assertConfirmable(ctx.space, ctx.volume, ctx.stage);
+    this.assertSpaceConfirmable(ctx.space, ctx.access.blocked);
 
+    // 锁内只记录事实；清理随事务提交，通知与 409 在事务结束后处理。
+    let frozenUnsealed = false;
+    let versionChanged = false;
+    let stale: { manifestHash: string; holderIds: string[] } | null = null;
     await this.seals.withVolumeLock(spaceId, volumeId, async (tx, volume, space) => {
       if (volume.sealedAt !== null) {
         return;
@@ -114,16 +136,43 @@ export class VolumeSealService {
       if (!counterpartId) {
         throw AppError.resourceNotAccessible();
       }
-      if (await this.blocks.isBlockedEitherDirection(user.id, counterpartId)) {
-        throw AppError.resourceNotAccessible();
-      }
-      const now = this.clock.now();
-      this.assertConfirmable(space, volume, this.volumeAccess.stageOf(volume, now));
+      const blocked = await this.blocks.isBlockedEitherDirectionInTx(tx, user.id, counterpartId);
+      this.assertSpaceConfirmable(space, blocked);
 
-      const facts = await this.seals.manifestFacts(volumeId, tx);
-      const manifestHash = hashVolumeManifest(facts);
+      const now = this.clock.now();
+      const stage = this.volumeAccess.stageOf(volume, now);
+      if (
+        !canConfirmVolumeSeal({
+          stage,
+          sealedAt: volume.sealedAt,
+          spaceState: space.state,
+          hasCounterpart: true,
+          blocked,
+        })
+      ) {
+        if (stage === 'LOCKED' && volume.sealedAt === null) {
+          // FROZEN_UNSEALED：清理在锁内事务提交，随后在事务外抛 409。
+          await this.seals.deleteConfirmationsForVolume(volume.id, tx);
+          frozenUnsealed = true;
+          return;
+        }
+        throw AppError.annualVolumeConflict('当前阶段还不能合册');
+      }
+
+      const manifestHash = await this.manifest.hash(volumeId, now, tx);
       if (dto.manifestHash !== manifestHash) {
-        throw AppError.sealVersionChanged();
+        versionChanged = true;
+        // 只失效旧版本票；已确认最新版本的成员保票且不收失效提醒。
+        const confirmations = await this.seals.listConfirmations(volumeId, tx);
+        const staleRows = confirmations.filter((row) => row.manifestHash !== manifestHash);
+        if (staleRows.length > 0) {
+          await this.seals.deleteStaleConfirmations(volumeId, manifestHash, tx);
+          stale = {
+            manifestHash,
+            holderIds: Array.from(new Set(staleRows.map((row) => row.userId))),
+          };
+        }
+        return;
       }
       await this.seals.upsertConfirmation(tx, {
         volumeId,
@@ -140,29 +189,39 @@ export class VolumeSealService {
         await this.seals.sealVolume(tx, volumeId, manifestHash, now);
       }
     });
+
+    if (frozenUnsealed) {
+      throw AppError.annualVolumeConflict('当前阶段还不能合册');
+    }
+    if (versionChanged) {
+      if (stale !== null) {
+        const { manifestHash, holderIds } = stale as { manifestHash: string; holderIds: string[] };
+        for (const userId of holderIds) {
+          try {
+            await this.notificationWriter.createVolumeSealInvalidated({
+              userId,
+              volumeId,
+              invalidationKey: manifestHash.slice(0, 16),
+            });
+          } catch (error) {
+            this.logger.error(
+              `volume_seal_invalidated_notification_failed volumeId=${volumeId}`,
+              error instanceof Error ? error.stack : undefined,
+            );
+          }
+        }
+      }
+      throw AppError.sealVersionChanged();
+    }
   }
 
-  /** 结束书房优先于阶段判断：已结束时不再产生新确认，也不暴露冻结细节。 */
-  private assertConfirmable(
-    space: SharedSpace,
-    volume: AnnualVolume,
-    stage: AnnualVolumeStage,
-  ): void {
-    if (space.state === 'ENDED') {
+  /** 结束 / 封锁优先于阶段判断：统一 409 SHARED_SPACE_ENDED，不暴露封锁。 */
+  private assertSpaceConfirmable(space: SharedSpace, blocked: boolean): void {
+    if (space.state === 'ENDED' || blocked) {
       throw AppError.sharedSpaceEnded();
     }
     if (space.state !== 'ACTIVE') {
       throw AppError.sharedSpaceConflict('书房当前状态不允许合册');
-    }
-    if (
-      !canConfirmVolumeSeal({
-        stage,
-        sealedAt: volume.sealedAt,
-        spaceState: space.state,
-        hasCounterpart: true,
-      })
-    ) {
-      throw AppError.annualVolumeConflict('当前阶段还不能合册');
     }
   }
 

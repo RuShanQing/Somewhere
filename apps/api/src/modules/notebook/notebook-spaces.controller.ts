@@ -24,22 +24,39 @@ import { ErrorResponseDto } from '../../common/http/error-response.dto';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import { CreateSharedSpaceDto } from './dto/shared-space.dto';
-import { SharedSpaceDto, SharedSpaceListDto } from './dto/shared-space-response.dto';
+import {
+  SharedSpaceCandidateListDto,
+  SharedSpaceDto,
+  SharedSpaceListDto,
+} from './dto/shared-space-response.dto';
 import { SharedSpaceService } from './shared-space.service';
 
 const uuidPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
 
 @ApiTags('notebooks')
 @ApiCookieAuth()
-@Controller('memories/notebooks/spaces')
+@Controller('memories/notebooks')
 @UseGuards(UserAuthGuard)
 export class NotebookSpacesController {
   constructor(private readonly spaces: SharedSpaceService) {}
 
-  @Get()
+  @Get('candidates')
+  @ApiOperation({
+    summary: '书房定向候选',
+    description:
+      'U-16：返回互为信友或已完成共途、未封锁且无开放书房的候选对象；只含公开名片字段，不泄露封锁事实。',
+  })
+  @ApiOkResponse({ type: SharedSpaceCandidateListDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  candidates(@CurrentUser() user: AuthenticatedUser): Promise<SharedSpaceCandidateListDto> {
+    return this.spaces.listCandidates(user);
+  }
+
+  @Get('spaces')
   @ApiOperation({
     summary: '我的书房',
-    description: '只返回当前仍是正式成员且未被封锁的书房；待邀请态只有发起者可见。',
+    description:
+      '只返回当前仍是正式成员的书房；待邀请态只有发起者可见。遇封锁的书房按已结束只读呈现。',
   })
   @ApiOkResponse({ type: SharedSpaceListDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
@@ -47,7 +64,7 @@ export class NotebookSpacesController {
     return this.spaces.list(user);
   }
 
-  @Post()
+  @Post('spaces')
   @ApiOperation({
     summary: '发起双人书房',
     description:
@@ -64,10 +81,11 @@ export class NotebookSpacesController {
     return this.spaces.create(user, dto);
   }
 
-  @Get(':id')
+  @Get('spaces/:id')
   @ApiOperation({
     summary: '书房详情',
-    description: '对象级 ACL 每次读取重新判定；非成员、猜 ID 与后台角色统一 404。',
+    description:
+      '对象级 ACL 每次读取重新判定；非成员、猜 ID 与后台角色统一 404。成员遇封锁按已结束只读呈现。',
   })
   @ApiOkResponse({ type: SharedSpaceDto })
   @ApiNotFoundResponse({ type: ErrorResponseDto })
@@ -79,7 +97,7 @@ export class NotebookSpacesController {
     return this.spaces.get(user, id);
   }
 
-  @Post(':id/end')
+  @Post('spaces/:id/end')
   @HttpCode(200)
   @ApiOperation({
     summary: '结束共同书写',

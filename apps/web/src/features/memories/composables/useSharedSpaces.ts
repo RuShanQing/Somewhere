@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import {
   api,
   type SharedSpace,
+  type SharedSpaceCandidate,
   type SharedSpaceInvitation,
 } from '../../../shared/api/client';
 import { toFriendlySharedSpaceMessage } from '../messages';
@@ -10,6 +11,7 @@ import { toFriendlySharedSpaceMessage } from '../messages';
 export function useSharedSpaces() {
   const spaces = ref<SharedSpace[]>([]);
   const incoming = ref<SharedSpaceInvitation[]>([]);
+  const candidates = ref<SharedSpaceCandidate[]>([]);
   const isLoading = ref(true);
   const loadError = ref<string | null>(null);
   const actionError = ref<string | null>(null);
@@ -36,12 +38,15 @@ export function useSharedSpaces() {
     isLoading.value = true;
     loadError.value = null;
     try {
-      const [spaceList, invitations] = await Promise.all([
+      const [spaceList, invitations, candidateList] = await Promise.all([
         api.sharedSpaces(),
         api.notebookInvitations(),
+        // 候选读取失败只降级为手动输入，不影响既有书房入口。
+        api.notebookCandidates().catch(() => ({ items: [] as SharedSpaceCandidate[] })),
       ]);
       spaces.value = spaceList.items;
       incoming.value = invitations.incoming;
+      candidates.value = candidateList.items;
     } catch (error) {
       loadError.value = toFriendlySharedSpaceMessage(error);
     } finally {
@@ -79,6 +84,14 @@ export function useSharedSpaces() {
     }
   }
 
+  /** U-16 定向发起：点选候选对象，不需要手动抄录账号 ID。 */
+  async function createSpaceFor(candidateId: string): Promise<void> {
+    if (candidateId.trim().length === 0) {
+      return;
+    }
+    await run(() => api.createSharedSpace({ partnerId: candidateId }), '邀请已发出，等待对方接受。');
+  }
+
   async function acceptPending(): Promise<void> {
     const id = pendingIncoming.value?.id;
     if (!id) {
@@ -98,6 +111,7 @@ export function useSharedSpaces() {
   return {
     spaces,
     incoming,
+    candidates,
     isLoading,
     loadError,
     actionError,
@@ -110,6 +124,7 @@ export function useSharedSpaces() {
     pendingIncoming,
     load,
     createSpace,
+    createSpaceFor,
     acceptPending,
     cancelPending,
   };

@@ -30,6 +30,7 @@ interface SpaceBody {
   role: string;
   memberCount: number;
   invitation: InvitationBody | null;
+  endedAt?: string | null;
 }
 
 interface SpaceListBody {
@@ -263,7 +264,7 @@ describe('MEM2-02 · 双人书房邀请与对象级隔离（真实 PostgreSQL）
     expect((adminList.body as { code: string }).code).toBe('AUTH_REQUIRED');
   });
 
-  it('MEM2-AC-06 封锁优先于书房授权：封锁后双方都不再读到书房', async () => {
+  it('MEM2-AC-06/U-16 封锁后书房按已结束只读呈现，不暴露封锁事实', async () => {
     const owner = await register('owner');
     const partner = await register('partner');
     const space = await createSpace(owner, partner.id);
@@ -275,12 +276,34 @@ describe('MEM2-02 · 双人书房邀请与对象级隔离（真实 PostgreSQL）
       .send({ userId: partner.id })
       .expect(200);
 
-    expect(await listSpaces(owner)).toEqual([]);
-    expect(await listSpaces(partner)).toEqual([]);
+    for (const actor of [owner, partner]) {
+      const items = await listSpaces(actor);
+      expect(items).toHaveLength(1);
+      expect(items[0]?.id).toBe(space.id);
+      expect(items[0]?.state).toBe('ENDED');
+      // 抗探测：与主动结束完全一致（含 endedAt 时间戳），不携带封锁布尔；DB 不落库。
+      expect(JSON.stringify(items[0])).not.toContain('blocked');
+      expect(items[0]?.endedAt).toBeTruthy();
+      const spaceRow = await prisma.sharedSpace.findUniqueOrThrow({ where: { id: space.id } });
+      expect(spaceRow.state).toBe('ACTIVE');
+      expect(spaceRow.endedAt).toBeNull();
+      const detail = await server()
+        .get(`/api/v1/memories/notebooks/spaces/${space.id}`)
+        .set('Cookie', actor.cookie)
+        .expect(200);
+      expect((detail.body as { state: string }).state).toBe('ENDED');
+    }
+
+    // 解除封锁后恢复原状态（未真实结束）。
     await server()
+      .delete(`/api/v1/safety/blocks/${partner.id}`)
+      .set('Cookie', owner.cookie)
+      .expect(204);
+    const restored = await server()
       .get(`/api/v1/memories/notebooks/spaces/${space.id}`)
       .set('Cookie', partner.cookie)
-      .expect(404);
+      .expect(200);
+    expect((restored.body as { state: string }).state).toBe('ACTIVE');
   });
 
   it('MEM2-AC-07 共途完成与信友成立都不自动产生书房；加入书房不改变接信状态', async () => {

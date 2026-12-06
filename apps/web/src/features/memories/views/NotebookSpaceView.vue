@@ -131,7 +131,7 @@ const selectedEntryId = computed(() => {
 });
 
 function stageLabel(stage: string): string {
-  return volumeStageMeta(stage, isEnded.value).label;
+  return volumeStageMeta(stage, isEnded.value, volume.value?.lifecycleState).label;
 }
 
 /** 结束书房是不可逆的关系状态，不是年册时间阶段。 */
@@ -165,13 +165,17 @@ const endedNotice = computed(() =>
     : NOTEBOOK_END_COPY.endedUnsealed,
 );
 
-/** 年册冻结 / 已合册 / 书房已结束都关闭写入口；读取仍由子组件与服务端保持。 */
+/** 年册冻结 / 期满 / 已合册 / 书房已结束（含封锁降级）都关闭写入口；读取仍由子组件与服务端保持。 */
 const writesClosed = computed(() => {
   if (isEnded.value) {
     return true;
   }
   if (!volume.value) {
     return false;
+  }
+  const lifecycle = volume.value.lifecycleState;
+  if (lifecycle === 'FROZEN_UNSEALED' || lifecycle === 'CLOSED_UNSEALED') {
+    return true;
   }
   return volume.value.stage === 'LOCKED' || Boolean(volume.value.seal?.sealedAt);
 });
@@ -469,7 +473,7 @@ watch(selectedChapterId, (id) => {
         :current-year="currentYear"
         :volume="volume"
         :selected-chapter-id="selectedChapterId"
-        :treasured-postcard-count="references.length"
+        :treasured-postcard-count="references.filter((item) => item.available).length"
         :has-current-year-volume="hasCurrentYearVolume"
         :is-shelf-loading="isShelfLoading"
         :is-creating-volume="isCreatingVolume"

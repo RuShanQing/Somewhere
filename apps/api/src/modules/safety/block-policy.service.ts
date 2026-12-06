@@ -29,6 +29,24 @@ export class BlockPolicy {
     return isBlockedBetween(firstUserId, secondUserId, edges);
   }
 
+  /** 写锁内复检单对用户的双向封锁；与批量版共用同一判定，不暴露方向或原因。 */
+  async isBlockedEitherDirectionInTx(
+    tx: Prisma.TransactionClient,
+    firstUserId: string,
+    secondUserId: string,
+  ): Promise<boolean> {
+    if (firstUserId === secondUserId) {
+      return false;
+    }
+    const edges = await this.blocks.findBlockedPairsInTx(tx, [[firstUserId, secondUserId]]);
+    return isBlockedBetween(firstUserId, secondUserId, edges);
+  }
+
+  /** 任一方向最早的封锁时间；供只读截止点推导，调用方不得对外返回。 */
+  async findEarliestBlockedAt(firstUserId: string, secondUserId: string): Promise<Date | null> {
+    return this.blocks.findEarliestBlockedAt(firstUserId, secondUserId);
+  }
+
   /**
    * U-05：在调用方事务内批量复检双向封锁，返回方向无关的判定函数；
    * 调用方只用它判断「是否不可联系」，拿不到封锁方向或原因。

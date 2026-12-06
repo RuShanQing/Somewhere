@@ -1664,6 +1664,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/memories/notebooks/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 书房定向候选
+         * @description U-16：返回互为信友或已完成共途、未封锁且无开放书房的候选对象；只含公开名片字段，不泄露封锁事实。
+         */
+        get: operations["NotebookSpacesController_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/memories/notebooks/spaces": {
         parameters: {
             query?: never;
@@ -1673,7 +1693,7 @@ export interface paths {
         };
         /**
          * 我的书房
-         * @description 只返回当前仍是正式成员且未被封锁的书房；待邀请态只有发起者可见。
+         * @description 只返回当前仍是正式成员的书房；待邀请态只有发起者可见。遇封锁的书房按已结束只读呈现。
          */
         get: operations["NotebookSpacesController_list"];
         put?: never;
@@ -1697,7 +1717,7 @@ export interface paths {
         };
         /**
          * 书房详情
-         * @description 对象级 ACL 每次读取重新判定；非成员、猜 ID 与后台角色统一 404。
+         * @description 对象级 ACL 每次读取重新判定；非成员、猜 ID 与后台角色统一 404。成员遇封锁按已结束只读呈现。
          */
         get: operations["NotebookSpacesController_get"];
         put?: never;
@@ -3964,6 +3984,32 @@ export interface components {
             /** @description 上限是否保持 OPEN（未批准） */
             open: boolean;
         };
+        SharedSpaceCandidateCityDto: {
+            /** @description 城市 ID（UUID） */
+            id: string;
+            /** @description 城市名称 */
+            name: string;
+            /** @description ISO 3166-1 alpha-2 国家代码 */
+            countryCode: string;
+        };
+        SharedSpaceCandidateDto: {
+            /** @description 对方公开账号 ID */
+            userId: string;
+            /** @description 对方公开昵称 */
+            nickname: string;
+            /** @description 对方公开的城市级信息；未设置为 null */
+            city: components["schemas"]["SharedSpaceCandidateCityDto"] | null;
+            /** @description 已解析头像组合（含默认回退） */
+            avatar: components["schemas"]["AvatarCompositionDto"];
+            /**
+             * @description 与本人的既有关系：信友 / 已完成共途 / 两者皆是
+             * @enum {string}
+             */
+            relation: "PENPAL" | "COMPLETED_PASSAGE" | "BOTH";
+        };
+        SharedSpaceCandidateListDto: {
+            items: components["schemas"]["SharedSpaceCandidateDto"][];
+        };
         SharedSpaceInvitationDto: {
             /** @description 一次性邀请 ID */
             id: string;
@@ -4049,6 +4095,11 @@ export interface components {
              * @enum {string}
              */
             stage: "OPEN" | "GRACE" | "LOCKED";
+            /**
+             * @description U-16 生命周期呈现态：SEALED / FROZEN_UNSEALED（期满未双签）/ CLOSED_UNSEALED（结束或封锁降级）；动态推导，不落库
+             * @enum {string}
+             */
+            lifecycleState: "OPEN" | "GRACE" | "SEALED" | "FROZEN_UNSEALED" | "CLOSED_UNSEALED";
             cover: components["schemas"]["AnnualVolumeCoverDto"];
             stats: components["schemas"]["AnnualVolumeStatsDto"];
             /** @description 装帧乐观锁版本，从 1 起递增 */
@@ -4102,6 +4153,11 @@ export interface components {
             year: number;
             /** @enum {string} */
             stage: "OPEN" | "GRACE" | "LOCKED";
+            /**
+             * @description U-16 生命周期呈现态；与 AnnualVolumeDto 同口径
+             * @enum {string}
+             */
+            lifecycleState: "OPEN" | "GRACE" | "SEALED" | "FROZEN_UNSEALED" | "CLOSED_UNSEALED";
             cover: components["schemas"]["AnnualVolumeCoverDto"];
             stats: components["schemas"]["AnnualVolumeStatsDto"];
             /** @description 装帧乐观锁版本，从 1 起递增 */
@@ -8409,6 +8465,33 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookSpacesController_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSpaceCandidateListDto"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

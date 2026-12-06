@@ -58,13 +58,20 @@ const draftTitle = ref('');
 const draftEpigraph = ref('');
 const draftChapters = ref<Record<string, string>>({});
 
-const activeStage = computed(() => volumeStageMeta(props.volume?.stage, props.isEnded));
+const activeStage = computed(() =>
+  volumeStageMeta(props.volume?.stage, props.isEnded, props.volume?.lifecycleState),
+);
 const isSealed = computed(() => Boolean(props.volume?.seal?.sealedAt));
+/** U-16 期满只读冻结态：不再展示确认入口，只呈现期满印章。 */
+const isFrozenUnsealed = computed(() => props.volume?.lifecycleState === 'FROZEN_UNSEALED');
+const isClosedUnsealed = computed(() => props.volume?.lifecycleState === 'CLOSED_UNSEALED');
 const canCustomizeBinding = computed(
   () =>
     Boolean(props.volume) &&
     !props.isEnded &&
     !isSealed.value &&
+    !isFrozenUnsealed.value &&
+    !isClosedUnsealed.value &&
     (props.volume!.stage === 'OPEN' || props.volume!.stage === 'GRACE'),
 );
 const previewPreset = computed(() =>
@@ -182,7 +189,7 @@ defineExpose({ closeStudio, syncDraft });
 function sealEmblem(confirmed: boolean): 'sealed' | 'confirmed' | 'ended' | 'pending' {
   if (isSealed.value) return 'sealed';
   if (confirmed) return 'confirmed';
-  return props.isEnded ? 'ended' : 'pending';
+  return props.isEnded || isFrozenUnsealed.value || isClosedUnsealed.value ? 'ended' : 'pending';
 }
 
 function coverStyle(preset: string | null | undefined) {
@@ -294,7 +301,7 @@ function coverStyle(preset: string | null | undefined) {
                 <span v-if="item.id === volume?.id" class="current-tag">当前</span>
               </span>
               <span class="row text-xs text-muted">
-                <span>{{ volumeStageMeta(item.stage, isEnded).label }}</span>
+                <span>{{ volumeStageMeta(item.stage, isEnded, item.lifecycleState).label }}</span>
                 <span class="font-num">{{ item.stats.publishedEntryCount }} 页</span>
               </span>
             </button>
@@ -360,7 +367,9 @@ function coverStyle(preset: string | null | undefined) {
                 ? '双方已共同封存本册'
                 : isEnded
                   ? '书房已结束 · 未合册保留'
-                  : '需两位成员确认同一版次'
+                  : isFrozenUnsealed
+                    ? '整理期届满 · 未合册冻结'
+                    : '需两位成员确认同一版次'
             }}
           </p>
         </div>
@@ -472,7 +481,13 @@ function coverStyle(preset: string | null | undefined) {
               />
               <span class="text-ink">{{ seat.label }}</span>
               <span class="ms-auto font-num">
-                {{ seat.confirmed ? '已确认' : isEnded ? '未确认' : '待确认' }}
+                {{
+                  seat.confirmed
+                    ? '已确认'
+                    : isEnded || isFrozenUnsealed || isClosedUnsealed
+                      ? '未确认'
+                      : '待确认'
+                }}
               </span>
             </div>
           </div>
@@ -489,6 +504,19 @@ function coverStyle(preset: string | null | undefined) {
             </svg>
             <span>{{ NOTEBOOK_SEAL_COPY.stamp }} · {{ formatSealTime(volume.seal.sealedAt) }}</span>
           </p>
+
+          <div v-else-if="isFrozenUnsealed" class="grid gap-1">
+            <p
+              class="ended-stamp inline-flex items-center gap-2 justify-self-start rounded-xs bg-surface px-3 py-1 font-note text-xs text-muted"
+              data-seal-frozen-stamp
+            >
+              <span class="seal-emblem rounded-full" data-seal-emblem="ended" aria-hidden="true" />
+              <span>期满未合册 · 只读冻结</span>
+            </p>
+            <p class="text-xs text-muted">
+              整理期届满未集齐双方确认，本书不再发起合册；已发布内容只读保留，草稿与未到期附页已失效。
+            </p>
+          </div>
 
           <div v-else-if="isEnded" class="grid gap-1">
             <p

@@ -13,6 +13,7 @@ vi.mock('../src/shared/api/client', () => {
       deletePersonalMemory: vi.fn(),
       sharedSpaces: vi.fn(async () => ({ items: [] })),
       notebookInvitations: vi.fn(async () => ({ incoming: [], outgoing: [] })),
+      notebookCandidates: vi.fn(async () => ({ items: [] })),
     },
   };
 });

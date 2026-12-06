@@ -8,6 +8,7 @@ const fixtures = vi.hoisted(() => {
     spaceId: '22222222-2222-4222-8222-222222222222',
     year: 2026,
     stage: 'OPEN' as const,
+    lifecycleState: 'OPEN' as const,
     cover: { preset: 'ivory', title: '2026 年 · 我们的书', epigraph: null as string | null },
     stats: { chapterCount: 4, publishedEntryCount: 0 },
     bindingRevision: 1,
@@ -174,12 +175,13 @@ describe('MEM2-09 · 年度冻结与合册界面', () => {
     vi.clearAllMocks();
   });
 
-  it('MEM2-09-W1 LOCKED 隐藏写入口与合册确认，只保留冻结提示与书页', async () => {
+  it('MEM2-09-W1 U-16 期满冻结（LOCKED 未合册）隐藏写入口与合册确认，呈现期满只读印章', async () => {
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       stage: 'LOCKED',
+      lifecycleState: 'FROZEN_UNSEALED',
       chapters: fixtures.chapters,
-      seal: seal(),
+      seal: seal({ canConfirm: false }),
     });
     const wrapper = mountView();
     await flushPromises();
@@ -188,15 +190,23 @@ describe('MEM2-09 · 年度冻结与合册界面', () => {
     expect(wrapper.find('[data-entry-composer]').exists()).toBe(false);
     expect(wrapper.find('[data-postcard-treasure]').exists()).toBe(false);
     expect(wrapper.find('[data-volume-seal]').exists()).toBe(true);
-    expect(wrapper.find('[data-seal-confirm]').exists()).toBe(true);
+    expect(wrapper.find('[data-seal-confirm]').exists()).toBe(false);
+    expect(wrapper.find('[data-seal-frozen-stamp]').exists()).toBe(true);
+    expect(wrapper.find('[data-seal-frozen-stamp]').text()).toContain('期满未合册');
     expect(wrapper.find('[data-seal-stamp]').exists()).toBe(false);
     expect(wrapper.find('[data-reader-locked]').text()).toContain('已冻结');
+    // 期满冻结的席位徽记与文案按「未确认」收束，不再显示「待确认」。
+    expect(wrapper.find('[data-seal-seat="me"] [data-seal-emblem="ended"]').exists()).toBe(true);
+    expect(wrapper.find('[data-seal-seat="partner"] [data-seal-emblem="ended"]').exists()).toBe(true);
+    expect(wrapper.find('[data-volume-seal]').text()).toContain('未确认');
+    expect(wrapper.find('[data-volume-seal]').text()).not.toContain('待确认');
   });
 
   it('MEM2-09-W2 单方确认后显示等待，不伪造合册印章或时间', async () => {
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       stage: 'GRACE',
+      lifecycleState: 'GRACE',
       chapters: fixtures.chapters,
       seal: seal({ confirmedByMe: true, canConfirm: false }),
     });
@@ -213,6 +223,7 @@ describe('MEM2-09 · 年度冻结与合册界面', () => {
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       stage: 'GRACE',
+      lifecycleState: 'SEALED',
       chapters: fixtures.chapters,
       seal: seal({
         sealedAt: '2029-01-20T03:00:00.000Z',
@@ -237,13 +248,15 @@ describe('MEM2-09 · 年度冻结与合册界面', () => {
     vi.mocked(api.notebookVolume)
       .mockResolvedValueOnce({
         ...fixtures.volume,
-        stage: 'LOCKED',
+        stage: 'GRACE',
+        lifecycleState: 'GRACE',
         chapters: fixtures.chapters,
         seal: seal(),
       })
       .mockResolvedValueOnce({
         ...fixtures.volume,
-        stage: 'LOCKED',
+        stage: 'GRACE',
+        lifecycleState: 'SEALED',
         chapters: fixtures.chapters,
         seal: seal({
           sealedAt: '2029-02-01T00:00:00.000Z',
@@ -268,13 +281,15 @@ describe('MEM2-09 · 年度冻结与合册界面', () => {
     vi.mocked(api.notebookVolume)
       .mockResolvedValueOnce({
         ...fixtures.volume,
-        stage: 'LOCKED',
+        stage: 'GRACE',
+        lifecycleState: 'GRACE',
         chapters: fixtures.chapters,
         seal: seal(),
       })
       .mockResolvedValueOnce({
         ...fixtures.volume,
-        stage: 'LOCKED',
+        stage: 'GRACE',
+        lifecycleState: 'GRACE',
         chapters: fixtures.chapters,
         seal: seal({ confirmedByMe: false }),
       });
@@ -295,15 +310,24 @@ describe('MEM2-09 · 年度冻结与合册界面', () => {
     vi.mocked(api.notebookShelf).mockResolvedValueOnce({
       spaceId: fixtures.volume.spaceId,
       currentYear: 2026,
-      items: [{ ...fixtures.volume, id: 'old-volume', year: 2025, stage: 'LOCKED' }],
+      items: [
+        {
+          ...fixtures.volume,
+          id: 'old-volume',
+          year: 2025,
+          stage: 'LOCKED',
+          lifecycleState: 'FROZEN_UNSEALED',
+        },
+      ],
     });
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       id: 'old-volume',
       year: 2025,
       stage: 'LOCKED',
+      lifecycleState: 'FROZEN_UNSEALED',
       chapters: fixtures.chapters.map((chapter) => ({ ...chapter, stage: 'LOCKED' as const })),
-      seal: seal(),
+      seal: seal({ canConfirm: false }),
     });
     const wrapper = mountView();
     await flushPromises();
@@ -340,7 +364,8 @@ describe('NOTEBOOK-BINDING · 装帧封面、书架与合册进度', () => {
   it('NB-02 合册区明确区分双方确认进度：单方确认时不盖封面印章，双方合册后同时呈现印章', async () => {
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
-      stage: 'LOCKED',
+      stage: 'GRACE',
+      lifecycleState: 'GRACE',
       chapters: fixtures.chapters,
       seal: seal({ confirmedByMe: true, counterpartConfirmed: false, canConfirm: false }),
     });
@@ -355,7 +380,8 @@ describe('NOTEBOOK-BINDING · 装帧封面、书架与合册进度', () => {
 
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
-      stage: 'LOCKED',
+      stage: 'GRACE',
+      lifecycleState: 'SEALED',
       chapters: fixtures.chapters,
       seal: seal({
         confirmedByMe: true,
@@ -377,6 +403,7 @@ describe('NOTEBOOK-BINDING · 装帧封面、书架与合册进度', () => {
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       stage: 'OPEN',
+      lifecycleState: 'OPEN',
       cover: { preset: 'custom-linen-99', title: '2026 年 · 我们的书' },
       chapters: fixtures.chapters,
     });
@@ -404,13 +431,22 @@ describe('NOTEBOOK-BINDING · 装帧封面、书架与合册进度', () => {
     vi.mocked(api.notebookShelf).mockResolvedValueOnce({
       spaceId: fixtures.volume.spaceId,
       currentYear: 2026,
-      items: [{ ...fixtures.volume, id: 'old-volume', year: 2025, stage: 'LOCKED' }],
+      items: [
+        {
+          ...fixtures.volume,
+          id: 'old-volume',
+          year: 2025,
+          stage: 'LOCKED',
+          lifecycleState: 'CLOSED_UNSEALED',
+        },
+      ],
     });
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       id: 'old-volume',
       year: 2025,
       stage: 'LOCKED',
+      lifecycleState: 'CLOSED_UNSEALED',
       chapters: fixtures.chapters.map((chapter) => ({ ...chapter, stage: 'LOCKED' as const })),
       seal: seal({ canConfirm: false, confirmedByMe: false, counterpartConfirmed: false }),
     });
@@ -450,6 +486,7 @@ describe('NOTEBOOK-HOME-REDESIGN · 三段式手帐首页与欧式浪漫书封',
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       stage: 'OPEN',
+      lifecycleState: 'OPEN',
       chapters: [
         { ...fixtures.chapters[0]!, title: '一月至三月', entryCount: 0 },
         { ...fixtures.chapters[1]!, title: '四月至六月', entryCount: 0 },
@@ -486,6 +523,7 @@ describe('NOTEBOOK-HOME-REDESIGN · 三段式手帐首页与欧式浪漫书封',
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       stage: 'GRACE',
+      lifecycleState: 'GRACE',
       chapters: fixtures.chapters,
       seal: seal({ confirmedByMe: true, counterpartConfirmed: false, canConfirm: false }),
     });
@@ -497,6 +535,7 @@ describe('NOTEBOOK-HOME-REDESIGN · 三段式手帐首页与欧式浪漫书封',
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       stage: 'LOCKED',
+      lifecycleState: 'SEALED',
       chapters: fixtures.chapters,
       seal: seal({
         confirmedByMe: true,
@@ -523,8 +562,9 @@ describe('NOTEBOOK-HOME-REDESIGN · 三段式手帐首页与欧式浪漫书封',
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       stage: 'LOCKED',
+      lifecycleState: 'FROZEN_UNSEALED',
       chapters: fixtures.chapters,
-      seal: seal(),
+      seal: seal({ canConfirm: false }),
     });
     const lockedView = mountViewWithLinks();
     await flushPromises();
@@ -564,6 +604,7 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
     id: '20250000-0000-4000-8000-000000002025',
     year: 2025,
     stage: 'LOCKED' as const,
+    lifecycleState: 'FROZEN_UNSEALED' as const,
     cover: { preset: 'sage', title: '2025 年 · 我们的书' },
     stats: { chapterCount: 4, publishedEntryCount: 5 },
   };
@@ -596,6 +637,7 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       stage: 'GRACE',
+      lifecycleState: 'GRACE',
       stats: { chapterCount: 4, publishedEntryCount: 6 },
       chapters: [
         { ...fixtures.chapters[0]!, entryCount: 2 },
@@ -643,6 +685,7 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       stage: 'LOCKED',
+      lifecycleState: 'SEALED',
       chapters: fixtures.chapters,
       seal: seal({
         confirmedByMe: true,
@@ -672,6 +715,7 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...fixtures.volume,
       stage: 'LOCKED',
+      lifecycleState: 'CLOSED_UNSEALED',
       chapters: fixtures.chapters,
       seal: seal({ canConfirm: false, confirmedByMe: false, counterpartConfirmed: false }),
     });
@@ -699,7 +743,7 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
     });
     vi.mocked(api.notebookVolume)
       .mockResolvedValueOnce({ ...fixtures.volume, chapters: fixtures.chapters })
-      .mockResolvedValueOnce({ ...vol2025, chapters: chapters2025, seal: seal() });
+      .mockResolvedValueOnce({ ...vol2025, chapters: chapters2025, seal: seal({ canConfirm: false }) });
 
     const multi = mountViewWithLinks();
     await flushPromises();
@@ -729,7 +773,7 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
     });
     vi.mocked(api.notebookVolume)
       .mockResolvedValueOnce({ ...fixtures.volume, chapters: fixtures.chapters })
-      .mockResolvedValueOnce({ ...vol2025, chapters: chapters2025, seal: seal() });
+      .mockResolvedValueOnce({ ...vol2025, chapters: chapters2025, seal: seal({ canConfirm: false }) });
 
     const wrapper = mountViewWithLinks();
     await flushPromises();
@@ -755,7 +799,7 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
       .mockResolvedValueOnce({
         ...vol2025,
         chapters: [chapters2025[0]!],
-        seal: seal(),
+        seal: seal({ canConfirm: false }),
       });
 
     const partial = mountViewWithLinks();
@@ -889,6 +933,7 @@ describe('O-06 / O-07 · 开放期装帧定制、实时预览与打印元数据'
       .mockResolvedValueOnce({
         ...fixtures.volume,
         stage: 'GRACE',
+        lifecycleState: 'GRACE',
         bindingRevision: 3,
         chapters: fixtures.chapters,
         seal: seal(),
@@ -896,6 +941,7 @@ describe('O-06 / O-07 · 开放期装帧定制、实时预览与打印元数据'
       .mockResolvedValueOnce({
         ...fixtures.volume,
         stage: 'GRACE',
+        lifecycleState: 'GRACE',
         bindingRevision: 4,
         cover: { preset: 'parchment', title: '对方刚改好的书名', epigraph: '新版题词' },
         chapters: fixtures.chapters,
@@ -940,8 +986,9 @@ describe('O-06 / O-07 · 开放期装帧定制、实时预览与打印元数据'
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...withEpigraph,
       stage: 'LOCKED',
+      lifecycleState: 'FROZEN_UNSEALED',
       chapters: fixtures.chapters,
-      seal: seal(),
+      seal: seal({ canConfirm: false }),
     });
     const locked = mountViewWithLinks();
     await flushPromises();
@@ -951,6 +998,7 @@ describe('O-06 / O-07 · 开放期装帧定制、实时预览与打印元数据'
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...withEpigraph,
       stage: 'GRACE',
+      lifecycleState: 'SEALED',
       chapters: fixtures.chapters,
       seal: seal({
         confirmedByMe: true,
@@ -978,6 +1026,7 @@ describe('O-06 / O-07 · 开放期装帧定制、实时预览与打印元数据'
     vi.mocked(api.notebookVolume).mockResolvedValueOnce({
       ...withEpigraph,
       stage: 'OPEN',
+      lifecycleState: 'CLOSED_UNSEALED',
       chapters: fixtures.chapters,
     });
     const ended = mountViewWithLinks();

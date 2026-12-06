@@ -24,6 +24,24 @@ export class BlockRepository {
     });
   }
 
+  /** 任一方向最早的封锁时间；只供服务端推导只读截止点，绝不对外暴露方向。 */
+  async findEarliestBlockedAt(firstUserId: string, secondUserId: string): Promise<Date | null> {
+    if (firstUserId === secondUserId) {
+      return null;
+    }
+    const row = await this.prisma.userBlock.findFirst({
+      where: {
+        OR: [
+          { blockerId: firstUserId, blockedId: secondUserId },
+          { blockerId: secondUserId, blockedId: firstUserId },
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { createdAt: true },
+    });
+    return row?.createdAt ?? null;
+  }
+
   /** U-05：在调用方事务内批量复检给定用户对之间的双向封锁（投递行锁内使用）。 */
   async findBlockedPairsInTx(
     tx: Prisma.TransactionClient,

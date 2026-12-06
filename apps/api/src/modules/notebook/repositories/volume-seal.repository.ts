@@ -87,9 +87,14 @@ export class VolumeSealRepository {
    * 合册事实：只取已发布且未被作者撤回的条目与引用；草稿永不进入。
    * 撤回因此成为「影响 manifest 的写」——合册前的撤回会让旧确认哈希失效，
    * 合册后的撤回不再改写已存的 `sealed_manifest_hash`。
+   *
+   * U-16：`now` 由调用方按实时服务端时钟注入——未到 `unlockAt` 的隐藏附页
+   * 一律不进入清单与哈希。RESTRICTED 珍藏的实时复检由服务层
+   * （VolumeManifestService 经 PostcardReader）完成，本仓库不跨模块。
    */
   async manifestFacts(
     volumeId: string,
+    now: Date,
     tx?: Prisma.TransactionClient,
   ): Promise<VolumeManifestFacts> {
     const db = this.db(tx);
@@ -138,8 +143,9 @@ export class VolumeSealRepository {
         orderBy: [{ placedAt: 'asc' }, { placementKey: 'asc' }, { id: 'asc' }],
       }),
       // 只取不透明版本事实；秘密载荷本体永不进入 manifest。
+      // 未到期的隐藏附页严禁计入清单（U-16），到点解锁即改变哈希。
       db.notebookSurprise.findMany({
-        where: { volumeId, revokedAt: null },
+        where: { volumeId, revokedAt: null, unlockAt: { lte: now } },
         select: { id: true, entryId: true, payloadVersion: true },
       }),
     ]);
@@ -202,6 +208,35 @@ export class VolumeSealRepository {
     return this.db(tx).volumeSealConfirmation.findMany({
       where: { volumeId },
       orderBy: [{ confirmedAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  /** FROZEN_UNSEALED：期满清除未决单方确认；不传 tx 时独立提交，清理不被回滚。 */
+  async deleteConfirmationsForVolume(
+    volumeId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<void> {
+    await this.db(tx).volumeSealConfirmation.deleteMany({ where: { volumeId } });
+  }
+
+  /** 只清除与当前 manifest 不一致的旧票；已确认最新版本的成员不受影响。 */
+  async deleteStaleConfirmations(
+    volumeId: string,
+    currentHash: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<void> {
+    await this.db(tx).volumeSealConfirmation.deleteMany({
+      where: { volumeId, manifestHash: { not: currentHash } },
+    });
+  }
+
+  /** CLOSED_UNSEALED：结束书房时同事务清除该书房全部未合册年册的确认票。 */
+  async deleteUnsealedConfirmationsForSpace(
+    spaceId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<void> {
+    await this.db(tx).volumeSealConfirmation.deleteMany({
+      where: { volume: { spaceId, sealedAt: null } },
     });
   }
 

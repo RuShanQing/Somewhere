@@ -1,39 +1,39 @@
 # 当前开发任务
 
-状态：**ROLES-P0-08 已完成并通过全量 11/11 `pnpm verify`（done）**（2026-12-06）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**无进行中任务**（最近完成 `ROLES-P0-09`，2026-12-06）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 本次任务：ROLES-P0-08 城市故事语义检索、取消候补与后台巡检下架
+## 0. 最近完成任务：ROLES-P0-09 双人书房定向候选发起与合册/期满/封锁态收口（DONE，2026-12-06）
 
-- 票据来源：`tasks/roles-p0/08-story-semantic-search-and-moderation-patrol.md`（`done`）
-- 规范依据：`docs/roles_dev_spec.md`（`U-08`、`A-02`、第三章 §2）、`docs/adr/0016-unified-pgvector-and-privacy-boundary.md`
+- 票据来源：`tasks/roles-p0/09-shared-space-candidates-sealing-and-closure.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`U-16`、第三章 §3）
 - 授权范围与验收条件：
-  1. 数据模型与迁移：为 `stories` 新增 `story_embedding Unsupported("vector(1536)")?`、部分 HNSW 索引（仅限 `PUBLIC_STORY_CONDITION` 且非空）与 `privacy_flags Json?`（仅存脱敏风险类别标签）；保留两条既有手写 partial unique index；`pnpm verify:migrations` 重放通过。
-  2. 取消候补与同事务防幽灵召回：移除 `app-config.ts` 中 `storyMaxActivePerCity` 与 `promoteNextLocked` 递补逻辑，审核通过即写入 `publishedAt` 并由 `EmbeddingService` 生成 `story_embedding`；作者撤回与管理员 `REMOVE` 下架在同一数据库事务内置 `story_embedding = NULL` 并作废全部源自该故事的 `PENDING` 邀请、退回托管草稿及发中性通知（`inviteOptIn = false` 仅拦新邀请，不废旧 `PENDING`）；`OwnStoryDto` 新增 `lastDecisionReason` 仅在 `/stories/mine*` 对作者返回。
-  3. 语义检索与个性化排序：复用 `OptionalUserAuthGuard` 并新增 `OptionalCurrentUser`；扩展 `GET /api/v1/stories` 支持自然语言 `q`（`EmbeddingService` + pgvector `<=>`）、相似故事 `similarTo` 与登录态结合 `profile_embedding` 排序（匿名或无向量时降级发布时间/关键词），严格叠加 `PUBLIC_STORY_CONDITION` 并防护 `<=>` 的 `NaN` 陷阱。
-  4. 前端与后台巡检：`MyStoriesView.vue` 移除候补排队提示并展示驳回/下架原因；`DiscoverView.vue` 增加自然语言语义搜索框；`ModerationController` 保持 `AdminAuthGuard` 并新增 `GET /api/v1/moderation/stories/published`（支持 `cityId`/时间筛选）；`ModerationView.vue` 展示只读 `privacyFlags` 徽章并增加「待审核队列 / 已发布故事巡检」切换；Web 构建 CSS 不超出 120 KB 预算。
-  5. OpenAPI 与客户端类型同步；本轮执行 `prisma generate`、`pnpm verify:migrations`、静态检查、契约/架构检查、单元与针对性集成测试、前端构建与体积预算检查（暂不跑全量 `pnpm verify`）。
+  1. 定向候选发起与识别码兜底：`NotebookSpacesController`（路由前缀收敛至 `memories/notebooks`）新增 `GET /api/v1/memories/notebooks/candidates`，跨模块调用 `PenpalReader`、`PassageReader`、`BlockPolicy`、`ProfileReader` 与 `SharedSpaceRepository` 返回互为信友或已完成共途且未封锁、无开放书房的候选对象；`MemoriesView.vue` 优先点选候选卡片发起并折叠手动识别码输入；`SettingsView.vue` 新增个人 `userId` 一键复制条。
+  2. 合册实时清单与锁内复算：`VolumeSealRepository.manifestFacts` 严格仅纳入 `unlockAt <= now` 的已到期附页与非 `RESTRICTED` 的珍藏引用；`VolumeSealService.confirm` 在 `withVolumeLock` 行锁内按实时 `NOW()` 复算 `manifestHash`（含到点解锁导致哈希变化时清理/作废并触发 `VOLUME_SEAL_INVALIDATED` 中性通知，返回 `409`）；合册后珍藏变为 `RESTRICTED` 时保留历史版位与 `sealedManifestHash`，由阅读层实时替换为合规占位。
+  3. 整理期届满冻结态（`FROZEN_UNSEALED`）：限制 `canConfirmVolumeSeal` 仅允许 `GRACE` 阶段确认，`LOCKED` 无 `sealedAt` 统一推导为 `FROZEN_UNSEALED`，清理旧单方确认，读取层关闭未发布草稿与截止点后才解锁的附页，前端隐藏确认入口并呈现期满只读冻结态。
+  4. 封锁降级归档态（`CLOSED_UNSEALED`）：改造 `SharedSpaceAccess.read` 对既有成员遇到单向/双向封锁不再直接 `404`，而是按 `ENDED` 呈现 `CLOSED_UNSEALED`（或已合册 `SEALED`）只读态，放行历史已发布读取并阻断一切写入与合册确认（`409 SHARED_SPACE_ENDED`），保留作者本人撤回；管理员与第三人访问书房/年册/草稿/未到期附页仍统一 `404`。
+  5. OpenAPI 与客户端类型同步，Web 构建体积继续满足 `entry <= 160 KB`、`JS <= 900 KB`、`CSS <= 120 KB`，全量 `VERIFY_TASK=ROLES-P0-09 E2E_TASK=ROLES-P0-09 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` 11/11 PASS。
 
-### 本轮实测（2026-12-06，Review 4+5 问题收口后主会话独立复测全通）
+### 本轮实测（2026-12-06，Review 收口后全量 11 步门禁 PASS）
 
-- 已完成 Review 收口：两段式语义分页（`ranked` + `ranked-tail` 游标，无向量公开故事尾段补齐，恢复地图↔故事站同源与历史数据兼容）；`StoryRepository.listPublic` 将 `topic` 与 `tagsAny` 同入 `AND`；巡检日期升级 `@IsISO8601({ strict: true, strictSeparator: true })` 与 `NaN` 显式 422；`StoryDetailView.vue` 增加单调 `storyRequestToken` 并重置举报状态；`ModerationView.vue` 分离 `appliedPatrolFilters`、加双 `requestToken`、`APPROVE` 失效巡检缓存、加载更多失败保留列表、本地日期转 UTC；向量查询事务内启用 `SET LOCAL hnsw.iterative_scan = strict_order`；拆出 `StoryDiscoveryService`、`StoryModerationService`、`StorySemanticRepository`、`StoryReviewActionRepository` 与 `stories-semantic.spec.ts` / `stories-moderation-patrol.spec.ts`；移除 `tests/e2e/playwright.config.ts` 残留 `STORY_MAX_ACTIVE_PER_CITY`；`DiscoverView.vue` 动态展示排序说明；`discovery.spec.ts` 旧候补用例改为 >50 立即发布。
-- `pnpm --filter @somewhere/api exec prisma generate` → **PASS（exit 0）**。
-- `pnpm verify:migrations`（`BypassSandbox: true`）→ **PASS（exit 0）**：55/55 迁移重放一致，手写 partial unique index 完好，`schema.prisma` 无差异（证据：`artifacts/verification/MEM2-12/migration/2026-12-06T10-52-14-620Z/`）。
-- 静态、契约与构建检查 → **全部 PASS（exit 0）**：
-  - `pnpm lint` PASS（0 warnings）；
-  - `pnpm typecheck` PASS（4 包全部通过）；
-  - `pnpm check:test-focus` PASS（254 个测试文件，0 `skip`/`only`/`todo`）；
-  - `pnpm check:web-css` PASS；
-  - `pnpm test:architecture` PASS（150 Web / 344 API 文件，6 项边界检查全部通过）；
-  - `pnpm test:contract` PASS（104 条 OpenAPI 路径与 `packages/api-client/src/generated.ts` 一致）；
-  - `pnpm build && pnpm check:web-bundle` PASS：**entry 137.5 / JS 870.7 / CSS 118.8 KB**（预算 **160 / 900 / 120 KB**；CSS 零增量）。
-- 单元与针对性集成回归 → **全部 PASS（exit 0）**：
-  - `pnpm --filter @somewhere/api test:unit`：**72 文件 / 538 用例 PASS**（2.03s）；
-  - `pnpm --filter @somewhere/web test:unit`：**53 文件 / 456 用例 PASS**（4.33s）；
-  - 关联 API 集成测试（`pnpm --filter @somewhere/api db:test:prepare` + `stories.spec.ts`、`stories-semantic.spec.ts`、`stories-moderation-patrol.spec.ts`、`story-review-notifications.spec.ts`、`invitations.spec.ts`、`invitation-async-closure.spec.ts`、`discovery.spec.ts`、`account-restrictions.spec.ts`、`reports.spec.ts`、`roles.spec.ts`、`escrow-invitations.spec.ts`，`BypassSandbox: true`，20.78s）：**11 文件 / 110 用例 PASS**。
-- 未执行：`pnpm test:visual`、`EMBEDDING_PROVIDER=openai` 真实端点联调（仅过 `mock` 与单测 mock）；U-09 隐私预检（`privacy-precheck.ts`、提交时检测、写信页 UI）明确不在本轮范围（留待 `tasks/roles-p1/03-story-local-privacy-precheck.md`）。
-- 全量门禁补充实测（2026-12-06）：
-  - 首次全量 `pnpm verify` 运行 10/11 PASS，仅 `test:smoke` 在 `tests/smoke/smoke.mjs` 第 490–494 行停在旧断言 `403 CONTACT_BLOCKED`（`ROLES-P0-06` 抗探测改造已将封锁后建草稿统一为 `409 RECIPIENT_UNAVAILABLE`）；同步该断言后 `pnpm test:smoke` 31 项 PASS。
-  - 重跑 `VERIFY_TASK=ROLES-P0-08 E2E_TASK=ROLES-P0-08 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`）→ **11/11 PASS（exit 0）**：`lint` 3.6s、`typecheck` 3.1s、`build` 7.5s、`check:web-bundle` 0.1s、`check:web-css` 0.1s、`test:unit` 7.7s、`test:integration` 107.2s、`test:contract` 0.9s、`test:architecture` 0.1s、`test:e2e` 153.0s、`test:smoke` 4.1s（证据：`artifacts/verification/ROLES-P0-08/verify/2026-12-06T13-51-43-227Z/`）。
+- Review 收口清单：
+  - ① `unsealedSurpriseCutoffAt` CLOSED_UNSEALED 取 `min(graceEndAt, endedAt?, blockedAt?)`：期满后再封锁 / 结束绝不后移截止点（`annual-volume.spec.ts` + `notebook-closure.spec.ts` AC-6 回归）。
+  - ② `VolumeSealService.confirm` LOCKED 清理改为锁内 `tx` 提交后再抛 409；哈希不一致只清旧版本票（`deleteStaleConfirmations`）、只通知旧票持有人，最新版本持票人保票且零提醒；`VolumeSealInvalidationWatcher.watchInTx` 只快照同版本持票人（`notebook-seal-manifest.spec.ts` AC-6 / AC-7 回归）。
+  - ③ 抗探测：封锁降级 DTO 投影 `endedAt = blockedAt`（DB 不落库，解封恢复 ACTIVE），与主动结束呈现完全一致（`notebook-spaces.spec.ts` / `notebook-closure.spec.ts` 断言对齐）。
+  - ④ `findOpenPair` / `listOpenPairCounterpartIds` 注入 `now` 并过滤 `expiresAt > now`，自然过期邀请不再永久占位（`notebook-candidates.spec.ts` AC-5 回归）。
+  - ⑤ `NotebookBindingDeck.vue` 期满 / 关闭席位徽记 `ended`、文案「未确认」（`notebook-shelf.spec.ts` W1 断言）。
+  - ⑥ 新增 `VolumeManifestService` 承接 RESTRICTED 实时复检；`VolumeSealRepository` 移除跨模块 `PostcardReader` 注入。
+  - ⑦ 查询去重（`SharedSpaceAccess` 单次封锁查询、`NotebookSurpriseReader` 单次 `listMemberships`、`withdraw` 复用锁内事实）；拆出 `SettingsUserIdCard.vue`（`SettingsView.vue` 降至 470 行）；`test-backdate-volume.mjs` 默认 3 年；`useSharedSpaces` 候选失败本地降级；珍藏计数仅统计 `available`；`roles_dev_spec.md` 总表同步。
+- 主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P0-09 E2E_TASK=ROLES-P0-09 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`，零数据库迁移）→ **11/11 全部 PASS（exit 0）**：
+  - 证据目录：`artifacts/verification/ROLES-P0-09/verify/2026-12-06T15-58-46-642Z`；
+  - `lint` PASS（3.7s，0 warnings）、`typecheck` PASS（3.0s，4 包）、`build` PASS（8.0s）、`check:web-css` PASS（0.1s）；
+  - `check:web-bundle` PASS（0.1s）：entry **137.5 / 160 KB**、JS **875.2 / 900 KB**、CSS **118.8 / 120 KB**（76 JS / 39 CSS，CSS 0 B 新增）；
+  - `test:unit` PASS（7.5s）：API **72 文件 / 541 用例** + Web **53 文件 / 461 用例**；
+  - `test:integration` PASS（110.1s）：**71 文件 / 576 用例**；
+  - `test:contract` PASS（0.8s，104 条路径与生成客户端一致）、`test:architecture` PASS（0.1s，6 项）；
+  - `test:e2e` PASS（151.8s，**84 passed**）、`test:smoke` PASS（3.9s，**31 项**）；
+  - 另有 `pnpm check:test-focus` PASS（257 文件，0 禁用标记）。
+- 未执行：`pnpm test:visual`、`pnpm verify:migrations`（本轮零迁移且未调整全局视觉基线）。
+- 已知边界：媒体字节 / 票据仍按 MEM2-07 封锁优先统一 404（`media-access.spec.ts` 既有断言保留）；U-16 的封锁只读降级覆盖文本阅读层，媒体层不放宽。U-17 Worker 唤醒与 U-18 导出未实现（不在本票据范围）。
 
 
 ## 1. 历史归档索引
