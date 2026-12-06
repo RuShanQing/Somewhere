@@ -3,59 +3,64 @@ import type { City, Story, StoryReviewReason } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
 import type { AdminContext, AuthenticatedUser } from '../../common/http/request.types';
-import { AccountService } from '../auth/account.service';
 import { AccountRestrictionReaderService } from '../admin/restriction/account-restriction-reader.service';
+import { EmbeddingService } from '../embedding/embedding.service';
 import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { PassageInvitationInvalidator } from '../passage/invalidation/passage-invitation-invalidator.service';
 import { CityService } from '../profile/city.service';
-import { ProfileReader } from '../profile/profile-reader.service';
-import type { AvatarCompositionDto } from '../../common/http/avatar-composition.dto';
-import { ApprovedStoryReader } from './approved-story-reader.service';
 import {
-  excerptOf,
   validateStoryBody,
   validateStoryTags,
   validateStoryTitle,
 } from './domain/story-content';
-import { decodeStoryCursor, encodeStoryCursor, type StoryCursor } from './domain/story-cursor';
+import { buildStoryEmbeddingText } from './domain/story-embedding-text';
 import type {
   CreateStoryDto,
-  ModerationQueueQueryDto,
-  PublicStoryListQueryDto,
   StoryDecisionDto,
   StoryInviteOptInDto,
   UpdateStoryDto,
 } from './dto/story.dto';
 import type {
-  ModerationQueueDto,
-  ModerationStoryItemDto,
   OwnStoryDto,
-  PublicStoryDetailDto,
-  PublicStoryItemDto,
-  PublicStoryListDto,
   StoryCityDto,
   StoryDecisionResponseDto,
   StoryInviteOptInResponseDto,
 } from './dto/story-response.dto';
 import { StoryRepository } from './repositories/story.repository';
+import { StoryReviewActionRepository } from './repositories/story-review-action.repository';
+import { StorySemanticRepository } from './repositories/story-semantic.repository';
 
 const MINE_LIMIT = 50;
-const DEFAULT_PUBLIC_LIMIT = 12;
-const DEFAULT_QUEUE_LIMIT = 20;
 
+/** 仅驳回与管理员下架向作者本人回显原因码；作者自行撤回不展示。 */
+function needsDecisionReason(story: Story): boolean {
+  return (
+    story.reviewStatus === 'REJECTED' ||
+    (story.reviewStatus === 'REMOVED' && story.removedBy === 'ADMIN')
+  );
+}
+
+function decisionReasonFor(
+  story: Story,
+  reasonById: Map<string, StoryReviewReason | null>,
+): StoryReviewReason | null {
+  return needsDecisionReason(story) ? (reasonById.get(story.id) ?? null) : null;
+}
+
+/** 作者生命周期（草稿/提交/撤回/邀请开关）与审核处置；公开读取见 StoryDiscoveryService。 */
 @Injectable()
 export class StoryService {
   private readonly logger = new Logger(StoryService.name);
 
   constructor(
     private readonly stories: StoryRepository,
-    private readonly publicStories: ApprovedStoryReader,
+    private readonly reviewActions: StoryReviewActionRepository,
+    private readonly semantic: StorySemanticRepository,
     private readonly cities: CityService,
-    private readonly accounts: AccountService,
-    private readonly profiles: ProfileReader,
     private readonly notificationWriter: NotificationWriter,
     private readonly invitationInvalidator: PassageInvitationInvalidator,
     private readonly restrictions: AccountRestrictionReaderService,
+    private readonly embeddings: EmbeddingService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -78,14 +83,22 @@ export class StoryService {
 
   async listMine(user: AuthenticatedUser): Promise<OwnStoryDto[]> {
     const rows = await this.stories.listMine(user.id, MINE_LIMIT, 0);
-    const cityById = await this.loadCities(rows);
-    return rows.map((story) => this.toOwnStory(story, this.cityFor(story, cityById)));
+    const [cityById, reasonById] = await Promise.all([
+      this.loadCities(rows),
+      this.reviewActions.findLatestDecisionReasons(rows.filter(needsDecisionReason).map((s) => s.id)),
+    ]);
+    return rows.map((story) =>
+      this.toOwnStory(story, this.cityFor(story, cityById), decisionReasonFor(story, reasonById)),
+    );
   }
 
   async getMine(user: AuthenticatedUser, id: string): Promise<OwnStoryDto> {
     const story = await this.requireOwned(user, id);
-    const city = await this.requireCity(story.cityId, false);
-    return this.toOwnStory(story, city);
+    const [city, reasonById] = await Promise.all([
+      this.requireCity(story.cityId, false),
+      this.reviewActions.findLatestDecisionReasons(needsDecisionReason(story) ? [story.id] : []),
+    ]);
+    return this.toOwnStory(story, city, decisionReasonFor(story, reasonById));
   }
 
   async updateStory(
@@ -130,8 +143,11 @@ export class StoryService {
     if (!updated) {
       throw AppError.resourceNotAccessible();
     }
-    const city = await this.requireCity(updated.cityId, false);
-    return this.toOwnStory(updated, city);
+    const [city, reasonById] = await Promise.all([
+      this.requireCity(updated.cityId, false),
+      this.reviewActions.findLatestDecisionReasons(needsDecisionReason(updated) ? [updated.id] : []),
+    ]);
+    return this.toOwnStory(updated, city, decisionReasonFor(updated, reasonById));
   }
 
   async submitStory(user: AuthenticatedUser, id: string): Promise<OwnStoryDto> {
@@ -196,97 +212,6 @@ export class StoryService {
     };
   }
 
-  async listPublic(query: PublicStoryListQueryDto): Promise<PublicStoryListDto> {
-    const limit = query.limit ?? DEFAULT_PUBLIC_LIMIT;
-    const cursor = this.parseCursor(query.cursor);
-    const rows = await this.publicStories.listPublic({
-      ...(query.cityId ? { cityId: query.cityId } : {}),
-      ...(query.topic?.trim() ? { topic: query.topic.trim() } : {}),
-      cursor,
-      limit,
-    });
-
-    const hasMore = rows.length > limit;
-    const visible = hasMore ? rows.slice(0, limit) : rows;
-    const [cityById, nicknameById, avatarById] = await Promise.all([
-      this.loadCities(visible),
-      this.loadNicknames(visible),
-      this.loadAuthorAvatars(visible),
-    ]);
-
-    const items = visible.map((story) =>
-      this.toPublicItem(story, this.cityFor(story, cityById), nicknameById, avatarById),
-    );
-    const last = visible.at(-1);
-    return {
-      items,
-      nextCursor:
-        hasMore && last?.publishedAt
-          ? encodeStoryCursor({ at: last.publishedAt, id: last.id })
-          : null,
-    };
-  }
-
-  async getPublicStory(id: string): Promise<PublicStoryDetailDto> {
-    const story = await this.publicStories.findPublicById(id);
-    if (!story || !story.publishedAt) {
-      throw AppError.resourceNotAccessible();
-    }
-    const [city, nicknameById, avatarById] = await Promise.all([
-      this.requireCity(story.cityId, false),
-      this.loadNicknames([story]),
-      this.loadAuthorAvatars([story]),
-    ]);
-    return {
-      id: story.id,
-      title: story.title,
-      body: story.body,
-      topicTags: story.topicTags,
-      acceptsPassageInvites: story.inviteOptIn,
-      authorNickname: nicknameById.get(story.authorId) ?? '远方作者',
-      authorAvatar: avatarById.get(story.authorId)!,
-      city: this.toCity(city),
-      publishedAt: story.publishedAt.toISOString(),
-    };
-  }
-
-  async listModerationQueue(query: ModerationQueueQueryDto): Promise<ModerationQueueDto> {
-    const limit = query.limit ?? DEFAULT_QUEUE_LIMIT;
-    const cursor = this.parseCursor(query.cursor);
-    const rows = await this.stories.listModerationQueue(cursor, limit);
-    const hasMore = rows.length > limit;
-    const visible = hasMore ? rows.slice(0, limit) : rows;
-    const [cityById, nicknameById] = await Promise.all([
-      this.loadCities(visible),
-      this.loadNicknames(visible),
-    ]);
-
-    const items: ModerationStoryItemDto[] = visible.flatMap((story) => {
-      if (!story.submittedAt) {
-        return [];
-      }
-      return [
-        {
-          id: story.id,
-          title: story.title,
-          body: story.body,
-          topicTags: story.topicTags,
-          authorNickname: nicknameById.get(story.authorId) ?? '远方作者',
-          city: this.toCity(this.cityFor(story, cityById)),
-          submittedAt: story.submittedAt.toISOString(),
-        },
-      ];
-    });
-    const last = visible.at(-1);
-    return {
-      items,
-      nextCursor:
-        hasMore && last?.submittedAt
-          ? encodeStoryCursor({ at: last.submittedAt, id: last.id })
-          : null,
-    };
-  }
-
   async decideStory(
     user: AdminContext,
     id: string,
@@ -303,7 +228,6 @@ export class StoryService {
       decision: input.action,
       reasonCode: input.reasonCode ?? null,
       now,
-      maxActivePerCity: this.config.storyMaxActivePerCity,
       // U-11/A-02：下架同事务作废源自该故事的全部 PENDING 邀请并退回托管草稿。
       onRemovedInTx: async (tx, storyId) => {
         cancelled = await this.invitationInvalidator.cancelPendingForStoryInTx(tx, storyId, now);
@@ -311,11 +235,55 @@ export class StoryService {
     });
     await this.notifyInvitationsCancelled(cancelled);
     await this.notifyReviewDecision(story, reviewActionId);
+    if (input.action === 'APPROVE') {
+      await this.refreshStoryEmbedding(story);
+    }
     return {
       id: story.id,
       reviewStatus: story.reviewStatus,
       publishedAt: story.publishedAt?.toISOString() ?? null,
     };
+  }
+
+  /**
+   * 举报裁决复用故事下架的既有规则与审计；不读取任何私人内容。
+   * 调用方已确认故事当前公开；这里仍由 decideStory 再次校验状态与自审限制。
+   */
+  async removeStoryForModeration(
+    user: AdminContext,
+    id: string,
+    reasonCode: StoryReviewReason,
+  ): Promise<void> {
+    await this.decideStory(user, id, {
+      action: 'REMOVE',
+      reasonCode,
+    });
+  }
+
+  /**
+   * 审核通过后尽力生成公开故事向量；失败只记 storyId + reason（绝不记标题/正文），
+   * 不影响发布结果。写回带公开谓词，撤回/下架竞态时丢弃过期向量。
+   */
+  private async refreshStoryEmbedding(story: Story): Promise<void> {
+    try {
+      const text = buildStoryEmbeddingText({
+        title: story.title,
+        body: story.body,
+        topicTags: story.topicTags,
+      });
+      if (text === null) {
+        return;
+      }
+      const vector = await this.embeddings.embedPublicText(text);
+      await this.semantic.setStoryEmbeddingIfPublic(
+        story.id,
+        this.embeddings.formatVectorLiteral(vector),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `story_embedding_refresh_failed storyId=${story.id} reason=${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   /**
@@ -359,21 +327,6 @@ export class StoryService {
         `story_review_notification_failed storyId=${story.id} reviewActionId=${reviewActionId}`,
       );
     }
-  }
-
-  /**
-   * 举报裁决复用故事下架的既有规则与审计；不读取任何私人内容。
-   * 调用方已确认故事当前公开；这里仍由 decideStory 再次校验状态与自审限制。
-   */
-  async removeStoryForModeration(
-    user: AdminContext,
-    id: string,
-    reasonCode: StoryReviewReason,
-  ): Promise<void> {
-    await this.decideStory(user, id, {
-      action: 'REMOVE',
-      reasonCode,
-    });
   }
 
   private async requireOwned(user: AuthenticatedUser, id: string): Promise<Story> {
@@ -423,34 +376,9 @@ export class StoryService {
     throw AppError.validation([`topicTags:${result.reason}`]);
   }
 
-  private parseCursor(raw: string | undefined): StoryCursor | null {
-    if (raw === undefined) {
-      return null;
-    }
-    const cursor = decodeStoryCursor(raw);
-    if (!cursor) {
-      throw AppError.validation(['cursor:invalid']);
-    }
-    return cursor;
-  }
-
   private async loadCities(rows: Story[]): Promise<Map<string, City>> {
     const cities = await this.cities.findManyByIds(rows.map((story) => story.cityId));
     return new Map(cities.map((city) => [city.id, city]));
-  }
-
-  private async loadNicknames(rows: Story[]): Promise<Map<string, string>> {
-    const accounts = await this.accounts.findPublicByIds(
-      Array.from(new Set(rows.map((story) => story.authorId))),
-    );
-    return new Map(accounts.map((account) => [account.id, account.nickname]));
-  }
-
-  /** 服务端解析作者有效头像（未定制用默认），不暴露作者 ID。 */
-  private async loadAuthorAvatars(
-    rows: Story[],
-  ): Promise<ReadonlyMap<string, AvatarCompositionDto>> {
-    return this.profiles.findResolvedAvatars(rows.map((story) => story.authorId));
   }
 
   private cityFor(story: Story, cityById: Map<string, City>): City {
@@ -465,7 +393,11 @@ export class StoryService {
     return { id: city.id, name: city.name, countryCode: city.countryCode };
   }
 
-  private toOwnStory(story: Story, city: City): OwnStoryDto {
+  private toOwnStory(
+    story: Story,
+    city: City,
+    lastDecisionReason: StoryReviewReason | null = null,
+  ): OwnStoryDto {
     return {
       id: story.id,
       title: story.title,
@@ -478,29 +410,9 @@ export class StoryService {
       reviewedAt: story.reviewedAt?.toISOString() ?? null,
       publishedAt: story.publishedAt?.toISOString() ?? null,
       removedBy: story.removedBy,
+      lastDecisionReason,
       createdAt: story.createdAt.toISOString(),
       updatedAt: story.updatedAt.toISOString(),
-    };
-  }
-
-  private toPublicItem(
-    story: Story,
-    city: City,
-    nicknameById: Map<string, string>,
-    avatarById: ReadonlyMap<string, AvatarCompositionDto>,
-  ): PublicStoryItemDto {
-    if (!story.publishedAt) {
-      throw AppError.resourceNotAccessible();
-    }
-    return {
-      id: story.id,
-      title: story.title,
-      excerpt: excerptOf(story.body),
-      topicTags: story.topicTags,
-      authorNickname: nicknameById.get(story.authorId) ?? '远方作者',
-      authorAvatar: avatarById.get(story.authorId)!,
-      city: this.toCity(city),
-      publishedAt: story.publishedAt.toISOString(),
     };
   }
 }

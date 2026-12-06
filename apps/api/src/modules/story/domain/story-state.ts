@@ -52,13 +52,6 @@ export function isPublicStory(story: PublicStoryLike): boolean {
   );
 }
 
-export function shouldPublishOnApproval(
-  activeCount: number,
-  maxActivePerCity: number,
-): boolean {
-  return activeCount < maxActivePerCity;
-}
-
 export function statusAfterDecision(decision: StoryReviewDecision): StoryReviewStatus {
   switch (decision) {
     case 'APPROVE':

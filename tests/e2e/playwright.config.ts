@@ -77,7 +77,6 @@ export default defineConfig({
         POSTCARD_RESTRICTED_NOTICE_MAX_DELAY_MS: '0',
         // RELEASE-01：上传闸门缺省关闭，E2E 必须显式开启才能覆盖真实上传链路。
         MEDIA_UPLOAD_ENABLED: 'true',
-        STORY_MAX_ACTIVE_PER_CITY: '50',
         STORY_MAX_SUBMISSIONS_PER_WINDOW: '3',
         STORY_SUBMISSION_WINDOW_DAYS: '7',
       },

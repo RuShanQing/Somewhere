@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { safeAuthIntent } from '../../../app/redirect';
-import { api, ApiError, type PublicStoryDetail } from '../../../shared/api/client';
+import { api, ApiError, type PublicStoryDetail, type PublicStoryItem } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
 import { toFriendlyReportMessage } from '../../../shared/safety/report-messages';
 import { REPORT_REASON_OPTIONS } from '../../../shared/safety/report-state';
@@ -12,6 +12,7 @@ import SectionCard from '../../../shared/ui/SectionCard.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { toFriendlyStoryMessage } from '../../../shared/story/messages';
 import { useUserAuthStore } from '../../../shared/stores/user-auth';
+import StoryCard from '../components/StoryCard.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -20,6 +21,7 @@ const story = ref<PublicStoryDetail | null>(null);
 const isLoading = ref(true);
 const notFound = ref(false);
 const loadError = ref<string | null>(null);
+const similarStories = ref<PublicStoryItem[]>([]);
 
 const reportOpen = ref(false);
 const reportReason = ref<'PRIVACY' | 'CONTACT_INFO' | 'HARASSMENT' | 'ILLEGAL' | 'OTHER'>(
@@ -31,19 +33,54 @@ const reportError = ref<string | null>(null);
 const reportSuccess = ref<string | null>(null);
 const reportDetailsLength = computed(() => Array.from(reportDetails.value.trim()).length);
 
+let storyRequestToken = 0;
+
 async function loadStory(): Promise<void> {
+  const token = ++storyRequestToken;
   isLoading.value = true;
   notFound.value = false;
   loadError.value = null;
+  similarStories.value = [];
+  // 路由复用切换到另一篇故事时，举报面板与结果全部回到初始态。
+  reportOpen.value = false;
+  reportReason.value = 'OTHER';
+  reportDetails.value = '';
+  reportError.value = null;
+  reportSuccess.value = null;
+  reportSubmitting.value = false;
   try {
-    story.value = await api.storyDetail(String(route.params.id));
+    const detail = await api.storyDetail(String(route.params.id));
+    if (token !== storyRequestToken) {
+      return;
+    }
+    story.value = detail;
+    void loadSimilarStories(detail.id, token);
     await applyAuthIntent();
   } catch (error) {
+    if (token !== storyRequestToken) {
+      return;
+    }
     story.value = null;
     notFound.value = error instanceof ApiError && error.status === 404;
     loadError.value = notFound.value ? null : toFriendlyStoryMessage(error);
   } finally {
-    isLoading.value = false;
+    if (token === storyRequestToken) {
+      isLoading.value = false;
+    }
+  }
+}
+
+/** 相似推荐尽力加载：失败不打断阅读；过期请求（路由已切换）直接丢弃。 */
+async function loadSimilarStories(storyId: string, token: number): Promise<void> {
+  try {
+    const result = await api.stories({ similarTo: storyId, limit: 4 });
+    if (token === storyRequestToken) {
+      similarStories.value = result.items;
+    }
+  } catch {
+    if (token === storyRequestToken) {
+      similarStories.value = [];
+    }
   }
 }
 
@@ -101,6 +138,16 @@ async function submitReport(): Promise<void> {
 }
 
 onMounted(loadStory);
+
+// 相似故事卡片跳转到同一路由的新 ID 时组件被复用，需要显式重载。
+watch(
+  () => route.params.id,
+  (id, previous) => {
+    if (id && id !== previous && route.name === 'story-detail') {
+      void loadStory();
+    }
+  },
+);
 </script>
 
 <template>
@@ -235,6 +282,16 @@ onMounted(loadStory);
       <p class="field-hint story-footnote">
         这个故事与未来的世界记忆地图共用同一个故事 ID；地图不会另建一份内容。
       </p>
+    </SectionCard>
+
+    <SectionCard
+      v-if="similarStories.length > 0"
+      title="相似的故事"
+      description="按内容相似度推荐，只展示已审核公开的故事。"
+    >
+      <ul class="story-list" data-testid="similar-stories">
+        <StoryCard v-for="item in similarStories" :key="item.id" :story="item" />
+      </ul>
     </SectionCard>
   </div>
 </template>

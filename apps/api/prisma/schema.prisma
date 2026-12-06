@@ -509,6 +509,9 @@ model Story {
   publishedAt     DateTime?         @map("published_at") @db.Timestamptz(3)
   archivedAt      DateTime?         @map("archived_at") @db.Timestamptz(3)
   removedBy       StoryRemovedBy?   @map("removed_by")
+  storyEmbedding  Unsupported("vector(1536)")? @map("story_embedding")
+  /// 只存脱敏风险类别标签（如 ["CONTACT_INFO"]），绝不存原文；写入属于 P1 预检票据。
+  privacyFlags    Json?             @map("privacy_flags")
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 

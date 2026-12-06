@@ -58,6 +58,8 @@ export type LiteratureRecentIssues = components['schemas']['LiteratureRecentIssu
 export type LiteratureCalendar = components['schemas']['LiteratureCalendarDto'];
 export type ModerationStoryItem = components['schemas']['ModerationStoryItemDto'];
 export type ModerationQueue = components['schemas']['ModerationQueueDto'];
+export type ModerationPublishedStoryItem = components['schemas']['ModerationPublishedStoryItemDto'];
+export type ModerationPublishedList = components['schemas']['ModerationPublishedListDto'];
 export type CreateStoryInput = components['schemas']['CreateStoryDto'];
 export type UpdateStoryInput = components['schemas']['UpdateStoryDto'];
 export type StoryDecisionInput = components['schemas']['StoryDecisionDto'];
@@ -200,11 +202,25 @@ export interface PostcardArchiveParams {
 export interface StoryListParams {
   cityId?: string;
   topic?: string;
+  /** 自然语言语义搜索；服务端向量化排序，失败降级关键词检索。 */
+  q?: string;
+  /** 相似故事推荐：以该公开故事为参照（不含参照本身）。 */
+  similarTo?: string;
   cursor?: string;
   limit?: number;
 }
 
 export interface ModerationQueueParams {
+  cursor?: string;
+  limit?: number;
+}
+
+export interface ModerationPublishedParams {
+  cityId?: string;
+  /** 发布时间下界（含），ISO 8601 */
+  publishedFrom?: string;
+  /** 发布时间上界（含），ISO 8601；不得早于 publishedFrom */
+  publishedTo?: string;
   cursor?: string;
   limit?: number;
 }
@@ -336,6 +352,7 @@ export interface ApiClient {
   declineInvitation(id: string): Promise<InvitationActionResponse>;
   cancelInvitation(id: string): Promise<InvitationActionResponse>;
   moderationQueue(params?: ModerationQueueParams): Promise<ModerationQueue>;
+  moderationPublishedStories(params?: ModerationPublishedParams): Promise<ModerationPublishedList>;
   decideStory(id: string, input: StoryDecisionInput): Promise<StoryDecisionResult>;
   createReport(input: CreateReportInput): Promise<ReportCreated>;
   moderationReports(params?: ReportListParams): Promise<ReportList>;
@@ -705,6 +722,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       ),
     moderationQueue: (params) =>
       request<ModerationQueue>(withQuery('/api/v1/moderation/queue', params)),
+    moderationPublishedStories: (params) =>
+      request<ModerationPublishedList>(withQuery('/api/v1/moderation/stories/published', params)),
     decideStory: (id, input) =>
       request<StoryDecisionResult>(
         `/api/v1/moderation/stories/${encodeURIComponent(id)}/decision`,

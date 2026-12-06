@@ -9,7 +9,6 @@ import {
   canReviewStory,
   canSubmitStory,
   canWithdrawStory,
-  shouldPublishOnApproval,
 } from '../domain/story-state';
 import { PUBLIC_STORY_CONDITION } from '../domain/story-visibility';
 import type { PublicCityStorySummary } from '../story.types';
@@ -34,6 +33,11 @@ export interface UpdateStoryInput {
 export interface PublicStoryQuery {
   cityId?: string;
   topic?: string;
+  /** 关键词降级检索（ILIKE，大小写不敏感），仅在向量引擎不可用时使用。 */
+  keyword?: string;
+  /** 标签重合降级：命中任一标签即候选，按发布时间排序。 */
+  tagsAny?: string[];
+  excludeStoryId?: string;
   cursor: StoryCursor | null;
   limit: number;
 }
@@ -145,7 +149,7 @@ export class StoryRepository {
         throw AppError.storySubmissionLimitReached();
       }
 
-      return tx.story.update({
+      const updated = await tx.story.update({
         where: { id },
         data: {
           reviewStatus: 'PENDING',
@@ -158,6 +162,9 @@ export class StoryRepository {
           removedBy: null,
         },
       });
+      // 防御性置空：重新提交的故事绝不带着旧向量进入任何检索。
+      await tx.$executeRaw`UPDATE "stories" SET "story_embedding" = NULL WHERE "id" = ${id}::uuid`;
+      return updated;
     });
   }
 
@@ -168,6 +175,7 @@ export class StoryRepository {
     onRemovedInTx?: (tx: Prisma.TransactionClient, storyId: string) => Promise<void>,
   ): Promise<Story> {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockStory(tx, id);
       const story = await tx.story.findFirst({ where: { id, authorId } });
       if (!story) {
         throw AppError.resourceNotAccessible();
@@ -176,7 +184,6 @@ export class StoryRepository {
         throw AppError.storyStateConflict('当前状态不能撤回');
       }
 
-      await this.lockCity(tx, story.cityId);
       const updated = await tx.story.update({
         where: { id },
         data: {
@@ -186,10 +193,9 @@ export class StoryRepository {
           removedBy: 'AUTHOR',
         },
       });
+      // U-08 零幽灵召回：撤回同事务置空向量，语义检索立即不再命中。
+      await tx.$executeRaw`UPDATE "stories" SET "story_embedding" = NULL WHERE "id" = ${story.id}::uuid`;
       await onRemovedInTx?.(tx, story.id);
-      if (story.publishedAt !== null) {
-        await this.promoteNextLocked(tx, story.cityId, now);
-      }
       return updated;
     });
   }
@@ -198,18 +204,37 @@ export class StoryRepository {
     const where: Prisma.StoryWhereInput = {
       ...PUBLIC_STORY_CONDITION,
       ...(query.cityId ? { cityId: query.cityId } : {}),
-      ...(query.topic ? { topicTags: { has: query.topic } } : {}),
-      ...(query.cursor
-        ? {
-            OR: [
-              { publishedAt: { lt: query.cursor.at } },
+      ...(query.excludeStoryId ? { id: { not: query.excludeStoryId } } : {}),
+      AND: [
+        // topic 与 tagsAny 必须同时生效（同键 spread 会互相覆盖），一律放进 AND。
+        ...(query.topic ? [{ topicTags: { has: query.topic } }] : []),
+        ...(query.tagsAny && query.tagsAny.length > 0
+          ? [{ topicTags: { hasSome: query.tagsAny } }]
+          : []),
+        ...(query.keyword
+          ? [
               {
-                publishedAt: query.cursor.at,
-                id: { lt: query.cursor.id },
+                OR: [
+                  { title: { contains: query.keyword, mode: 'insensitive' as const } },
+                  { body: { contains: query.keyword, mode: 'insensitive' as const } },
+                ],
               },
-            ],
-          }
-        : {}),
+            ]
+          : []),
+        ...(query.cursor
+          ? [
+              {
+                OR: [
+                  { publishedAt: { lt: query.cursor.at } },
+                  {
+                    publishedAt: query.cursor.at,
+                    id: { lt: query.cursor.id },
+                  },
+                ],
+              },
+            ]
+          : []),
+      ],
     };
 
     return this.prisma.story.findMany({
@@ -320,16 +345,55 @@ export class StoryRepository {
     });
   }
 
+  /** 后台已发布故事巡检：严格公开谓词 + 城市/发布时间过滤，按发布时间降序 keyset 分页。 */
+  async listPublishedForPatrol(query: {
+    cityId?: string;
+    publishedFrom?: Date;
+    publishedTo?: Date;
+    cursor: StoryCursor | null;
+    limit: number;
+  }): Promise<Story[]> {
+    const where: Prisma.StoryWhereInput = {
+      ...PUBLIC_STORY_CONDITION,
+      ...(query.cityId ? { cityId: query.cityId } : {}),
+      ...(query.publishedFrom || query.publishedTo
+        ? {
+            publishedAt: {
+              ...(query.publishedFrom ? { gte: query.publishedFrom } : {}),
+              ...(query.publishedTo ? { lte: query.publishedTo } : {}),
+            },
+          }
+        : {}),
+      ...(query.cursor
+        ? {
+            OR: [
+              { publishedAt: { lt: query.cursor.at } },
+              {
+                publishedAt: query.cursor.at,
+                id: { lt: query.cursor.id },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    return this.prisma.story.findMany({
+      where,
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+    });
+  }
+
   async decideStory(input: {
     storyId: string;
     moderatorId: string;
     decision: StoryReviewDecision;
     reasonCode: 'PRIVACY' | 'CONTACT_INFO' | 'HARASSMENT' | 'ILLEGAL' | 'OTHER' | null;
     now: Date;
-    maxActivePerCity: number;
     onRemovedInTx?: (tx: Prisma.TransactionClient, storyId: string) => Promise<void>;
   }): Promise<{ story: Story; reviewActionId: string }> {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockStory(tx, input.storyId);
       const story = await tx.story.findUnique({ where: { id: input.storyId } });
       if (!story) {
         throw AppError.resourceNotAccessible();
@@ -341,21 +405,15 @@ export class StoryRepository {
         throw AppError.storyStateConflict();
       }
 
-      await this.lockCity(tx, story.cityId);
-
       let publishedAt = story.publishedAt;
       let archivedAt = story.archivedAt;
       let removedBy = story.removedBy;
       let reviewStatus = story.reviewStatus;
 
       if (input.decision === 'APPROVE') {
-        const activeCount = await tx.story.count({
-          where: { ...PUBLIC_STORY_CONDITION, cityId: story.cityId },
-        });
+        // U-08 取消同城候补：审核通过立即公开发布。
         reviewStatus = 'APPROVED';
-        publishedAt = shouldPublishOnApproval(activeCount, input.maxActivePerCity)
-          ? input.now
-          : null;
+        publishedAt = input.now;
         archivedAt = null;
         removedBy = null;
       } else if (input.decision === 'REJECT') {
@@ -384,6 +442,11 @@ export class StoryRepository {
         throw AppError.storyStateConflict();
       }
 
+      if (input.decision !== 'APPROVE') {
+        // U-08/A-02 零幽灵召回：驳回/下架同事务置空向量（REJECT 为防御性兜底）。
+        await tx.$executeRaw`UPDATE "stories" SET "story_embedding" = NULL WHERE "id" = ${story.id}::uuid`;
+      }
+
       const reviewAction = await tx.storyReviewAction.create({
         data: {
           storyId: story.id,
@@ -398,10 +461,6 @@ export class StoryRepository {
         await input.onRemovedInTx?.(tx, story.id);
       }
 
-      if (input.decision === 'REMOVE' && story.publishedAt !== null) {
-        await this.promoteNextLocked(tx, story.cityId, input.now);
-      }
-
       const result = await tx.story.findUnique({ where: { id: story.id } });
       if (!result) {
         throw AppError.resourceNotAccessible();
@@ -410,62 +469,7 @@ export class StoryRepository {
     });
   }
 
-  /**
-   * 审核结论通知的补发来源：只返回通知所需的最小字段。
-   * 不返回标题、正文、原因码或审核员，避免通知模块接触故事内容。
-   */
-  async listReviewActionsBetween(
-    from: Date,
-    to: Date,
-  ): Promise<
-    Array<{
-      actionId: string;
-      storyId: string;
-      authorId: string;
-      action: StoryReviewDecision;
-      createdAt: Date;
-    }>
-  > {
-    const rows = await this.prisma.storyReviewAction.findMany({
-      where: { createdAt: { gte: from, lte: to } },
-      select: {
-        id: true,
-        storyId: true,
-        action: true,
-        createdAt: true,
-        story: { select: { authorId: true } },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
-
-    return rows.map((row) => ({
-      actionId: row.id,
-      storyId: row.storyId,
-      authorId: row.story.authorId,
-      action: row.action,
-      createdAt: row.createdAt,
-    }));
-  }
-
-  private async lockCity(tx: Prisma.TransactionClient, cityId: string): Promise<void> {
-    await tx.$queryRaw`SELECT "id" FROM "cities" WHERE "id" = ${cityId}::uuid FOR UPDATE`;
-  }
-
-  private async promoteNextLocked(
-    tx: Prisma.TransactionClient,
-    cityId: string,
-    now: Date,
-  ): Promise<void> {
-    const next = await tx.story.findFirst({
-      where: { ...PUBLIC_STORY_CONDITION, publishedAt: null, cityId },
-      orderBy: [{ reviewedAt: 'asc' }, { id: 'asc' }],
-    });
-    if (!next) {
-      return;
-    }
-    await tx.story.update({
-      where: { id: next.id },
-      data: { publishedAt: now },
-    });
+  private async lockStory(tx: Prisma.TransactionClient, storyId: string): Promise<void> {
+    await tx.$queryRaw`SELECT "id" FROM "stories" WHERE "id" = ${storyId}::uuid FOR UPDATE`;
   }
 }

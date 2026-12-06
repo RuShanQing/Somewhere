@@ -487,9 +487,10 @@ async function runHttpChecks() {
     headers: { ...origin, cookie: loginSession.pair },
     body: JSON.stringify({ recipientId: recipientBody.id, body: '封锁后不该建立。' }),
   });
-  assert(blockedDraftResponse.status === 403, `封锁后建草稿返回 ${blockedDraftResponse.status}`);
+  // ROLES-P0-06 抗探测：封锁与休息/拒收统一返回 409 RECIPIENT_UNAVAILABLE。
+  assert(blockedDraftResponse.status === 409, `封锁后建草稿返回 ${blockedDraftResponse.status}`);
   assert(
-    (await blockedDraftResponse.json()).code === 'CONTACT_BLOCKED',
+    (await blockedDraftResponse.json()).code === 'RECIPIENT_UNAVAILABLE',
     '封锁后建草稿错误码不正确',
   );
 

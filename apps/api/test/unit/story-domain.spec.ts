@@ -9,9 +9,14 @@ import {
   validateStoryTitle,
 } from '../../src/modules/story/domain/story-content';
 import {
+  decodeSemanticStoryCursor,
   decodeStoryCursor,
+  encodeRankedStoryCursor,
+  encodeRankedTailCursor,
   encodeStoryCursor,
 } from '../../src/modules/story/domain/story-cursor';
+import { buildStoryEmbeddingText } from '../../src/modules/story/domain/story-embedding-text';
+import { sanitizePrivacyFlags } from '../../src/modules/story/domain/privacy-flags';
 import {
   canDeleteStory,
   canEditStory,
@@ -19,7 +24,6 @@ import {
   canSubmitStory,
   canWithdrawStory,
   isPublicStory,
-  shouldPublishOnApproval,
   statusAfterDecision,
 } from '../../src/modules/story/domain/story-state';
 
@@ -113,12 +117,6 @@ describe('故事状态转移', () => {
     expect(isPublicStory({ ...base, archivedAt: NOW })).toBe(false);
     expect(isPublicStory({ ...base, publicConsentAt: null })).toBe(false);
   });
-
-  it('城市容量未满才立即公开', () => {
-    expect(shouldPublishOnApproval(49, 50)).toBe(true);
-    expect(shouldPublishOnApproval(50, 50)).toBe(false);
-    expect(shouldPublishOnApproval(51, 50)).toBe(false);
-  });
 });
 
 describe('故事游标', () => {
@@ -132,5 +130,79 @@ describe('故事游标', () => {
     expect(decodeStoryCursor('')).toBeNull();
     expect(decodeStoryCursor('not-a-cursor')).toBeNull();
     expect(decodeStoryCursor(Buffer.from('nope|not-uuid').toString('base64url'))).toBeNull();
+  });
+
+  it('时间序解码拒绝语义排序游标（模式不匹配）', () => {
+    const ranked = encodeRankedStoryCursor({ distance: 0.25, id: STORY_ID });
+    expect(decodeStoryCursor(ranked)).toBeNull();
+    const tail = encodeRankedTailCursor({ at: NOW, id: STORY_ID });
+    expect(decodeStoryCursor(tail)).toBeNull();
+  });
+});
+
+describe('语义排序游标（两段式）', () => {
+  it('向量段编码后可解码出同一距离与 ID', () => {
+    const encoded = encodeRankedStoryCursor({ distance: 0.123456789, id: STORY_ID });
+    expect(decodeSemanticStoryCursor(encoded)).toEqual({
+      kind: 'vector',
+      distance: 0.123456789,
+      id: STORY_ID,
+    });
+  });
+
+  it('无向量尾段编码后可解码出同一时间与 ID', () => {
+    const encoded = encodeRankedTailCursor({ at: NOW, id: STORY_ID });
+    expect(decodeSemanticStoryCursor(encoded)).toEqual({ kind: 'tail', at: NOW, id: STORY_ID });
+  });
+
+  it('拒绝非法、非规范与时间序游标', () => {
+    expect(decodeSemanticStoryCursor(undefined)).toBeNull();
+    expect(decodeSemanticStoryCursor('')).toBeNull();
+    expect(decodeSemanticStoryCursor('not-a-cursor')).toBeNull();
+    expect(decodeSemanticStoryCursor(encodeStoryCursor({ at: NOW, id: STORY_ID }))).toBeNull();
+    const malformed = (text: string) => Buffer.from(text).toString('base64url');
+    expect(decodeSemanticStoryCursor(malformed(`ranked|NaN|${STORY_ID}`))).toBeNull();
+    expect(decodeSemanticStoryCursor(malformed(`ranked|Infinity|${STORY_ID}`))).toBeNull();
+    expect(decodeSemanticStoryCursor(malformed(`ranked|-0.5|${STORY_ID}`))).toBeNull();
+    expect(decodeSemanticStoryCursor(malformed(`ranked|0.50|${STORY_ID}`))).toBeNull();
+    expect(decodeSemanticStoryCursor(malformed(`ranked|0.0000001|${STORY_ID}`))).toBeNull();
+    expect(decodeSemanticStoryCursor(malformed('ranked|0.5|not-uuid'))).toBeNull();
+    expect(decodeSemanticStoryCursor(malformed(`other|0.5|${STORY_ID}`))).toBeNull();
+    expect(decodeSemanticStoryCursor(malformed(`ranked-tail|not-a-date|${STORY_ID}`))).toBeNull();
+    expect(decodeSemanticStoryCursor(malformed(`ranked-tail|2026-12-06|${STORY_ID}`))).toBeNull();
+    expect(decodeSemanticStoryCursor(malformed(`ranked-tail|${NOW.toISOString()}|not-uuid`))).toBeNull();
+    expect(decodeSemanticStoryCursor(malformed(`ranked-tail|${NOW.toISOString()}|${STORY_ID}|extra`))).toBeNull();
+  });
+});
+
+describe('故事向量匹配文本', () => {
+  it('只拼接公开字段：标题、正文与排序去重标签', () => {
+    expect(
+      buildStoryEmbeddingText({
+        title: ' 雨夜书店 ',
+        body: '雨落在玻璃上。\r\n店里很安静。',
+        topicTags: ['雨天', '书店', '雨天', ' '],
+      }),
+    ).toBe('雨夜书店\n雨落在玻璃上。\n店里很安静。\n书店 雨天');
+  });
+
+  it('全空返回 null', () => {
+    expect(buildStoryEmbeddingText({ title: ' ', body: '', topicTags: [] })).toBeNull();
+  });
+});
+
+describe('隐私风险标签脱敏', () => {
+  it('只输出字符串类别标签并去重', () => {
+    expect(sanitizePrivacyFlags(['CONTACT_INFO', 'PRIVACY', 'CONTACT_INFO', ' ', 3, null, { a: 1 }])).toEqual([
+      'CONTACT_INFO',
+      'PRIVACY',
+    ]);
+  });
+
+  it('非数组一律返回空数组', () => {
+    expect(sanitizePrivacyFlags(null)).toEqual([]);
+    expect(sanitizePrivacyFlags(undefined)).toEqual([]);
+    expect(sanitizePrivacyFlags({ flag: 'PRIVACY' })).toEqual([]);
+    expect(sanitizePrivacyFlags('PRIVACY')).toEqual([]);
   });
 });

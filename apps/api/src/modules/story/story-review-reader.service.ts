@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { StoryReviewDecision } from '@prisma/client';
-import { StoryRepository } from './repositories/story.repository';
+import { StoryReviewActionRepository } from './repositories/story-review-action.repository';
 
 export interface StoryReviewActionView {
   actionId: string;
@@ -16,9 +16,9 @@ export interface StoryReviewActionView {
  */
 @Injectable()
 export class StoryReviewReader {
-  constructor(private readonly stories: StoryRepository) {}
+  constructor(private readonly reviewActions: StoryReviewActionRepository) {}
 
   listReviewActionsBetween(from: Date, to: Date): Promise<StoryReviewActionView[]> {
-    return this.stories.listReviewActionsBetween(from, to);
+    return this.reviewActions.listReviewActionsBetween(from, to);
   }
 }

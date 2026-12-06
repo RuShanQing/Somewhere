@@ -1008,7 +1008,7 @@ export interface paths {
         };
         /**
          * 公开城市故事列表
-         * @description 只返回审核通过、已获得公开授权、已发布且未归档的故事；支持城市、主题和游标分页。匿名可访问。
+         * @description 只返回审核通过、已获得公开授权、已发布且未归档的故事；支持城市、主题、自然语言语义搜索 q、相似故事 similarTo 与游标分页。匿名可访问；登录用户默认按名片向量个性化排序（无向量时按发布时间）。
          */
         get: operations["StoriesController_list"];
         put?: never;
@@ -1120,6 +1120,26 @@ export interface paths {
          * @description 仅管理员 可访问；只返回 PENDING，按提交时间升序。
          */
         get: operations["ModerationController_queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/moderation/stories/published": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 已发布故事巡检列表
+         * @description 仅管理员；只返回公开可见故事，按发布时间降序，支持城市与发布时间区间筛选；下架复用既有 REMOVE 决策事务。
+         */
+        get: operations["ModerationController_published"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3198,13 +3218,18 @@ export interface components {
             submittedAt?: string | null;
             /** @description 最近审核时间 */
             reviewedAt?: string | null;
-            /** @description 公开时间；审核通过但排队时为 null */
+            /** @description 公开时间；审核通过即发布，未通过为 null */
             publishedAt?: string | null;
             /**
              * @description 撤回/下架来源；仅作者本人可见
              * @enum {string|null}
              */
             removedBy?: "AUTHOR" | "ADMIN" | null;
+            /**
+             * @description 最近一次驳回（REJECTED）或管理员下架（REMOVED + ADMIN）的规范原因码；仅作者本人可见，其余状态为 null
+             * @enum {string|null}
+             */
+            lastDecisionReason?: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER" | null;
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;
             /** @description 最后更新时间（UTC ISO 8601） */
@@ -3314,9 +3339,33 @@ export interface components {
             city: components["schemas"]["StoryCityDto"];
             /** @description 提交审核时间（UTC ISO 8601） */
             submittedAt: string;
+            /** @description 脱敏隐私风险类别标签（只读）；不含任何原文 */
+            privacyFlags: string[];
         };
         ModerationQueueDto: {
             items: components["schemas"]["ModerationStoryItemDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        ModerationPublishedStoryItemDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 正文；仅管理员巡检可见（内容本身已公开） */
+            body: string;
+            /** @description 主题标签 */
+            topicTags: string[];
+            /** @description 作者公开昵称；不返回邮箱或用户 ID */
+            authorNickname: string;
+            city: components["schemas"]["StoryCityDto"];
+            /** @description 公开时间（UTC ISO 8601） */
+            publishedAt: string;
+            /** @description 脱敏隐私风险类别标签（只读）；不含任何原文 */
+            privacyFlags: string[];
+        };
+        ModerationPublishedListDto: {
+            items: components["schemas"]["ModerationPublishedStoryItemDto"][];
             /** @description 下一页游标 */
             nextCursor?: string | null;
         };
@@ -3340,7 +3389,7 @@ export interface components {
              * @enum {string}
              */
             reviewStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "REMOVED";
-            /** @description 公开时间；排队时为 null */
+            /** @description 公开时间；APPROVE 即发布，其余为 null */
             publishedAt?: string | null;
         };
         PenpalCityDto: {
@@ -6912,6 +6961,10 @@ export interface operations {
                 cityId?: string;
                 /** @description 按主题标签精确筛选，最多 24 字符 */
                 topic?: string;
+                /** @description 自然语言语义搜索；向量化后按余弦距离排序，向量引擎不可用时降级关键词检索 */
+                q?: string;
+                /** @description 相似故事推荐：以该公开故事为参照排序（不含参照本身） */
+                similarTo?: string;
                 /** @description 上一页返回的游标 */
                 cursor?: string;
                 /** @description 每页数量，1–24，默认 12 */
@@ -7237,6 +7290,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModerationQueueDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    ModerationController_published: {
+        parameters: {
+            query?: {
+                /** @description 按城市筛选 */
+                cityId?: string;
+                /** @description 发布时间下界（含），ISO 8601 */
+                publishedFrom?: string;
+                /** @description 发布时间上界（含），ISO 8601；不得早于 publishedFrom */
+                publishedTo?: string;
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationPublishedListDto"];
                 };
             };
             401: {

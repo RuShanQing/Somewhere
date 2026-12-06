@@ -1,36 +1,39 @@
 # 当前开发任务
 
-状态：**ROLES-P0-07 已完成实现与快测回归（in-progress，待补跑全量 `pnpm verify`）**（2026-12-06）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**ROLES-P0-08 已完成并通过全量 11/11 `pnpm verify`（done）**（2026-12-06）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 本次任务：ROLES-P0-07 统一 pgvector 向量引擎与每日相遇语义推荐
+## 0. 本次任务：ROLES-P0-08 城市故事语义检索、取消候补与后台巡检下架
 
-- 票据来源：`tasks/roles-p0/07-pgvector-embedding-and-semantic-encounters.md`（`in-progress`）
-- 规范依据：`docs/roles_dev_spec.md`（`U-07`、第三章 §2）、`docs/adr/0016-unified-pgvector-and-privacy-boundary.md`
+- 票据来源：`tasks/roles-p0/08-story-semantic-search-and-moderation-patrol.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`U-08`、`A-02`、第三章 §2）、`docs/adr/0016-unified-pgvector-and-privacy-boundary.md`
 - 授权范围与验收条件：
-  1. 数据库与共享 `EmbeddingModule`：显式迁移启用 `CREATE EXTENSION IF NOT EXISTS vector`，为 `profiles` 新增 `profile_embedding Unsupported("vector(1536)")?` 与 `embedding_text_hash`（保留既有 partial unique index），为 `encounter_preferences` 新增每日修改计数列并扩展 `encounter_views.rank` 排序索引；新增共享模块 `apps/api/src/modules/embedding/` 暴露 `EmbeddingService`（`EMBEDDING_PROVIDER=mock|openai`，测试缺省 `mock` 隔离外网；入参严禁含私人明信片/手记/手帐、`email`、`gender` 或 `ageBand`）；`pnpm verify:migrations` 重放通过。
-  2. 名片向量异步刷新与偏好限次：`ProfileService.updateForUser` 更新 `bio`/`topicTags`/`languages` 后触发 `profile_embedding` 异步更新（按 `embedding_text_hash` 去重，提供可等待收尾句柄）；对修改 `EncounterPreference` 增加自然日实际变更配额计数校验（超限返回 `429 RATE_LIMITED` 防二分反推他人隐藏属性）。
-  3. 日级快照分页与语义排序：移除 `ENCOUNTER_DAILY_COUNT = 3` 截断上限，按自然日生成全部高匹配推荐池快照并记录 `EncounterView.rank`，扩展 `GET /api/v1/encounters/daily?cursor=&limit=` 支持游标分页，`createInvitation` 按当日完整有效快照校验；`ProfileReader` 经 `ProfileRepository` 查询 `pgvector` `<=>` 余弦相似度并交由 `encounter-pool.ts` Stage 2 与回复健康度（0.30）、活跃衰减（0.15）融合排序（无向量时平滑降级 Jaccard），保留全部硬过滤边界；响应卡严禁暴露向量分值、`lastActiveAt`、`replyRate`、`gender` 或 `ageBand`。
-  4. 前端升级：`EncountersView.vue` 更新页头文案并支持「加载更多」分页浏览当日推荐卡片，保持无横向溢出、键盘可达与 CSS 体积预算受控。
-  5. OpenAPI 与客户端类型同步；本轮执行 `prisma generate`、`pnpm verify:migrations`、静态检查、契约/架构检查、单元与针对性集成测试、前端构建与体积预算检查。
+  1. 数据模型与迁移：为 `stories` 新增 `story_embedding Unsupported("vector(1536)")?`、部分 HNSW 索引（仅限 `PUBLIC_STORY_CONDITION` 且非空）与 `privacy_flags Json?`（仅存脱敏风险类别标签）；保留两条既有手写 partial unique index；`pnpm verify:migrations` 重放通过。
+  2. 取消候补与同事务防幽灵召回：移除 `app-config.ts` 中 `storyMaxActivePerCity` 与 `promoteNextLocked` 递补逻辑，审核通过即写入 `publishedAt` 并由 `EmbeddingService` 生成 `story_embedding`；作者撤回与管理员 `REMOVE` 下架在同一数据库事务内置 `story_embedding = NULL` 并作废全部源自该故事的 `PENDING` 邀请、退回托管草稿及发中性通知（`inviteOptIn = false` 仅拦新邀请，不废旧 `PENDING`）；`OwnStoryDto` 新增 `lastDecisionReason` 仅在 `/stories/mine*` 对作者返回。
+  3. 语义检索与个性化排序：复用 `OptionalUserAuthGuard` 并新增 `OptionalCurrentUser`；扩展 `GET /api/v1/stories` 支持自然语言 `q`（`EmbeddingService` + pgvector `<=>`）、相似故事 `similarTo` 与登录态结合 `profile_embedding` 排序（匿名或无向量时降级发布时间/关键词），严格叠加 `PUBLIC_STORY_CONDITION` 并防护 `<=>` 的 `NaN` 陷阱。
+  4. 前端与后台巡检：`MyStoriesView.vue` 移除候补排队提示并展示驳回/下架原因；`DiscoverView.vue` 增加自然语言语义搜索框；`ModerationController` 保持 `AdminAuthGuard` 并新增 `GET /api/v1/moderation/stories/published`（支持 `cityId`/时间筛选）；`ModerationView.vue` 展示只读 `privacyFlags` 徽章并增加「待审核队列 / 已发布故事巡检」切换；Web 构建 CSS 不超出 120 KB 预算。
+  5. OpenAPI 与客户端类型同步；本轮执行 `prisma generate`、`pnpm verify:migrations`、静态检查、契约/架构检查、单元与针对性集成测试、前端构建与体积预算检查（暂不跑全量 `pnpm verify`）。
 
-### 本轮实测（2026-12-06，Review 6+5 问题收口后复测全通）
+### 本轮实测（2026-12-06，Review 4+5 问题收口后主会话独立复测全通）
 
-- 前置环境：`pgvector 0.8.7` 已针对本机 `/opt/homebrew/opt/postgresql@17/bin/pg_config` 编译安装，并在 `template1`、`somewhere_dev`、`somewhere_test` 启用 `vector` 扩展。
+- 已完成 Review 收口：两段式语义分页（`ranked` + `ranked-tail` 游标，无向量公开故事尾段补齐，恢复地图↔故事站同源与历史数据兼容）；`StoryRepository.listPublic` 将 `topic` 与 `tagsAny` 同入 `AND`；巡检日期升级 `@IsISO8601({ strict: true, strictSeparator: true })` 与 `NaN` 显式 422；`StoryDetailView.vue` 增加单调 `storyRequestToken` 并重置举报状态；`ModerationView.vue` 分离 `appliedPatrolFilters`、加双 `requestToken`、`APPROVE` 失效巡检缓存、加载更多失败保留列表、本地日期转 UTC；向量查询事务内启用 `SET LOCAL hnsw.iterative_scan = strict_order`；拆出 `StoryDiscoveryService`、`StoryModerationService`、`StorySemanticRepository`、`StoryReviewActionRepository` 与 `stories-semantic.spec.ts` / `stories-moderation-patrol.spec.ts`；移除 `tests/e2e/playwright.config.ts` 残留 `STORY_MAX_ACTIVE_PER_CITY`；`DiscoverView.vue` 动态展示排序说明；`discovery.spec.ts` 旧候补用例改为 >50 立即发布。
 - `pnpm --filter @somewhere/api exec prisma generate` → **PASS（exit 0）**。
-- `pnpm verify:migrations`（`BypassSandbox: true`，含 `pg_restore --no-comments` 跨环境兼容改造后实测）→ **PASS（exit 0）**：54/54 迁移重放一致，手写 partial unique index 完好，`schema.prisma` 无差异（证据：`artifacts/verification/MEM2-12/migration/2026-12-06T09-07-37-741Z`）。
+- `pnpm verify:migrations`（`BypassSandbox: true`）→ **PASS（exit 0）**：55/55 迁移重放一致，手写 partial unique index 完好，`schema.prisma` 无差异（证据：`artifacts/verification/MEM2-12/migration/2026-12-06T10-52-14-620Z/`）。
 - 静态、契约与构建检查 → **全部 PASS（exit 0）**：
   - `pnpm lint` PASS（0 warnings）；
-  - `pnpm typecheck` PASS；
-  - `pnpm check:test-focus` PASS（扫描 250 个测试文件，0 `skip`/`only`/`todo`）；
+  - `pnpm typecheck` PASS（4 包全部通过）；
+  - `pnpm check:test-focus` PASS（254 个测试文件，0 `skip`/`only`/`todo`）；
   - `pnpm check:web-css` PASS；
-  - `pnpm test:architecture` PASS（6 项依赖边界检查全部通过，含新增 `EmbeddingModule` 白名单）；
-  - `pnpm test:contract` PASS（104 条 OpenAPI 路径与 `packages/api-client/src/generated.ts` 完全一致）；
-  - `pnpm build && pnpm check:web-bundle` PASS：**entry 137.3 / JS 861.3 / CSS 118.8 KB**（预算 **160 / 900 / 120 KB**；CSS 零增量，余量约 1.2 KB）。
+  - `pnpm test:architecture` PASS（150 Web / 344 API 文件，6 项边界检查全部通过）；
+  - `pnpm test:contract` PASS（104 条 OpenAPI 路径与 `packages/api-client/src/generated.ts` 一致）；
+  - `pnpm build && pnpm check:web-bundle` PASS：**entry 137.5 / JS 870.7 / CSS 118.8 KB**（预算 **160 / 900 / 120 KB**；CSS 零增量）。
 - 单元与针对性集成回归 → **全部 PASS（exit 0）**：
-  - `pnpm --filter @somewhere/api test:unit`：**72 文件 / 531 用例 PASS**（2.89s，含 `embedding.spec.ts` 14 例、`encounter-cursor.spec.ts` 6 例、`encounter-pool.spec.ts` 21 例）；
-  - `pnpm --filter @somewhere/web test:unit`：**52 文件 / 440 用例 PASS**（5.97s，含 `encounters-view.spec.ts` 8 例）；
-  - 关联 API 集成测试（`prepare-test-db.mjs` + `encounters.spec.ts` + `encounters-semantic.spec.ts` + `profile.spec.ts`，`BypassSandbox: true`，5.72s）：**3 文件 / 32 用例 PASS**（覆盖并发偏好配额 429 与单事务无半更新、并发首次快照锁行一致、乱序异步写回字段条件丢弃、非拉丁脚本单位向量与注入零向量排除 `NaN`、`participate=false` 零调用与退选清 `NULL`、方案 A 零标签重合经 `<=>` 召回排第一且保留双向排除标签/性别/年龄/语言/城市硬过滤）。
-- 未执行：全量 `pnpm verify`（含其余集成回归、Playwright E2E 与 `test:smoke`）、`pnpm test:visual`、`EMBEDDING_PROVIDER=openai` 真实端点联调（仅过 `mock` 离线单测；`ROLES-P0-07` 状态暂保持 `in-progress`）。
+  - `pnpm --filter @somewhere/api test:unit`：**72 文件 / 538 用例 PASS**（2.03s）；
+  - `pnpm --filter @somewhere/web test:unit`：**53 文件 / 456 用例 PASS**（4.33s）；
+  - 关联 API 集成测试（`pnpm --filter @somewhere/api db:test:prepare` + `stories.spec.ts`、`stories-semantic.spec.ts`、`stories-moderation-patrol.spec.ts`、`story-review-notifications.spec.ts`、`invitations.spec.ts`、`invitation-async-closure.spec.ts`、`discovery.spec.ts`、`account-restrictions.spec.ts`、`reports.spec.ts`、`roles.spec.ts`、`escrow-invitations.spec.ts`，`BypassSandbox: true`，20.78s）：**11 文件 / 110 用例 PASS**。
+- 未执行：`pnpm test:visual`、`EMBEDDING_PROVIDER=openai` 真实端点联调（仅过 `mock` 与单测 mock）；U-09 隐私预检（`privacy-precheck.ts`、提交时检测、写信页 UI）明确不在本轮范围（留待 `tasks/roles-p1/03-story-local-privacy-precheck.md`）。
+- 全量门禁补充实测（2026-12-06）：
+  - 首次全量 `pnpm verify` 运行 10/11 PASS，仅 `test:smoke` 在 `tests/smoke/smoke.mjs` 第 490–494 行停在旧断言 `403 CONTACT_BLOCKED`（`ROLES-P0-06` 抗探测改造已将封锁后建草稿统一为 `409 RECIPIENT_UNAVAILABLE`）；同步该断言后 `pnpm test:smoke` 31 项 PASS。
+  - 重跑 `VERIFY_TASK=ROLES-P0-08 E2E_TASK=ROLES-P0-08 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`）→ **11/11 PASS（exit 0）**：`lint` 3.6s、`typecheck` 3.1s、`build` 7.5s、`check:web-bundle` 0.1s、`check:web-css` 0.1s、`test:unit` 7.7s、`test:integration` 107.2s、`test:contract` 0.9s、`test:architecture` 0.1s、`test:e2e` 153.0s、`test:smoke` 4.1s（证据：`artifacts/verification/ROLES-P0-08/verify/2026-12-06T13-51-43-227Z/`）。
 
 
 ## 1. 历史归档索引

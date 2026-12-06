@@ -179,6 +179,14 @@ export class ProfileReader {
     return this.profiles.findProfileCosineSimilarities(viewerUserId, candidateUserIds);
   }
 
+  /**
+   * 登录用户名片向量字面量（pgvector [x,y,...]）；无向量返回 null。
+   * 供 StoryModule 个性化排序只读消费，避免跨模块直查 profiles 表；分值绝不对外返回。
+   */
+  async findProfileEmbeddingLiteral(userId: string): Promise<string | null> {
+    return this.profiles.findProfileEmbeddingLiteral(userId);
+  }
+
   /** 单个用户的相遇视图（含偏好默认值与内部活跃时间）；账号不存在返回 null。 */
   async findEncounterProfile(userId: string): Promise<EncounterCandidate | null> {
     const [accounts, lastActiveAt, profile, preferences] = await Promise.all([

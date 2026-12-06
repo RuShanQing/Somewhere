@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { api, type CitySummary } from '../../../shared/api/client';
 import { useUserAuthStore } from '../../../shared/stores/user-auth';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
@@ -13,7 +13,18 @@ const auth = useUserAuthStore();
 const cities = ref<CitySummary[]>([]);
 const cityId = ref('');
 const topic = ref('');
-const appliedFilters = ref<{ cityId?: string; topic?: string }>({});
+const semanticQuery = ref('');
+const appliedFilters = ref<{ cityId?: string; topic?: string; q?: string }>({});
+
+const feedDescription = computed(() => {
+  if (appliedFilters.value.q) {
+    return '按与搜索词的语义相关度排序，只展示已审核公开的故事。';
+  }
+  if (auth.isAuthenticated) {
+    return '已登录时按你的公开名片个性化排序，不按点赞或浏览量排序。';
+  }
+  return '按发布时间阅读，不按点赞或浏览量排序。';
+});
 
 const {
   items,
@@ -37,8 +48,14 @@ function applyFilters(): void {
   appliedFilters.value = {
     ...(cityId.value ? { cityId: cityId.value } : {}),
     ...(topic.value.trim() ? { topic: topic.value.trim() } : {}),
+    ...(semanticQuery.value.trim() ? { q: semanticQuery.value.trim() } : {}),
   };
   void load();
+}
+
+function clearSemanticQuery(): void {
+  semanticQuery.value = '';
+  applyFilters();
 }
 
 onMounted(async () => {
@@ -85,7 +102,26 @@ onMounted(async () => {
         <label for="story-topic-filter">主题</label>
         <input id="story-topic-filter" v-model="topic" type="search" placeholder="例如：雨天、书店" />
       </div>
+      <div class="form-field">
+        <label for="story-semantic-query">语义搜索</label>
+        <input
+          id="story-semantic-query"
+          v-model="semanticQuery"
+          type="search"
+          maxlength="200"
+          placeholder="用一句话描述你想读的生活片段"
+        />
+      </div>
       <button class="button button-quiet" type="submit">筛选</button>
+      <button
+        v-if="semanticQuery"
+        class="button button-quiet"
+        type="button"
+        data-testid="story-semantic-clear"
+        @click="clearSemanticQuery"
+      >
+        清空搜索
+      </button>
     </form>
 
     <p v-if="isLoading" class="form-status" role="status">正在整理故事站…</p>
@@ -99,7 +135,7 @@ onMounted(async () => {
       v-else
       title="城市故事站"
       :badge="String(items.length)"
-      description="按发布时间阅读，不按点赞或浏览量排序。"
+      :description="feedDescription"
     >
       <ul v-if="items.length > 0" class="story-list">
         <StoryCard v-for="story in items" :key="story.id" :story="story" />

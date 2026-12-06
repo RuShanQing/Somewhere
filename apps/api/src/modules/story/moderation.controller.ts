@@ -24,11 +24,13 @@ import type { AdminContext } from '../../common/http/request.types';
 import { AdminRoles } from '../../common/http/admin-roles.decorator';
 import { AdminRolesGuard } from '../../common/http/admin-roles.guard';
 import { AdminAuthGuard } from '../admin/guards/admin-auth.guard';
-import { ModerationQueueQueryDto, StoryDecisionDto } from './dto/story.dto';
+import { ModerationPublishedQueryDto, ModerationQueueQueryDto, StoryDecisionDto } from './dto/story.dto';
 import {
+  ModerationPublishedListDto,
   ModerationQueueDto,
   StoryDecisionResponseDto,
 } from './dto/story-response.dto';
+import { StoryModerationService } from './story-moderation.service';
 import { StoryService } from './story.service';
 
 const storyIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
@@ -39,7 +41,10 @@ const storyIdPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 }
 @UseGuards(AdminAuthGuard, AdminRolesGuard)
 @AdminRoles('SUPER_ADMIN', 'CONTENT_MODERATOR')
 export class ModerationController {
-  constructor(private readonly stories: StoryService) {}
+  constructor(
+    private readonly moderation: StoryModerationService,
+    private readonly stories: StoryService,
+  ) {}
 
   @Get('queue')
   @ApiOperation({
@@ -50,7 +55,20 @@ export class ModerationController {
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
   @ApiForbiddenResponse({ type: ErrorResponseDto })
   queue(@Query() query: ModerationQueueQueryDto): Promise<ModerationQueueDto> {
-    return this.stories.listModerationQueue(query);
+    return this.moderation.listModerationQueue(query);
+  }
+
+  @Get('stories/published')
+  @ApiOperation({
+    summary: '已发布故事巡检列表',
+    description:
+      '仅管理员；只返回公开可见故事，按发布时间降序，支持城市与发布时间区间筛选；下架复用既有 REMOVE 决策事务。',
+  })
+  @ApiOkResponse({ type: ModerationPublishedListDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiForbiddenResponse({ type: ErrorResponseDto })
+  published(@Query() query: ModerationPublishedQueryDto): Promise<ModerationPublishedListDto> {
+    return this.moderation.listPublishedForPatrol(query);
   }
 
   @Post('stories/:id/decision')

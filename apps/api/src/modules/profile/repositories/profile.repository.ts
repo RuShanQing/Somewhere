@@ -288,6 +288,15 @@ export class ProfileRepository {
     return new Map(rows.map((row) => [row.userId, Number(row.similarity)]));
   }
 
+  /** 名片向量的 pgvector 字面量；无记录或无向量返回 null。仅供服务端排序，绝不对外返回。 */
+  async findProfileEmbeddingLiteral(userId: string): Promise<string | null> {
+    const rows = await this.prisma.$queryRaw<Array<{ literal: string }>>`
+      SELECT "profile_embedding"::text AS "literal"
+      FROM "profiles"
+      WHERE "user_id" = ${userId}::uuid AND "profile_embedding" IS NOT NULL`;
+    return rows[0]?.literal ?? null;
+  }
+
   /** 参与相遇推荐的候选（participate=true），联查昵称、内部活跃时间与资料。供 EncounterModule 只读。 */
   async findParticipatingCandidates() {
     return this.prisma.encounterPreference.findMany({

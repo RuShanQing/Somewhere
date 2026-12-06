@@ -59,6 +59,27 @@ describe('usePublicFeed', () => {
     expect(feed.loadError.value).toBeNull();
   });
 
+  it('语义搜索词去首尾空白后透传 q；空白不传', async () => {
+    const calls: StoryListParams[] = [];
+    const feed = usePublicFeed(() => ({ q: '  雨夜书店  ' }), {
+      fetchStories: async (params) => {
+        calls.push(params);
+        return { items: [], nextCursor: null };
+      },
+    });
+    await feed.load();
+    expect(calls[0]).toEqual({ q: '雨夜书店', limit: 12 });
+
+    const blank = usePublicFeed(() => ({ q: '   ' }), {
+      fetchStories: async (params) => {
+        calls.push(params);
+        return { items: [], nextCursor: null };
+      },
+    });
+    await blank.load();
+    expect(calls[1]).toEqual({ limit: 12 });
+  });
+
   it('加载更多会追加结果并在没有游标时停止', async () => {
     const calls: StoryListParams[] = [];
     const feed = usePublicFeed(() => ({}), {

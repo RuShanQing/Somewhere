@@ -242,8 +242,8 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
     expect(stationCityIds.sort()).toEqual(cityIds(cityMemory).sort());
   });
 
-  it('MAP AC-02 审核通过但在城市容量外排队的故事不计入城市', async () => {
-    const author = await register('排队');
+  it('MAP AC-02 同城超过 50 篇仍立即发布并计入城市（ROLES-P0-08 取消候补）', async () => {
+    const author = await register('超容量');
     const admin = await makeAdmin();
     const city = await cityAt(2);
     const now = new Date();
@@ -252,7 +252,7 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
       data: Array.from({ length: 50 }, (_, index) => ({
         authorId: author.id,
         cityId: city.id,
-        title: `已满容量故事 ${index + 1}`,
+        title: `已公开故事 ${index + 1}`,
         body: VALID_BODY,
         topicTags: ['城市日常'],
         reviewStatus: 'APPROVED' as const,
@@ -265,15 +265,15 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
       })),
     });
 
-    const queued = await publishStory(author, admin, { cityId: city.id, title: '第 51 段' });
-    expect(queued.reviewStatus).toBe('APPROVED');
-    expect(queued.publishedAt).toBeNull();
+    const extra = await publishStory(author, admin, { cityId: city.id, title: '第 51 段' });
+    expect(extra.reviewStatus).toBe('APPROVED');
+    expect(extra.publishedAt).toBeTruthy();
 
     const entry = (await discovery()).items.find((item) => item.city.id === city.id);
-    expect(entry?.publicStoryCount).toBe(50);
+    expect(entry?.publicStoryCount).toBe(51);
 
     const station = await publicStories(`?cityId=${city.id}&limit=24`);
-    expect(station.items.some((item) => item.id === queued.id)).toBe(false);
+    expect(station.items.some((item) => item.id === extra.id)).toBe(true);
   });
 
   it('MAP AC-03 作者撤回后城市消失，重新公开后恢复', async () => {

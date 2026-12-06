@@ -12,6 +12,7 @@ import {
   canEditStory,
   canSubmitStory,
   canWithdrawStory,
+  storyDecisionReasonLabel,
   storyStatusHint,
   storyStatusLabel,
 } from '../../../shared/story/status';
@@ -164,8 +165,12 @@ onMounted(load);
             </div>
 
             <p class="story-excerpt">{{ storyStatusHint(story.reviewStatus) }}</p>
-            <p v-if="story.reviewStatus === 'APPROVED' && !story.publishedAt" class="field-hint">
-              已通过审核，正在等待这个城市的展示位。
+            <p
+              v-if="storyDecisionReasonLabel(story.lastDecisionReason)"
+              class="field-hint"
+              data-testid="story-decision-reason"
+            >
+              审核原因：{{ storyDecisionReasonLabel(story.lastDecisionReason) }}
             </p>
             <label
               v-if="story.reviewStatus === 'APPROVED'"

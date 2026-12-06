@@ -92,7 +92,7 @@ function uniqueEmail(prefix: string): string {
   return `${prefix}.${Date.now()}.${sequence}@example.test`;
 }
 
-describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQL）', () => {
+describe('STORY · 草稿、审核与公开故事站（真实 PostgreSQL）', () => {
   let app: INestApplication;
   let prisma: PrismaService;
 
@@ -540,7 +540,7 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
     expect(allIds.sort()).toEqual([...ids].sort());
   });
 
-  it('AC-05 城市满 50 条时通过后排队，释放名额后提升最早排队故事', async () => {
+  it('AC-05 同城超过 50 篇通过审核仍立即发布，不再候补排队', async () => {
     const author = await register('容量作者');
     const admin = await makeAdmin();
     const city = await cityAt(6);
@@ -559,15 +559,15 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
         submittedAt: old,
         reviewedAt: old,
         reviewedById: admin.id,
-        publishedAt: new Date(now.getTime() - index * 1000),
+        publishedAt: new Date(now.getTime() - (index + 1) * 1000),
       })),
     });
 
-    const draft = await createStory(author, { cityId: city.id, title: '排队中的故事' });
+    const draft = await createStory(author, { cityId: city.id, title: '第五十一篇故事' });
     await submitStory(author, draft.id);
     const approved = await decide(admin, draft.id, 'APPROVE');
     expect(approved.reviewStatus).toBe('APPROVED');
-    expect(approved.publishedAt).toBeNull();
+    expect(approved.publishedAt).toBeTruthy();
 
     const visibleIds: string[] = [];
     let cursor: string | null = null;
@@ -578,22 +578,10 @@ describe('STORY · 草稿、审核、公开故事站与容量（真实 PostgreSQ
       visibleIds.push(...page.items.map((item) => item.id));
       cursor = page.nextCursor;
     } while (cursor);
-    expect(visibleIds).toHaveLength(50);
+    expect(visibleIds).toHaveLength(51);
+    expect(visibleIds).toContain(draft.id);
 
-    const active = await prisma.story.findFirst({
-      where: { cityId: city.id, publishedAt: { not: null } },
-      orderBy: { publishedAt: 'asc' },
-    });
-    if (!active) {
-      throw new Error('缺少可释放的公开故事');
-    }
-    await server()
-      .post(`/api/v1/stories/${active.id}/withdraw`)
-      .set('Cookie', author.cookie)
-      .expect(200);
-
-    const promoted = await prisma.story.findUnique({ where: { id: draft.id } });
-    expect(promoted?.publishedAt).toBeTruthy();
+    await server().get(`/api/v1/stories/${draft.id}`).expect(200);
   });
 
   it('AC-05 每 7 天第 4 次提交返回 429', async () => {

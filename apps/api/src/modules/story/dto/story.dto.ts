@@ -6,10 +6,12 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -100,6 +102,20 @@ export class PublicStoryListQueryDto {
   @IsString({ message: '主题必须是字符串' })
   topic?: string;
 
+  @ApiPropertyOptional({
+    description: '自然语言语义搜索；向量化后按余弦距离排序，向量引擎不可用时降级关键词检索',
+    maxLength: 200,
+  })
+  @IsOptional()
+  @IsString({ message: '搜索词必须是字符串' })
+  @MaxLength(200, { message: '搜索词最多 200 个字符' })
+  q?: string;
+
+  @ApiPropertyOptional({ description: '相似故事推荐：以该公开故事为参照排序（不含参照本身）' })
+  @IsOptional()
+  @IsUUID('4', { message: '参照故事 ID 不合法' })
+  similarTo?: string;
+
   @ApiPropertyOptional({ description: '上一页返回的游标' })
   @IsOptional()
   @IsString({ message: '游标必须是字符串' })
@@ -115,6 +131,36 @@ export class PublicStoryListQueryDto {
 }
 
 export class ModerationQueueQueryDto {
+  @ApiPropertyOptional({ description: '上一页返回的游标' })
+  @IsOptional()
+  @IsString({ message: '游标必须是字符串' })
+  cursor?: string;
+
+  @ApiPropertyOptional({ description: '每页数量，1–50，默认 20', minimum: 1, maximum: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'limit 必须是整数' })
+  @Min(1, { message: 'limit 至少为 1' })
+  @Max(50, { message: 'limit 最多为 50' })
+  limit?: number;
+}
+
+export class ModerationPublishedQueryDto {
+  @ApiPropertyOptional({ description: '按城市筛选' })
+  @IsOptional()
+  @IsUUID('4', { message: '城市 ID 不合法' })
+  cityId?: string;
+
+  @ApiPropertyOptional({ description: '发布时间下界（含），ISO 8601' })
+  @IsOptional()
+  @IsISO8601({ strict: true, strictSeparator: true }, { message: 'publishedFrom 必须是 ISO 8601 时间' })
+  publishedFrom?: string;
+
+  @ApiPropertyOptional({ description: '发布时间上界（含），ISO 8601；不得早于 publishedFrom' })
+  @IsOptional()
+  @IsISO8601({ strict: true, strictSeparator: true }, { message: 'publishedTo 必须是 ISO 8601 时间' })
+  publishedTo?: string;
+
   @ApiPropertyOptional({ description: '上一页返回的游标' })
   @IsOptional()
   @IsString({ message: '游标必须是字符串' })

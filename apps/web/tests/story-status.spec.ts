@@ -4,6 +4,8 @@ import {
   canEditStory,
   canSubmitStory,
   canWithdrawStory,
+  privacyFlagLabel,
+  storyDecisionReasonLabel,
   storyStatusHint,
   storyStatusLabel,
 } from '../src/shared/story/status';
@@ -33,6 +35,23 @@ describe('故事状态文案与操作', () => {
     expect(canWithdrawStory('APPROVED')).toBe(true);
     expect(canWithdrawStory('DRAFT')).toBe(false);
     expect(canWithdrawStory('REMOVED')).toBe(false);
+  });
+
+  it('已通过提示不再包含城市名额/排队文案', () => {
+    expect(storyStatusHint('APPROVED')).not.toMatch(/名额|排队|展示位/);
+  });
+
+  it('驳回/下架原因码映射为中文提示；空值返回 null', () => {
+    expect(storyDecisionReasonLabel('CONTACT_INFO')).toBe('联系方式');
+    expect(storyDecisionReasonLabel('PRIVACY')).toBe('隐私或精确位置');
+    expect(storyDecisionReasonLabel('OTHER')).toBe('其他');
+    expect(storyDecisionReasonLabel(null)).toBeNull();
+    expect(storyDecisionReasonLabel(undefined)).toBeNull();
+  });
+
+  it('隐私风险标签映射为中文；未知类别原样展示脱敏类别码', () => {
+    expect(privacyFlagLabel('CONTACT_INFO')).toBe('联系方式');
+    expect(privacyFlagLabel('SOME_NEW_FLAG')).toBe('SOME_NEW_FLAG');
   });
 });
 
