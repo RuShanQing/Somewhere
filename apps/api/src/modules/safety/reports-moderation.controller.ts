@@ -47,9 +47,10 @@ export class ReportsModerationController {
 
   @Get('reports')
   @ApiOperation({
-    summary: '公开故事举报队列',
+    summary: '举报队列（公开故事与私人明信片举报）',
     description:
-      '仅管理员；只返回公开故事与举报最小字段，不读取私人明信片、共途、日记或个人记忆。默认只看待处理。',
+      '仅管理员；覆盖 STORY 与 POSTCARD 举报。故事只返回公开内容；明信片只返回最小摘要与证据可用性，' +
+      '正文片段必须经单条证据接口打开并写审计。默认只看待处理。',
   })
   @ApiOkResponse({ type: ReportListDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
@@ -81,9 +82,10 @@ export class ReportsModerationController {
   @Post('reports/:id/decision')
   @HttpCode(200)
   @ApiOperation({
-    summary: '驳回举报或下架被举报故事',
+    summary: '裁决举报（DISMISS / REMOVE_STORY / RESTRICT_POSTCARD）',
     description:
-      '仅管理员；DISMISS 只关闭举报，REMOVE_STORY 复用故事下架事务。管理员不能处理针对自己故事的举报。',
+      '仅管理员；DISMISS 只关闭举报，REMOVE_STORY 复用故事下架事务，RESTRICT_POSTCARD 将已送达明信片置为受限' +
+      '并向发件人写随机延迟脱敏通知。裁决后向举报人回传结果通知。管理员不能处理自己参与的内容。',
   })
   @ApiOkResponse({ type: ReportDecisionResponseDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })

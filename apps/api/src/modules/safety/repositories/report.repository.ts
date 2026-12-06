@@ -31,6 +31,17 @@ export interface ResolveReportInput {
   now: Date;
 }
 
+/** U-20 本人举报追踪的白名单投影行；不含 details/targetId/resolvedById/openKey。 */
+export interface MyReportRow {
+  id: string;
+  targetType: ReportTargetType;
+  reason: ReportReason;
+  status: ReportStatus;
+  resolutionAction: ReportResolution | null;
+  createdAt: Date;
+  resolvedAt: Date | null;
+}
+
 /**
  * 举报持久化。只保存公开故事 ID、原因与处理结果；不复制故事正文或私人内容。
  */
@@ -127,6 +138,24 @@ export class ReportRepository {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: input.limit,
       skip: input.offset,
+    });
+  }
+
+  /** U-20：只按举报人过滤并投影白名单列，最新在前；不读取补充说明、目标或内部操作者。 */
+  async listByReporter(reporterId: string, limit = 50): Promise<MyReportRow[]> {
+    return this.prisma.report.findMany({
+      where: { reporterId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      select: {
+        id: true,
+        targetType: true,
+        reason: true,
+        status: true,
+        resolutionAction: true,
+        createdAt: true,
+        resolvedAt: true,
+      },
     });
   }
 

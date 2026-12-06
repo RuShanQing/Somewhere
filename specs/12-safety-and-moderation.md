@@ -31,6 +31,7 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - 任意用户可针对另一个用户执行封锁，**立即禁止新的通信、持续联系及接力触达**。
 - TASK-009 的最小封锁已覆盖邮局收件人、草稿、发送和共途 `canSend`；TASK-010 起同时覆盖信友列表、信友请求与 `PenpalPolicy.canContinueContact`。封锁是单向记录，但拦截对双方生效。
 - 封锁既不要求说明理由，也不向被封锁者发送特殊羞辱性提示。TASK-009 不改变已送达信件的读取权；历史数据保留，解除封锁后恢复新的通信。
+- **封锁全链路编排（ROLES-P0-10 已实现）**：`SafetyService.block` 在封锁写入的同一事务内联动两个无环叶子模块——`PassageInvitationInvalidator.cancelPendingForBlockInTx`（取消发起方 `PENDING` 邀请并退回托管草稿，PASS3-03B）与 `NotebookSealInvalidator.clearUnsealedConfirmationsForBlockInTx`（按 id 升序锁 `shared_spaces` 后清理双方未合册年册的单方确认票，已 `SEALED` 年册不动，ROLES-P0-09/10）。清理不产生任何通知；被封锁方在写寄（中性 409）、在途（`DELIVERED_SUPPRESSED`）、邀约（隐匿/即撤/新邀中性拒收）、共途（伪装停泊）与书房（`CLOSED_UNSEALED`）上均呈中性防探测降级态。
 - 举报支持 `targetType`, `targetId`, `reason`, `details?`，用户只能提交自己有权限触达的对象；速率限制与滥用防控。
 - 被举报对象在调查期间的可见性由审核策略决定，不能自动作为公开定罪。
 - 管理员（`ADMIN`，由后端授权）可在公开内容范围内查看必要证据并执行 `APPROVE/REJECT/REMOVE`；私人明信片可通过举报裁决执行 `RESTRICT_POSTCARD`，用户级 `RESTRICT` 仍无写入口。
@@ -42,8 +43,9 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - `POST /api/v1/safety/blocks`：封锁用户；重复调用幂等；不能封锁自己；目标不存在 404。TASK-009 已实现。
 - `DELETE /api/v1/safety/blocks/:userId`：由封锁者本人解除；重复调用幂等。TASK-009 已实现。
 - `POST /api/v1/safety/reports`：提交举报；TASK-018 已实现公开故事举报（`targetType=STORY`），TASK-025 起收件人可举报私人明信片（`targetType=POSTCARD`，冻结 300 字证据快照）。
-- `GET /api/v1/moderation/reports?status=OPEN|ALL`：仅 `ADMIN` 查看举报队列；TASK-018 已实现，2026-12-02 起收归 `ADMIN`。
-- `POST /api/v1/moderation/reports/:id/decision`：仅 `ADMIN` 驳回或下架；TASK-018 已实现，2026-12-02 起收归 `ADMIN`。
+- `GET /api/v1/safety/reports/mine`：本人举报状态追踪（ROLES-P0-10 已实现）；只返回 `id/targetType/reason/status/resolutionAction/createdAt/resolvedAt`，按创建时间倒序；不返回补充说明、证据、目标内容或操作管理员；`admin_token` 与匿名 401。
+- `GET /api/v1/moderation/reports?status=OPEN|ALL`：仅管理员查看举报队列（STORY 与 POSTCARD）；TASK-018 已实现，roles-p0 起由 `AdminAuthGuard + AdminRolesGuard` 强制鉴权。
+- `POST /api/v1/moderation/reports/:id/decision`：仅管理员裁决 `DISMISS / REMOVE_STORY / RESTRICT_POSTCARD`；TASK-018 已实现，roles-p0 起由 `AdminAuthGuard + AdminRolesGuard` 强制鉴权；裁决后向举报人写 `REPORT_RESOLVED` 通知（PASS3-04A）。
 - `GET /api/v1/moderation/queue`：仅 `ADMIN` 访问；匿名 401，普通用户 403。
 - `POST /api/v1/moderation/stories/:id/decision`：仅 `ADMIN` 执行故事审核；匿名 401，普通用户 403。
 - `POST /api/v1/moderation/targets/:id/restrict`：安全操作必须审计；仅 `ADMIN`（未实现）。
@@ -173,7 +175,7 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - 证据是**举报时冻结**的最小快照：正文前 300 个 Unicode 字符 + 白名单元数据（寄出时间、送达时间、是否共途、举报前是否已封锁发件人）。
 - 证据 **30 天**后不可读（410），行与审计保留；不提供列表、搜索、批量读取或导出。
 - 每次读取证据都写 `evidence_access_log`，并累加 `view_count`、记录 `first_viewed_at`。
-- 不向被举报人披露举报人、原因或证据内容；举报人也不收到处置结果通知。
+- 不向被举报人披露举报人、原因或证据内容；举报人经 `REPORT_RESOLVED` 通知获知裁决完成（PASS3-04A 起），并可在设置页追踪状态（ROLES-P0-10，见 SAFETY-13）。
 
 ### 11.2 数据模型
 
@@ -204,15 +206,15 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - `DISMISS`：举报关闭，明信片状态不变。
 - `RESTRICT_POSTCARD`：只允许 `DELIVERED → RESTRICTED` 的条件更新；成功后 `body` 对收发双方都为 `null`，列表保留该信。
 - 工作人员是收件人或发件人时 403，需另一名工作人员。
-- 处置成功后给**发件人**写一条 `POSTCARD_RESTRICTED` 通知（事件键 `postcard_restricted:<postcardId>`），失败只记日志不影响裁决。
-- 不通知举报人，不在通知里携带原因、举报人或证据。
+- 处置成功后给**发件人**写一条随机延迟释放的脱敏 `POSTCARD_RESTRICTED` 通知（事件键 `postcard_restricted:<postcardId>`；`targetType=SYSTEM` + 随机 UUID，不含信件 ID、送达时间或收件人），失败只记日志不影响裁决。
+- 裁决落库后向**举报人**写 `REPORT_RESOLVED` 通知（best-effort，失败不回滚裁决）；不在任何通知里携带原因、举报人或证据。
 
 ### 11.5 验收
 
 - 收件人举报 201；发件人/第三人/在途/已受限 404；重复 409；非法输入 422；匿名 401。
 - 队列不泄露正文、发件人、email；证据恰为前 300 字符且写审计。
 - 证据过期 410 且不含片段；普通用户访问证据 403。
-- 处置后双方 `body` 均为 `null`；发件人一条通知、举报人零条；重复裁决 409。
+- 处置后双方 `body` 均为 `null`；发件人一条脱敏延迟通知、举报人一条 `REPORT_RESOLVED`；重复裁决 409。
 - 工作人员是当事人 403；动作与目标类型不匹配 422。
 - 既有公开故事举报、封锁、邮局、共途、信友、记忆与角色测试保持通过。
 
@@ -226,3 +228,28 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
   - 仅当前有权在定向池读到该公开信的登录用户可举报（作者本人、被封锁对象或已下架/过期目标按既有防枚举规则返回 404），举报时复用 `report_evidence` 冻结前 300 字符与元数据（30 天读取审计），与明信片/故事共享 24 小时举报频控。
   - `ADMIN` 裁决 `REMOVE_OPEN_LETTER` 将公开信原子置为 `REMOVED` 并写审计，从匹配池即时消失（不取消已在途的历史回信）；管理员不得处置自己发布的公开信（403）。
 - **模块边界**：通过无反向依赖的叶子模块 `OpenLetterSafetyModule`（`apps/api/src/modules/open-letter/safety/`）供 `SafetyModule` 调用，避免 `SafetyModule ⇄ OpenLetterModule` 循环依赖。
+
+## SAFETY-13 举报状态追踪与封锁全链路编排（ROLES-P0-10 实现）
+
+> 2026-12-07 实现。对应 `docs/roles_dev_spec.md` `U-20` 与 `A-03` P0 核心部分；P1 同目标聚合分诊（`grouped=true` / `batch-decision`）仍未实现。零数据库迁移。
+
+### 13.1 我的举报状态追踪（U-20）
+
+- `GET /api/v1/safety/reports/mine`（`UserAuthGuard`）：严格 `reporterId === user.id` 过滤，`createdAt desc, id desc` 排序，**默认最多返回最近 50 条**；响应仅 `{ items: [{ id, targetType, reason, status, resolutionAction, createdAt, resolvedAt }] }`；仓储层 `select` 只投影这 7 个白名单列，不读取 `details/targetId/resolvedById/openKey`。
+- 不返回 `details`、证据、目标内容、`targetId`、`reporterId`、`resolvedById` 或他人举报；`admin_token` 与匿名 401。
+- 前端 `SettingsView.vue` 挂载 `SettingsMyReportsCard.vue` 只读状态列表；加载失败局部隔离，不影响其余设置卡片。
+- 代码锚点：`ReportRepository.listByReporter`、`ReportService.listMine`、`MyReportDto / MyReportListDto`、`SafetyController`。
+
+### 13.2 封锁全链路编排（U-20 + 09 + PASS3-03B）
+
+- `SafetyService.block` 同事务调用 `PassageInvitationInvalidator.cancelPendingForBlockInTx` 与 `NotebookSealInvalidator.clearUnsealedConfirmationsForBlockInTx`；重复封锁幂等且同样执行联动。
+- `VolumeSealRepository.deleteUnsealedConfirmationsBetweenUsers`：按 id 升序 `FOR UPDATE` 锁定双方所在 `shared_spaces`（遵循 `shared_spaces → annual_volumes` 锁序），仅删除所属年册 `sealedAt IS NULL` 的确认票；已 `SEALED` 年册的 `sealedAt / sealedManifestHash` 永不触碰。
+- 抗探测：清理不向任何一方发送 `VOLUME_SEAL_INVALIDATED` 或其他提示；被封锁方只看到中性 `CLOSED_UNSEALED` 降级。
+- 模块边界：`apps/api/src/modules/notebook/invalidation/notebook-seal-invalidator.{module,service}.ts` 只依赖 `VolumeSealRepository` 与全局 `PrismaModule`；`SafetyModule` 导入该叶子模块，保持 `NotebookModule → SafetyModule` 单向无环（`tests/architecture/check-boundaries.mjs` 已注册公共 API）。
+
+### 13.3 A-03 P0 裁决一致性（核验锚点）
+
+- `ReportsModerationController` 使用 `@UseGuards(AdminAuthGuard, AdminRolesGuard)` + `@AdminRoles('SUPER_ADMIN','CONTENT_MODERATOR')`。
+- `ReportService.decide` 裁决后写 `REPORT_RESOLVED`；`RESTRICT_POSTCARD` 写随机延迟脱敏 `POSTCARD_RESTRICTED`（见 SAFETY-11.4）。
+- 全视图一致性：邮局档案/详情占位（U-06）、双城日记 `HIDDEN_BY_RESTRICTION` 且对端不重配（U-14）、书房合册前排除/合册后保留 `sealedManifestHash` 与阅读占位（U-16）、证据 30 天 410 与只追加审计（SAFETY-11）。
+- 验收测试：`apps/api/test/integration/safety-report-tracking-and-block-orchestration.spec.ts`（U-20 追踪与封锁编排，含反向封锁对称清理与重复封锁/解封不复活）、`apps/api/test/integration/moderation-restriction-consistency.spec.ts`（A-03 全视图一致性与证据审计；公共夹具 `safety-report-fixtures.ts`）、`tests/e2e/reports.spec.ts`（设置页状态更新）、`tests/e2e/safety.spec.ts`（中性停泊降级）。

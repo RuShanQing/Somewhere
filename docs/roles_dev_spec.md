@@ -33,10 +33,10 @@
 | `U-17` | 普通用户 | 隐藏附页到期中性唤醒与合册确认核对清单 | ⬜ 未实现 | P1 答辩加分 |
 | `U-18` | 普通用户 | 私人手记与年度书册脱敏静态归档导出 | ⬜ 未实现 | P1 答辩加分 |
 | `U-19` | 普通用户 | 异步协作全事件站内通知中心 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `U-20` | 普通用户 | 安全举报、举报状态追踪与双向封锁管理 | 🚧 部分实现待对齐 | P0 核心必补 |
+| `U-20` | 普通用户 | 安全举报、举报状态追踪与双向封锁管理 | ✅ 已实现（ROLES-P0-10，2026-12-07） | P0 核心必补 |
 | `A-01` | 管理员 | 前台用户脱敏治理、能力限制单管控与独立管理员账号维护 | 🚧 部分实现待对齐 | P0 核心必补 |
 | `A-02` | 管理员 | 故事审核队列与已发布故事巡检下架 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `A-03` | 管理员 | 举报处理与同目标聚合分诊 | 🚧 部分实现待对齐 | P0 核心必补（聚合分诊为 P1） |
+| `A-03` | 管理员 | 举报处理与同目标聚合分诊 | ✅ P0 已实现（ROLES-P0-10）；聚合分诊 P1 未实现 | P0 核心必补（聚合分诊为 P1） |
 | `A-04` | 管理员 | 世界来信公有领域声明式种子库与上下架管控 | ⬜ 未实现 | P0 核心必补 |
 | `A-05` | 管理员 | 多维度只读审计日志检索中心 | 🚧 部分实现待对齐 | P0 核心必补 |
 | `A-06` | 管理员 | 脱敏运行态势与慢邮时效统计看板 | ⬜ 未实现 | P1 答辩加分 |
@@ -366,15 +366,15 @@
   2. 管理员将某封明信片置为 `RESTRICTED` 后，发件人不会即时收到通知，在随机延迟到期后收到的通知不含具体信件 ID、收件人昵称或送达时间戳。
   3. 重复触发相同业务动作受 `Notification` 唯一约束 `@@unique([userId, kind, eventKey])` 保护，不产生重复通知。
 
-#### `U-20` 安全举报、举报状态追踪与双向封锁管理（🚧 部分实现待对齐）
+#### `U-20` 安全举报、举报状态追踪与双向封锁管理（✅ 已实现 · ROLES-P0-10，2026-12-07）
 - **权限与安全约束**：
-  - `UserAuthGuard` 鉴权（现为 `SessionGuard`）；用户只能查看 `reporterId === user.id` 的举报摘要，禁止查看被举报人内部备注或他人的举报；举报创建保留每日上限与单目标未决去重；明信片举报继续仅限本人已送达来信且在提交瞬间冻结 300 字证据；封锁/解封严格限操作本人记录，且不可封锁自己。
+  - `UserAuthGuard` 鉴权；用户只能查看 `reporterId === user.id` 的举报摘要，禁止查看被举报人内部备注或他人的举报；举报创建保留每日上限与单目标未决去重；明信片举报继续仅限本人已送达来信且在提交瞬间冻结 300 字证据；封锁/解封严格限操作本人记录，且不可封锁自己。
   - **全链路抗探测封锁降级编排**：单向封锁立即阻断新寄信、新邀请、新书房创建及相遇推荐，不向对方透露发起方与原因，且不删除已送达历史；各下游触点严格按规约降级——写信/发邀返回与“对方暂不接信”一致的中性提示（`U-04`、`U-11`）、在途信件到期转为 `DELIVERED_SUPPRESSED`（`U-05`）、待回应邀请对受邀方隐匿至自然 `EXPIRED` / 发起方主动封锁立即取消退草稿（`U-11`）、进行中共途伪装为“停泊”冻结通信（`U-12`）、既有双人书房统一降级为“已结束只读（`CLOSED_UNSEALED`）”并支持 `U-18` 脱敏导出（`U-16`）。
 - **代码锚点与改动范围**：
-  - 现有锚点：`StoryDetailView.vue`、`PostcardDetailView.vue`、`PassageDetailView.vue`、`SettingsView.vue`、`SafetyController`（`POST /api/v1/safety/reports`、`GET/POST /api/v1/safety/blocks`、`DELETE /api/v1/safety/blocks/:userId`）、`ReportService`、`SafetyService`。
-  - 待改动范围：
-    - 后端：在 `SafetyController` 新增 `GET /api/v1/safety/reports/mine`（只返回 `id`, `targetType`, `reason`, `status`, `resolutionAction`, `createdAt`, `resolvedAt`，不返回私人证据或内部操作者）；同步修正 `SafetyController` 第 54 行过时 Swagger 描述（明确同时支持 `STORY` 与 `POSTCARD`）；在 `ReportService.decide` 裁决完成后通过 `NotificationWriter` 向举报人发送 `REPORT_RESOLVED` 通知；扩展 `SafetyService.block` 在事务内/跨模块联动取消发起方待回应邀请（`U-11`）并清理未决书房单方合册确认（`U-16`）。
-    - 前端：在 `SettingsView.vue` 安全板块新增“我提交的举报”状态追踪列表。
+  - 现有锚点：`StoryDetailView.vue`、`PostcardDetailView.vue`、`PassageDetailView.vue`、`SettingsView.vue`、`SafetyController`（`POST /api/v1/safety/reports`、`GET /api/v1/safety/reports/mine`、`GET/POST /api/v1/safety/blocks`、`DELETE /api/v1/safety/blocks/:userId`）、`ReportService`、`SafetyService`。
+  - 已落地（ROLES-P0-10，2026-12-07；验收见 `specs/12-safety-and-moderation.md` SAFETY-13 与 `apps/api/test/integration/safety-report-tracking-and-block-orchestration.spec.ts`）：
+    - 后端：`SafetyController` 新增 `GET /api/v1/safety/reports/mine`（`ReportRepository.listByReporter` + `ReportService.listMine` + `MyReportDto/MyReportListDto`，只返回 `id`, `targetType`, `reason`, `status`, `resolutionAction`, `createdAt`, `resolvedAt`，不返回私人证据或内部操作者）；`SafetyController` 与 `ReportsModerationController` 的 Swagger 描述已对齐 `STORY` 与 `POSTCARD`；`ReportService.decide` 裁决后经 `NotificationWriter` 向举报人发送 `REPORT_RESOLVED` 通知（PASS3-04A 落地，本票核验）；`SafetyService.block` 同事务联动 `PassageInvitationInvalidator.cancelPendingForBlockInTx`（`U-11`）与 `NotebookSealInvalidator.clearUnsealedConfirmationsForBlockInTx`（`U-16`，无环叶子模块 `notebook/invalidation/`，按 id 升序锁 `shared_spaces`，已 `SEALED` 年册不动，零通知）。
+    - 前端：`SettingsView.vue` 挂载 `SettingsMyReportsCard.vue`「我提交的举报」只读状态列表（局部失败隔离，0 B 新增 scoped CSS）。
 - **最小验收标准（DoD）**：
   1. 用户提交故事或明信片举报后可在设置页看到 `OPEN` 状态记录，管理员处理完毕后更新为 `DISMISSED` 或 `ACTIONED` 并收到 `REPORT_RESOLVED` 通知；用户 A 无权查询用户 B 的举报记录。
   2. 执行单向封锁后，受封锁方在写信、发起邀请、查看进行中共途与进入既有双人书房时均呈现中性降级态（无法通过接口差异或 `404` 反推已被封锁）。
@@ -420,7 +420,7 @@
   1. 待审队列中带有联系方式/细粒度地址嫌疑的故事正确显示只读风险标签；管理员通过后该故事立即具备 `publishedAt` 并可通过语义搜索召回。
   2. 管理员在“已发布故事巡检”列表主动下架故事后，公开端与语义检索即刻不可见，源自该故事的 `PENDING` 邀请同事务作废且托管草稿解锁，而基于该故事已成立的 `ACTIVE` 共途仍可正常通信。
 
-#### `A-03` 举报处理与同目标聚合分诊（🚧 部分实现待对齐）
+#### `A-03` 举报处理与同目标聚合分诊（✅ P0 已实现 · ROLES-P0-10；聚合分诊 P1 未实现）
 - **权限与安全约束**：
   - 强制 `@UseGuards(AdminAuthGuard)`（允许 `SUPER_ADMIN` 与 `CONTENT_MODERATOR`）；读取私人证据强制单条按举报 ID 打开、写入 `ReportEvidenceAccess` 只追加记录（审计端不展示原明信片与举报人标识），且超过 30 天（`expiresAt <= now`）返回 `410`。
   - **裁决 `RESTRICT_POSTCARD` 全派生视图一致性联动**：将私人明信片置为 `RESTRICTED` 时，必须保证以下全链路一致性：
@@ -431,9 +431,9 @@
     - `U-19` / `U-20` 通知：经服务端随机延迟窗口向发件人发送不含明信片 ID、送达时间及收件人标识的脱敏合规通知，并向举报人回传 `REPORT_RESOLVED` 状态。
 - **代码锚点与改动范围**：
   - 现有锚点：`ReportsView.vue`（`/admin/moderation/reports`）、`ReportsModerationController`（`GET /api/v1/moderation/reports`、`GET /api/v1/moderation/reports/:id/evidence`、`POST /api/v1/moderation/reports/:id/decision`）、`ReportService`、`ReportEvidenceRepository`。
-  - 待改动范围：
-    - 核心合规对齐（P0）：`ReportsModerationController` 迁移至 `AdminAuthGuard`；确保 `ReportService.decide` 裁决 `RESTRICT_POSTCARD` 后按 `U-19` 规则延迟发送脱敏通知并写入 `REPORT_RESOLVED` 通知给举报人，且受 `U-06`/`U-14`/`U-16`/`U-18` 联动规则约束。
-    - 聚合分诊增强（P1 答辩加分）：扩展 `GET /api/v1/moderation/reports` 支持可选 `grouped=true` 按 `(targetType, targetId)` 返回关联未决举报聚合计数与批次信息，新增 `POST /api/v1/moderation/reports/batch-decision` 对同目标所有 `OPEN` 举报在事务内同步裁决并逐条通知举报人；更新 `ReportsView.vue` 展示分组折叠徽章与批量处置选项。
+  - 改动范围：
+    - 核心合规对齐（P0，✅ 已落地）：`ReportsModerationController` 已使用 `@UseGuards(AdminAuthGuard, AdminRolesGuard)` + `@AdminRoles('SUPER_ADMIN','CONTENT_MODERATOR')`（roles-p0/02 落地）；`ReportService.decide` 裁决 `RESTRICT_POSTCARD` 后按 `U-19` 规则写入随机延迟脱敏 `POSTCARD_RESTRICTED` 通知并向举报人写 `REPORT_RESOLVED`（PASS3-04A 落地）；`U-06`/`U-14`/`U-16` 全视图一致性经 ROLES-P0-06/09/10 集成与 E2E 核验（`moderation-restriction-consistency.spec.ts`、`postcard-reports.spec.ts`、`memories-diaries.spec.ts`、`notebook-seal-manifest.spec.ts`）。`U-18` 脱敏导出联动随 `U-18` 票据实现。
+    - 聚合分诊增强（P1 答辩加分，⬜ 未实现）：扩展 `GET /api/v1/moderation/reports` 支持可选 `grouped=true` 按 `(targetType, targetId)` 返回关联未决举报聚合计数与批次信息，新增 `POST /api/v1/moderation/reports/batch-decision` 对同目标所有 `OPEN` 举报在事务内同步裁决并逐条通知举报人；更新 `ReportsView.vue` 展示分组折叠徽章与批量处置选项。
 - **最小验收标准（DoD）**：
   1. 管理员将某明信片置为 `RESTRICTED` 后，邮局档案降级占位、双城日记隐藏且对端未受限信件不被重配、书房与导出实时剥离正文，发件人仅在随机延迟后收到脱敏提醒。
   2. （P1 聚合分诊）3 名用户举报同一篇公开故事时，后台队列可按目标折叠聚合显示，管理员一次处置即可同步完结这 3 条举报并通知 3 位举报人。
@@ -522,7 +522,7 @@
 | :--- | :--- | :--- | :--- |
 | 单向封锁（`U-20`） | 在途明信片（`U-05`） | `DELIVERED_SUPPRESSED` | `PostcardDeliveryService` / `deliverDue` 锁内复检 `user_blocks`，不通知、不入 `DiaryPage`、不推动完成、解封不补发 |
 | 单向封锁（`U-20`） | 待回应邀请（`U-11`） | 受邀隐匿 → 自然 `EXPIRED` / 发起即撤 | `PassageInvitationRepository.list` 过滤受邀隐匿；`SafetyService.block` 联动取消发起方 `PENDING` 邀请并退草稿 |
-| 单向封锁（`U-20`） | 进行中共途 / 未合册书房 | 静默停通信（伪装停泊）/ `CLOSED_UNSEALED` | `PassageService` 伪装 `PAUSED`；`SharedSpaceAccess.read` 放行只读浏览与 `U-18` 导出，阻断写入与合册 |
+| 单向封锁（`U-20`） | 进行中共途 / 未合册书房 | 静默停通信（伪装停泊）/ `CLOSED_UNSEALED` | `PassageService` 伪装 `PAUSED`；`SharedSpaceAccess.read` 放行只读浏览与 `U-18` 导出，阻断写入与合册；`SafetyService.block` 同事务经 `NotebookSealInvalidator` 清理未决单方合册确认（已 `SEALED` 保留，零通知） |
 | 管理员限制单（`A-01`） | 发起方待回应邀请（`U-11`） | `CANCELLED_BY_RESTRICTION` | 签发 `INVITE_RESTRICTED`/`LOGIN_SUSPENDED` 同事务作废待回应发出邀请并退草稿；不中断既有在途普通信件 |
 | 明信片受限（`A-03`） | 邮局档案 / 双城日记（`U-06`, `U-14`） | 档案合规占位 / `HIDDEN_BY_RESTRICTION` | `listArchivePage` 纳入已送达受限占位；`DiaryPage` 隐藏且保持配对记录不退回重配 |
 | 明信片受限（`A-03`） | 书房珍藏 / 归档导出（`U-16`, `U-18`） | 合册前排除 / 合册后墓碑占位 | `manifestFacts` 排除未合册受限引用；阅读与 `U-18` 导出实时回表复检 `Postcard.status` |

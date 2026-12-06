@@ -8,6 +8,7 @@ const apiMocks = vi.hoisted(() => ({
   cities: vi.fn(),
   updateProfile: vi.fn(),
   blockedUsers: vi.fn(),
+  myReports: vi.fn(),
   register: vi.fn(),
   me: vi.fn(),
 }));
@@ -71,6 +72,7 @@ beforeEach(() => {
     { id: 'city-2', name: '京都', countryCode: 'JP' },
   ]);
   apiMocks.blockedUsers.mockResolvedValue({ items: [] });
+  apiMocks.myReports.mockResolvedValue({ items: [] });
   apiMocks.updateProfile.mockResolvedValue(makeProfile());
   apiMocks.register.mockResolvedValue({
     id: 'user-1',

@@ -25,6 +25,7 @@ import {
 } from './domain/report';
 import type { CreateReportDto, ReportDecisionDto, ReportListQueryDto } from './dto/report.dto';
 import type {
+  MyReportListDto,
   ReportCreatedDto,
   ReportDecisionResponseDto,
   ReportDto,
@@ -191,6 +192,22 @@ export class ReportService {
     if (blocked) {
       throw AppError.resourceNotAccessible();
     }
+  }
+
+  /** U-20：本人举报状态追踪；严格白名单字段，不含证据、补充说明或操作管理员。 */
+  async listMine(user: AuthenticatedUser): Promise<MyReportListDto> {
+    const rows = await this.reports.listByReporter(user.id);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        targetType: row.targetType,
+        reason: row.reason,
+        status: row.status,
+        resolutionAction: row.resolutionAction,
+        createdAt: row.createdAt.toISOString(),
+        resolvedAt: row.resolvedAt?.toISOString() ?? null,
+      })),
+    };
   }
 
   async list(query: ReportListQueryDto): Promise<ReportListDto> {

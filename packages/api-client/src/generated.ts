@@ -851,10 +851,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 举报公开城市故事
-         * @description 只接受 targetType=STORY；举报不自动隐藏故事。管理员处理前故事仍然公开。
+         * 举报公开城市故事或本人已送达的私人明信片
+         * @description 支持 targetType=STORY 与 POSTCARD。STORY 只接受已审核公开故事，举报不自动隐藏故事；POSTCARD 只接受本人已送达来信，提交瞬间冻结 300 字证据（30 天有效期）。
          */
         post: operations["SafetyController_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/safety/reports/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 我提交的举报
+         * @description 只返回本人举报的状态摘要（id/targetType/reason/status/resolutionAction/createdAt/resolvedAt），按创建时间倒序，默认最多返回最近 50 条；不返回补充说明、证据正文、目标内容或操作管理员。
+         */
+        get: operations["SafetyController_listMine"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -913,8 +933,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 公开故事举报队列
-         * @description 仅管理员；只返回公开故事与举报最小字段，不读取私人明信片、共途、日记或个人记忆。默认只看待处理。
+         * 举报队列（公开故事与私人明信片举报）
+         * @description 仅管理员；覆盖 STORY 与 POSTCARD 举报。故事只返回公开内容；明信片只返回最小摘要与证据可用性，正文片段必须经单条证据接口打开并写审计。默认只看待处理。
          */
         get: operations["ReportsModerationController_list"];
         put?: never;
@@ -955,8 +975,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 驳回举报或下架被举报故事
-         * @description 仅管理员；DISMISS 只关闭举报，REMOVE_STORY 复用故事下架事务。管理员不能处理针对自己故事的举报。
+         * 裁决举报（DISMISS / REMOVE_STORY / RESTRICT_POSTCARD）
+         * @description 仅管理员；DISMISS 只关闭举报，REMOVE_STORY 复用故事下架事务，RESTRICT_POSTCARD 将已送达明信片置为受限并向发件人写随机延迟脱敏通知。裁决后向举报人回传结果通知。管理员不能处理自己参与的内容。
          */
         post: operations["ReportsModerationController_decide"];
         delete?: never;
@@ -3058,6 +3078,38 @@ export interface components {
             status: "OPEN";
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;
+        };
+        MyReportDto: {
+            /** @description 举报 ID */
+            id: string;
+            /**
+             * @description 举报目标类型
+             * @enum {string}
+             */
+            targetType: "STORY" | "POSTCARD";
+            /**
+             * @description 举报原因
+             * @enum {string}
+             */
+            reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
+            /**
+             * @description 举报状态
+             * @enum {string}
+             */
+            status: "OPEN" | "DISMISSED" | "ACTIONED";
+            /**
+             * @description 最终处置动作；未裁决为 null
+             * @enum {string|null}
+             */
+            resolutionAction?: "DISMISS" | "REMOVE_STORY" | "RESTRICT_POSTCARD" | null;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 裁决时间；未裁决为 null */
+            resolvedAt?: string | null;
+        };
+        MyReportListDto: {
+            /** @description 本人提交的举报，按创建时间倒序；不含证据、补充说明或操作管理员 */
+            items: components["schemas"]["MyReportDto"][];
         };
         BlockedUserDto: {
             /** @description 被封锁用户 ID */
@@ -6674,6 +6726,33 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    SafetyController_listMine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyReportListDto"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

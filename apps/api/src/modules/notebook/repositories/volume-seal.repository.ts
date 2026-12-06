@@ -240,6 +240,36 @@ export class VolumeSealRepository {
     });
   }
 
+  /**
+   * U-20 封锁编排：在调用方事务内清除双方书房里未合册年册的确认票。
+   * 单条语句按 id 升序 FOR UPDATE 锁定双方所在 shared_spaces
+   * （遵循 shared_spaces → annual_volumes 锁序），已 SEALED 年册的合册事实永不触碰。
+   */
+  async deleteUnsealedConfirmationsBetweenUsers(
+    firstUserId: string,
+    secondUserId: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<void> {
+    if (firstUserId === secondUserId) {
+      return;
+    }
+    const spaces = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "shared_spaces"
+      WHERE ("owner_id" = ${firstUserId}::uuid AND "partner_id" = ${secondUserId}::uuid)
+         OR ("owner_id" = ${secondUserId}::uuid AND "partner_id" = ${firstUserId}::uuid)
+      ORDER BY "id" ASC
+      FOR UPDATE
+    `;
+    if (spaces.length === 0) {
+      return;
+    }
+    await tx.volumeSealConfirmation.deleteMany({
+      where: {
+        volume: { spaceId: { in: spaces.map((space) => space.id) }, sealedAt: null },
+      },
+    });
+  }
+
   async upsertConfirmation(
     tx: Prisma.TransactionClient,
     input: { volumeId: string; userId: string; manifestHash: string; now: Date },

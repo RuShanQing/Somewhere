@@ -119,3 +119,69 @@ test('SAFETY AC-01～06 公开故事举报、管理员驳回/下架与移动端'
   );
   await expect(page.getByRole('heading', { level: 1 })).toContainText('管理员登录');
 });
+
+test('ROLES-P0-10 U-20 设置页我的举报随管理员裁决更新为已驳回', async ({ page }) => {
+  page.on('dialog', (dialog) => dialog.accept());
+
+  const title = `举报追踪故事 ${Date.now()}`;
+  const trackingBody = '傍晚的邮筒站在渡口尽头，海风吹过灯塔和石阶，没有人催促回信。';
+  const authorEmail = uniqueEmail('mine-author');
+  const adminEmail = uniqueEmail('mine-admin');
+  const reporterEmail = uniqueEmail('mine-reader');
+
+  await registerViaUi(page, { email: authorEmail, nickname: '追踪作者' });
+  await page.getByRole('link', { name: '设置' }).click();
+  await chooseFirstCityAndSave(page);
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /发现/ }).click();
+  await page.getByRole('link', { name: '写一段城市故事' }).click();
+  await page.getByLabel('标题').fill(title);
+  await page.getByLabel('正文').fill(trackingBody);
+  await page.getByLabel('主题标签').fill('渡口，邮筒');
+  await page.getByRole('button', { name: '保存草稿' }).click();
+  await expect(page.getByText('草稿已保存，只有你能看到。')).toBeVisible();
+  await page.getByRole('button', { name: '提交审核' }).click();
+  await expect(page.getByText('等待审核', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '退出' }).click();
+
+  await createAndLoginAdmin(page, { email: adminEmail, name: '追踪管理员' });
+  await page.locator('.admin-queue-item').filter({ hasText: title }).click();
+  await page.getByRole('button', { name: '通过' }).click();
+  await expect(page.getByText('已通过。')).toBeVisible();
+  await page.getByRole('button', { name: '退出' }).click();
+
+  await registerViaUi(page, { email: reporterEmail, nickname: '追踪读者' });
+  await page.goto('/discover');
+  await page.getByRole('link', { name: title }).click();
+  await page.getByRole('button', { name: '举报这篇故事' }).click();
+  await page.getByLabel('举报原因').selectOption('HARASSMENT');
+  await page.getByRole('button', { name: '提交举报' }).click();
+  await expect(
+    page.getByText('已提交。管理员会看到这段举报；处理前故事仍然公开。'),
+  ).toBeVisible();
+
+  await page.goto('/settings');
+  const card = page.locator('#settings-my-reports');
+  await expect(card.locator('[data-my-report-item]')).toHaveCount(1);
+  await expect(card.locator('[data-my-report-status]')).toContainText('待处理');
+  await expect(card).toContainText('城市故事');
+  await expect(card).not.toContainText('追踪管理员');
+  await capture(page, 'my-reports-open');
+  await page.getByRole('button', { name: '退出' }).click();
+
+  await loginAdminViaUi(page, adminEmail);
+  await page.goto('/admin/moderation/reports');
+  await page.locator('.admin-queue-item').filter({ hasText: '追踪读者' }).click();
+  await page.getByRole('button', { name: '驳回举报' }).click();
+  await expect(page.getByText('已驳回举报。')).toBeVisible();
+  await page.getByRole('button', { name: '退出' }).click();
+
+  await loginViaUi(page, reporterEmail);
+  await expect(page).toHaveURL(/\/post-office$/);
+  await page.goto('/settings');
+  const updated = page.locator('#settings-my-reports');
+  await expect(updated.locator('[data-my-report-status]')).toContainText('已驳回');
+  await expect(updated.locator('[data-my-report-resolution]')).toContainText('驳回举报');
+  await expect(updated).toContainText('处理于');
+  await expect(updated).not.toContainText('追踪管理员');
+  await capture(page, 'my-reports-resolved');
+});

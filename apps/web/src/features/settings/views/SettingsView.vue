@@ -18,6 +18,7 @@ import PageHeader from '../../../shared/ui/PageHeader.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { Button } from '../../../shared/ui/button';
 import EncounterPreferencesForm from '../components/EncounterPreferencesForm.vue';
+import SettingsMyReportsCard from '../components/SettingsMyReportsCard.vue';
 import SettingsUserIdCard from '../components/SettingsUserIdCard.vue';
 import { useUserAuthStore } from '../../../shared/stores/user-auth';
 
@@ -464,6 +465,8 @@ onMounted(loadSettings);
 
       <p v-else class="empty-description">还没有封锁任何用户。</p>
     </section>
+
+    <SettingsMyReportsCard v-if="!isLoading && !loadError" />
 
     <EncounterPreferencesForm v-if="!isLoading && !loadError" />
   </div>

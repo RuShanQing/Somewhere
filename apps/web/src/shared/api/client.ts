@@ -131,6 +131,8 @@ export type {
   PenpalPending,
   CreatePenpalPassageInput,
   CreateReportInput,
+  MyReport,
+  MyReportList,
   Report,
   ReportCreated,
   ReportDecisionInput,

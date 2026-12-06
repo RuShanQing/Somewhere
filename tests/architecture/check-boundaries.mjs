@@ -31,6 +31,7 @@ const PUBLIC_MODULE_API = [
   /\/passage-completion\.service$/,
   /\/passage-invitation\.service$/,
   /\/passage-invitation-invalidator\.service$/,
+  /\/notebook-seal-invalidator\.service$/,
   /\/passage-start\.service$/,
   /\/block-policy\.service$/,
   /\/penpal-policy\.service$/,

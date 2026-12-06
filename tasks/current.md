@@ -1,39 +1,35 @@
 # 当前开发任务
 
-状态：**无进行中任务**（最近完成 `ROLES-P0-09`，2026-12-06）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**无进行中任务**（最近完成 `ROLES-P0-10`，2026-12-07）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 最近完成任务：ROLES-P0-09 双人书房定向候选发起与合册/期满/封锁态收口（DONE，2026-12-06）
+## 0. 最近完成任务：ROLES-P0-10 举报追踪、封锁全链路防探测编排与受限处置一致性（DONE，2026-12-07）
 
-- 票据来源：`tasks/roles-p0/09-shared-space-candidates-sealing-and-closure.md`（`done`）
-- 规范依据：`docs/roles_dev_spec.md`（`U-16`、第三章 §3）
+- 票据来源：`tasks/roles-p0/10-report-tracking-block-orchestration-and-restriction-consistency.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`U-20`、`A-03` P0 核心部分、第三章 §3）
 - 授权范围与验收条件：
-  1. 定向候选发起与识别码兜底：`NotebookSpacesController`（路由前缀收敛至 `memories/notebooks`）新增 `GET /api/v1/memories/notebooks/candidates`，跨模块调用 `PenpalReader`、`PassageReader`、`BlockPolicy`、`ProfileReader` 与 `SharedSpaceRepository` 返回互为信友或已完成共途且未封锁、无开放书房的候选对象；`MemoriesView.vue` 优先点选候选卡片发起并折叠手动识别码输入；`SettingsView.vue` 新增个人 `userId` 一键复制条。
-  2. 合册实时清单与锁内复算：`VolumeSealRepository.manifestFacts` 严格仅纳入 `unlockAt <= now` 的已到期附页与非 `RESTRICTED` 的珍藏引用；`VolumeSealService.confirm` 在 `withVolumeLock` 行锁内按实时 `NOW()` 复算 `manifestHash`（含到点解锁导致哈希变化时清理/作废并触发 `VOLUME_SEAL_INVALIDATED` 中性通知，返回 `409`）；合册后珍藏变为 `RESTRICTED` 时保留历史版位与 `sealedManifestHash`，由阅读层实时替换为合规占位。
-  3. 整理期届满冻结态（`FROZEN_UNSEALED`）：限制 `canConfirmVolumeSeal` 仅允许 `GRACE` 阶段确认，`LOCKED` 无 `sealedAt` 统一推导为 `FROZEN_UNSEALED`，清理旧单方确认，读取层关闭未发布草稿与截止点后才解锁的附页，前端隐藏确认入口并呈现期满只读冻结态。
-  4. 封锁降级归档态（`CLOSED_UNSEALED`）：改造 `SharedSpaceAccess.read` 对既有成员遇到单向/双向封锁不再直接 `404`，而是按 `ENDED` 呈现 `CLOSED_UNSEALED`（或已合册 `SEALED`）只读态，放行历史已发布读取并阻断一切写入与合册确认（`409 SHARED_SPACE_ENDED`），保留作者本人撤回；管理员与第三人访问书房/年册/草稿/未到期附页仍统一 `404`。
-  5. OpenAPI 与客户端类型同步，Web 构建体积继续满足 `entry <= 160 KB`、`JS <= 900 KB`、`CSS <= 120 KB`，全量 `VERIFY_TASK=ROLES-P0-09 E2E_TASK=ROLES-P0-09 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` 11/11 PASS。
+  1. 我的举报状态追踪：`SafetyController` 新增 `GET /api/v1/safety/reports/mine`（仅返回本人 `id / targetType / reason / status / resolutionAction / createdAt / resolvedAt`，不返回私人证据正文或操作管理员），修正 `SafetyController` 支持 `STORY` 与 `POSTCARD` 的 Swagger 描述（同步对齐 `ReportsModerationController` 描述）；`SettingsView.vue` 新增「我提交的举报」只读状态列表（不触及 CSS 预算）。
+  2. 单向封锁全链路编排与验证：`SafetyService.block` 联动取消发起方待回应邀请（`PASS3-03B`）与清理未决书房单方合册确认（`09`，无环叶子模块 + 锁序一致，严禁向被封锁方泄露原因或发 `VOLUME_SEAL_INVALIDATED`）；全链路集成 + E2E 验证单向封锁在写寄（`U-04`）、在途抑止（`U-05`）、邀约隐匿/即撤（`U-11`）、共途伪装停泊（`U-12`）与书房降级 `CLOSED_UNSEALED`（`U-16`）上均呈中性防探测降级态。
+  3. `A-03` P0 举报裁决与全视图一致性：`ReportsModerationController` 确认使用 `@UseGuards(AdminAuthGuard, AdminRolesGuard)`；`ReportService.decide` 裁决后触发 `REPORT_RESOLVED` 通知举报人，且 `RESTRICT_POSTCARD` 严格写入随机延迟脱敏 `POSTCARD_RESTRICTED` 通知；端到端验证 `RESTRICT_POSTCARD` 后档案占位（`U-06`）、日记隐藏且不重配（`U-14`）、书房合册前排除与合册后占位（`U-16`），以及私人证据 30 天过期返回 `410` 与 `report_evidence_access` 只追加审计递增记录。
+  4. 范围守门：不实现 P1 同目标聚合分诊（`grouped=true` / `batch-decision`），不新增数据库迁移。OpenAPI 与客户端类型同步，Web 构建体积继续满足 `entry <= 160 KB`、`JS <= 900 KB`、`CSS <= 120 KB`，全量 `VERIFY_TASK=ROLES-P0-10 E2E_TASK=ROLES-P0-10 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` 11/11 PASS。
 
-### 本轮实测（2026-12-06，Review 收口后全量 11 步门禁 PASS）
+### 本轮实测（2026-12-07，Code Review 收口与 E2E 正文去重后全量 11 步门禁 PASS）
 
 - Review 收口清单：
-  - ① `unsealedSurpriseCutoffAt` CLOSED_UNSEALED 取 `min(graceEndAt, endedAt?, blockedAt?)`：期满后再封锁 / 结束绝不后移截止点（`annual-volume.spec.ts` + `notebook-closure.spec.ts` AC-6 回归）。
-  - ② `VolumeSealService.confirm` LOCKED 清理改为锁内 `tx` 提交后再抛 409；哈希不一致只清旧版本票（`deleteStaleConfirmations`）、只通知旧票持有人，最新版本持票人保票且零提醒；`VolumeSealInvalidationWatcher.watchInTx` 只快照同版本持票人（`notebook-seal-manifest.spec.ts` AC-6 / AC-7 回归）。
-  - ③ 抗探测：封锁降级 DTO 投影 `endedAt = blockedAt`（DB 不落库，解封恢复 ACTIVE），与主动结束呈现完全一致（`notebook-spaces.spec.ts` / `notebook-closure.spec.ts` 断言对齐）。
-  - ④ `findOpenPair` / `listOpenPairCounterpartIds` 注入 `now` 并过滤 `expiresAt > now`，自然过期邀请不再永久占位（`notebook-candidates.spec.ts` AC-5 回归）。
-  - ⑤ `NotebookBindingDeck.vue` 期满 / 关闭席位徽记 `ended`、文案「未确认」（`notebook-shelf.spec.ts` W1 断言）。
-  - ⑥ 新增 `VolumeManifestService` 承接 RESTRICTED 实时复检；`VolumeSealRepository` 移除跨模块 `PostcardReader` 注入。
-  - ⑦ 查询去重（`SharedSpaceAccess` 单次封锁查询、`NotebookSurpriseReader` 单次 `listMemberships`、`withdraw` 复用锁内事实）；拆出 `SettingsUserIdCard.vue`（`SettingsView.vue` 降至 470 行）；`test-backdate-volume.mjs` 默认 3 年；`useSharedSpaces` 候选失败本地降级；珍藏计数仅统计 `available`；`roles_dev_spec.md` 总表同步。
-- 主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P0-09 E2E_TASK=ROLES-P0-09 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`，零数据库迁移）→ **11/11 全部 PASS（exit 0）**：
-  - 证据目录：`artifacts/verification/ROLES-P0-09/verify/2026-12-06T15-58-46-642Z`；
-  - `lint` PASS（3.7s，0 warnings）、`typecheck` PASS（3.0s，4 包）、`build` PASS（8.0s）、`check:web-css` PASS（0.1s）；
-  - `check:web-bundle` PASS（0.1s）：entry **137.5 / 160 KB**、JS **875.2 / 900 KB**、CSS **118.8 / 120 KB**（76 JS / 39 CSS，CSS 0 B 新增）；
-  - `test:unit` PASS（7.5s）：API **72 文件 / 541 用例** + Web **53 文件 / 461 用例**；
-  - `test:integration` PASS（110.1s）：**71 文件 / 576 用例**；
+  - ① 原 863 行集成 spec 拆分为 `safety-report-tracking-and-block-orchestration.spec.ts`（500 行 / 6 用例，含反向封锁对称清理 + 不误取消发起方 `PENDING` 邀请、重复封锁幂等 + `GRACE` 解封后确认不复活断言）与 `moderation-restriction-consistency.spec.ts`（319 行 / 4 用例），公共夹具 `safety-report-fixtures.ts`（252 行），原文件已删除；`specs/12` 与 `docs/roles_dev_spec.md` 已同步文件名。
+  - ② `tests/e2e/reports.spec.ts` 新增用例操作前显式点击 `.admin-queue-item`（按故事标题与「追踪读者」定位）防串扰。
+  - ③ `VolumeSealRepository.deleteUnsealedConfirmationsBetweenUsers` 收敛为单条 `SELECT ... ORDER BY "id" ASC FOR UPDATE` 后条件删除 `sealedAt: null` 确认票。
+  - ④ `ReportRepository.listByReporter` 增加 7 列白名单 `select` 投影（`MyReportRow`）；Swagger 与 `specs/12` SAFETY-13.1 注明默认最多返回最近 50 条（OpenAPI 与客户端已重新导出）。
+  - ⑤ `SettingsMyReportsCard.vue` 的 `RESOLUTION_LABELS` 收紧为 `Record<NonNullable<MyReport['resolutionAction']>, string>`（0 B 新增 scoped CSS）；`settings-my-reports.spec.ts` 补 `REMOVE_STORY`（「下架故事」）断言。
+- 主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P0-10 E2E_TASK=ROLES-P0-10 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`，零数据库迁移）→ **11/11 全部 PASS（exit 0）**：
+  - 证据目录：`artifacts/verification/ROLES-P0-10/verify/2026-12-06T17-07-27-601Z`（修复 `tests/e2e/reports.spec.ts` 新增用例复用 `STORY_BODY` 导致与 `stories.spec.ts` 相似推荐文本碰撞问题后全绿）；
+  - `lint` PASS（3.8s，0 warnings）、`typecheck` PASS（3.3s，4 包）、`build` PASS（7.9s）、`check:web-css` PASS（0.1s）；
+  - `check:web-bundle` PASS（0.1s）：entry **137.6 / 160 KB**、JS **877.6 / 900 KB**、CSS **118.8 / 120 KB**（77 JS / 39 CSS，CSS 零增长）；
+  - `test:unit` PASS（8.5s）：API **72 文件 / 541 用例** + Web **54 文件 / 465 用例**；
+  - `test:integration` PASS（114.6s）：**73 文件 / 586 用例**；
   - `test:contract` PASS（0.8s，104 条路径与生成客户端一致）、`test:architecture` PASS（0.1s，6 项）；
-  - `test:e2e` PASS（151.8s，**84 passed**）、`test:smoke` PASS（3.9s，**31 项**）；
-  - 另有 `pnpm check:test-focus` PASS（257 文件，0 禁用标记）。
+  - `test:e2e` PASS（162.2s，**86 passed**）、`test:smoke` PASS（4.1s，**31 项**）；
+  - 另有前置收口轮 `pnpm check:test-focus` PASS（261 文件，0 禁用标记）。
 - 未执行：`pnpm test:visual`、`pnpm verify:migrations`（本轮零迁移且未调整全局视觉基线）。
-- 已知边界：媒体字节 / 票据仍按 MEM2-07 封锁优先统一 404（`media-access.spec.ts` 既有断言保留）；U-16 的封锁只读降级覆盖文本阅读层，媒体层不放宽。U-17 Worker 唤醒与 U-18 导出未实现（不在本票据范围）。
 
 
 ## 1. 历史归档索引

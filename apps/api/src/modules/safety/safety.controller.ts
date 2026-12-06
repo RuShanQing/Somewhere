@@ -30,7 +30,7 @@ import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import { BlockUserDto } from './dto/block.dto';
 import { BlockedUserDto, BlockListDto } from './dto/block-response.dto';
 import { CreateReportDto } from './dto/report.dto';
-import { ReportCreatedDto } from './dto/report-response.dto';
+import { MyReportListDto, ReportCreatedDto } from './dto/report-response.dto';
 import { ReportService } from './report.service';
 import { SafetyService } from './safety.service';
 
@@ -49,9 +49,10 @@ export class SafetyController {
   @Post('reports')
   @HttpCode(201)
   @ApiOperation({
-    summary: '举报公开城市故事',
+    summary: '举报公开城市故事或本人已送达的私人明信片',
     description:
-      '只接受 targetType=STORY；举报不自动隐藏故事。管理员处理前故事仍然公开。',
+      '支持 targetType=STORY 与 POSTCARD。STORY 只接受已审核公开故事，举报不自动隐藏故事；' +
+      'POSTCARD 只接受本人已送达来信，提交瞬间冻结 300 字证据（30 天有效期）。',
   })
   @ApiCreatedResponse({ type: ReportCreatedDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
@@ -65,6 +66,20 @@ export class SafetyController {
     @Body() dto: CreateReportDto,
   ): Promise<ReportCreatedDto> {
     return this.reports.create(user, dto);
+  }
+
+  @Get('reports/mine')
+  @ApiOperation({
+    summary: '我提交的举报',
+    description:
+      '只返回本人举报的状态摘要（id/targetType/reason/status/resolutionAction/createdAt/resolvedAt），' +
+      '按创建时间倒序，默认最多返回最近 50 条；' +
+      '不返回补充说明、证据正文、目标内容或操作管理员。',
+  })
+  @ApiOkResponse({ type: MyReportListDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  listMine(@CurrentUser() user: AuthenticatedUser): Promise<MyReportListDto> {
+    return this.reports.listMine(user);
   }
 
   @Get('blocks')

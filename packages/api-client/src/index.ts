@@ -107,6 +107,8 @@ export type PenpalConsentResult = components['schemas']['PenpalConsentResultDto'
 export type CreatePenpalPassageInput = components['schemas']['CreatePenpalPassageDto'];
 export type CreateReportInput = components['schemas']['CreateReportDto'];
 export type ReportCreated = components['schemas']['ReportCreatedDto'];
+export type MyReport = components['schemas']['MyReportDto'];
+export type MyReportList = components['schemas']['MyReportListDto'];
 export type ReportStory = components['schemas']['ReportStoryDto'];
 export type ReportReporter = components['schemas']['ReportReporterDto'];
 export type ReportTarget = components['schemas']['ReportTargetDto'];
@@ -357,6 +359,7 @@ export interface ApiClient {
   moderationPublishedStories(params?: ModerationPublishedParams): Promise<ModerationPublishedList>;
   decideStory(id: string, input: StoryDecisionInput): Promise<StoryDecisionResult>;
   createReport(input: CreateReportInput): Promise<ReportCreated>;
+  myReports(): Promise<MyReportList>;
   moderationReports(params?: ReportListParams): Promise<ReportList>;
   decideReport(id: string, input: ReportDecisionInput): Promise<ReportDecisionResult>;
   reportEvidence(id: string): Promise<ReportEvidence>;
@@ -735,6 +738,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       ),
     createReport: (input) =>
       request<ReportCreated>('/api/v1/safety/reports', { method: 'POST', body: input }),
+    myReports: () => request<MyReportList>('/api/v1/safety/reports/mine'),
     moderationReports: (params) =>
       request<ReportList>(withQuery('/api/v1/moderation/reports', params)),
     decideReport: (id, input) =>

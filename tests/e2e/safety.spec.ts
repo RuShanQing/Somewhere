@@ -69,3 +69,48 @@ test('SAFETY AC-05 封锁共途对方、停止写信入口并在设置中解除'
   }));
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth + 1);
 });
+
+test('ROLES-P0-10 U-20 单向封锁后被封锁方共途呈中性停泊态且不泄露封锁', async ({ page }) => {
+  const emailA = uniqueEmail('neutral-a');
+  const emailB = uniqueEmail('neutral-b');
+
+  await registerViaUi(page, { email: emailA, nickname: '中性降级甲' });
+  await page.getByRole('link', { name: '设置' }).click();
+  await chooseFirstCityAndSave(page);
+  await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/auth\/login$/);
+
+  await registerViaUi(page, { email: emailB, nickname: '中性降级乙' });
+  await page.getByRole('link', { name: '设置' }).click();
+  await chooseFirstCityAndSave(page);
+  await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/auth\/login$/);
+
+  const passageId = seedPassageForEmails({
+    emailA,
+    emailB,
+    topic: '中性降级共途',
+  });
+
+  await loginViaUi(page, emailA);
+  await expect(page).toHaveURL(/\/post-office$/);
+  await page.goto(`/passages/${passageId}`);
+  await page.getByRole('button', { name: '封锁对方' }).click();
+  await page.getByRole('button', { name: '确认封锁' }).click();
+  await expect(page.getByText('你已封锁对方。', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: '退出' }).click();
+
+  // 被封锁方视角：与对方主动停泊完全一致，不出现任何封锁提示。
+  await loginViaUi(page, emailB);
+  await expect(page).toHaveURL(/\/post-office$/);
+  await page.goto(`/passages/${passageId}`);
+  await expect(page.getByText('对方状态：已停泊')).toBeVisible();
+  await expect(page.getByRole('link', { name: '写一张明信片' })).toHaveCount(0);
+  await expect(page.getByText('你已封锁对方。')).toHaveCount(0);
+  await expect(page.getByText('已被封锁', { exact: false })).toHaveCount(0);
+  await capture(page, 'neutral-paused');
+
+  // 设置页不泄露谁封锁了我：已封锁列表仍为空。
+  await page.goto('/settings');
+  await expect(page.getByText('还没有封锁任何用户。')).toBeVisible();
+});

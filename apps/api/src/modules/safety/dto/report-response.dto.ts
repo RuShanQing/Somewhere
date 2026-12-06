@@ -160,6 +160,45 @@ export class ReportListDto {
   offset!: number;
 }
 
+export class MyReportDto {
+  @ApiProperty({ description: '举报 ID' })
+  id!: string;
+
+  @ApiProperty({ description: '举报目标类型', enum: REPORT_TARGET_TYPES })
+  targetType!: (typeof REPORT_TARGET_TYPES)[number];
+
+  @ApiProperty({ description: '举报原因', enum: REPORT_REASONS })
+  reason!: (typeof REPORT_REASONS)[number];
+
+  @ApiProperty({ description: '举报状态', enum: REPORT_STATUSES })
+  status!: (typeof REPORT_STATUSES)[number];
+
+  @ApiPropertyOptional({
+    description: '最终处置动作；未裁决为 null',
+    enum: REPORT_RESOLUTIONS,
+    nullable: true,
+  })
+  resolutionAction!: (typeof REPORT_RESOLUTIONS)[number] | null;
+
+  @ApiProperty({ description: '创建时间（UTC ISO 8601）' })
+  createdAt!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    description: '裁决时间；未裁决为 null',
+    nullable: true,
+  })
+  resolvedAt!: string | null;
+}
+
+export class MyReportListDto {
+  @ApiProperty({
+    type: () => [MyReportDto],
+    description: '本人提交的举报，按创建时间倒序；不含证据、补充说明或操作管理员',
+  })
+  items!: MyReportDto[];
+}
+
 export class ReportCreatedDto {
   @ApiProperty({ description: '举报 ID' })
   id!: string;
