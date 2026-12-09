@@ -66,7 +66,7 @@ artifacts/verification/ 忽略 Git 的检查证据
 | `postcard` | 草稿、发送、在途 / 收信、通信档案、回信引用、投递后共途完成对账；规划于 `PASS3-02` 拆分叶子模块 `postcard/escrow/PostcardEscrowModule` 承担托管首信锁定、释放与接受投递 | `PostcardService`、`PostcardDeliveryService`、`PostcardReader`；`PostcardSafetyModule` 单独导出 `PostcardSafetyReader`；`PostcardEscrowModule`（待 `PASS3-02` 落地）导出 `PostcardEscrowService` |
 | `story` | 城市故事、审核状态与审计、故事级邀请开关 | `ApprovedStoryReader`、`StoryReviewReader`、`StoryService` |
 | `discovery` | 世界记忆地图城市聚合（只读组合） | 组合 `ApprovedStoryReader` + `CityService`；不持有表 |
-| `literature` | 世界来信领域契约、不可变版本、人工审批、公开资格、UTC 期刊、增量同步与轮换 | `LiteraturePublicRepository`、`LiteratureSyncService`、`LiteratureRotationService` 等；CLI 在 `src/tools/` |
+| `literature` | 世界来信领域契约、不可变版本、公开资格、UTC 期刊轮换、声明式公有领域种子库导入（`scripts/seed-world-letters.mts`）与后台极简上下架审计（A-04） | `LiteraturePublicRepository`、`LiteratureModerationRepository`、`LiteratureRotationService`、`LiteratureModerationService` 等 |
 | `passage` | 共途状态、参与者、停泊 / 恢复、邀请（STORY / CONTINUE / ENCOUNTER）、续程、自动完成 | `PassagePolicy`、`PassageReader`、`PassageCompletionService`、`PassageInvitationService` |
 | `journey` | 只读旅程：双邮戳、时间轴、续程序列、完成票根、批量卡片摘要 | `JourneyService`；不持有表、不缓存 |
 | `penpal` | 双向信友授权、信友发起新共途入口 | `PenpalPolicy`、`PenpalReader` |

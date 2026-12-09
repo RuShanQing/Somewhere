@@ -1436,6 +1436,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/literature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 世界来信作品列表
+         * @description 仅管理员；展示标题、作者、公有领域依据与上线状态，支持状态筛选与标题/作者/workId 检索。
+         */
+        get: operations["LiteratureModerationController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/literature/{workId}/takedown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 一键下架
+         * @description 仅管理员；事务内行锁后撤销当前版本公开授权并写入只追加 TAKEDOWN 审计；公开档案与详情即时 404。已下架返回 409。
+         */
+        post: operations["LiteratureModerationController_takedown"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/literature/{workId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 恢复上线
+         * @description 仅管理员；事务内行锁后恢复当前版本公开授权（并恢复被撤回的审批）并写入只追加 RESTORE 审计。已上线返回 409。
+         */
+        post: operations["LiteratureModerationController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/passages/{id}/journey": {
         parameters: {
             query?: never;
@@ -3705,6 +3765,68 @@ export interface components {
             /** @description YYYY-MM */
             month: string;
             days: components["schemas"]["LiteratureCalendarDayDto"][];
+        };
+        LiteratureModerationItemDto: {
+            /** @description 稳定作品 ID */
+            workId: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 作者 */
+            authorName: string;
+            /**
+             * @description 体裁
+             * @enum {string}
+             */
+            form: "ESSAY" | "POEM" | "LETTER" | "EXCERPT";
+            /**
+             * @description 心境
+             * @enum {string}
+             */
+            mood: "HOMETOWN_AND_RETURN" | "SOLITUDE_AND_ALONENESS" | "PEOPLE_AND_ENCOUNTER" | "CITY_AND_DISTANCE" | "SEASONS_AND_WEATHER" | "TIME_AND_MEMORY" | "ORDINARY_DAYS" | "LOVE_AND_FAREWELL";
+            /** @description 公有领域依据声明 */
+            publicDomainBasis?: string | null;
+            /** @description 许可标识（如 PD-old-100） */
+            licenseRef?: string | null;
+            /** @description 发表年代声明 */
+            publishDate?: string | null;
+            /**
+             * @description 当前上线状态
+             * @enum {string}
+             */
+            status: "ONLINE" | "TAKEN_DOWN";
+            /** @description 是否已下架 */
+            isTakenDown: boolean;
+            /** @description 当前版本是否已写入离线静态向量 */
+            hasStaticEmbedding: boolean;
+            /** @description 当前版本 ID */
+            currentVersionId: string;
+            /** @description 公开授权撤销时间（UTC ISO 8601） */
+            revokedAt?: string | null;
+            /** @description 作品最后更新时间（UTC ISO 8601） */
+            updatedAt: string;
+        };
+        LiteratureModerationListDto: {
+            /** @description 作品列表（按 workId 升序） */
+            items: components["schemas"]["LiteratureModerationItemDto"][];
+        };
+        LiteratureModerationActionDto: {
+            /** @description 处置原因（可选），写入只追加审计；缺省使用固定中文文案 */
+            reason?: string;
+        };
+        LiteratureModerationActionResponseDto: {
+            /** @description 稳定作品 ID */
+            workId: string;
+            /**
+             * @description 处置后的上线状态
+             * @enum {string}
+             */
+            status: "ONLINE" | "TAKEN_DOWN";
+            /** @description 是否已下架 */
+            isTakenDown: boolean;
+            /** @description 公开授权撤销时间（UTC ISO 8601） */
+            revokedAt?: string | null;
+            /** @description 作品最后更新时间（UTC ISO 8601） */
+            updatedAt: string;
         };
         DeliveryProgressDto: {
             /**
@@ -7968,6 +8090,160 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    LiteratureModerationController_list: {
+        parameters: {
+            query?: {
+                /** @description 按上线状态筛选；缺省返回全部 */
+                status?: "ONLINE" | "TAKEN_DOWN";
+                /** @description 按标题 / 作者 / workId 模糊检索 */
+                query?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureModerationListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    LiteratureModerationController_takedown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiteratureModerationActionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureModerationActionResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    LiteratureModerationController_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiteratureModerationActionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureModerationActionResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

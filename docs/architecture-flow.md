@@ -205,7 +205,7 @@ flowchart LR
 | `discovery` | `discovery/` | 世界记忆地图城市聚合（只读组合层，复用单点公开故事可见性谓词） | 无（不持有表） | `Profile`、`Story` | 仅对外提供 `GET /discovery/cities` |
 | `encounter` | `encounter/` | 当日候选池快照相遇推荐（U-07：pgvector 余弦 + 回复健康度 + 活跃衰减融合排序，无向量降级 Jaccard；cursor/limit 分页，默认 12 上限 50）、30 天冷却与双向偏好过滤、防枚举当日完整快照校验并委托建邀请 | `encounter_views` | `Auth`、`Profile`、`Safety`、`Passage` | 仅对外提供 `/encounters/*`（3.0 扩展邀请传 `kind` + `firstLetterBody`） |
 | `embedding` | `embedding/` | 全仓唯一 Embedding 抽象（ADR 0016）：公开匹配文本规范构建 + SHA-256 哈希、mock 确定性 1536 维向量（零外网）或兼容 OpenAI 接口、pgvector 字面量格式化；严禁私人内容与 email/gender/ageBand | 无（不持有表） | `ConfigModule` | 导出 `EmbeddingService`（被 `profile` 调用；U-08/U-10 后续票据复用） |
-| `literature` | `literature/` | 世界来信不可变版本管理、人工审批与公开资格判定、UTC 每日期刊轮换与防重冷却、本地 Markdown 增量同步与只追加审计（CLI 在 `src/tools/`） | `literary_works`、`literary_versions`、`literary_approvals`、`literary_public_grants`、`literary_daily_issues`、`literary_daily_issue_revisions`、`literature_sync_records`、`literature_audit_records` | 无业务模块依赖 | 导出仓储与 `LiteratureSyncService`、`LiteratureRotationService`（被 `worker` 与 CLI 调用） |
+| `literature` | `literature/` | 世界来信不可变版本管理、公开资格判定、UTC 每日期刊轮换与防重冷却、声明式公有领域种子库幂等导入（`scripts/seed-world-letters.mts`，离线静态向量）与后台极简上下架只追加审计（A-04） | `literary_works`、`literary_versions`、`literary_approvals`、`literary_public_grants`、`literary_daily_issues`、`literary_daily_issue_revisions`、`literature_sync_records`（历史遗留表，保留）、`literature_audit_records` | `Admin`（守卫） | 导出仓储与 `LiteratureRotationService`（被 `worker` 调用）；`LiteratureModerationController` 走 `admin/literature` |
 | `passage` | `passage/` | 共途生命周期（当前：`ACTIVE / COMPLETED / ARCHIVED`；停泊/恢复/归档；故事/续程/相遇三来源邀请；`ONE_OFF` 双向送达自动完成）。**3.0 升级**：收敛 `ONE_OFF / ONGOING`、新增 `bilateral_delivered_at`、`ONGOING` 手动完成、`ACTIVE → ENDED` 提前结束与 `passage_participants.archived_at` 个人收纳分离、30 天定向拒绝冷却、仅计 `ACTIVE` 并发上限、首信托管及有效信友直开窄创建方法 | `passages`、`passage_participants`、`passage_events`、`passage_invitations` | `Auth`、`Profile`、`Safety`、`Story`（3.0 增 `PostcardEscrowModule`、`NotificationWriterModule`） | 导出 `PassagePolicy`、`PassageReader`、`PassageCompletionService`、`PassageInvitationService`（3.0 增窄直开创建方法供 `penpal`） |
 | `journey` | `journey/` | 只读旅程聚合：单段/批量双邮戳进度、事件时间轴（keyset 分页）、双向续程序列、完成票根（含日记可读性）。**3.0 升级**：兼容 `ENDED` 时间轴事件，单段详情新增不含正文的 `exchanges` 往来清单与 `ONGOING` 抵达计数 | 无（不持有表、不缓存） | `Auth`、`Passage`、`Postcard`、`Profile`、`Memory` | 导出 `JourneyService` |
 | `penpal` | `penpal/` | 双向信友同意与撤销、信友列表、信友发起新共途。**3.0 升级**：申请门槛扩至含 `ONGOING` 已双向送达；移除二次邀请端点，升级为 `POST /penpals/:counterpartId/passages` 免邀请直开（上限 3 段并行 `ACTIVE` + 可选首信） | `penpal_consents` | `Auth`、`Profile`、`Passage`、`Safety`（3.0 增 `PostcardEscrowModule`、`NotificationWriterModule`） | 导出 `PenpalPolicy`、`PenpalReader`（被 `postcard` 调用） |
@@ -457,7 +457,7 @@ flowchart LR
   end
 
   subgraph LitFlow["世界来信（UTC 每日轮换）"]
-    FS["content/literature/ 本地目录"] --> CliWk["CLI 审批 + Worker UTC 00/30 LiteratureSyncService / RotationService"]
+    FS["prisma/seeds/world-letters/ 声明式种子库"] --> CliWk["pnpm seed:world-letters 幂等导入 + Worker UTC 00/30 RotationService"]
     CliWk --> DB_L[("literary_versions / approvals / public_grants / daily_issues")]
     DB_L --> LitV["LiteratureHomeView / ArchiveView / DetailView"]
     LitV --> SWin["StoryWindow（仅消费公开 GET /stories 与 /stories/:id）"]

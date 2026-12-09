@@ -1,36 +1,41 @@
 import { Module } from '@nestjs/common';
+import { AdminModule } from '../admin/admin.module';
 import { LiteratureIssueController } from './literature-issue.controller';
+import { LiteratureModerationController } from './literature-moderation.controller';
+import { LiteratureModerationService } from './literature-moderation.service';
 import { LiteraturePublicController } from './literature-public.controller';
 import { LiteraturePublicService } from './literature-public.service';
 import { LiteratureRotationService } from './literature-rotation.service';
+import { LiteratureModerationRepository } from './repositories/literature-moderation.repository';
 import { LiteraturePublicRepository } from './repositories/literature-public.repository';
 import { LiteratureRotationRepository } from './repositories/literature-rotation.repository';
-import { LiteratureSyncRepository } from './repositories/literature-sync.repository';
 import { LiteraryWorkRepository } from './repositories/literary-work.repository';
-import { LiteratureSyncService } from './sync/literature-sync.service';
 
 /**
- * 世界来信领域模块：公开只读 Controller + 本地工具使用的仓储。
- * 仍不提供 Worker 定时扫描或写接口。
+ * 世界来信领域模块：公开只读 Controller + 后台极简上下架（A-04）。
+ * 内容源为声明式公有领域种子库（scripts/seed-world-letters.ts），不再有文件同步服务。
  */
 @Module({
-  controllers: [LiteraturePublicController, LiteratureIssueController],
+  imports: [AdminModule],
+  controllers: [
+    LiteraturePublicController,
+    LiteratureIssueController,
+    LiteratureModerationController,
+  ],
   providers: [
     LiteraryWorkRepository,
     LiteraturePublicRepository,
     LiteratureRotationRepository,
-    LiteratureSyncRepository,
+    LiteratureModerationRepository,
     LiteraturePublicService,
     LiteratureRotationService,
-    LiteratureSyncService,
+    LiteratureModerationService,
   ],
   exports: [
     LiteraryWorkRepository,
     LiteraturePublicRepository,
     LiteratureRotationRepository,
     LiteratureRotationService,
-    LiteratureSyncRepository,
-    LiteratureSyncService,
   ],
 })
 export class LiteratureModule {}

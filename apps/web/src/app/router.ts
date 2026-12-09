@@ -134,6 +134,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '举报处理', requiresAdmin: true },
       },
       {
+        path: 'moderation/literature',
+        name: 'moderation-literature',
+        component: () => import('../features/moderation/views/LiteratureModerationView.vue'),
+        meta: { title: '世界来信', requiresAdmin: true },
+      },
+      {
         path: 'moderation',
         name: 'moderation',
         component: () => import('../features/moderation/views/ModerationView.vue'),

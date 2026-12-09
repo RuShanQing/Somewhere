@@ -169,6 +169,9 @@ try {
     '/api/v1/admin/users',
     '/api/v1/admin/users/{id}/restrictions',
     '/api/v1/admin/restrictions/{id}/lift',
+    '/api/v1/admin/literature',
+    '/api/v1/admin/literature/{workId}/takedown',
+    '/api/v1/admin/literature/{workId}/restore',
     '/api/v1/media/uploads/stream',
     '/api/v1/media/quota',
     '/api/v1/media/assets/{id}/bytes',
@@ -258,6 +261,21 @@ try {
   }
   if (!cookieScheme.includes('"in":"cookie"')) {
     fail('OpenAPI 缺少会话 Cookie 安全方案');
+  }
+
+  // A-04 世界来信后台上下架只认 admin_token，绝不接受 C 端 user_token。
+  for (const path of [
+    '/api/v1/admin/literature',
+    '/api/v1/admin/literature/{workId}/takedown',
+    '/api/v1/admin/literature/{workId}/restore',
+  ]) {
+    const operations = JSON.stringify(document.paths[path] ?? {});
+    if (!operations.includes('admin_token')) {
+      fail(`${path} 必须声明 admin_token Cookie 安全方案`);
+    }
+    if (operations.includes('user_token')) {
+      fail(`${path} 不得接受 C 端 user_token`);
+    }
   }
 
   const citySchema = JSON.stringify(document.components?.schemas?.CitySummaryDto ?? {});

@@ -7,6 +7,11 @@ export { ApiError, mediaAssetUrl } from '@somewhere/api-client';
 export type {
   AdminAccount,
   AdminAccountList,
+  AdminLiteratureActionInput,
+  AdminLiteratureActionResult,
+  AdminLiteratureItem,
+  AdminLiteratureList,
+  AdminLiteratureListParams,
   AdminLoginInput,
   AdminMe,
   AdminRole,

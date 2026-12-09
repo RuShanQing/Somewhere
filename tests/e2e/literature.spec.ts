@@ -1,7 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { afterAll, expect, test } from '@playwright/test';
-import { capture, captureViewport, registerViaUi, uniqueEmail } from './support';
+import {
+  capture,
+  captureViewport,
+  createAndLoginAdmin,
+  registerViaUi,
+  uniqueEmail,
+} from './support';
 
 const apiRoot = resolve(__dirname, '../../apps/api');
 
@@ -235,4 +241,60 @@ test('LIT-07 无匹配心境显示明确空态', async ({ page }) => {
   await page.getByRole('button', { name: '去城市里看看' }).click();
   await expect(page.getByText('这一类心境暂时没有匹配的公开故事')).toBeVisible();
   await expect(page.locator('.preview')).toHaveCount(0);
+});
+
+test('ROLES-P0-11 后台世界来信一键下架与恢复上线、双视口无溢出且键盘可达', async ({
+  page,
+}) => {
+  await createAndLoginAdmin(page, {
+    email: uniqueEmail('lit-admin'),
+    name: '文学管理员',
+    role: 'CONTENT_MODERATOR',
+  });
+
+  await page.getByRole('navigation', { name: '管理台导航' }).getByRole('link', { name: '世界来信' }).click();
+  await expect(page).toHaveURL(/\/admin\/moderation\/literature$/);
+  await expect(page.getByRole('heading', { level: 1, name: '世界来信' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'E2E 前日书信' })).toBeVisible();
+
+  for (const viewport of [
+    { width: 1440, height: 900, captureName: 'lit-admin-1440' },
+    { width: 390, height: 844, captureName: 'lit-admin-390' },
+  ]) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+    await captureViewport(page, viewport.captureName);
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const searchInput = page.locator('#literature-search');
+  await searchInput.focus();
+  await expect(searchInput).toBeFocused();
+  await searchInput.fill('e2e-before-letter');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'E2E 前日书信' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'E2E 今日散文' })).toHaveCount(0);
+  await expect(searchInput).toBeVisible();
+
+  const takedownButton = page.getByRole('button', { name: '下架 E2E 前日书信' });
+  await takedownButton.focus();
+  await expect(takedownButton).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('已下架《E2E 前日书信》')).toBeVisible();
+  await expect(page.getByRole('button', { name: '恢复上线 E2E 前日书信' })).toBeVisible();
+
+  await page.goto('/discover/literature/e2e-before-letter');
+  await expect(page.getByRole('heading', { name: '这篇作品现在不可公开阅读' })).toBeVisible();
+  await expect(page.getByText('这是一封测试书信。')).toHaveCount(0);
+
+  await page.goto('/admin/moderation/literature');
+  await page.getByRole('button', { name: '恢复上线 E2E 前日书信' }).click();
+  await expect(page.getByText('已恢复上线《E2E 前日书信》')).toBeVisible();
+
+  await page.goto('/discover/literature/e2e-before-letter');
+  await expect(page.getByRole('heading', { level: 1, name: 'E2E 前日书信' })).toBeVisible();
+  await expect(page.getByText('这是一封测试书信。')).toBeVisible();
 });

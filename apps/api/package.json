@@ -17,7 +17,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "admin:init": "node scripts/init-admin.mjs",
     "passage:seed": "node scripts/seed-passage.mjs",
-    "literature:sync": "node dist/tools/sync-literature.js",
+    "seed:world-letters": "tsx scripts/seed-world-letters.mts",
     "prisma:generate": "prisma generate",
     "openapi:export": "nest build && node dist/tools/export-openapi.js"
   },

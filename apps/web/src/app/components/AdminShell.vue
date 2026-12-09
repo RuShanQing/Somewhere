@@ -26,6 +26,7 @@ async function handleLogout(): Promise<void> {
       <nav v-if="adminAuth.isAuthenticated" class="admin-nav" aria-label="管理台导航">
         <RouterLink :to="{ name: 'moderation' }">故事审核</RouterLink>
         <RouterLink :to="{ name: 'moderation-reports' }">举报处理</RouterLink>
+        <RouterLink :to="{ name: 'moderation-literature' }">世界来信</RouterLink>
         <RouterLink :to="{ name: 'admin-users' }">用户检索</RouterLink>
         <RouterLink v-if="adminAuth.isSuperAdmin" :to="{ name: 'admin-accounts' }">
           管理员账号

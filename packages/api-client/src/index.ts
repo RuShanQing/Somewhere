@@ -56,6 +56,12 @@ export type LiteratureDetail = components['schemas']['LiteratureDetailDto'];
 export type LiteratureIssue = components['schemas']['LiteratureIssueDto'];
 export type LiteratureRecentIssues = components['schemas']['LiteratureRecentIssuesDto'];
 export type LiteratureCalendar = components['schemas']['LiteratureCalendarDto'];
+/** A-04 世界来信后台上下架（仅管理员）。 */
+export type AdminLiteratureItem = components['schemas']['LiteratureModerationItemDto'];
+export type AdminLiteratureList = components['schemas']['LiteratureModerationListDto'];
+export type AdminLiteratureActionInput = components['schemas']['LiteratureModerationActionDto'];
+export type AdminLiteratureActionResult =
+  components['schemas']['LiteratureModerationActionResponseDto'];
 export type ModerationStoryItem = components['schemas']['ModerationStoryItemDto'];
 export type ModerationQueue = components['schemas']['ModerationQueueDto'];
 export type ModerationPublishedStoryItem = components['schemas']['ModerationPublishedStoryItemDto'];
@@ -238,6 +244,11 @@ export interface LiteratureListParams {
 
 export interface LiteratureRecentIssuesParams {
   limit?: number;
+}
+
+export interface AdminLiteratureListParams {
+  status?: 'ONLINE' | 'TAKEN_DOWN';
+  query?: string;
 }
 
 export interface CityMemoryParams {
@@ -498,6 +509,12 @@ export interface ApiClient {
   adminAccounts(): Promise<AdminAccountList>;
   createAdminAccount(input: CreateAdminAccountInput): Promise<AdminAccount>;
   updateAdminAccount(id: string, input: UpdateAdminAccountInput): Promise<AdminAccount>;
+  /** A-04：世界来信作品列表（标题、作者、公有领域依据与上线状态）。 */
+  adminLiterature(params?: AdminLiteratureListParams): Promise<AdminLiteratureList>;
+  /** A-04：一键下架；撤销当前公开授权并写入只追加审计，重复下架 409。 */
+  takedownLiterature(workId: string, input?: AdminLiteratureActionInput): Promise<AdminLiteratureActionResult>;
+  /** A-04：恢复上线；重新授予公开授权并写入只追加审计，重复恢复 409。 */
+  restoreLiterature(workId: string, input?: AdminLiteratureActionInput): Promise<AdminLiteratureActionResult>;
 }
 
 interface RequestOptions {
@@ -958,6 +975,18 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         method: 'PATCH',
         body: input,
       }),
+    adminLiterature: (params) =>
+      request<AdminLiteratureList>(withQuery('/api/v1/admin/literature', params)),
+    takedownLiterature: (workId, input) =>
+      request<AdminLiteratureActionResult>(
+        `/api/v1/admin/literature/${encodeURIComponent(workId)}/takedown`,
+        { method: 'POST', body: input ?? {} },
+      ),
+    restoreLiterature: (workId, input) =>
+      request<AdminLiteratureActionResult>(
+        `/api/v1/admin/literature/${encodeURIComponent(workId)}/restore`,
+        { method: 'POST', body: input ?? {} },
+      ),
   };
 }
 

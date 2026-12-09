@@ -1173,6 +1173,8 @@ enum DailyIssueRevisionAction {
 enum LiteratureAuditAction {
   APPROVE
   WITHDRAW
+  TAKEDOWN
+  RESTORE
 }
 
 /// 稳定作品身份：work_id 与文件名一致，指向当前版本指针。
@@ -1187,6 +1189,9 @@ model LiteraryWork {
   form             LiteraryForm
   mood             LiteraryMood
   summary          String?      @db.VarChar(280)
+  publicDomainBasis String?     @map("public_domain_basis") @db.VarChar(240)
+  licenseRef       String?      @map("license_ref") @db.VarChar(200)
+  publishDate      String?      @map("publish_date") @db.VarChar(40)
   currentVersionId String?      @unique @map("current_version_id") @db.Uuid
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1219,6 +1224,7 @@ model LiteraryVersion {
   form             LiteraryForm
   mood             LiteraryMood
   summary          String?      @db.VarChar(280)
+  staticEmbedding  Unsupported("vector(1536)")? @map("static_embedding")
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
   work           LiteraryWork          @relation("WorkVersions", fields: [workId], references: [workId], onDelete: Restrict)

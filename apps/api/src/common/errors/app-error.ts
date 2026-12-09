@@ -31,6 +31,7 @@ export type ErrorCode =
   | 'NOTEBOOK_SURPRISE_FROZEN'
   | 'REPORT_ALREADY_OPEN'
   | 'REPORT_STATE_CONFLICT'
+  | 'LITERATURE_STATE_CONFLICT'
   | 'EVIDENCE_EXPIRED'
   | 'POSTCARD_STATE_CONFLICT'
   | 'ROLE_CHANGE_CONFLICT'
@@ -227,6 +228,11 @@ export class AppError extends Error {
 
   static reportStateConflict(message = '这条举报已经处理过了'): AppError {
     return new AppError('REPORT_STATE_CONFLICT', 409, message);
+  }
+
+  /** A-04 世界来信上下架：重复下架 / 重复恢复等状态冲突。 */
+  static literatureStateConflict(message = '这篇作品的上下架状态已经变化'): AppError {
+    return new AppError('LITERATURE_STATE_CONFLICT', 409, message);
   }
 
   static roleChangeConflict(message = '不能降级最后一名管理员'): AppError {

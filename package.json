@@ -24,6 +24,7 @@
     "db:migrate": "pnpm --filter @somewhere/api db:migrate",
     "db:deploy": "pnpm --filter @somewhere/api db:deploy",
     "db:seed": "pnpm --filter @somewhere/api db:seed",
+    "seed:world-letters": "pnpm --filter @somewhere/api seed:world-letters",
     "db:test:prepare": "pnpm --filter @somewhere/api db:test:prepare",
     "openapi:export": "pnpm --filter @somewhere/api openapi:export",
     "api-client:generate": "node scripts/generate-api-client.mjs",

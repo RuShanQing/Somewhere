@@ -7,7 +7,6 @@ import { sanitizeForLog } from '../common/logging/sanitize';
 import { APP_CONFIG, type AppConfig } from '../config/app-config';
 import { LiteratureRotationService } from '../modules/literature/literature-rotation.service';
 import { LiteratureScanScheduler } from '../modules/literature/sync/literature-scan-scheduler';
-import { LiteratureSyncService } from '../modules/literature/sync/literature-sync.service';
 import { MediaCleanupService } from '../modules/media/media-cleanup.service';
 import { MemoryService } from '../modules/memory/memory.service';
 import { NotificationService } from '../modules/notification/notification.service';
@@ -23,7 +22,6 @@ async function bootstrap(): Promise<void> {
   const mediaCleanup = app.get(MediaCleanupService);
   const notifications = app.get(NotificationService);
   const invitations = app.get(PassageInvitationService);
-  const literatureSync = app.get(LiteratureSyncService);
   const literatureRotation = app.get(LiteratureRotationService);
 
   let running = false;
@@ -125,32 +123,10 @@ async function bootstrap(): Promise<void> {
     void scan();
   }, config.deliveryPollIntervalMs);
 
-  // 世界来信：启动立即补扫一次，之后按 UTC 00/30 执行；日志只输出计数与错误码。
+  // 世界来信：启动立即确保当日期刊一次，之后按 UTC 00/30 执行；日志只输出计数与错误码。
   const literatureScheduler = new LiteratureScanScheduler(async () => {
     try {
-      const summary = await literatureSync.scan();
-      logger.record({
-        level: summary.failed > 0 || summary.rejected > 0 ? 'warn' : 'info',
-        msg: 'literature_sync',
-        approvals: summary.approvals,
-        files: summary.files,
-        synced: summary.synced,
-        unchanged: summary.unchanged,
-        rejected: summary.rejected,
-        missing: summary.missing,
-        failed: summary.failed,
-        issues: summary.issues.slice(0, 20).map((issue) => ({
-          file: issue.file,
-          code: issue.code,
-        })),
-      });
-    } catch (error) {
-      const message = error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
-      logger.record({ level: 'error', msg: 'literature_sync_failed', detail: message });
-    }
-
-    try {
-      // 同步只更新候选池；当日期刊已存在时 ensure 不会重新洗牌。
+      // 内容源是声明式种子库；当日期刊已存在时 ensure 不会重新洗牌。
       const rotation = await literatureRotation.ensureCurrentIssue();
       logger.record({
         level: rotation.action === 'WITHDRAWN' ? 'warn' : 'info',

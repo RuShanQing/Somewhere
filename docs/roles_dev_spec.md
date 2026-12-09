@@ -37,7 +37,7 @@
 | `A-01` | 管理员 | 前台用户脱敏治理、能力限制单管控与独立管理员账号维护 | 🚧 部分实现待对齐 | P0 核心必补 |
 | `A-02` | 管理员 | 故事审核队列与已发布故事巡检下架 | 🚧 部分实现待对齐 | P0 核心必补 |
 | `A-03` | 管理员 | 举报处理与同目标聚合分诊 | ✅ P0 已实现（ROLES-P0-10）；聚合分诊 P1 未实现 | P0 核心必补（聚合分诊为 P1） |
-| `A-04` | 管理员 | 世界来信公有领域声明式种子库与上下架管控 | ⬜ 未实现 | P0 核心必补 |
+| `A-04` | 管理员 | 世界来信公有领域声明式种子库与上下架管控 | ✅ 已实现（ROLES-P0-11） | P0 核心必补 |
 | `A-05` | 管理员 | 多维度只读审计日志检索中心 | 🚧 部分实现待对齐 | P0 核心必补 |
 | `A-06` | 管理员 | 脱敏运行态势与慢邮时效统计看板 | ⬜ 未实现 | P1 答辩加分 |
 | `A-07` | 管理员 | 兴趣话题与语言词表动态配置 | ⬜ 未实现 | P1 答辩加分 |
@@ -234,7 +234,7 @@
 - **代码锚点与改动范围**：
   - 现有锚点：`LiteratureHomeView.vue`、`LiteratureArchiveView.vue`、`LiteratureDetailView.vue`、`LiteraturePublicController`、`LiteratureIssueController`、`LiteraturePublicService`、`LiteratureRotationService`。
   - 待改动范围（收敛为零线上向量调用方案）：
-    - 数据模型：在 `LiteraryVersion` **待新增** `staticEmbedding Unsupported("vector(dim)")?` 列（仅随 `A-04` 声明式公有领域种子库命令离线预计算后幂等写入数据库，不在线调用外部 Embedding 模型）。
+    - 数据模型：`LiteraryVersion` 的 `staticEmbedding Unsupported("vector(1536)")?` 列**已随 `A-04`（ROLES-P0-11）落库**，由声明式公有领域种子库命令离线预计算后幂等写入数据库，不在线调用外部 Embedding 模型。
     - 后端：扩展 `GET /api/v1/literature` 强化按心境（`mood`）/文体（`form`）标签的精准筛选；新增 `GET /api/v1/literature/:workId/similar` 仅基于预计算静态向量余弦距离（或心境/文体标签匹配回退）返回至多 4 篇公开相似作品，并过滤掉已下架作品；**明确取消原计划的线上查询词嵌入与登录态实时个性化文学推荐接口**。
     - 前端：在 `LiteratureDetailView.vue` 底部展示“相似心境/静态向量关联阅读”卡片区；在 `LiteratureArchiveView.vue` 聚焦心境与文体过滤交互。
 - **最小验收标准（DoD）**：
@@ -439,17 +439,17 @@
   2. （P1 聚合分诊）3 名用户举报同一篇公开故事时，后台队列可按目标折叠聚合显示，管理员一次处置即可同步完结这 3 条举报并通知 3 位举报人。
   3. 私人明信片证据每次点击查阅均使 `viewCount` 递增并在 `evidence_access_log` 生成一条只追加记录；超过 30 天后读取返回 `410`。
 
-#### `A-04` 世界来信公有领域声明式种子库与上下架管控（⬜ 未实现 · P0 核心必补）
+#### `A-04` 世界来信公有领域声明式种子库与上下架管控（✅ 已实现 · ROLES-P0-11）
 - **权限与安全约束**：
   - 强制 `@UseGuards(AdminAuthGuard)`；内容源收敛为仓库内静态声明式**公有领域（Public Domain）种子库**（30～60 篇经典书信，每篇静态标注 `author`、`public_domain_basis`、`license_ref`、`publish_date` 与离线预计算静态向量），通过单一幂等 CLI 命令导入；后台仅保留极简“一键下架 / 恢复上线”状态切换能力（每次切换同步写入只追加 `LiteratureAuditRecord`），**不再建设复杂的版权凭证录入表单与拖拽排期工作台**。
 - **代码锚点与改动范围**：
-  - 现有底层锚点：`LiteraryWork`、`LiteraryVersion`、`LiteraryPublicGrant`、`DailyIssue`、`LiteratureAuditRecord`、`LiteratureRotationService`、`LiteraturePublicService`；**已清理旧离线采编/审批残留**：已移除 `apps/api/src/modules/literature/approval/`、`apps/api/src/modules/literature/source/`、`apps/api/src/modules/literature/repositories/literature-admin.repository.ts`、`apps/api/src/tools/literature-admin.ts`、`apps/api/src/tools/curate-literature.ts` 及对应 7 份单元测试/集成测试文件与 5 条脚本（`LiteratureSyncService` 与 `apps/api/src/tools/sync-literature.ts` 暂保留至 `A-04` 声明式种子脚本落地时再替换）。
-  - **建议新增种子脚本**：在仓库 `apps/api/prisma/seeds/world-letters/`（或约定目录）维护声明式 JSON/Markdown 种子包；新增 `apps/api/scripts/seed-world-letters.ts` 并在根 `package.json` 注册 `"seed:world-letters"` 脚本，幂等写入 `LiteraryWork`、`LiteraryVersion`（含 `staticEmbedding`）、`LiteraryPublicGrant` 及 `DailyIssue` 排期。
-  - **建议新增后台控制器与视图**：新建 `LiteratureModerationController`（`@Controller('admin/literature')` `@UseGuards(AdminAuthGuard)`）提供极简接口：
+  - 现有底层锚点：`LiteraryWork`、`LiteraryVersion`、`LiteraryPublicGrant`、`DailyIssue`、`LiteratureAuditRecord`、`LiteratureRotationService`、`LiteraturePublicService`；**已清理旧离线采编/审批残留**：已移除 `apps/api/src/modules/literature/approval/`、`apps/api/src/modules/literature/source/`、`apps/api/src/modules/literature/repositories/literature-admin.repository.ts`、`apps/api/src/tools/literature-admin.ts`、`apps/api/src/tools/curate-literature.ts` 及对应 7 份单元测试/集成测试文件与 5 条脚本；`LiteratureSyncService`、`literature-sync.repository.ts` 与 `apps/api/src/tools/sync-literature.ts` 已随 ROLES-P0-11 移除，由声明式种子脚本替换，Worker 仅保留 `LiteratureScanScheduler` 驱动 `ensureCurrentIssue`）。
+  - **种子脚本（已落地）**：在仓库 `apps/api/prisma/seeds/world-letters/` 维护声明式 JSON 种子包（`works.json` 36 篇 + `static-embeddings.json` 离线预计算 1536 维单位向量）；`apps/api/scripts/seed-world-letters.mts` 经根 `package.json` 的 `"seed:world-letters"` 脚本幂等写入 `LiteraryWork`、`LiteraryVersion`（含 `staticEmbedding`）、`LiteraryApproval`、`LiteraryPublicGrant` 及当日 `DailyIssue`；已被管理员下架的作品重跑种子不复活。
+  - **后台控制器与视图（已落地）**：`LiteratureModerationController`（`@Controller('admin/literature')` `@UseGuards(AdminAuthGuard, AdminRolesGuard)`）提供极简接口：
     - `GET /api/v1/admin/literature`（列表展示作品标题、作者、公有领域依据、是否下架及上线状态）
     - `POST /api/v1/admin/literature/:workId/takedown`（一键下架，撤回当前公开授权并写入 `LiteratureAuditRecord`）
     - `POST /api/v1/admin/literature/:workId/restore`（恢复上线并写入 `LiteratureAuditRecord`）
-    在 `apps/web/src/features/moderation/views/` 新增极简视图 `LiteratureModerationView.vue`（路由 `/admin/moderation/literature`，置于 `AdminShell` 下）。
+    在 `apps/web/src/features/moderation/views/LiteratureModerationView.vue` 的极简视图（路由 `/admin/moderation/literature`，置于 `AdminShell` 下）已落地。
 - **最小验收标准（DoD）**：
   1. 执行 `pnpm seed:world-letters` 可重复幂等导入声明式公有领域作品与静态向量，不产生重复数据，也不调用任何外部 Embedding API。
   2. 管理员在后台点击某作品“一键下架”后，公开文学档案、当日/历史阅读及 `U-10` 相似推荐即时过滤或返回 `404`，且 `literature_audit_records` 写入只追加记录；点击“恢复上线”后即时恢复可见并再记一笔审计。

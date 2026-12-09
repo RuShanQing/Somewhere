@@ -1,20 +1,21 @@
 # 17 · 世界来信（World Literature）
 
-> 状态：功能开发与综合自动化验收已完成（2026-11-11，DONE），见 `tasks/archive/literature-*.md` 与 `tasks/current.md`。
-> 本规范只描述已批准的产品与技术约束。**真实文学作品尚未经人工批准，系统未达到正式公开发布条件。**
+> 状态：功能开发与综合自动化验收已完成（2026-11-11，DONE）；ROLES-P0-11（A-04）起内容源收敛为**声明式公有领域种子库**（`pnpm seed:world-letters`）并提供后台极简上下架，遗留文件同步服务已移除。
+> 本规范只描述已批准的产品与技术约束。种子库作品均为公有领域经典并附声明依据；正式发布仍需维护者复核声明与来源版本。
 
 ## 1. 目标
 
-在「发现」下提供一个可信、可撤回、按 UTC 每日轮换的文学栏目：内容来自本地 Markdown 与人工审批，PostgreSQL 是公开读取的唯一正文来源，页面之外不引入热度、签到或个性化推荐。
+在「发现」下提供一个可信、可撤回、按 UTC 每日轮换的文学栏目：内容来自仓库内声明式公有领域种子库，PostgreSQL 是公开读取的唯一正文来源，页面之外不引入热度、签到或个性化推荐。
 
 ## 2. 范围与优先级
 
 | 能力 | 优先级 | 状态 |
 |---|---|---|
 | 领域契约（Front Matter / 审批清单 / 版权证据 / 数据模型） | P1 | 已实现（TASK-LIT-01） |
-| 可信来源本地候选整理器 | P1 | 已实现（TASK-LIT-SRC，只写 review/） |
-| 人工审批与撤回工具（写 approved/、approvals.json、数据库公开资格） | P1 | 已实现（TASK-LIT-02，仅人类触发） |
-| 文件 → 数据库增量同步（SHA-256 绑定、版本不可变、撤回优先） | P1 | 已实现（TASK-LIT-04，UTC 00/30） |
+| 可信来源本地候选整理器 | P1 | 已废弃（工具已移除，历史规则见 §4.4） |
+| 人工审批与撤回工具（写 approved/、approvals.json、数据库公开资格） | P1 | 已废弃（工具已移除，历史规则见 §4.5） |
+| 声明式公有领域种子库幂等导入（36 篇、离线静态向量、零外部 Embedding API） | P0 | 已实现（ROLES-P0-11，`pnpm seed:world-letters`） |
+| 后台一键下架 / 恢复上线与只追加审计 | P0 | 已实现（ROLES-P0-11，`/admin/moderation/literature`） |
 | 公开档案与详情 API（筛选、游标分页） | P1 | 已实现（TASK-LIT-03，匿名只读） |
 | UTC 每日期刊、历史/最近/月历 API | P1 | 已实现（TASK-LIT-05，确定性轮换） |
 | Worker 半点调度、幂等与故障恢复 | P1 | 已实现（TASK-LIT-04） |
@@ -23,13 +24,13 @@
 | 阅读页“远方的一扇窗”故事窗 | P1 | 已实现（TASK-LIT-07，按需加载公开故事） |
 | 端到端验收与视觉检查 | P1 | 已实现（TASK-LIT-08；真实内容批准前发布 NOT READY） |
 
-V1.0 不做：评论点赞、阅读签到、自动版权判断、网页爬虫、云端原稿同步、多实例分布式同步、个性化推荐、私人收藏、文学后台、3D 翻页、强制跳转城市故事、新的社交关系。
+V1.0 不做：评论点赞、阅读签到、自动版权判断、网页爬虫、云端原稿同步、多实例分布式同步、个性化推荐、私人收藏、复杂版权凭证录入后台（仅保留极简上下架）、3D 翻页、强制跳转城市故事、新的社交关系。
 
 ## 3. 用户流程（目标形态）
 
 1. 匿名访问文学首页，看到当天一封信、最近七日与可展开的月历、档案。
 2. 点开一封来信阅读正文，可「安静离开」，也可主动推开一扇窗去看真实公开城市故事。
-3. 维护者在本地整理候选稿 → 人工核验作品与授权 → 写入 `approvals.json` 与 `rights/` 证据 → Worker 同步 → 满足公开资格后才可能出现于期刊。
+3. 维护者运行 `pnpm seed:world-letters` 幂等导入声明式公有领域作品 → 满足公开资格后才可能出现于期刊；管理员在后台一键下架 / 恢复上线，公开读取即时生效。
 
 ## 4. 状态与规则
 
@@ -56,7 +57,9 @@ V1.0 不做：评论点赞、阅读签到、自动版权判断、网页爬虫、
 - 授权可设置到期时间；过期或被撤回的版本立即失去公开资格。
 - 撤回优先于批准；历史版本与历史期刊不得绕过撤回。
 
-### 4.4 本地候选整理器（TASK-LIT-SRC）
+### 4.4 本地候选整理器（已废弃，历史规则）
+
+> 工具已移除；以下仅为历史约束记录，不再是当前实现。
 
 - 输入只接受维护者提供的 TXT / HTML / EPUB；不访问网络、不爬取、不调用第三方云服务。
 - 提取正文、章节、段落、诗行与节选边界；无法可靠解析时失败，不跳过内容。
@@ -66,7 +69,9 @@ V1.0 不做：评论点赞、阅读签到、自动版权判断、网页爬虫、
 - 心境建议最多 3 条且标记未核验；AI 建议导读单独成文件，绝不并入正文。
 - 只允许写 `review/`（以及工具自身的 `incoming/` 输入区）；不得写 `approved/`、`rights/`、`approvals.json` 或数据库。
 
-### 4.5 人工审批与撤回（TASK-LIT-02）
+### 4.5 人工审批与撤回（已废弃，历史规则）
+
+> 文件审批工具已移除；审批事实仍由 `literary_approvals` 承载，种子库以 `PUBLIC_DOMAIN` 声明幂等写入。以下仅为历史约束记录。
 
 - 批准前必须检查：候选稿、来源记录哈希一致、Markdown 契约、原文/译文各自的私有证据与有效期。
 - 批准绑定候选 Markdown 原始字节 SHA-256；文件编辑后旧哈希失配，必须重新整理并生成新版本。
@@ -77,25 +82,21 @@ V1.0 不做：评论点赞、阅读签到、自动版权判断、网页爬虫、
 - 审批、撤回、期刊替换与补偿操作写入只追加的 `literature_audit_records`。
 - `approvals.json` 条目在冻结字段上追加 `file` 与 `status`；旧条目缺少这两个字段仍可读取。
 
-### 4.6 半小时增量同步（TASK-LIT-04）
+### 4.6 声明式公有领域种子库（ROLES-P0-11，替换原文件增量同步）
 
-- `LITERATURE_LIBRARY_DIR` 指向本地文学根目录；生产建议绝对路径。
-- Worker 启动立即补扫一次，之后按 UTC 每小时 00、30 分执行；单实例，无 Redis / 队列 / 分布式锁。
-- 同一进程不允许重叠扫描；退出或休眠期间不产生成功日志，恢复后启动补扫。
-- 只枚举 `approved/*.md`，跳过临时文件、非法名称、符号链接与超过 1 MiB 的文件。
-- 读取前后比较 size/mtime/inode；文件不稳定时跳过。SHA-256 必须与 `approvals.json` 精确匹配。
-- 只同步「该作品最新正式批准哈希」；旧哈希以同步错误码 `SUPERSEDED` 拒绝写入（不是落库状态，`LiterarySyncStatus` 只有 `PARSED / REJECTED / SYNCED / UNCHANGED / MISSING`），不回退当前版本。
-- 写入前重新读取审批清单；扫描期间被替换或撤回的条目跳过本轮写入。
-- 数据库事务内创建不可变版本、对齐审批与公开资格、更新当前版本指针；失败整体回滚。
-- 已存在版本时只补全审批/资格/指针，不重复建版本；同一文件重复扫描返回 `UNCHANGED`。
-- 目录缺失、清单损坏、文件缺失只记录错误或 `MISSING`，绝不触发批量撤回。
-- 同步不修改 `literary_daily_issues`；新增内容不会自动重选当天期刊。
-- 同步记录只写状态、错误码、来源路径与时间，不写正文或私有证据。
+- 内容源是仓库内 `apps/api/prisma/seeds/world-letters/`：`works.json`（30–60 篇，当前 36 篇）与 `static-embeddings.json`（按 `workId` 索引的离线预计算 1536 维 L2 归一化静态向量）。
+- 每篇必须声明 `author`、`public_domain_basis`、`license_ref`、`publish_date`、`sourceEdition`；`displayLanguage === originalLanguage`（`zh-Hans` 或 `en`）；正文纯 Markdown、无 HTML；覆盖全部 8 类心境与 4 类体裁。
+- `pnpm seed:world-letters`（`apps/api/scripts/seed-world-letters.mts`）幂等导入：维护作品声明元信息；`(workId, contentHash)` 不存在才创建不可变版本（`contentHash` 为正文 UTF-8 的 SHA-256）；参数化 SQL 写入 `static_embedding`；审批与公开授权只在缺失时创建。
+- **绝不复活已下架作品**：已存在的 `LiteraryPublicGrant` 不覆盖 `revokedAt`，已存在的 `LiteraryApproval` 不重置 `withdrawnAt`；上一当前版本授权已被撤销时，正文微调产生的新版本授权继承 `revokedAt`（不另写审计）。
+- 导入过程零外部 Embedding API 调用；向量全部来自离线预计算文件；向量写入带值比较条件，重跑不产生空写。
+- 当日 UTC `DailyIssue` 不存在时，按种子顺序选择首个公开授权有效且 `ORIGINAL_TEXT` 审批未撤回、未过期的作品创建；全部失权则跳过创建；并发唯一冲突（P2002）幂等返回，不覆盖既有效期刊。
+- Worker 保留 `LiteratureScanScheduler`（UTC 00/30）只调用 `ensureCurrentIssue`；原 `LiteratureSyncService`、`apps/api/src/tools/sync-literature.ts` 与 `literature:sync` 脚本已移除；`literature_sync_records` 表作为历史遗留保留。
+- 域校验（`domain/world-letters-seed.ts`）拒绝条目数越界、重复 / 非法 `workId`、缺失公有领域元信息、语言不一致、含 HTML 正文与维度错误 / 零 / 非有限 / 非单位向量。
 
 ### 4.7 每日轮换与文学日历（TASK-LIT-05）
 
 - 期刊日期为 UTC 自然日；`literary_daily_issues.issue_date` 唯一。
-- 只有 Worker 在启动与每次半小时同步后调用 `ensureCurrentIssue`；公开读取只读。
+- 只有 Worker 在启动与每次半点调度调用 `ensureCurrentIssue`；公开读取只读。
 - 已存在有效期刊时不得重新洗牌；同日新增作品、重启、刷新都不改变当前版本。
 - 只生成当前 UTC 日期，不为停机期间遗漏日期补造期刊。
 - 候选资格（硬约束）：正式审批有效、已同步、公开资格有效、正文安全、未撤回/未失权/未过期；同一作品只占一个候选。
@@ -134,15 +135,15 @@ V1.0 不做：评论点赞、阅读签到、自动版权判断、网页爬虫、
 
 | 表 | 关键字段 | 约束 |
 |---|---|---|
-| `literary_works` | `work_id`, `title`, `author_name`, `original_language`, `display_language`, `form`, `mood`, `current_version_id` | `work_id` 唯一；当前版本必须属于同一作品 |
-| `literary_versions` | `work_id`, `content_hash`, `schema_version`, `content_body`, `source_path`, `source_edition` | `(work_id, content_hash)` 唯一；正文与来源不可更新；版本不可删除 |
+| `literary_works` | `work_id`, `title`, `author_name`, `original_language`, `display_language`, `form`, `mood`, `current_version_id`, `public_domain_basis?`, `license_ref?`, `publish_date?` | `work_id` 唯一；当前版本必须属于同一作品 |
+| `literary_versions` | `work_id`, `content_hash`, `schema_version`, `content_body`, `source_path`, `source_edition`, `static_embedding?`（vector(1536)，离线写入） | `(work_id, content_hash)` 唯一；正文与来源不可更新（`static_embedding` 除外）；版本不可删除 |
 | `literary_approvals` | `version_id`, `work_id`, `scope`, `content_hash`, `rights_type`, `evidence_key`, `approved_by`, `approved_at`, `expires_at`, `withdrawn_at` | `(version_id, scope)` 唯一；哈希与作品必须与版本一致 |
 | `literary_public_grants` | `version_id`, `work_id`, `granted_at`, `expires_at`, `revoked_at` | 每版本一条；作品必须与版本一致 |
 | `literary_daily_issues` | `issue_date`, `current_revision_id` | UTC 日期唯一；当前修订必须属于本期刊 |
 | `literary_daily_issue_revisions` | `issue_id`, `revision_number`, `action`, `version_id`, `reason` | `(issue_id, revision_number)` 唯一；只追加；`WITHDRAW` 不带版本 |
 | `literature_sync_records` | `work_id?`, `content_hash?`, `source_path`, `status`, `detail`, `scanned_at` | 只追加；不存正文片段 |
 
-枚举：`LiteraryForm`（ESSAY/POEM/LETTER/EXCERPT）、`LiteraryMood`（8 类）、`LiteraryRightsScope`、`LiteraryRightsType`、`LiterarySyncStatus`、`DailyIssueRevisionAction`。
+枚举：`LiteraryForm`（ESSAY/POEM/LETTER/EXCERPT）、`LiteraryMood`（8 类）、`LiteraryRightsScope`、`LiteraryRightsType`、`LiterarySyncStatus`（历史遗留）、`DailyIssueRevisionAction`、`LiteratureAuditAction`（APPROVE/WITHDRAW/TAKEDOWN/RESTORE）。
 
 Front Matter 与审批/证据的字段、长度与错误码见 `apps/api/src/modules/literature/domain/`。
 
@@ -176,7 +177,15 @@ Front Matter 与审批/证据的字段、长度与错误码见 `apps/api/src/mod
 - 期刊响应不含正文；正文仍需经 `/literature/{workId}` 的公开资格校验。
 - 状态为 `PUBLISHED / UNAVAILABLE / EMPTY`，日历额外有 `FUTURE`。
 
-### 6.3 边界
+### 6.3 后台上下架（ROLES-P0-11，仅管理员）
+
+- `GET /api/v1/admin/literature`：作品列表（标题、作者、公有领域依据、许可、年代、上线状态、静态向量存在性）；支持 `status=ONLINE|TAKEN_DOWN` 与 `query` 检索。
+- `POST /api/v1/admin/literature/{workId}/takedown`：事务内行锁后撤销当前版本公开授权（`revokedAt >= grantedAt`），写入只追加 `TAKEDOWN` 审计；不存在 / 无版本 404，已下架 409。
+- `POST /api/v1/admin/literature/{workId}/restore`：恢复当前版本公开授权（并恢复被撤回的审批），写入只追加 `RESTORE` 审计；不存在 / 无版本 404，已上线 409。
+- 守卫：`AdminAuthGuard + AdminRolesGuard`（`SUPER_ADMIN` / `CONTENT_MODERATOR`）；C 端会话与匿名请求 401。
+- 下架后公开档案列表与详情即时 404（公开资格唯一谓词不变）；恢复后即时恢复；重跑种子脚本不改变管理员处置结果。
+
+### 6.4 边界
 
 - 不提供 `GET /api/v1/literature/{workId}/window` 专用端点；「远方的一扇窗」是 Web 侧组合，只调用既有公开 Story API（TASK-LIT-07 已实现）。
 
@@ -184,7 +193,7 @@ Front Matter 与审批/证据的字段、长度与错误码见 `apps/api/src/mod
 
 ## 7. 权限与异常
 
-- 文学读取为匿名只读；不存在写接口。
+- 文学公开读取为匿名只读；写入路径只有声明式种子脚本与管理员上下架（§6.3），角色不构成私人内容直通权限。
 - 文学模块不得读取明信片、共途、纪念册或信友数据推断心境。
 - 故事窗只能经 `ApprovedStoryReader` 读取公开故事，禁止另写可见性条件。
 - 审批、公开资格与期刊选择只允许后续受控工具写入，角色不构成私人内容直通权限。
@@ -277,16 +286,24 @@ Front Matter 与审批/证据的字段、长度与错误码见 `apps/api/src/mod
 - AC-84 测试作品与真实作品严格区分；无真实批准作品时不得宣布正式发布就绪。
 - AC-85 发布门槛必须要求真实来源、私有版权证据与人类正式批准，不能由 AI 或测试数据代替。
 
+> AC-39～AC-48 是原文件同步链路的历史验收；同步服务随 ROLES-P0-11 移除后，由 AC-86～AC-90 取代。
+
+- AC-86 `pnpm seed:world-letters` 重复执行幂等：作品 / 版本 / 审批 / 授权 / 当日期刊不重复创建，全程零外部 fetch / Embedding API 调用；当日期刊只选公开授权有效的作品，全部失权时跳过创建。
+- AC-87 种子库 30–60 篇，`workId` 唯一且格式合法，公有领域依据 / 许可 / 年代非空，正文无 HTML，覆盖 8 类心境与 4 类体裁；静态向量为 1536 维有限非零单位向量且与离线确定性算法一致。
+- AC-88 管理员一键下架后公开档案列表与详情即时 404，`literature_audit_records` 追加 `TAKEDOWN`（数据库禁止改删）；重复下架 409；重跑种子不复活已下架作品。
+- AC-89 恢复上线后公开读取即时恢复，审计追加 `RESTORE`，被撤回的审批一并恢复；重复恢复 409。
+- AC-90 匿名与 C 端会话访问后台上下架接口 401；`SUPER_ADMIN` 与 `CONTENT_MODERATOR` 均可操作；不存在 / 非法 `workId` 统一 404。
+
 ## 9. 依赖与非目标
 
 - 依赖：现有 Prisma 迁移规范、`Timestamptz(3)`、`@@map`、隔离测试库与既有质量门禁。
-- 非目标：评论点赞、阅读签到、自动版权判断、网页爬虫、云端原稿同步、多实例分布式同步、个性化推荐、私人收藏、文学后台、3D 翻页、强制跳转城市故事、新的社交关系或私信权限。
+- 非目标：评论点赞、阅读签到、自动版权判断、网页爬虫、云端原稿同步、多实例分布式同步、个性化推荐、私人收藏、复杂版权凭证录入后台（仅保留极简上下架）、3D 翻页、强制跳转城市故事、新的社交关系或私信权限。
 - 跨模块约束：不读取私人明信片 / 共途 / 纪念册 / 信友数据推断心境；不复制 StoryModule 的公开可见性规则；不修改 Story / Postcard / Passage 审核与邀请权限。
 
 ## 10. 综合验收与发布门槛（TASK-LIT-08）
 
 - 自动化验收必须包含：lint、typecheck、build、CSS/体积护栏、API/Web 单元、集成、契约、架构、E2E、视觉、smoke、Prisma validate / migrate status / migrate diff。
-- 内容可信性、同步可靠性、日期轮换、前端流程与原业务回归必须分别有测试证据；失败与跳过必须单独记录。
+- 内容可信性、导入幂等性、日期轮换、前端流程与原业务回归必须分别有测试证据；失败与跳过必须单独记录。
 - 原创测试数据可用于验证链路，但不得冒充真实文学推荐或真实版权审批。
-- 正式公开发布的必要条件：维护者提供可核验的真实来源材料与私有版权证据；人类维护者执行正式批准并生成 `approvals.json` / `approved/` / `rights/`；真实内容在隔离/预发布环境复核公开读取、撤回即时失效与 Worker 同步。
-- 当前仓库没有真实批准作品、没有 `approvals.json` / `approved/` / `rights/`；因此功能验收通过不等于发布就绪。
+- 正式公开发布的必要条件：维护者复核声明式种子库的公有领域依据与来源版本（当前 36 篇均为公有领域经典并附 `public_domain_basis` / `license_ref` / `publish_date` 声明）；在隔离/预发布环境复核公开读取、下架即时失效与恢复上线。
+- 种子库声明由维护者负责核验；功能验收通过不等于每篇作品的公有领域声明已经人工复核。
