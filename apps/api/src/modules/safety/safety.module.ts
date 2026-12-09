@@ -7,6 +7,7 @@ import { PassageInvitationInvalidatorModule } from '../passage/invalidation/pass
 import { PostcardSafetyModule } from '../postcard/safety/postcard-safety.module';
 import { StoryModule } from '../story/story.module';
 import { BlockPolicy } from './block-policy.service';
+import { ReportEvidenceAuditReader } from './report-evidence-audit-reader.service';
 import { ReportService } from './report.service';
 import { ReportsModerationController } from './reports-moderation.controller';
 import { BlockRepository } from './repositories/block.repository';
@@ -25,7 +26,8 @@ import { SafetyService } from './safety.service';
     ReportRepository,
     ReportEvidenceRepository,
     ReportService,
+    ReportEvidenceAuditReader,
   ],
-  exports: [BlockPolicy],
+  exports: [BlockPolicy, ReportEvidenceAuditReader],
 })
 export class SafetyModule {}

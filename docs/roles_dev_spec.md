@@ -38,7 +38,7 @@
 | `A-02` | 管理员 | 故事审核队列与已发布故事巡检下架 | 🚧 部分实现待对齐 | P0 核心必补 |
 | `A-03` | 管理员 | 举报处理与同目标聚合分诊 | ✅ P0 已实现（ROLES-P0-10）；聚合分诊 P1 未实现 | P0 核心必补（聚合分诊为 P1） |
 | `A-04` | 管理员 | 世界来信公有领域声明式种子库与上下架管控 | ✅ 已实现（ROLES-P0-11） | P0 核心必补 |
-| `A-05` | 管理员 | 多维度只读审计日志检索中心 | 🚧 部分实现待对齐 | P0 核心必补 |
+| `A-05` | 管理员 | 多维度只读审计日志检索中心 | ✅ 已实现（ROLES-P0-12；词表审计 P1 预留空降级） | P0 核心必补 |
 | `A-06` | 管理员 | 脱敏运行态势与慢邮时效统计看板 | ⬜ 未实现 | P1 答辩加分 |
 | `A-07` | 管理员 | 兴趣话题与语言词表动态配置 | ⬜ 未实现 | P1 答辩加分 |
 
@@ -454,21 +454,21 @@
   1. 执行 `pnpm seed:world-letters` 可重复幂等导入声明式公有领域作品与静态向量，不产生重复数据，也不调用任何外部 Embedding API。
   2. 管理员在后台点击某作品“一键下架”后，公开文学档案、当日/历史阅读及 `U-10` 相似推荐即时过滤或返回 `404`，且 `literature_audit_records` 写入只追加记录；点击“恢复上线”后即时恢复可见并再记一笔审计。
 
-#### `A-05` 多维度只读审计日志检索中心（🚧 部分实现待对齐）
+#### `A-05` 多维度只读审计日志检索中心（✅ 已实现 · ROLES-P0-12）
 - **权限与安全约束**：
   - 强制 `@UseGuards(AdminAuthGuard)`；仅提供只读分页与过滤查询，严禁提供任何更新、删除或包含私人正文、邮箱的导出接口。
   - **隐私反推防护约束**：第 4 类“私人明信片举报冻结证据查阅留痕”**仅记录脱敏举报案件编号与查阅管理员 ID，严禁存储或展示原明信片 ID、举报人 ID 或摘要正文**，防止通过审计日志反推举报关系链。
 - **代码锚点与改动范围**：
-  - 现有锚点：`RoleChangesView.vue`（`/admin/role-changes`）、`AdminUsersController`（`GET /api/v1/admin/role-changes`）。
-  - 待改动范围：
-    - 后端：**建议新建** `AdminAuditController`（`@Controller('admin/audit')` `@UseGuards(AdminAuthGuard)`），废弃/替代旧版 `GET /api/v1/admin/role-changes`，统一开放**六类只追加只读检索端点**：
-      1. `GET /api/v1/admin/audit/admin-accounts`（查询待新增 `AdminAccountAuditLog`：后台管理员账号启停与角色权限变更）
-      2. `GET /api/v1/admin/audit/restrictions`（查询待新增 `AccountRestrictionOrder`：前台用户能力限制单签发与提前解除）
-      3. `GET /api/v1/admin/audit/story-reviews`（查询 `StoryReviewAction`：城市故事审核与巡检下架）
-      4. `GET /api/v1/admin/audit/evidence-access`（查询 `ReportEvidenceAccess`：仅返回脱敏 `reportId`、查阅管理员与查阅时间，不返回 `postcardId`、`reporterId` 或摘要正文）
-      5. `GET /api/v1/admin/audit/literature`（查询 `LiteratureAuditRecord`：世界来信作品下架与恢复上线）
-      6. `GET /api/v1/admin/audit/taxonomy`（查询待新增 `PlatformTaxonomyAudit`：兴趣话题与语言词表增删停用变更）
-    - 前端：将原 `RoleChangesView.vue` 升级改造为 `AdminAuditView.vue`（路由 `/admin/audit`，归入 `AdminShell`），提供六大类审计选项卡与时间范围/操作人/操作类型/目标对象检索条。
+  - 现有锚点：旧 `RoleChangesView.vue` 与 `GET /api/v1/admin/role-changes` 已随 roles-p0 早期票据清理，仓内无残留；本能力由 `AdminAuditModule`（`apps/api/src/modules/admin-audit/`）与 `AdminAuditView.vue`（`/admin/audit`）落地，词表审计端点为 P1 预留只读空降级。
+  - 实现范围（已在目标环境经全量 verify 验收）：
+    - 后端：`AdminAuditModule`（`apps/api/src/modules/admin-audit/`）提供 `AdminAuditController`（`@Controller('admin/audit')` `@UseGuards(AdminAuthGuard)`），替代旧版单表角色变更接口，统一开放**六类只追加只读检索端点**：
+      1. `GET /api/v1/admin/audit/admin-accounts`（`AdminAccountAuditLog`：后台管理员账号启停与角色权限变更）
+      2. `GET /api/v1/admin/audit/restrictions`（`AccountRestrictionOrder`：前台用户能力限制单签发与提前解除）
+      3. `GET /api/v1/admin/audit/story-reviews`（`StoryReviewAction`：城市故事审核与巡检下架）
+      4. `GET /api/v1/admin/audit/evidence-access`（`ReportEvidenceAccess`：仅返回脱敏 `reportId`、查阅管理员与查阅时间，不返回 `postcardId`、`reporterId` 或摘要正文）
+      5. `GET /api/v1/admin/audit/literature`（`LiteratureAuditRecord`：世界来信作品下架与恢复上线）
+      6. `GET /api/v1/admin/audit/taxonomy`（`PlatformTaxonomyAudit` 属 ROLES-P1-09；当前参数校验后返回只读空降级 `{ items: [], nextCursor: null, available: false }`）
+    - 前端：`AdminAuditView.vue`（路由 `/admin/audit`，置于 `AdminShell` 懒加载）提供六大类审计选项卡与时间范围/操作人/操作类型/目标对象检索条。
 - **最小验收标准（DoD）**：
   1. 管理员执行后台账号维护、能力限制单签发/解除、故事审核下架、私人证据查阅、世界来信上下架及词表配置后，六类日志均可按操作人与时间窗口在审计中心精准检出。
   2. `evidence-access` 审计响应中绝对不包含 `postcardId`、`reporterId`、用户邮箱或 300 字取证摘要。

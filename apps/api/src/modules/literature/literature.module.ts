@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AdminModule } from '../admin/admin.module';
+import { LiteratureAuditReader } from './literature-audit-reader.service';
 import { LiteratureIssueController } from './literature-issue.controller';
 import { LiteratureModerationController } from './literature-moderation.controller';
 import { LiteratureModerationService } from './literature-moderation.service';
@@ -30,12 +31,14 @@ import { LiteraryWorkRepository } from './repositories/literary-work.repository'
     LiteraturePublicService,
     LiteratureRotationService,
     LiteratureModerationService,
+    LiteratureAuditReader,
   ],
   exports: [
     LiteraryWorkRepository,
     LiteraturePublicRepository,
     LiteratureRotationRepository,
     LiteratureRotationService,
+    LiteratureAuditReader,
   ],
 })
 export class LiteratureModule {}

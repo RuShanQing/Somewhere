@@ -413,6 +413,641 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/audit/admin-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 后台账号运维审计检索
+         * @description AdminAccountAuditLog：CREATE / ROLE_CHANGE / STATUS_CHANGE；targetId 匹配目标管理员；不返回邮箱。
+         */
+        get: operations["AdminAuditController_listAdminAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit/restrictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 用户能力限制单审计检索
+         * @description AccountRestrictionOrder：actorAdminId 匹配签发人或解除人；targetId 匹配用户；不返回邮箱。
+         */
+        get: operations["AdminAuditController_listRestrictions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit/story-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 城市故事审核 / 巡检审计检索
+         * @description StoryReviewAction：APPROVE / REJECT / REMOVE；不返回故事正文或作者邮箱。
+         */
+        get: operations["AdminAuditController_listStoryReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit/evidence-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 私人取证查阅留痕检索（脱敏）
+         * @description ReportEvidenceAccess：仅返回脱敏举报编号、查阅管理员与时间；绝不含 postcardId / reporterId / 邮箱 / 取证摘要。
+         */
+        get: operations["AdminAuditController_listEvidenceAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit/literature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 世界来信上下架审计检索
+         * @description LiteratureAuditRecord：targetId 匹配作品 workId（字符串）；附作品标题。
+         */
+        get: operations["AdminAuditController_listLiterature"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit/taxonomy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 词表变更审计检索（P1 预留只读空降级）
+         * @description PlatformTaxonomyAudit 属 ROLES-P1-09；参数校验后返回 { items: [], nextCursor: null, available: false }。
+         */
+        get: operations["AdminAuditController_listTaxonomy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stories/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的城市故事（全部状态） */
+        get: operations["MyStoriesController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stories/mine/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的单条故事详情（包含未公开内容） */
+        get: operations["MyStoriesController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 公开城市故事列表
+         * @description 只返回审核通过、已获得公开授权、已发布且未归档的故事；支持城市、主题、自然语言语义搜索 q、相似故事 similarTo 与游标分页。匿名可访问；登录用户默认按名片向量个性化排序（无向量时按发布时间）。
+         */
+        get: operations["StoriesController_list"];
+        put?: never;
+        /**
+         * 创建故事草稿
+         * @description 草稿只对作者可见，提交后才能进入审核。
+         */
+        post: operations["StoryActionsController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 公开故事详情
+         * @description 未审核、驳回、撤回或下架的故事统一返回不可访问，避免暴露存在性。
+         */
+        get: operations["StoriesController_get"];
+        put?: never;
+        post?: never;
+        /**
+         * 删除故事草稿
+         * @description 只有 DRAFT 可以删除；已提交故事只能撤回。
+         */
+        delete: operations["StoryActionsController_remove"];
+        options?: never;
+        head?: never;
+        /** 编辑我的草稿或未通过故事 */
+        patch: operations["StoryActionsController_update"];
+        trace?: never;
+    };
+    "/api/v1/stories/{id}/invite-opt-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 切换故事的共途邀请开关
+         * @description 仅作者本人、仅审核通过的故事；不改变审核状态或发布时间。
+         */
+        patch: operations["StoryActionsController_invokeOptIn"];
+        trace?: never;
+    };
+    "/api/v1/stories/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 提交故事审核
+         * @description 草稿或未通过故事进入 PENDING；滚动 7 天最多提交 3 次。
+         */
+        post: operations["StoryActionsController_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stories/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 撤回故事公开授权
+         * @description PENDING/APPROVED 变为 REMOVED，并立即退出公开集合。
+         */
+        post: operations["StoryActionsController_withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/moderation/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 故事审核队列
+         * @description 仅管理员 可访问；只返回 PENDING，按提交时间升序。
+         */
+        get: operations["ModerationController_queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/moderation/stories/published": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 已发布故事巡检列表
+         * @description 仅管理员；只返回公开可见故事，按发布时间降序，支持城市与发布时间区间筛选；下架复用既有 REMOVE 决策事务。
+         */
+        get: operations["ModerationController_published"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/moderation/stories/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 审核故事
+         * @description 仅管理员；APPROVE/REJECT 只适用于 PENDING，REMOVE 适用于 PENDING/APPROVED；管理员不能审核自己的故事。
+         */
+        post: operations["ModerationController_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/safety/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 举报公开城市故事或本人已送达的私人明信片
+         * @description 支持 targetType=STORY 与 POSTCARD。STORY 只接受已审核公开故事，举报不自动隐藏故事；POSTCARD 只接受本人已送达来信，提交瞬间冻结 300 字证据（30 天有效期）。
+         */
+        post: operations["SafetyController_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/safety/reports/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 我提交的举报
+         * @description 只返回本人举报的状态摘要（id/targetType/reason/status/resolutionAction/createdAt/resolvedAt），按创建时间倒序，默认最多返回最近 50 条；不返回补充说明、证据正文、目标内容或操作管理员。
+         */
+        get: operations["SafetyController_listMine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/safety/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 我发起的封锁
+         * @description 只返回本人主动封锁的用户；不返回谁封锁了我，也不返回邮箱。
+         */
+        get: operations["SafetyController_list"];
+        put?: never;
+        /**
+         * 封锁用户
+         * @description 封锁后新的通信行为被拒绝；重复调用幂等。不能封锁自己。
+         */
+        post: operations["SafetyController_block"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/safety/blocks/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 解除本人发起的封锁
+         * @description 只能解除本人发起的封锁；重复调用幂等。
+         */
+        delete: operations["SafetyController_unblock"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/moderation/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 举报队列（公开故事与私人明信片举报）
+         * @description 仅管理员；覆盖 STORY 与 POSTCARD 举报。故事只返回公开内容；明信片只返回最小摘要与证据可用性，正文片段必须经单条证据接口打开并写审计。默认只看待处理。
+         */
+        get: operations["ReportsModerationController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/moderation/reports/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取私人明信片举报的冻结证据
+         * @description 仅管理员；只返回正文前 300 字与白名单元数据，每次读取写审计。证据超过 30 天返回 410。
+         */
+        get: operations["ReportsModerationController_evidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/moderation/reports/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 裁决举报（DISMISS / REMOVE_STORY / RESTRICT_POSTCARD）
+         * @description 仅管理员；DISMISS 只关闭举报，REMOVE_STORY 复用故事下架事务，RESTRICT_POSTCARD 将已送达明信片置为受限并向发件人写随机延迟脱敏通知。裁决后向举报人回传结果通知。管理员不能处理自己参与的内容。
+         */
+        post: operations["ReportsModerationController_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 已发布文学作品档案
+         * @description 只返回当前具有有效公开资格的作品；支持文体、心境筛选与稳定游标分页。列表不含正文。
+         */
+        get: operations["LiteraturePublicController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature/{workId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 公开文学作品详情
+         * @description 只返回当前有效的公开版本；未发布、撤回、授权失效或不存在统一返回不可访问。
+         */
+        get: operations["LiteraturePublicController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature/issues/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 当前 UTC 日期期刊 */
+        get: operations["LiteratureIssueController_current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature/issues/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 最近期刊（含当前日期） */
+        get: operations["LiteratureIssueController_recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature/issues/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 指定 UTC 月份的文学日历 */
+        get: operations["LiteratureIssueController_calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/literature/issues/{date}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 指定日期的历史期刊 */
+        get: operations["LiteratureIssueController_byDate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/literature": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 世界来信作品列表
+         * @description 仅管理员；展示标题、作者、公有领域依据与上线状态，支持状态筛选与标题/作者/workId 检索。
+         */
+        get: operations["LiteratureModerationController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/literature/{workId}/takedown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 一键下架
+         * @description 仅管理员；事务内行锁后撤销当前版本公开授权并写入只追加 TAKEDOWN 审计；公开档案与详情即时 404。已下架返回 409。
+         */
+        post: operations["LiteratureModerationController_takedown"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/literature/{workId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 恢复上线
+         * @description 仅管理员；事务内行锁后恢复当前版本公开授权（并恢复被撤回的审批）并写入只追加 RESTORE 审计。已上线返回 409。
+         */
+        post: operations["LiteratureModerationController_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/post-office/summary": {
         parameters: {
             query?: never;
@@ -841,353 +1476,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/safety/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 举报公开城市故事或本人已送达的私人明信片
-         * @description 支持 targetType=STORY 与 POSTCARD。STORY 只接受已审核公开故事，举报不自动隐藏故事；POSTCARD 只接受本人已送达来信，提交瞬间冻结 300 字证据（30 天有效期）。
-         */
-        post: operations["SafetyController_report"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/safety/reports/mine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 我提交的举报
-         * @description 只返回本人举报的状态摘要（id/targetType/reason/status/resolutionAction/createdAt/resolvedAt），按创建时间倒序，默认最多返回最近 50 条；不返回补充说明、证据正文、目标内容或操作管理员。
-         */
-        get: operations["SafetyController_listMine"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/safety/blocks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 我发起的封锁
-         * @description 只返回本人主动封锁的用户；不返回谁封锁了我，也不返回邮箱。
-         */
-        get: operations["SafetyController_list"];
-        put?: never;
-        /**
-         * 封锁用户
-         * @description 封锁后新的通信行为被拒绝；重复调用幂等。不能封锁自己。
-         */
-        post: operations["SafetyController_block"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/safety/blocks/{userId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * 解除本人发起的封锁
-         * @description 只能解除本人发起的封锁；重复调用幂等。
-         */
-        delete: operations["SafetyController_unblock"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/moderation/reports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 举报队列（公开故事与私人明信片举报）
-         * @description 仅管理员；覆盖 STORY 与 POSTCARD 举报。故事只返回公开内容；明信片只返回最小摘要与证据可用性，正文片段必须经单条证据接口打开并写审计。默认只看待处理。
-         */
-        get: operations["ReportsModerationController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/moderation/reports/{id}/evidence": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 读取私人明信片举报的冻结证据
-         * @description 仅管理员；只返回正文前 300 字与白名单元数据，每次读取写审计。证据超过 30 天返回 410。
-         */
-        get: operations["ReportsModerationController_evidence"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/moderation/reports/{id}/decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 裁决举报（DISMISS / REMOVE_STORY / RESTRICT_POSTCARD）
-         * @description 仅管理员；DISMISS 只关闭举报，REMOVE_STORY 复用故事下架事务，RESTRICT_POSTCARD 将已送达明信片置为受限并向发件人写随机延迟脱敏通知。裁决后向举报人回传结果通知。管理员不能处理自己参与的内容。
-         */
-        post: operations["ReportsModerationController_decide"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stories/mine": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 我的城市故事（全部状态） */
-        get: operations["MyStoriesController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stories/mine/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 我的单条故事详情（包含未公开内容） */
-        get: operations["MyStoriesController_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stories": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 公开城市故事列表
-         * @description 只返回审核通过、已获得公开授权、已发布且未归档的故事；支持城市、主题、自然语言语义搜索 q、相似故事 similarTo 与游标分页。匿名可访问；登录用户默认按名片向量个性化排序（无向量时按发布时间）。
-         */
-        get: operations["StoriesController_list"];
-        put?: never;
-        /**
-         * 创建故事草稿
-         * @description 草稿只对作者可见，提交后才能进入审核。
-         */
-        post: operations["StoryActionsController_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stories/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 公开故事详情
-         * @description 未审核、驳回、撤回或下架的故事统一返回不可访问，避免暴露存在性。
-         */
-        get: operations["StoriesController_get"];
-        put?: never;
-        post?: never;
-        /**
-         * 删除故事草稿
-         * @description 只有 DRAFT 可以删除；已提交故事只能撤回。
-         */
-        delete: operations["StoryActionsController_remove"];
-        options?: never;
-        head?: never;
-        /** 编辑我的草稿或未通过故事 */
-        patch: operations["StoryActionsController_update"];
-        trace?: never;
-    };
-    "/api/v1/stories/{id}/invite-opt-in": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * 切换故事的共途邀请开关
-         * @description 仅作者本人、仅审核通过的故事；不改变审核状态或发布时间。
-         */
-        patch: operations["StoryActionsController_invokeOptIn"];
-        trace?: never;
-    };
-    "/api/v1/stories/{id}/submit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 提交故事审核
-         * @description 草稿或未通过故事进入 PENDING；滚动 7 天最多提交 3 次。
-         */
-        post: operations["StoryActionsController_submit"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/stories/{id}/withdraw": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 撤回故事公开授权
-         * @description PENDING/APPROVED 变为 REMOVED，并立即退出公开集合。
-         */
-        post: operations["StoryActionsController_withdraw"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/moderation/queue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 故事审核队列
-         * @description 仅管理员 可访问；只返回 PENDING，按提交时间升序。
-         */
-        get: operations["ModerationController_queue"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/moderation/stories/published": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 已发布故事巡检列表
-         * @description 仅管理员；只返回公开可见故事，按发布时间降序，支持城市与发布时间区间筛选；下架复用既有 REMOVE 决策事务。
-         */
-        get: operations["ModerationController_published"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/moderation/stories/{id}/decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 审核故事
-         * @description 仅管理员；APPROVE/REJECT 只适用于 PENDING，REMOVE 适用于 PENDING/APPROVED；管理员不能审核自己的故事。
-         */
-        post: operations["ModerationController_decide"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/penpals": {
         parameters: {
             query?: never;
@@ -1322,174 +1610,6 @@ export interface paths {
          * @description 目标须为当日推荐卡；复用邀请状态机与限额。
          */
         post: operations["EncounterController_createInvitation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/literature": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 已发布文学作品档案
-         * @description 只返回当前具有有效公开资格的作品；支持文体、心境筛选与稳定游标分页。列表不含正文。
-         */
-        get: operations["LiteraturePublicController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/literature/{workId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 公开文学作品详情
-         * @description 只返回当前有效的公开版本；未发布、撤回、授权失效或不存在统一返回不可访问。
-         */
-        get: operations["LiteraturePublicController_detail"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/literature/issues/current": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 当前 UTC 日期期刊 */
-        get: operations["LiteratureIssueController_current"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/literature/issues/recent": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 最近期刊（含当前日期） */
-        get: operations["LiteratureIssueController_recent"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/literature/issues/calendar": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 指定 UTC 月份的文学日历 */
-        get: operations["LiteratureIssueController_calendar"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/literature/issues/{date}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 指定日期的历史期刊 */
-        get: operations["LiteratureIssueController_byDate"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/literature": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 世界来信作品列表
-         * @description 仅管理员；展示标题、作者、公有领域依据与上线状态，支持状态筛选与标题/作者/workId 检索。
-         */
-        get: operations["LiteratureModerationController_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/literature/{workId}/takedown": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 一键下架
-         * @description 仅管理员；事务内行锁后撤销当前版本公开授权并写入只追加 TAKEDOWN 审计；公开档案与详情即时 404。已下架返回 409。
-         */
-        post: operations["LiteratureModerationController_takedown"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/literature/{workId}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 恢复上线
-         * @description 仅管理员；事务内行锁后恢复当前版本公开授权（并恢复被撤回的审批）并写入只追加 RESTORE 审计。已上线返回 409。
-         */
-        post: operations["LiteratureModerationController_restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2723,6 +2843,720 @@ export interface components {
             /** @description 点缀色板目录 */
             palettes: components["schemas"]["AvatarCatalogPaletteDto"][];
         };
+        AdminAccountAuditItemDto: {
+            /** @description 审计行 ID（UUID） */
+            id: string;
+            /** @description 操作管理员 ID；脚本初始化为 null */
+            actorAdminId?: string | null;
+            /** @description 操作管理员显示名 */
+            actorDisplayName?: string | null;
+            /** @description 目标管理员 ID */
+            targetAdminId: string;
+            /**
+             * @description 变更动作
+             * @enum {string}
+             */
+            action: "CREATE" | "ROLE_CHANGE" | "STATUS_CHANGE";
+            /** @description 变更前角色 */
+            fromRole?: string | null;
+            /** @description 变更后角色 */
+            toRole?: string | null;
+            /** @description 变更前启用状态 */
+            fromActive?: boolean | null;
+            /** @description 变更后启用状态 */
+            toActive?: boolean | null;
+            /**
+             * @description 变更来源
+             * @enum {string}
+             */
+            source: "API" | "SCRIPT";
+            /** @description 记录时间（UTC ISO 8601） */
+            createdAt: string;
+        };
+        AdminAccountAuditListDto: {
+            items: components["schemas"]["AdminAccountAuditItemDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        RestrictionAuditItemDto: {
+            /** @description 限制单 ID（UUID） */
+            id: string;
+            /** @description 目标前台用户 ID */
+            userId: string;
+            /**
+             * @description 限制类型
+             * @enum {string}
+             */
+            type: "POSTING_RESTRICTED" | "INVITE_RESTRICTED" | "LOGIN_SUSPENDED";
+            /** @description 规范原因码 */
+            reasonCode: string;
+            /** @description 生效时间（UTC ISO 8601） */
+            startsAt: string;
+            /** @description 到期时间；null 为长期有效 */
+            expiresAt?: string | null;
+            /** @description 提前解除时间 */
+            liftedAt?: string | null;
+            /** @description 提前解除原因 */
+            liftedReason?: string | null;
+            /** @description 签发管理员 ID */
+            actorAdminId: string;
+            /** @description 签发管理员显示名 */
+            actorDisplayName?: string | null;
+            /** @description 解除管理员 ID */
+            liftedByAdminId?: string | null;
+            /** @description 解除管理员显示名 */
+            liftedByDisplayName?: string | null;
+            /** @description 签发时间（UTC ISO 8601） */
+            createdAt: string;
+        };
+        RestrictionAuditListDto: {
+            items: components["schemas"]["RestrictionAuditItemDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        StoryReviewAuditItemDto: {
+            /** @description 审核留痕 ID（UUID） */
+            id: string;
+            /** @description 目标故事 ID */
+            storyId: string;
+            /** @description 审核管理员 ID */
+            actorAdminId: string;
+            /** @description 审核管理员显示名 */
+            actorDisplayName?: string | null;
+            /**
+             * @description 审核动作
+             * @enum {string}
+             */
+            action: "APPROVE" | "REJECT" | "REMOVE";
+            /** @description 规范原因码 */
+            reasonCode?: string | null;
+            /** @description 记录时间（UTC ISO 8601） */
+            createdAt: string;
+        };
+        StoryReviewAuditListDto: {
+            items: components["schemas"]["StoryReviewAuditItemDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        EvidenceAccessAuditItemDto: {
+            /** @description 留痕 ID（UUID） */
+            id: string;
+            /** @description 脱敏举报案件 ID */
+            reportId: string;
+            /** @description 查阅管理员 ID */
+            actorAdminId: string;
+            /** @description 查阅管理员显示名 */
+            actorDisplayName?: string | null;
+            /**
+             * @description 查阅动作
+             * @enum {string}
+             */
+            action: "VIEW";
+            /** @description 查阅时间（UTC ISO 8601） */
+            createdAt: string;
+        };
+        EvidenceAccessAuditListDto: {
+            items: components["schemas"]["EvidenceAccessAuditItemDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        LiteratureAuditItemDto: {
+            /** @description 审计行 ID（UUID） */
+            id: string;
+            /** @description 目标作品 workId */
+            workId: string;
+            /** @description 作品标题 */
+            workTitle: string;
+            /** @description 操作管理员 ID（历史值可能为非 UUID 字符串） */
+            actorAdminId: string;
+            /** @description 操作管理员显示名 */
+            actorDisplayName?: string | null;
+            /**
+             * @description 上下架动作
+             * @enum {string}
+             */
+            action: "APPROVE" | "WITHDRAW" | "TAKEDOWN" | "RESTORE";
+            /** @description 操作原因 */
+            reason?: string | null;
+            /** @description 记录时间（UTC ISO 8601） */
+            createdAt: string;
+        };
+        LiteratureAuditListDto: {
+            items: components["schemas"]["LiteratureAuditItemDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        TaxonomyAuditListDto: {
+            /** @description P1（ROLES-P1-09）落地前恒为空数组 */
+            items: Record<string, never>[];
+            /** @description P1 落地前恒为 null */
+            nextCursor?: string | null;
+            /** @description 词表审计数据源是否可用；P1 落地前恒为 false */
+            available: boolean;
+        };
+        StoryCityDto: {
+            /** @description 城市 ID */
+            id: string;
+            /**
+             * @description 城市名
+             * @example 里斯本
+             */
+            name: string;
+            /**
+             * @description 国家代码
+             * @example PT
+             */
+            countryCode: string;
+        };
+        OwnStoryDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 正文；只返回给作者本人 */
+            body: string;
+            /** @description 主题标签 */
+            topicTags: string[];
+            /** @description 是否允许读者发出共途邀请 */
+            acceptsPassageInvites: boolean;
+            city: components["schemas"]["StoryCityDto"];
+            /**
+             * @description 审核状态
+             * @enum {string}
+             */
+            reviewStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "REMOVED";
+            /** @description 提交审核时间 */
+            submittedAt?: string | null;
+            /** @description 最近审核时间 */
+            reviewedAt?: string | null;
+            /** @description 公开时间；审核通过即发布，未通过为 null */
+            publishedAt?: string | null;
+            /**
+             * @description 撤回/下架来源；仅作者本人可见
+             * @enum {string|null}
+             */
+            removedBy?: "AUTHOR" | "ADMIN" | null;
+            /**
+             * @description 最近一次驳回（REJECTED）或管理员下架（REMOVED + ADMIN）的规范原因码；仅作者本人可见，其余状态为 null
+             * @enum {string|null}
+             */
+            lastDecisionReason?: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER" | null;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 最后更新时间（UTC ISO 8601） */
+            updatedAt: string;
+        };
+        CreateStoryDto: {
+            /** @description 故事所属城市 ID（静态城市目录） */
+            cityId: string;
+            /**
+             * @description 标题，1–80 个 Unicode 字符
+             * @example 雨夜书店
+             */
+            title: string;
+            /**
+             * @description 正文，20–3000 个 Unicode 字符，不能全是空白
+             * @example 雨落在旧书店的玻璃上，店里的人都没有说话。
+             */
+            body: string;
+            /**
+             * @description 主题标签，最多 3 个，每个 1–24 字符
+             * @example [
+             *       "城市日常",
+             *       "雨天"
+             *     ]
+             */
+            topicTags?: string[];
+            /**
+             * @description 是否允许读者在故事公开后发出共途邀请；默认关闭
+             * @example false
+             */
+            acceptsPassageInvites?: boolean;
+        };
+        UpdateStoryDto: {
+            /** @description 标题，1–80 个 Unicode 字符 */
+            title?: string;
+            /** @description 正文，20–3000 个 Unicode 字符 */
+            body?: string;
+            /** @description 主题标签，最多 3 个，每个 1–24 字符 */
+            topicTags?: string[];
+            /** @description 故事所属城市 ID */
+            cityId?: string;
+            /** @description 是否允许读者在故事公开后发出共途邀请；默认关闭 */
+            acceptsPassageInvites?: boolean;
+        };
+        StoryInviteOptInDto: {
+            /** @description 是否允许读者发出共途邀请 */
+            acceptsPassageInvites: boolean;
+        };
+        StoryInviteOptInResponseDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 是否允许读者发出共途邀请 */
+            acceptsPassageInvites: boolean;
+        };
+        PublicStoryItemDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 正文摘要 */
+            excerpt: string;
+            /** @description 主题标签 */
+            topicTags: string[];
+            /** @description 作者公开昵称；不返回邮箱或用户 ID */
+            authorNickname: string;
+            /** @description 作者有效头像组合（服务端解析，未定制用默认）；不返回用户 ID */
+            authorAvatar: components["schemas"]["AvatarCompositionDto"];
+            city: components["schemas"]["StoryCityDto"];
+            /** @description 公开时间（UTC ISO 8601） */
+            publishedAt: string;
+        };
+        PublicStoryListDto: {
+            items: components["schemas"]["PublicStoryItemDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        PublicStoryDetailDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 正文 */
+            body: string;
+            /** @description 主题标签 */
+            topicTags: string[];
+            /** @description 作者是否允许读者发出共途邀请 */
+            acceptsPassageInvites: boolean;
+            /** @description 作者公开昵称 */
+            authorNickname: string;
+            /** @description 作者有效头像组合（服务端解析） */
+            authorAvatar: components["schemas"]["AvatarCompositionDto"];
+            city: components["schemas"]["StoryCityDto"];
+            /** @description 公开时间（UTC ISO 8601） */
+            publishedAt: string;
+        };
+        ModerationStoryItemDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 正文；仅管理员审核队列可见 */
+            body: string;
+            /** @description 主题标签 */
+            topicTags: string[];
+            /** @description 作者公开昵称；不返回邮箱 */
+            authorNickname: string;
+            city: components["schemas"]["StoryCityDto"];
+            /** @description 提交审核时间（UTC ISO 8601） */
+            submittedAt: string;
+            /** @description 脱敏隐私风险类别标签（只读）；不含任何原文 */
+            privacyFlags: string[];
+        };
+        ModerationQueueDto: {
+            items: components["schemas"]["ModerationStoryItemDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        ModerationPublishedStoryItemDto: {
+            /** @description 故事 ID */
+            id: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 正文；仅管理员巡检可见（内容本身已公开） */
+            body: string;
+            /** @description 主题标签 */
+            topicTags: string[];
+            /** @description 作者公开昵称；不返回邮箱或用户 ID */
+            authorNickname: string;
+            city: components["schemas"]["StoryCityDto"];
+            /** @description 公开时间（UTC ISO 8601） */
+            publishedAt: string;
+            /** @description 脱敏隐私风险类别标签（只读）；不含任何原文 */
+            privacyFlags: string[];
+        };
+        ModerationPublishedListDto: {
+            items: components["schemas"]["ModerationPublishedStoryItemDto"][];
+            /** @description 下一页游标 */
+            nextCursor?: string | null;
+        };
+        StoryDecisionDto: {
+            /**
+             * @description 审核动作；APPROVE/REJECT 只适用于 PENDING，REMOVE 适用于 PENDING/APPROVED
+             * @enum {string}
+             */
+            action: "APPROVE" | "REJECT" | "REMOVE";
+            /**
+             * @description 固定原因码；只写入审计，不返回内部备注
+             * @enum {string}
+             */
+            reasonCode?: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
+        };
+        StoryDecisionResponseDto: {
+            /** @description 故事 ID */
+            id: string;
+            /**
+             * @description 决策后的状态
+             * @enum {string}
+             */
+            reviewStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "REMOVED";
+            /** @description 公开时间；APPROVE 即发布，其余为 null */
+            publishedAt?: string | null;
+        };
+        CreateReportDto: {
+            /**
+             * @description 举报目标类型；STORY 为公开城市故事，POSTCARD 为本人收到的已送达明信片
+             * @enum {string}
+             */
+            targetType: "STORY" | "POSTCARD";
+            /** @description 目标 ID；故事必须当前公开，明信片必须是本人已收到的 */
+            targetId: string;
+            /**
+             * @description 举报原因；只写入内部审核记录
+             * @enum {string}
+             */
+            reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
+            /** @description 补充说明；可省略，提供时 1–500 个 Unicode 字符 */
+            details?: string;
+        };
+        ReportCreatedDto: {
+            /** @description 举报 ID */
+            id: string;
+            /**
+             * @description 新建举报状态
+             * @enum {string}
+             */
+            status: "OPEN";
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+        };
+        MyReportDto: {
+            /** @description 举报 ID */
+            id: string;
+            /**
+             * @description 举报目标类型
+             * @enum {string}
+             */
+            targetType: "STORY" | "POSTCARD";
+            /**
+             * @description 举报原因
+             * @enum {string}
+             */
+            reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
+            /**
+             * @description 举报状态
+             * @enum {string}
+             */
+            status: "OPEN" | "DISMISSED" | "ACTIONED";
+            /**
+             * @description 最终处置动作；未裁决为 null
+             * @enum {string|null}
+             */
+            resolutionAction?: "DISMISS" | "REMOVE_STORY" | "RESTRICT_POSTCARD" | null;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 裁决时间；未裁决为 null */
+            resolvedAt?: string | null;
+        };
+        MyReportListDto: {
+            /** @description 本人提交的举报，按创建时间倒序；不含证据、补充说明或操作管理员 */
+            items: components["schemas"]["MyReportDto"][];
+        };
+        BlockedUserDto: {
+            /** @description 被封锁用户 ID */
+            userId: string;
+            /** @description 被封锁用户公开昵称 */
+            nickname: string;
+            /** @description 封锁时间（UTC ISO 8601） */
+            blockedAt: string;
+        };
+        BlockListDto: {
+            /** @description 本人发起的封锁 */
+            items: components["schemas"]["BlockedUserDto"][];
+        };
+        BlockUserDto: {
+            /**
+             * @description 要封锁的用户 ID；不能是本人
+             * @example 9f1d5f6e-6a1d-4e8f-9f7f-5c9b8a7d6e5f
+             */
+            userId: string;
+        };
+        ReportReporterDto: {
+            /** @description 举报人 ID；仅 ADMIN 可见 */
+            id: string;
+            /** @description 举报人公开昵称；不返回邮箱 */
+            nickname: string;
+        };
+        ReportStoryDto: {
+            /** @description 公开故事 ID */
+            id: string;
+            /** @description 公开故事标题 */
+            title: string;
+            /** @description 公开故事正文；故事下架后不再返回 */
+            body: string;
+            /** @description 公开故事主题标签 */
+            topicTags: string[];
+        };
+        ReportPostcardDto: {
+            /** @description 被举报明信片 ID */
+            id: string;
+            /**
+             * @description 明信片当前状态；RESTRICTED 表示已被安全处置
+             * @enum {string}
+             */
+            status: "IN_TRANSIT" | "DELIVERED" | "RESTRICTED";
+            /** @description 证据是否仍在 30 天保留期内 */
+            evidenceAvailable: boolean;
+            /** @description 证据过期时间；没有证据时为 null */
+            evidenceExpiresAt?: string | null;
+            /** @description 是否已被工作人员查看过证据 */
+            evidenceViewed: boolean;
+        };
+        ReportTargetDto: {
+            /**
+             * @description 目标类型
+             * @enum {string}
+             */
+            type: "STORY" | "POSTCARD";
+            /** @description 当前公开故事；已撤回/下架后为 null */
+            story?: components["schemas"]["ReportStoryDto"] | null;
+            /** @description 被举报明信片的最小摘要；不返回正文、标题、双方身份或城市 */
+            postcard?: components["schemas"]["ReportPostcardDto"] | null;
+        };
+        ReportDto: {
+            /** @description 举报 ID */
+            id: string;
+            /**
+             * @description 举报状态
+             * @enum {string}
+             */
+            status: "OPEN" | "DISMISSED" | "ACTIONED";
+            /**
+             * @description 举报原因
+             * @enum {string}
+             */
+            reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
+            /** @description 举报补充说明；可能为空 */
+            details?: Record<string, never> | null;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            reporter: components["schemas"]["ReportReporterDto"];
+            target: components["schemas"]["ReportTargetDto"];
+        };
+        ReportListDto: {
+            /** @description 按创建时间升序的举报 */
+            items: components["schemas"]["ReportDto"][];
+            /** @description 本次请求的每页数量 */
+            limit: number;
+            /** @description 本次请求的偏移量 */
+            offset: number;
+        };
+        ReportEvidenceMetadataDto: {
+            /** @description 原信发送时间（UTC ISO 8601） */
+            sentAt: string;
+            /** @description 原信送达时间；未送达为 null */
+            deliveredAt?: string | null;
+            /** @description 是否来自共途 */
+            fromPassage: boolean;
+            /** @description 举报人在举报前是否已封锁发件人 */
+            reporterBlockedSender: boolean;
+        };
+        ReportEvidenceDto: {
+            /** @description 举报 ID */
+            reportId: string;
+            /** @description 被举报明信片 ID */
+            targetId: string;
+            /**
+             * @description 明信片当前状态
+             * @enum {string|null}
+             */
+            targetStatus: "IN_TRANSIT" | "DELIVERED" | "RESTRICTED" | null;
+            /** @description 举报时冻结的正文前 300 个字符 */
+            excerpt: string;
+            metadata: components["schemas"]["ReportEvidenceMetadataDto"];
+            /** @description 证据创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 证据过期时间（UTC ISO 8601） */
+            expiresAt: string;
+            /** @description 首次查看时间；从未查看为 null */
+            firstViewedAt?: string | null;
+            /** @description 累计查看次数 */
+            viewCount: number;
+        };
+        ReportDecisionDto: {
+            /**
+             * @description DISMISS 只关闭举报；REMOVE_STORY 下架被举报故事；RESTRICT_POSTCARD 把被举报明信片置为受限
+             * @enum {string}
+             */
+            action: "DISMISS" | "REMOVE_STORY" | "RESTRICT_POSTCARD";
+        };
+        ReportDecisionResponseDto: {
+            /** @description 举报 ID */
+            id: string;
+            /**
+             * @description 处理后的举报状态
+             * @enum {string}
+             */
+            status: "DISMISSED" | "ACTIONED";
+            /**
+             * @description 对应裁决动作
+             * @enum {string}
+             */
+            resolution: "DISMISS" | "REMOVE_STORY" | "RESTRICT_POSTCARD";
+            /** @description 处理时间（UTC ISO 8601） */
+            resolvedAt: string;
+        };
+        LiteratureCardDto: {
+            /** @description 稳定作品 ID */
+            workId: string;
+            /** @description 不可变版本 ID（只用于缓存与审计，不接受作为查询参数） */
+            versionId: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 作者 */
+            authorName: string;
+            /**
+             * @description 文体
+             * @enum {string}
+             */
+            form: "ESSAY" | "POEM" | "LETTER" | "EXCERPT";
+            /**
+             * @description 心境
+             * @enum {string}
+             */
+            mood: "HOMETOWN_AND_RETURN" | "SOLITUDE_AND_ALONENESS" | "PEOPLE_AND_ENCOUNTER" | "CITY_AND_DISTANCE" | "SEASONS_AND_WEATHER" | "TIME_AND_MEMORY" | "ORDINARY_DAYS" | "LOVE_AND_FAREWELL";
+            /** @description 展示语言（BCP-47） */
+            displayLanguage: string;
+            /** @description 来源版本（书目信息） */
+            sourceEdition?: string | null;
+        };
+        LiteratureListDto: {
+            items: components["schemas"]["LiteratureCardDto"][];
+            /** @description 下一页游标；没有更多时为 null */
+            nextCursor?: string | null;
+        };
+        LiteratureDetailDto: {
+            /** @description 稳定作品 ID */
+            workId: string;
+            /** @description 不可变版本 ID（只用于缓存与审计，不接受作为查询参数） */
+            versionId: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 作者 */
+            authorName: string;
+            /**
+             * @description 文体
+             * @enum {string}
+             */
+            form: "ESSAY" | "POEM" | "LETTER" | "EXCERPT";
+            /**
+             * @description 心境
+             * @enum {string}
+             */
+            mood: "HOMETOWN_AND_RETURN" | "SOLITUDE_AND_ALONENESS" | "PEOPLE_AND_ENCOUNTER" | "CITY_AND_DISTANCE" | "SEASONS_AND_WEATHER" | "TIME_AND_MEMORY" | "ORDINARY_DAYS" | "LOVE_AND_FAREWELL";
+            /** @description 展示语言（BCP-47） */
+            displayLanguage: string;
+            /** @description 来源版本（书目信息） */
+            sourceEdition?: string | null;
+            /** @description 原题 */
+            originalTitle?: string | null;
+            /** @description 原文语言（BCP-47） */
+            originalLanguage: string;
+            /** @description Markdown 正文；不含原始 HTML，渲染方必须按纯文本处理 */
+            bodyMarkdown: string;
+            /** @description 公开时间（UTC ISO 8601） */
+            publishedAt: string;
+        };
+        LiteratureIssueDto: {
+            /** @description 真实期刊日期（UTC，YYYY-MM-DD） */
+            issueDate: string;
+            /**
+             * @description 期刊状态
+             * @enum {string}
+             */
+            status: "PUBLISHED" | "UNAVAILABLE" | "EMPTY";
+            version?: components["schemas"]["LiteratureCardDto"] | null;
+            /** @description 不可用原因（不包含正文或内部审批信息） */
+            reason?: string | null;
+        };
+        LiteratureRecentIssuesDto: {
+            items: components["schemas"]["LiteratureIssueDto"][];
+        };
+        LiteratureCalendarDayDto: {
+            /** @description UTC 日期 YYYY-MM-DD */
+            date: string;
+            /** @enum {string} */
+            status: "PUBLISHED" | "UNAVAILABLE" | "EMPTY" | "FUTURE";
+            workId?: string | null;
+            versionId?: string | null;
+        };
+        LiteratureCalendarDto: {
+            /** @description YYYY-MM */
+            month: string;
+            days: components["schemas"]["LiteratureCalendarDayDto"][];
+        };
+        LiteratureModerationItemDto: {
+            /** @description 稳定作品 ID */
+            workId: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 作者 */
+            authorName: string;
+            /**
+             * @description 体裁
+             * @enum {string}
+             */
+            form: "ESSAY" | "POEM" | "LETTER" | "EXCERPT";
+            /**
+             * @description 心境
+             * @enum {string}
+             */
+            mood: "HOMETOWN_AND_RETURN" | "SOLITUDE_AND_ALONENESS" | "PEOPLE_AND_ENCOUNTER" | "CITY_AND_DISTANCE" | "SEASONS_AND_WEATHER" | "TIME_AND_MEMORY" | "ORDINARY_DAYS" | "LOVE_AND_FAREWELL";
+            /** @description 公有领域依据声明 */
+            publicDomainBasis?: string | null;
+            /** @description 许可标识（如 PD-old-100） */
+            licenseRef?: string | null;
+            /** @description 发表年代声明 */
+            publishDate?: string | null;
+            /**
+             * @description 当前上线状态
+             * @enum {string}
+             */
+            status: "ONLINE" | "TAKEN_DOWN";
+            /** @description 是否已下架 */
+            isTakenDown: boolean;
+            /** @description 当前版本是否已写入离线静态向量 */
+            hasStaticEmbedding: boolean;
+            /** @description 当前版本 ID */
+            currentVersionId: string;
+            /** @description 公开授权撤销时间（UTC ISO 8601） */
+            revokedAt?: string | null;
+            /** @description 作品最后更新时间（UTC ISO 8601） */
+            updatedAt: string;
+        };
+        LiteratureModerationListDto: {
+            /** @description 作品列表（按 workId 升序） */
+            items: components["schemas"]["LiteratureModerationItemDto"][];
+        };
+        LiteratureModerationActionDto: {
+            /** @description 处置原因（可选），写入只追加审计；缺省使用固定中文文案 */
+            reason?: string;
+        };
+        LiteratureModerationActionResponseDto: {
+            /** @description 稳定作品 ID */
+            workId: string;
+            /**
+             * @description 处置后的上线状态
+             * @enum {string}
+             */
+            status: "ONLINE" | "TAKEN_DOWN";
+            /** @description 是否已下架 */
+            isTakenDown: boolean;
+            /** @description 公开授权撤销时间（UTC ISO 8601） */
+            revokedAt?: string | null;
+            /** @description 作品最后更新时间（UTC ISO 8601） */
+            updatedAt: string;
+        };
         IncomingSummaryDto: {
             /** @description 明信片 ID */
             id: string;
@@ -3112,418 +3946,6 @@ export interface components {
              */
             state: "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED" | "CANCELLED_BY_RESTRICTION";
         };
-        CreateReportDto: {
-            /**
-             * @description 举报目标类型；STORY 为公开城市故事，POSTCARD 为本人收到的已送达明信片
-             * @enum {string}
-             */
-            targetType: "STORY" | "POSTCARD";
-            /** @description 目标 ID；故事必须当前公开，明信片必须是本人已收到的 */
-            targetId: string;
-            /**
-             * @description 举报原因；只写入内部审核记录
-             * @enum {string}
-             */
-            reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
-            /** @description 补充说明；可省略，提供时 1–500 个 Unicode 字符 */
-            details?: string;
-        };
-        ReportCreatedDto: {
-            /** @description 举报 ID */
-            id: string;
-            /**
-             * @description 新建举报状态
-             * @enum {string}
-             */
-            status: "OPEN";
-            /** @description 创建时间（UTC ISO 8601） */
-            createdAt: string;
-        };
-        MyReportDto: {
-            /** @description 举报 ID */
-            id: string;
-            /**
-             * @description 举报目标类型
-             * @enum {string}
-             */
-            targetType: "STORY" | "POSTCARD";
-            /**
-             * @description 举报原因
-             * @enum {string}
-             */
-            reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
-            /**
-             * @description 举报状态
-             * @enum {string}
-             */
-            status: "OPEN" | "DISMISSED" | "ACTIONED";
-            /**
-             * @description 最终处置动作；未裁决为 null
-             * @enum {string|null}
-             */
-            resolutionAction?: "DISMISS" | "REMOVE_STORY" | "RESTRICT_POSTCARD" | null;
-            /** @description 创建时间（UTC ISO 8601） */
-            createdAt: string;
-            /** @description 裁决时间；未裁决为 null */
-            resolvedAt?: string | null;
-        };
-        MyReportListDto: {
-            /** @description 本人提交的举报，按创建时间倒序；不含证据、补充说明或操作管理员 */
-            items: components["schemas"]["MyReportDto"][];
-        };
-        BlockedUserDto: {
-            /** @description 被封锁用户 ID */
-            userId: string;
-            /** @description 被封锁用户公开昵称 */
-            nickname: string;
-            /** @description 封锁时间（UTC ISO 8601） */
-            blockedAt: string;
-        };
-        BlockListDto: {
-            /** @description 本人发起的封锁 */
-            items: components["schemas"]["BlockedUserDto"][];
-        };
-        BlockUserDto: {
-            /**
-             * @description 要封锁的用户 ID；不能是本人
-             * @example 9f1d5f6e-6a1d-4e8f-9f7f-5c9b8a7d6e5f
-             */
-            userId: string;
-        };
-        ReportReporterDto: {
-            /** @description 举报人 ID；仅 ADMIN 可见 */
-            id: string;
-            /** @description 举报人公开昵称；不返回邮箱 */
-            nickname: string;
-        };
-        ReportStoryDto: {
-            /** @description 公开故事 ID */
-            id: string;
-            /** @description 公开故事标题 */
-            title: string;
-            /** @description 公开故事正文；故事下架后不再返回 */
-            body: string;
-            /** @description 公开故事主题标签 */
-            topicTags: string[];
-        };
-        ReportPostcardDto: {
-            /** @description 被举报明信片 ID */
-            id: string;
-            /**
-             * @description 明信片当前状态；RESTRICTED 表示已被安全处置
-             * @enum {string}
-             */
-            status: "IN_TRANSIT" | "DELIVERED" | "RESTRICTED";
-            /** @description 证据是否仍在 30 天保留期内 */
-            evidenceAvailable: boolean;
-            /** @description 证据过期时间；没有证据时为 null */
-            evidenceExpiresAt?: string | null;
-            /** @description 是否已被工作人员查看过证据 */
-            evidenceViewed: boolean;
-        };
-        ReportTargetDto: {
-            /**
-             * @description 目标类型
-             * @enum {string}
-             */
-            type: "STORY" | "POSTCARD";
-            /** @description 当前公开故事；已撤回/下架后为 null */
-            story?: components["schemas"]["ReportStoryDto"] | null;
-            /** @description 被举报明信片的最小摘要；不返回正文、标题、双方身份或城市 */
-            postcard?: components["schemas"]["ReportPostcardDto"] | null;
-        };
-        ReportDto: {
-            /** @description 举报 ID */
-            id: string;
-            /**
-             * @description 举报状态
-             * @enum {string}
-             */
-            status: "OPEN" | "DISMISSED" | "ACTIONED";
-            /**
-             * @description 举报原因
-             * @enum {string}
-             */
-            reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
-            /** @description 举报补充说明；可能为空 */
-            details?: Record<string, never> | null;
-            /** @description 创建时间（UTC ISO 8601） */
-            createdAt: string;
-            reporter: components["schemas"]["ReportReporterDto"];
-            target: components["schemas"]["ReportTargetDto"];
-        };
-        ReportListDto: {
-            /** @description 按创建时间升序的举报 */
-            items: components["schemas"]["ReportDto"][];
-            /** @description 本次请求的每页数量 */
-            limit: number;
-            /** @description 本次请求的偏移量 */
-            offset: number;
-        };
-        ReportEvidenceMetadataDto: {
-            /** @description 原信发送时间（UTC ISO 8601） */
-            sentAt: string;
-            /** @description 原信送达时间；未送达为 null */
-            deliveredAt?: string | null;
-            /** @description 是否来自共途 */
-            fromPassage: boolean;
-            /** @description 举报人在举报前是否已封锁发件人 */
-            reporterBlockedSender: boolean;
-        };
-        ReportEvidenceDto: {
-            /** @description 举报 ID */
-            reportId: string;
-            /** @description 被举报明信片 ID */
-            targetId: string;
-            /**
-             * @description 明信片当前状态
-             * @enum {string|null}
-             */
-            targetStatus: "IN_TRANSIT" | "DELIVERED" | "RESTRICTED" | null;
-            /** @description 举报时冻结的正文前 300 个字符 */
-            excerpt: string;
-            metadata: components["schemas"]["ReportEvidenceMetadataDto"];
-            /** @description 证据创建时间（UTC ISO 8601） */
-            createdAt: string;
-            /** @description 证据过期时间（UTC ISO 8601） */
-            expiresAt: string;
-            /** @description 首次查看时间；从未查看为 null */
-            firstViewedAt?: string | null;
-            /** @description 累计查看次数 */
-            viewCount: number;
-        };
-        ReportDecisionDto: {
-            /**
-             * @description DISMISS 只关闭举报；REMOVE_STORY 下架被举报故事；RESTRICT_POSTCARD 把被举报明信片置为受限
-             * @enum {string}
-             */
-            action: "DISMISS" | "REMOVE_STORY" | "RESTRICT_POSTCARD";
-        };
-        ReportDecisionResponseDto: {
-            /** @description 举报 ID */
-            id: string;
-            /**
-             * @description 处理后的举报状态
-             * @enum {string}
-             */
-            status: "DISMISSED" | "ACTIONED";
-            /**
-             * @description 对应裁决动作
-             * @enum {string}
-             */
-            resolution: "DISMISS" | "REMOVE_STORY" | "RESTRICT_POSTCARD";
-            /** @description 处理时间（UTC ISO 8601） */
-            resolvedAt: string;
-        };
-        StoryCityDto: {
-            /** @description 城市 ID */
-            id: string;
-            /**
-             * @description 城市名
-             * @example 里斯本
-             */
-            name: string;
-            /**
-             * @description 国家代码
-             * @example PT
-             */
-            countryCode: string;
-        };
-        OwnStoryDto: {
-            /** @description 故事 ID */
-            id: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 正文；只返回给作者本人 */
-            body: string;
-            /** @description 主题标签 */
-            topicTags: string[];
-            /** @description 是否允许读者发出共途邀请 */
-            acceptsPassageInvites: boolean;
-            city: components["schemas"]["StoryCityDto"];
-            /**
-             * @description 审核状态
-             * @enum {string}
-             */
-            reviewStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "REMOVED";
-            /** @description 提交审核时间 */
-            submittedAt?: string | null;
-            /** @description 最近审核时间 */
-            reviewedAt?: string | null;
-            /** @description 公开时间；审核通过即发布，未通过为 null */
-            publishedAt?: string | null;
-            /**
-             * @description 撤回/下架来源；仅作者本人可见
-             * @enum {string|null}
-             */
-            removedBy?: "AUTHOR" | "ADMIN" | null;
-            /**
-             * @description 最近一次驳回（REJECTED）或管理员下架（REMOVED + ADMIN）的规范原因码；仅作者本人可见，其余状态为 null
-             * @enum {string|null}
-             */
-            lastDecisionReason?: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER" | null;
-            /** @description 创建时间（UTC ISO 8601） */
-            createdAt: string;
-            /** @description 最后更新时间（UTC ISO 8601） */
-            updatedAt: string;
-        };
-        CreateStoryDto: {
-            /** @description 故事所属城市 ID（静态城市目录） */
-            cityId: string;
-            /**
-             * @description 标题，1–80 个 Unicode 字符
-             * @example 雨夜书店
-             */
-            title: string;
-            /**
-             * @description 正文，20–3000 个 Unicode 字符，不能全是空白
-             * @example 雨落在旧书店的玻璃上，店里的人都没有说话。
-             */
-            body: string;
-            /**
-             * @description 主题标签，最多 3 个，每个 1–24 字符
-             * @example [
-             *       "城市日常",
-             *       "雨天"
-             *     ]
-             */
-            topicTags?: string[];
-            /**
-             * @description 是否允许读者在故事公开后发出共途邀请；默认关闭
-             * @example false
-             */
-            acceptsPassageInvites?: boolean;
-        };
-        UpdateStoryDto: {
-            /** @description 标题，1–80 个 Unicode 字符 */
-            title?: string;
-            /** @description 正文，20–3000 个 Unicode 字符 */
-            body?: string;
-            /** @description 主题标签，最多 3 个，每个 1–24 字符 */
-            topicTags?: string[];
-            /** @description 故事所属城市 ID */
-            cityId?: string;
-            /** @description 是否允许读者在故事公开后发出共途邀请；默认关闭 */
-            acceptsPassageInvites?: boolean;
-        };
-        StoryInviteOptInDto: {
-            /** @description 是否允许读者发出共途邀请 */
-            acceptsPassageInvites: boolean;
-        };
-        StoryInviteOptInResponseDto: {
-            /** @description 故事 ID */
-            id: string;
-            /** @description 是否允许读者发出共途邀请 */
-            acceptsPassageInvites: boolean;
-        };
-        PublicStoryItemDto: {
-            /** @description 故事 ID */
-            id: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 正文摘要 */
-            excerpt: string;
-            /** @description 主题标签 */
-            topicTags: string[];
-            /** @description 作者公开昵称；不返回邮箱或用户 ID */
-            authorNickname: string;
-            /** @description 作者有效头像组合（服务端解析，未定制用默认）；不返回用户 ID */
-            authorAvatar: components["schemas"]["AvatarCompositionDto"];
-            city: components["schemas"]["StoryCityDto"];
-            /** @description 公开时间（UTC ISO 8601） */
-            publishedAt: string;
-        };
-        PublicStoryListDto: {
-            items: components["schemas"]["PublicStoryItemDto"][];
-            /** @description 下一页游标 */
-            nextCursor?: string | null;
-        };
-        PublicStoryDetailDto: {
-            /** @description 故事 ID */
-            id: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 正文 */
-            body: string;
-            /** @description 主题标签 */
-            topicTags: string[];
-            /** @description 作者是否允许读者发出共途邀请 */
-            acceptsPassageInvites: boolean;
-            /** @description 作者公开昵称 */
-            authorNickname: string;
-            /** @description 作者有效头像组合（服务端解析） */
-            authorAvatar: components["schemas"]["AvatarCompositionDto"];
-            city: components["schemas"]["StoryCityDto"];
-            /** @description 公开时间（UTC ISO 8601） */
-            publishedAt: string;
-        };
-        ModerationStoryItemDto: {
-            /** @description 故事 ID */
-            id: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 正文；仅管理员审核队列可见 */
-            body: string;
-            /** @description 主题标签 */
-            topicTags: string[];
-            /** @description 作者公开昵称；不返回邮箱 */
-            authorNickname: string;
-            city: components["schemas"]["StoryCityDto"];
-            /** @description 提交审核时间（UTC ISO 8601） */
-            submittedAt: string;
-            /** @description 脱敏隐私风险类别标签（只读）；不含任何原文 */
-            privacyFlags: string[];
-        };
-        ModerationQueueDto: {
-            items: components["schemas"]["ModerationStoryItemDto"][];
-            /** @description 下一页游标 */
-            nextCursor?: string | null;
-        };
-        ModerationPublishedStoryItemDto: {
-            /** @description 故事 ID */
-            id: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 正文；仅管理员巡检可见（内容本身已公开） */
-            body: string;
-            /** @description 主题标签 */
-            topicTags: string[];
-            /** @description 作者公开昵称；不返回邮箱或用户 ID */
-            authorNickname: string;
-            city: components["schemas"]["StoryCityDto"];
-            /** @description 公开时间（UTC ISO 8601） */
-            publishedAt: string;
-            /** @description 脱敏隐私风险类别标签（只读）；不含任何原文 */
-            privacyFlags: string[];
-        };
-        ModerationPublishedListDto: {
-            items: components["schemas"]["ModerationPublishedStoryItemDto"][];
-            /** @description 下一页游标 */
-            nextCursor?: string | null;
-        };
-        StoryDecisionDto: {
-            /**
-             * @description 审核动作；APPROVE/REJECT 只适用于 PENDING，REMOVE 适用于 PENDING/APPROVED
-             * @enum {string}
-             */
-            action: "APPROVE" | "REJECT" | "REMOVE";
-            /**
-             * @description 固定原因码；只写入审计，不返回内部备注
-             * @enum {string}
-             */
-            reasonCode?: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
-        };
-        StoryDecisionResponseDto: {
-            /** @description 故事 ID */
-            id: string;
-            /**
-             * @description 决策后的状态
-             * @enum {string}
-             */
-            reviewStatus: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED" | "REMOVED";
-            /** @description 公开时间；APPROVE 即发布，其余为 null */
-            publishedAt?: string | null;
-        };
         PenpalCityDto: {
             /** @description 城市 ID */
             id: string;
@@ -3676,157 +4098,6 @@ export interface components {
             state: string;
             /** @description 过期时间（UTC ISO 8601） */
             expiresAt: string;
-        };
-        LiteratureCardDto: {
-            /** @description 稳定作品 ID */
-            workId: string;
-            /** @description 不可变版本 ID（只用于缓存与审计，不接受作为查询参数） */
-            versionId: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 作者 */
-            authorName: string;
-            /**
-             * @description 文体
-             * @enum {string}
-             */
-            form: "ESSAY" | "POEM" | "LETTER" | "EXCERPT";
-            /**
-             * @description 心境
-             * @enum {string}
-             */
-            mood: "HOMETOWN_AND_RETURN" | "SOLITUDE_AND_ALONENESS" | "PEOPLE_AND_ENCOUNTER" | "CITY_AND_DISTANCE" | "SEASONS_AND_WEATHER" | "TIME_AND_MEMORY" | "ORDINARY_DAYS" | "LOVE_AND_FAREWELL";
-            /** @description 展示语言（BCP-47） */
-            displayLanguage: string;
-            /** @description 来源版本（书目信息） */
-            sourceEdition?: string | null;
-        };
-        LiteratureListDto: {
-            items: components["schemas"]["LiteratureCardDto"][];
-            /** @description 下一页游标；没有更多时为 null */
-            nextCursor?: string | null;
-        };
-        LiteratureDetailDto: {
-            /** @description 稳定作品 ID */
-            workId: string;
-            /** @description 不可变版本 ID（只用于缓存与审计，不接受作为查询参数） */
-            versionId: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 作者 */
-            authorName: string;
-            /**
-             * @description 文体
-             * @enum {string}
-             */
-            form: "ESSAY" | "POEM" | "LETTER" | "EXCERPT";
-            /**
-             * @description 心境
-             * @enum {string}
-             */
-            mood: "HOMETOWN_AND_RETURN" | "SOLITUDE_AND_ALONENESS" | "PEOPLE_AND_ENCOUNTER" | "CITY_AND_DISTANCE" | "SEASONS_AND_WEATHER" | "TIME_AND_MEMORY" | "ORDINARY_DAYS" | "LOVE_AND_FAREWELL";
-            /** @description 展示语言（BCP-47） */
-            displayLanguage: string;
-            /** @description 来源版本（书目信息） */
-            sourceEdition?: string | null;
-            /** @description 原题 */
-            originalTitle?: string | null;
-            /** @description 原文语言（BCP-47） */
-            originalLanguage: string;
-            /** @description Markdown 正文；不含原始 HTML，渲染方必须按纯文本处理 */
-            bodyMarkdown: string;
-            /** @description 公开时间（UTC ISO 8601） */
-            publishedAt: string;
-        };
-        LiteratureIssueDto: {
-            /** @description 真实期刊日期（UTC，YYYY-MM-DD） */
-            issueDate: string;
-            /**
-             * @description 期刊状态
-             * @enum {string}
-             */
-            status: "PUBLISHED" | "UNAVAILABLE" | "EMPTY";
-            version?: components["schemas"]["LiteratureCardDto"] | null;
-            /** @description 不可用原因（不包含正文或内部审批信息） */
-            reason?: string | null;
-        };
-        LiteratureRecentIssuesDto: {
-            items: components["schemas"]["LiteratureIssueDto"][];
-        };
-        LiteratureCalendarDayDto: {
-            /** @description UTC 日期 YYYY-MM-DD */
-            date: string;
-            /** @enum {string} */
-            status: "PUBLISHED" | "UNAVAILABLE" | "EMPTY" | "FUTURE";
-            workId?: string | null;
-            versionId?: string | null;
-        };
-        LiteratureCalendarDto: {
-            /** @description YYYY-MM */
-            month: string;
-            days: components["schemas"]["LiteratureCalendarDayDto"][];
-        };
-        LiteratureModerationItemDto: {
-            /** @description 稳定作品 ID */
-            workId: string;
-            /** @description 标题 */
-            title: string;
-            /** @description 作者 */
-            authorName: string;
-            /**
-             * @description 体裁
-             * @enum {string}
-             */
-            form: "ESSAY" | "POEM" | "LETTER" | "EXCERPT";
-            /**
-             * @description 心境
-             * @enum {string}
-             */
-            mood: "HOMETOWN_AND_RETURN" | "SOLITUDE_AND_ALONENESS" | "PEOPLE_AND_ENCOUNTER" | "CITY_AND_DISTANCE" | "SEASONS_AND_WEATHER" | "TIME_AND_MEMORY" | "ORDINARY_DAYS" | "LOVE_AND_FAREWELL";
-            /** @description 公有领域依据声明 */
-            publicDomainBasis?: string | null;
-            /** @description 许可标识（如 PD-old-100） */
-            licenseRef?: string | null;
-            /** @description 发表年代声明 */
-            publishDate?: string | null;
-            /**
-             * @description 当前上线状态
-             * @enum {string}
-             */
-            status: "ONLINE" | "TAKEN_DOWN";
-            /** @description 是否已下架 */
-            isTakenDown: boolean;
-            /** @description 当前版本是否已写入离线静态向量 */
-            hasStaticEmbedding: boolean;
-            /** @description 当前版本 ID */
-            currentVersionId: string;
-            /** @description 公开授权撤销时间（UTC ISO 8601） */
-            revokedAt?: string | null;
-            /** @description 作品最后更新时间（UTC ISO 8601） */
-            updatedAt: string;
-        };
-        LiteratureModerationListDto: {
-            /** @description 作品列表（按 workId 升序） */
-            items: components["schemas"]["LiteratureModerationItemDto"][];
-        };
-        LiteratureModerationActionDto: {
-            /** @description 处置原因（可选），写入只追加审计；缺省使用固定中文文案 */
-            reason?: string;
-        };
-        LiteratureModerationActionResponseDto: {
-            /** @description 稳定作品 ID */
-            workId: string;
-            /**
-             * @description 处置后的上线状态
-             * @enum {string}
-             */
-            status: "ONLINE" | "TAKEN_DOWN";
-            /** @description 是否已下架 */
-            isTakenDown: boolean;
-            /** @description 公开授权撤销时间（UTC ISO 8601） */
-            revokedAt?: string | null;
-            /** @description 作品最后更新时间（UTC ISO 8601） */
-            updatedAt: string;
         };
         DeliveryProgressDto: {
             /**
@@ -5656,6 +5927,1482 @@ export interface operations {
             };
         };
     };
+    AdminAuditController_listAdminAccounts: {
+        parameters: {
+            query?: {
+                /** @description 时间下界（含），ISO 8601 */
+                from?: string;
+                /** @description 时间上界（含），ISO 8601；不得早于 from */
+                to?: string;
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+                /** @description 操作管理员 ID（UUID） */
+                actorAdminId?: string;
+                /** @description 账号变更动作 */
+                action?: "CREATE" | "ROLE_CHANGE" | "STATUS_CHANGE";
+                /** @description 目标管理员 ID（UUID） */
+                targetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccountAuditListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAuditController_listRestrictions: {
+        parameters: {
+            query?: {
+                /** @description 时间下界（含），ISO 8601 */
+                from?: string;
+                /** @description 时间上界（含），ISO 8601；不得早于 from */
+                to?: string;
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+                /** @description 操作管理员 ID（UUID） */
+                actorAdminId?: string;
+                /** @description 限制类型 */
+                action?: "POSTING_RESTRICTED" | "INVITE_RESTRICTED" | "LOGIN_SUSPENDED";
+                /** @description 目标前台用户 ID（UUID） */
+                targetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestrictionAuditListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAuditController_listStoryReviews: {
+        parameters: {
+            query?: {
+                /** @description 时间下界（含），ISO 8601 */
+                from?: string;
+                /** @description 时间上界（含），ISO 8601；不得早于 from */
+                to?: string;
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+                /** @description 操作管理员 ID（UUID） */
+                actorAdminId?: string;
+                /** @description 审核动作 */
+                action?: "APPROVE" | "REJECT" | "REMOVE";
+                /** @description 目标故事 ID（UUID） */
+                targetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryReviewAuditListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAuditController_listEvidenceAccess: {
+        parameters: {
+            query?: {
+                /** @description 时间下界（含），ISO 8601 */
+                from?: string;
+                /** @description 时间上界（含），ISO 8601；不得早于 from */
+                to?: string;
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+                /** @description 操作管理员 ID（UUID） */
+                actorAdminId?: string;
+                /** @description 查阅动作 */
+                action?: "VIEW";
+                /** @description 目标举报案件 ID（UUID） */
+                targetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceAccessAuditListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAuditController_listLiterature: {
+        parameters: {
+            query?: {
+                /** @description 时间下界（含），ISO 8601 */
+                from?: string;
+                /** @description 时间上界（含），ISO 8601；不得早于 from */
+                to?: string;
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+                /** @description 操作人 ID；历史审计值可能为非 UUID 字符串 */
+                actorAdminId?: string;
+                /** @description 上下架动作 */
+                action?: "APPROVE" | "WITHDRAW" | "TAKEDOWN" | "RESTORE";
+                /** @description 目标作品 workId（字符串，非 UUID） */
+                targetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureAuditListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminAuditController_listTaxonomy: {
+        parameters: {
+            query?: {
+                /** @description 时间下界（含），ISO 8601 */
+                from?: string;
+                /** @description 时间上界（含），ISO 8601；不得早于 from */
+                to?: string;
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+                /** @description 操作管理员 ID（UUID） */
+                actorAdminId?: string;
+                /** @description 词表变更动作（P1 预留） */
+                action?: "CREATE" | "UPDATE" | "DELETE" | "DISABLE";
+                /** @description 目标词条 ID（UUID，P1 预留） */
+                targetId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxonomyAuditListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    MyStoriesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnStoryDto"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    MyStoriesController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnStoryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    StoriesController_list: {
+        parameters: {
+            query?: {
+                /** @description 按城市筛选 */
+                cityId?: string;
+                /** @description 按主题标签精确筛选，最多 24 字符 */
+                topic?: string;
+                /** @description 自然语言语义搜索；向量化后按余弦距离排序，向量引擎不可用时降级关键词检索 */
+                q?: string;
+                /** @description 相似故事推荐：以该公开故事为参照排序（不含参照本身） */
+                similarTo?: string;
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–24，默认 12 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicStoryListDto"];
+                };
+            };
+        };
+    };
+    StoryActionsController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateStoryDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnStoryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    StoriesController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicStoryDetailDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    StoryActionsController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 草稿已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    StoryActionsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateStoryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnStoryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    StoryActionsController_invokeOptIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoryInviteOptInDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryInviteOptInResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    StoryActionsController_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnStoryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    StoryActionsController_withdraw: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnStoryDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    ModerationController_queue: {
+        parameters: {
+            query?: {
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationQueueDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    ModerationController_published: {
+        parameters: {
+            query?: {
+                /** @description 按城市筛选 */
+                cityId?: string;
+                /** @description 发布时间下界（含），ISO 8601 */
+                publishedFrom?: string;
+                /** @description 发布时间上界（含），ISO 8601；不得早于 publishedFrom */
+                publishedTo?: string;
+                /** @description 上一页返回的游标 */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationPublishedListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    ModerationController_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoryDecisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryDecisionResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    SafetyController_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReportDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportCreatedDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    SafetyController_listMine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyReportListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    SafetyController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    SafetyController_block: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockUserDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockedUserDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    SafetyController_unblock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已解除或本来不存在 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    ReportsModerationController_list: {
+        parameters: {
+            query?: {
+                /** @description 筛选状态；默认只看待处理，ALL 包含已处理 */
+                status?: "OPEN" | "ALL";
+                /** @description 每页数量，1–50，默认 20 */
+                limit?: number;
+                /** @description 偏移量，默认 0 */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    ReportsModerationController_evidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportEvidenceDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 证据已超过 30 天保留期 */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    ReportsModerationController_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportDecisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportDecisionResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    LiteraturePublicController_list: {
+        parameters: {
+            query?: {
+                /** @description 文体：essay / poem / letter / excerpt（也接受大写机器值） */
+                form?: string;
+                /** @description 心境：kebab-case，例如 ordinary-days；也接受大写机器值 */
+                mood?: string;
+                /** @description 上一页返回的 nextCursor */
+                cursor?: string;
+                /** @description 每页数量，1–50，默认 12 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureListDto"];
+                };
+            };
+        };
+    };
+    LiteraturePublicController_detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureDetailDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    LiteratureIssueController_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureIssueDto"];
+                };
+            };
+        };
+    };
+    LiteratureIssueController_recent: {
+        parameters: {
+            query?: {
+                /** @description 返回最近几期，1–30，默认 7 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureRecentIssuesDto"];
+                };
+            };
+        };
+    };
+    LiteratureIssueController_calendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureCalendarDto"];
+                };
+            };
+        };
+    };
+    LiteratureIssueController_byDate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                date: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureIssueDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    LiteratureModerationController_list: {
+        parameters: {
+            query?: {
+                /** @description 按上线状态筛选；缺省返回全部 */
+                status?: "ONLINE" | "TAKEN_DOWN";
+                /** @description 按标题 / 作者 / workId 模糊检索 */
+                query?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureModerationListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    LiteratureModerationController_takedown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiteratureModerationActionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureModerationActionResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    LiteratureModerationController_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiteratureModerationActionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureModerationActionResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     PostOfficeController_summary: {
         parameters: {
             query?: never;
@@ -6786,882 +8533,6 @@ export interface operations {
             };
         };
     };
-    SafetyController_report: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateReportDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReportCreatedDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    SafetyController_listMine: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MyReportListDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    SafetyController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BlockListDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    SafetyController_block: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BlockUserDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BlockedUserDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    SafetyController_unblock: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                userId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 已解除或本来不存在 */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    ReportsModerationController_list: {
-        parameters: {
-            query?: {
-                /** @description 筛选状态；默认只看待处理，ALL 包含已处理 */
-                status?: "OPEN" | "ALL";
-                /** @description 每页数量，1–50，默认 20 */
-                limit?: number;
-                /** @description 偏移量，默认 0 */
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReportListDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    ReportsModerationController_evidence: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReportEvidenceDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            /** @description 证据已超过 30 天保留期 */
-            410: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    ReportsModerationController_decide: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReportDecisionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReportDecisionResponseDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    MyStoriesController_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnStoryDto"][];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    MyStoriesController_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnStoryDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    StoriesController_list: {
-        parameters: {
-            query?: {
-                /** @description 按城市筛选 */
-                cityId?: string;
-                /** @description 按主题标签精确筛选，最多 24 字符 */
-                topic?: string;
-                /** @description 自然语言语义搜索；向量化后按余弦距离排序，向量引擎不可用时降级关键词检索 */
-                q?: string;
-                /** @description 相似故事推荐：以该公开故事为参照排序（不含参照本身） */
-                similarTo?: string;
-                /** @description 上一页返回的游标 */
-                cursor?: string;
-                /** @description 每页数量，1–24，默认 12 */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicStoryListDto"];
-                };
-            };
-        };
-    };
-    StoryActionsController_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateStoryDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnStoryDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    StoriesController_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicStoryDetailDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    StoryActionsController_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description 草稿已删除 */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    StoryActionsController_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateStoryDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnStoryDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    StoryActionsController_invokeOptIn: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StoryInviteOptInDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoryInviteOptInResponseDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    StoryActionsController_submit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnStoryDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    StoryActionsController_withdraw: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OwnStoryDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    ModerationController_queue: {
-        parameters: {
-            query?: {
-                /** @description 上一页返回的游标 */
-                cursor?: string;
-                /** @description 每页数量，1–50，默认 20 */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModerationQueueDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    ModerationController_published: {
-        parameters: {
-            query?: {
-                /** @description 按城市筛选 */
-                cityId?: string;
-                /** @description 发布时间下界（含），ISO 8601 */
-                publishedFrom?: string;
-                /** @description 发布时间上界（含），ISO 8601；不得早于 publishedFrom */
-                publishedTo?: string;
-                /** @description 上一页返回的游标 */
-                cursor?: string;
-                /** @description 每页数量，1–50，默认 20 */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModerationPublishedListDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    ModerationController_decide: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StoryDecisionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StoryDecisionResponseDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
     PenpalsController_list: {
         parameters: {
             query?: never;
@@ -7944,306 +8815,6 @@ export interface operations {
             };
             /** @description 未登录 */
             401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    LiteraturePublicController_list: {
-        parameters: {
-            query?: {
-                /** @description 文体：essay / poem / letter / excerpt（也接受大写机器值） */
-                form?: string;
-                /** @description 心境：kebab-case，例如 ordinary-days；也接受大写机器值 */
-                mood?: string;
-                /** @description 上一页返回的 nextCursor */
-                cursor?: string;
-                /** @description 每页数量，1–50，默认 12 */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiteratureListDto"];
-                };
-            };
-        };
-    };
-    LiteraturePublicController_detail: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiteratureDetailDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    LiteratureIssueController_current: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiteratureIssueDto"];
-                };
-            };
-        };
-    };
-    LiteratureIssueController_recent: {
-        parameters: {
-            query?: {
-                /** @description 返回最近几期，1–30，默认 7 */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiteratureRecentIssuesDto"];
-                };
-            };
-        };
-    };
-    LiteratureIssueController_calendar: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiteratureCalendarDto"];
-                };
-            };
-        };
-    };
-    LiteratureIssueController_byDate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                date: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiteratureIssueDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    LiteratureModerationController_list: {
-        parameters: {
-            query?: {
-                /** @description 按上线状态筛选；缺省返回全部 */
-                status?: "ONLINE" | "TAKEN_DOWN";
-                /** @description 按标题 / 作者 / workId 模糊检索 */
-                query?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiteratureModerationListDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    LiteratureModerationController_takedown: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LiteratureModerationActionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiteratureModerationActionResponseDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-        };
-    };
-    LiteratureModerationController_restore: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LiteratureModerationActionDto"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LiteratureModerationActionResponseDto"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponseDto"];
-                };
-            };
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type LiteratureAuditAction } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { isGrantActive } from '../domain/literature-visibility';
 
@@ -39,6 +39,17 @@ export type LiteratureModerationOutcome =
       updatedAt: Date;
     };
 
+/** 世界来信上下架审计只读行：附作品标题，不含正文。 */
+export interface LiteratureAuditRow {
+  id: string;
+  workId: string;
+  workTitle: string;
+  actor: string;
+  action: LiteratureAuditAction;
+  reason: string | null;
+  createdAt: Date;
+}
+
 /**
  * A-04 后台上下架的唯一数据访问点。
  * 状态切换在事务内先对 literary_works 行加锁，再改公开授权并追加审计；
@@ -66,6 +77,61 @@ export class LiteratureModerationRepository {
       orderBy: { workId: 'asc' },
       select: WORK_SELECT,
     });
+  }
+
+  /** A-05 审计检索：只读分页；操作人匹配 actor（admins 池 ID 字符串），目标匹配 workId。 */
+  async listAuditRecords(query: {
+    from?: Date | null;
+    to?: Date | null;
+    actorAdminId?: string;
+    action?: LiteratureAuditAction;
+    targetId?: string;
+    cursor?: { at: Date; id: string } | null;
+    take: number;
+  }): Promise<LiteratureAuditRow[]> {
+    const rows = await this.prisma.literatureAuditRecord.findMany({
+      where: {
+        ...(query.actorAdminId ? { actor: query.actorAdminId } : {}),
+        ...(query.action ? { action: query.action } : {}),
+        ...(query.targetId ? { workId: query.targetId } : {}),
+        ...(query.from || query.to
+          ? {
+              createdAt: {
+                ...(query.from ? { gte: query.from } : {}),
+                ...(query.to ? { lte: query.to } : {}),
+              },
+            }
+          : {}),
+        ...(query.cursor
+          ? {
+              OR: [
+                { createdAt: { lt: query.cursor.at } },
+                { createdAt: query.cursor.at, id: { lt: query.cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.take,
+      select: {
+        id: true,
+        workId: true,
+        actor: true,
+        action: true,
+        reason: true,
+        createdAt: true,
+        work: { select: { title: true } },
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      workId: row.workId,
+      workTitle: row.work.title,
+      actor: row.actor,
+      action: row.action,
+      reason: row.reason,
+      createdAt: row.createdAt,
+    }));
   }
 
   /** Unsupported 向量列不能经 Prisma select 读取；用参数化 SQL 只取存在性。 */

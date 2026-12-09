@@ -28,6 +28,7 @@ async function handleLogout(): Promise<void> {
         <RouterLink :to="{ name: 'moderation-reports' }">举报处理</RouterLink>
         <RouterLink :to="{ name: 'moderation-literature' }">世界来信</RouterLink>
         <RouterLink :to="{ name: 'admin-users' }">用户检索</RouterLink>
+        <RouterLink :to="{ name: 'admin-audit' }">审计中心</RouterLink>
         <RouterLink v-if="adminAuth.isSuperAdmin" :to="{ name: 'admin-accounts' }">
           管理员账号
         </RouterLink>

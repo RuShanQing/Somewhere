@@ -194,6 +194,31 @@ export type UserRestrictions = components['schemas']['UserRestrictionsDto'];
 export type IssueRestrictionInput = components['schemas']['IssueRestrictionDto'];
 export type LiftRestrictionInput = components['schemas']['LiftRestrictionDto'];
 
+/** A-05 六类只读审计检索：统一时间窗 / 操作人 / 动作 / 目标 / keyset 游标参数。 */
+export interface AdminAuditParams {
+  /** 时间下界（含），ISO 8601 */
+  from?: string;
+  /** 时间上界（含），ISO 8601；不得早于 from */
+  to?: string;
+  actorAdminId?: string;
+  action?: string;
+  targetId?: string;
+  cursor?: string;
+  limit?: number;
+}
+export type AdminAuditAccountItem = components['schemas']['AdminAccountAuditItemDto'];
+export type AdminAuditAccountList = components['schemas']['AdminAccountAuditListDto'];
+export type AdminAuditRestrictionItem = components['schemas']['RestrictionAuditItemDto'];
+export type AdminAuditRestrictionList = components['schemas']['RestrictionAuditListDto'];
+export type AdminAuditStoryReviewItem = components['schemas']['StoryReviewAuditItemDto'];
+export type AdminAuditStoryReviewList = components['schemas']['StoryReviewAuditListDto'];
+/** 隐私反推红线：仅脱敏举报编号、查阅管理员与时间。 */
+export type AdminAuditEvidenceAccessItem = components['schemas']['EvidenceAccessAuditItemDto'];
+export type AdminAuditEvidenceAccessList = components['schemas']['EvidenceAccessAuditListDto'];
+export type AdminAuditLiteratureItem = components['schemas']['LiteratureAuditItemDto'];
+export type AdminAuditLiteratureList = components['schemas']['LiteratureAuditListDto'];
+export type AdminAuditTaxonomyList = components['schemas']['TaxonomyAuditListDto'];
+
 export interface PostcardListParams {
   limit?: number;
   offset?: number;
@@ -515,6 +540,18 @@ export interface ApiClient {
   takedownLiterature(workId: string, input?: AdminLiteratureActionInput): Promise<AdminLiteratureActionResult>;
   /** A-04：恢复上线；重新授予公开授权并写入只追加审计，重复恢复 409。 */
   restoreLiterature(workId: string, input?: AdminLiteratureActionInput): Promise<AdminLiteratureActionResult>;
+  /** A-05：后台账号运维审计（只读）。 */
+  adminAuditAccounts(params?: AdminAuditParams): Promise<AdminAuditAccountList>;
+  /** A-05：用户能力限制单审计（只读，不含邮箱）。 */
+  adminAuditRestrictions(params?: AdminAuditParams): Promise<AdminAuditRestrictionList>;
+  /** A-05：城市故事审核 / 巡检审计（只读）。 */
+  adminAuditStoryReviews(params?: AdminAuditParams): Promise<AdminAuditStoryReviewList>;
+  /** A-05：私人取证查阅留痕（只读脱敏，绝不含 postcardId / reporterId / 摘要 / 邮箱）。 */
+  adminAuditEvidenceAccess(params?: AdminAuditParams): Promise<AdminAuditEvidenceAccessList>;
+  /** A-05：世界来信上下架审计（只读）。 */
+  adminAuditLiterature(params?: AdminAuditParams): Promise<AdminAuditLiteratureList>;
+  /** A-05：词表变更审计（P1 预留只读空降级）。 */
+  adminAuditTaxonomy(params?: AdminAuditParams): Promise<AdminAuditTaxonomyList>;
 }
 
 interface RequestOptions {
@@ -987,6 +1024,18 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         `/api/v1/admin/literature/${encodeURIComponent(workId)}/restore`,
         { method: 'POST', body: input ?? {} },
       ),
+    adminAuditAccounts: (params) =>
+      request<AdminAuditAccountList>(withQuery('/api/v1/admin/audit/admin-accounts', params)),
+    adminAuditRestrictions: (params) =>
+      request<AdminAuditRestrictionList>(withQuery('/api/v1/admin/audit/restrictions', params)),
+    adminAuditStoryReviews: (params) =>
+      request<AdminAuditStoryReviewList>(withQuery('/api/v1/admin/audit/story-reviews', params)),
+    adminAuditEvidenceAccess: (params) =>
+      request<AdminAuditEvidenceAccessList>(withQuery('/api/v1/admin/audit/evidence-access', params)),
+    adminAuditLiterature: (params) =>
+      request<AdminAuditLiteratureList>(withQuery('/api/v1/admin/audit/literature', params)),
+    adminAuditTaxonomy: (params) =>
+      request<AdminAuditTaxonomyList>(withQuery('/api/v1/admin/audit/taxonomy', params)),
   };
 }
 

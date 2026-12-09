@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { ReportEvidence } from '@prisma/client';
+import type { EvidenceAccessAction, ReportEvidence } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /**
@@ -9,6 +9,68 @@ import { PrismaService } from '../../../prisma/prisma.service';
 @Injectable()
 export class ReportEvidenceRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * A-05 审计检索的隐私反推红线：select 白名单只取留痕行本身与脱敏举报编号，
+   * 绝不从数据库读取 postcardId / reporterId / excerpt / metadata / email / evidenceId。
+   */
+  async listAccessForAudit(query: {
+    from?: Date | null;
+    to?: Date | null;
+    actorAdminId?: string;
+    action?: EvidenceAccessAction;
+    targetId?: string;
+    cursor?: { at: Date; id: string } | null;
+    take: number;
+  }): Promise<
+    Array<{
+      id: string;
+      reportId: string;
+      actorId: string;
+      action: EvidenceAccessAction;
+      createdAt: Date;
+    }>
+  > {
+    const rows = await this.prisma.reportEvidenceAccess.findMany({
+      where: {
+        ...(query.actorAdminId ? { actorId: query.actorAdminId } : {}),
+        ...(query.action ? { action: query.action } : {}),
+        ...(query.targetId ? { evidence: { reportId: query.targetId } } : {}),
+        ...(query.from || query.to
+          ? {
+              createdAt: {
+                ...(query.from ? { gte: query.from } : {}),
+                ...(query.to ? { lte: query.to } : {}),
+              },
+            }
+          : {}),
+        ...(query.cursor
+          ? {
+              OR: [
+                { createdAt: { lt: query.cursor.at } },
+                { createdAt: query.cursor.at, id: { lt: query.cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.take,
+      select: {
+        id: true,
+        actorId: true,
+        action: true,
+        createdAt: true,
+        evidence: { select: { reportId: true } },
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      reportId: row.evidence.reportId,
+      actorId: row.actorId,
+      action: row.action,
+      createdAt: row.createdAt,
+    }));
+  }
 
   async findByReportId(reportId: string): Promise<ReportEvidence | null> {
     return this.prisma.reportEvidence.findUnique({ where: { reportId } });

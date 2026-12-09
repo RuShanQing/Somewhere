@@ -4,6 +4,7 @@ import { OriginGuard } from './common/http/origin.guard';
 import { JsonLogger } from './common/logging/json-logger';
 import { ConfigModule } from './config/config.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { AdminAuditModule } from './modules/admin-audit/admin-audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { DiscoveryModule } from './modules/discovery/discovery.module';
 import { EncounterModule } from './modules/encounter/encounter.module';
@@ -28,6 +29,7 @@ import { PrismaModule } from './prisma/prisma.module';
     PrismaModule,
     AuthModule,
     AdminModule,
+    AdminAuditModule,
     ProfileModule,
     PostcardModule,
     StoryModule,

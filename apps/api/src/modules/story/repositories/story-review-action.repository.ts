@@ -7,6 +7,60 @@ import { PrismaService } from '../../../prisma/prisma.service';
 export class StoryReviewActionRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** A-05 审计检索：只读分页；不返回故事正文、标题或作者邮箱。 */
+  async listForAudit(query: {
+    from?: Date | null;
+    to?: Date | null;
+    actorAdminId?: string;
+    action?: StoryReviewDecision;
+    targetId?: string;
+    cursor?: { at: Date; id: string } | null;
+    take: number;
+  }): Promise<
+    Array<{
+      id: string;
+      storyId: string;
+      moderatorId: string;
+      action: StoryReviewDecision;
+      reasonCode: StoryReviewReason | null;
+      createdAt: Date;
+    }>
+  > {
+    return this.prisma.storyReviewAction.findMany({
+      where: {
+        ...(query.actorAdminId ? { moderatorId: query.actorAdminId } : {}),
+        ...(query.action ? { action: query.action } : {}),
+        ...(query.targetId ? { storyId: query.targetId } : {}),
+        ...(query.from || query.to
+          ? {
+              createdAt: {
+                ...(query.from ? { gte: query.from } : {}),
+                ...(query.to ? { lte: query.to } : {}),
+              },
+            }
+          : {}),
+        ...(query.cursor
+          ? {
+              OR: [
+                { createdAt: { lt: query.cursor.at } },
+                { createdAt: query.cursor.at, id: { lt: query.cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.take,
+      select: {
+        id: true,
+        storyId: true,
+        moderatorId: true,
+        action: true,
+        reasonCode: true,
+        createdAt: true,
+      },
+    });
+  }
+
   /**
    * 作者本人可见的最近一次 REJECT/REMOVE 原因码（DISTINCT ON 单查询，无 N+1）。
    * 只返回原因码枚举，不返回审核员或内部备注。

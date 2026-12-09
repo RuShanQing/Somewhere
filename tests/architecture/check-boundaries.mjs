@@ -46,6 +46,10 @@ const PUBLIC_MODULE_API = [
   /\/notification-writer\.service$/,
   /\/story-review-reader\.service$/,
   /\/account-restriction-reader\.service$/,
+  /\/admin-audit-reader\.service$/,
+  /\/story-audit-reader\.service$/,
+  /\/report-evidence-audit-reader\.service$/,
+  /\/literature-audit-reader\.service$/,
   /\/embedding\.service$/,
 ];
 

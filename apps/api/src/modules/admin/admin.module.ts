@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module';
 import { PassageInvitationInvalidatorModule } from '../passage/invalidation/passage-invitation-invalidator.module';
 import { AdminAccountsController } from './admin-accounts.controller';
 import { AdminAccountsService } from './admin-accounts.service';
+import { AdminAuditReader } from './admin-audit-reader.service';
 import { AdminAuthController } from './admin-auth.controller';
 import { AdminAuthService } from './admin-auth.service';
 import { AdminUsersController } from './admin-users.controller';
@@ -24,11 +25,12 @@ import { AdminRepository } from './repositories/admin.repository';
     AdminAuthService,
     AdminAccountsService,
     AdminUsersService,
+    AdminAuditReader,
     AdminRepository,
     AccountRestrictionRepository,
     AdminAuthGuard,
     AdminRolesGuard,
   ],
-  exports: [AdminAuthGuard, AdminRolesGuard, AdminAuthService],
+  exports: [AdminAuthGuard, AdminRolesGuard, AdminAuthService, AdminAuditReader],
 })
 export class AdminModule {}

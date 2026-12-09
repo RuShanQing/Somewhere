@@ -33,6 +33,17 @@ export type LiftRestrictionResult =
   | { status: 'LIFTED'; order: RestrictionOrderRow }
   | { status: 'BLOCKED'; reason: LiftBlockReason };
 
+export interface RestrictionAuditQuery {
+  from?: Date | null;
+  to?: Date | null;
+  /** 匹配签发人或提前解除人。 */
+  actorAdminId?: string;
+  action?: AccountRestrictionType;
+  targetId?: string;
+  cursor?: { at: Date; id: string } | null;
+  take: number;
+}
+
 const ORDER_SELECT = {
   id: true,
   userId: true,
@@ -81,6 +92,50 @@ export class AccountRestrictionRepository {
     const rows = await this.prisma.accountRestrictionOrder.findMany({
       where: { userId },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: ORDER_SELECT,
+    });
+    return rows.map(toRow);
+  }
+
+  /** A-05 审计检索：只读分页；操作人匹配签发人或解除人，绝不返回邮箱。 */
+  async listForAudit(query: RestrictionAuditQuery): Promise<RestrictionOrderRow[]> {
+    const rows = await this.prisma.accountRestrictionOrder.findMany({
+      where: {
+        ...(query.action ? { type: query.action } : {}),
+        ...(query.targetId ? { userId: query.targetId } : {}),
+        ...(query.from || query.to
+          ? {
+              createdAt: {
+                ...(query.from ? { gte: query.from } : {}),
+                ...(query.to ? { lte: query.to } : {}),
+              },
+            }
+          : {}),
+        AND: [
+          ...(query.actorAdminId
+            ? [
+                {
+                  OR: [
+                    { actorAdminId: query.actorAdminId },
+                    { liftedByAdminId: query.actorAdminId },
+                  ],
+                },
+              ]
+            : []),
+          ...(query.cursor
+            ? [
+                {
+                  OR: [
+                    { createdAt: { lt: query.cursor.at } },
+                    { createdAt: query.cursor.at, id: { lt: query.cursor.id } },
+                  ],
+                },
+              ]
+            : []),
+        ],
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.take,
       select: ORDER_SELECT,
     });
     return rows.map(toRow);

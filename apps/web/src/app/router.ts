@@ -128,6 +128,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '用户检索', requiresAdmin: true },
       },
       {
+        path: 'audit',
+        name: 'admin-audit',
+        component: () => import('../features/admin/views/AdminAuditView.vue'),
+        meta: { title: '审计中心', requiresAdmin: true },
+      },
+      {
         path: 'moderation/reports',
         name: 'moderation-reports',
         component: () => import('../features/moderation/views/ReportsView.vue'),

@@ -172,6 +172,12 @@ try {
     '/api/v1/admin/literature',
     '/api/v1/admin/literature/{workId}/takedown',
     '/api/v1/admin/literature/{workId}/restore',
+    '/api/v1/admin/audit/admin-accounts',
+    '/api/v1/admin/audit/restrictions',
+    '/api/v1/admin/audit/story-reviews',
+    '/api/v1/admin/audit/evidence-access',
+    '/api/v1/admin/audit/literature',
+    '/api/v1/admin/audit/taxonomy',
     '/api/v1/media/uploads/stream',
     '/api/v1/media/quota',
     '/api/v1/media/assets/{id}/bytes',
@@ -275,6 +281,59 @@ try {
     }
     if (operations.includes('user_token')) {
       fail(`${path} 不得接受 C 端 user_token`);
+    }
+  }
+
+  // A-05 六类只读审计检索：只认 admin_token；只有 GET，严禁任何写方法。
+  for (const path of [
+    '/api/v1/admin/audit/admin-accounts',
+    '/api/v1/admin/audit/restrictions',
+    '/api/v1/admin/audit/story-reviews',
+    '/api/v1/admin/audit/evidence-access',
+    '/api/v1/admin/audit/literature',
+    '/api/v1/admin/audit/taxonomy',
+  ]) {
+    const pathItem = document.paths[path] ?? {};
+    const operations = JSON.stringify(pathItem);
+    if (!operations.includes('admin_token')) {
+      fail(`${path} 必须声明 admin_token Cookie 安全方案`);
+    }
+    if (operations.includes('user_token')) {
+      fail(`${path} 不得接受 C 端 user_token`);
+    }
+    for (const method of ['post', 'put', 'patch', 'delete']) {
+      if ((pathItem as Record<string, unknown>)[method]) {
+        fail(`${path} 严禁提供 ${method.toUpperCase()} 写接口`);
+      }
+    }
+  }
+
+  // A-05 隐私反推红线：取证查阅审计契约只允许脱敏字段。
+  const evidenceAuditSchema = JSON.stringify(
+    document.components?.schemas?.EvidenceAccessAuditItemDto ?? {},
+  );
+  for (const field of ['id', 'reportId', 'actorAdminId', 'action', 'createdAt']) {
+    if (!evidenceAuditSchema.includes(`"${field}"`)) {
+      fail(`EvidenceAccessAuditItemDto 缺少脱敏字段 ${field}`);
+    }
+  }
+  if (/postcardId|reporterId|email|excerpt|metadata|evidenceId/i.test(evidenceAuditSchema)) {
+    fail('EvidenceAccessAuditItemDto 绝不含 postcardId / reporterId / email / 摘要 / evidenceId');
+  }
+  const restrictionAuditSchema = JSON.stringify(
+    document.components?.schemas?.RestrictionAuditItemDto ?? {},
+  );
+  if (/"email"/i.test(restrictionAuditSchema)) {
+    fail('RestrictionAuditItemDto 不得包含邮箱字段');
+  }
+  for (const name of [
+    'AdminAccountAuditItemDto',
+    'StoryReviewAuditItemDto',
+    'LiteratureAuditItemDto',
+  ]) {
+    const schema = JSON.stringify(document.components?.schemas?.[name] ?? {});
+    if (/"email"|body|contentBody/i.test(schema)) {
+      fail(`${name} 绝不含 email / 正文（body / contentBody）字段`);
     }
   }
 

@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, type Admin, type AdminRole } from '@prisma/client';
+import {
+  Prisma,
+  type Admin,
+  type AdminAccountAuditAction,
+  type AdminAccountAuditSource,
+  type AdminRole,
+} from '@prisma/client';
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { decideAdminAccountChange } from '../domain/admin-account';
@@ -19,6 +25,30 @@ export type ApplyAdminChangeResult =
   | { status: 'TARGET_MISSING' }
   | { status: 'SELF' }
   | { status: 'LAST_SUPER_ADMIN' };
+
+/** 管理员账号变更审计只读行：不含邮箱或密码哈希。 */
+export interface AdminAccountAuditRow {
+  id: string;
+  actorAdminId: string | null;
+  targetAdminId: string;
+  action: AdminAccountAuditAction;
+  fromRole: AdminRole | null;
+  toRole: AdminRole | null;
+  fromActive: boolean | null;
+  toActive: boolean | null;
+  source: AdminAccountAuditSource;
+  createdAt: Date;
+}
+
+export interface AdminAccountAuditQuery {
+  from?: Date | null;
+  to?: Date | null;
+  actorAdminId?: string;
+  action?: AdminAccountAuditAction;
+  targetId?: string;
+  cursor?: { at: Date; id: string } | null;
+  take: number;
+}
 
 const ACCOUNT_SELECT = {
   id: true,
@@ -169,6 +199,58 @@ export class AdminRepository {
         });
       }
       return { status: 'APPLIED', admin };
+    });
+  }
+
+  /** A-05 审计检索：只读分页，keyset (createdAt DESC, id DESC)。 */
+  async listAccountAuditLogs(query: AdminAccountAuditQuery): Promise<AdminAccountAuditRow[]> {
+    return this.prisma.adminAccountAuditLog.findMany({
+      where: {
+        ...(query.actorAdminId ? { actorAdminId: query.actorAdminId } : {}),
+        ...(query.action ? { action: query.action } : {}),
+        ...(query.targetId ? { targetAdminId: query.targetId } : {}),
+        ...(query.from || query.to
+          ? {
+              createdAt: {
+                ...(query.from ? { gte: query.from } : {}),
+                ...(query.to ? { lte: query.to } : {}),
+              },
+            }
+          : {}),
+        ...(query.cursor
+          ? {
+              OR: [
+                { createdAt: { lt: query.cursor.at } },
+                { createdAt: query.cursor.at, id: { lt: query.cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.take,
+      select: {
+        id: true,
+        actorAdminId: true,
+        targetAdminId: true,
+        action: true,
+        fromRole: true,
+        toRole: true,
+        fromActive: true,
+        toActive: true,
+        source: true,
+        createdAt: true,
+      },
+    });
+  }
+
+  /** 批量解析操作人显示名；只返回 id / displayName，绝不返回邮箱。 */
+  async findSummariesByIds(ids: string[]): Promise<Array<{ id: string; displayName: string }>> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return this.prisma.admin.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, displayName: true },
     });
   }
 }

@@ -14,6 +14,7 @@ import { StoryReviewActionRepository } from './repositories/story-review-action.
 import { StorySemanticRepository } from './repositories/story-semantic.repository';
 import { StoriesController } from './stories.controller';
 import { StoryActionsController } from './story-actions.controller';
+import { StoryAuditReader } from './story-audit-reader.service';
 import { StoryDiscoveryService } from './story-discovery.service';
 import { StoryModerationService } from './story-moderation.service';
 import { StoryReviewReader } from './story-review-reader.service';
@@ -36,7 +37,8 @@ import { StoryService } from './story.service';
     StoryReviewActionRepository,
     ApprovedStoryReader,
     StoryReviewReader,
+    StoryAuditReader,
   ],
-  exports: [StoryService, ApprovedStoryReader, StoryReviewReader],
+  exports: [StoryService, ApprovedStoryReader, StoryReviewReader, StoryAuditReader],
 })
 export class StoryModule {}

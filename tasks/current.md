@@ -1,34 +1,32 @@
 # 当前开发任务
 
-状态：**无进行中任务**（最近完成 `ROLES-P0-11`，2026-12-09）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**无进行中任务**（最近完成 `ROLES-P0-12`，2026-12-09）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 最近完成任务：ROLES-P0-11 世界来信公有领域声明式种子库与上下架管控（DONE，2026-12-09）
+## 0. 最近完成任务：ROLES-P0-12 多维度只读审计日志检索中心（DONE，2026-12-09）
 
-- 票据来源：`tasks/roles-p0/11-world-letters-declarative-seed-and-takedown.md`（`done`）
-- 规范依据：`docs/roles_dev_spec.md`（`A-04`、`U-10`、第三章 §2）
+- 票据来源：`tasks/roles-p0/12-admin-audit-log-center.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`A-05`）
 - 授权范围与验收条件：
-  1. 数据模型与迁移：`literary_versions` 新增 `static_embedding Unsupported("vector(1536)")?` 列，`literary_works` 补充公有领域声明字段（`public_domain_basis` / `license_ref` / `publish_date`），`LiteratureAuditAction` 补充 `TAKEDOWN` / `RESTORE`；`pnpm verify:migrations` 重放通过（不删除既有 `literature_sync_records` 表，不改动两条手写 partial unique index）。
-  2. 声明式种子库与幂等导入：在 `apps/api/prisma/seeds/world-letters/` 维护 30–60 篇声明式公有领域作品（标注完整 `public_domain_basis`、`license_ref`、`publish_date` 与离线预计算静态向量），新增 `apps/api/scripts/seed-world-letters.mts` 并在根 `package.json` 注册 `seed:world-letters` 脚本（重复执行幂等、零外部 Embedding API 调用），同时清理替换遗留 `LiteratureSyncService` 与 `apps/api/src/tools/sync-literature.ts`。
-  3. 后台一键上下架与审计：新建 `LiteratureModerationController`（`@Controller('admin/literature')` `@UseGuards(AdminAuthGuard, AdminRolesGuard)`），提供 `GET /api/v1/admin/literature`、`POST /api/v1/admin/literature/:workId/takedown`、`POST /api/v1/admin/literature/:workId/restore`；下架撤回当前公开授权、恢复上线重新授予授权并均写入只追加 `LiteratureAuditRecord`；验证下架后公开档案与阅读详情即时不可见（`404`）。
-  4. 管理台极简视图：在 `apps/web/src/features/moderation/views/LiteratureModerationView.vue` 新增 `/admin/moderation/literature`（置于 `AdminShell` 懒加载），展示标题、作者、公有领域依据、上下架状态与一键切换按钮（0 B 新增 scoped CSS，严格守住 `CSS <= 120 KB` 预算）；`1440×900` 与 `390×844` 键盘可达且无横向溢出。
-  5. OpenAPI 与客户端类型同步；`VERIFY_TASK=ROLES-P0-11 E2E_TASK=ROLES-P0-11 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内。
+  1. 六类只读审计后端：新建 `AdminAuditController`（`@Controller('admin/audit')` `@UseGuards(AdminAuthGuard)`）替代旧 `GET /api/v1/admin/role-changes`，开放分页与时间范围 / 操作人 / 动作 / 目标过滤端点：`admin-accounts`（`AdminAccountAuditLog`）、`restrictions`（`AccountRestrictionOrder`）、`story-reviews`（`StoryReviewAction`）、`evidence-access`（`ReportEvidenceAccess`）、`literature`（`LiteratureAuditRecord`）及 `taxonomy`（为 `ROLES-P1-09` `PlatformTaxonomyAudit` 预留只读空降级）；严禁提供任何修改、删除或私人文本导出能力。
+  2. 隐私反推红线校验：`GET /api/v1/admin/audit/evidence-access` 响应严格仅含脱敏 `reportId`、查阅管理员 ID（及显示名）与查阅时间戳，测试断言绝对不含 `postcardId`、`reporterId`、email 或 300 字取证摘要；C 端 `user_token` 与未登录访问全审计接口被 `AdminAuthGuard` 拒绝。
+  3. 前端审计检索中心：新建六选项卡分页检索中心 `AdminAuditView.vue`（路由 `/admin/audit`，置于 `AdminShell` 懒加载），提供六类审计选项卡及时间范围 / 操作人 / 类型 / 目标检索条（0 B 新增 `<style>`，严格守住 `CSS <= 120 KB` 预算）；`1440×900` 与 `390×844` 键盘可达且无横向溢出。
+  4. OpenAPI 与客户端类型同步；`VERIFY_TASK=ROLES-P0-12 E2E_TASK=ROLES-P0-12 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内。
 
-### 本轮实测（2026-12-09，Review 整改 + 管理台 E2E 补齐后全量 11 步门禁 PASS）
+### 本轮实测（2026-12-09，Review 整改 + `/admin/audit` E2E 补齐后全量 11 步门禁 PASS）
 
 - 实现与 Review 整改：
-  - ① 增量迁移 `20261209120000_roles_p0_11_literature_static_embedding_and_takedown`（保留 `literature_sync_records` 与两条手写 partial unique index）；36 篇声明式公有领域种子库（`apps/api/prisma/seeds/world-letters/`，全部 `PD-old-100` 无争议，含 1536 维离线单位向量）与幂等 `pnpm seed:world-letters`（`seed-world-letters.mts`，脱离 `cwd`、按序选首个有效公开作品建当日期刊、`P2002` 幂等、继承已撤销态防静默复活）；已删除遗留 `LiteratureSyncService`、`literature-sync.repository.ts`、`sync-literature.ts`、`literature:sync` 脚本与 3 份旧同步测试，Worker 保留 `ensureCurrentIssue` 调度。
-  - ② 后台 `LiteratureModerationController/Service/Repository` 使用 `isGrantActive` 统一在线态判定（过期授权 `takedown` 返回 `409`、`restore` 恢复上线）与只追加 `TAKEDOWN`/`RESTORE` 审计。
-  - ③ 管理台 `LiteratureModerationView.vue` 具备 `loadToken` 防过期覆盖、筛选/搜索/原因栏常驻保焦点、`formatDateTime`、`break-words` 窄屏防溢出与友好文案，0 B 新增 scoped CSS。
-  - ④ `tests/e2e/literature.spec.ts` 新增管理台双视口（`1440×900` / `390×844`）无溢出、键盘搜索/下架/恢复与公开端实时 `404`/`200` E2E 用例；`tests/contract/check-contract.ts` 补 3 条 `admin/literature` 路径与 `admin_token` 契约断言。
-- 主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P0-11 E2E_TASK=ROLES-P0-11 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`）→ **11/11 全部 PASS（exit 0）**：
-  - 证据目录：`artifacts/verification/ROLES-P0-11/verify/2026-12-09T04-38-53-117Z`；
-  - `lint` PASS（3.7s，0 warnings）、`typecheck` PASS（3.1s，4 包）、`build` PASS（7.7s）、`check:web-css` PASS（0.1s）；
-  - `check:web-bundle` PASS（0.1s）：entry **138.2 / 160 KB**、JS **884.3 / 900 KB**、CSS **118.9 / 120 KB**（78 JS / 39 CSS，仅 Tailwind `break-words` +0.1 KB）；
-  - `test:unit` PASS（7.4s）：API **71 文件 / 539 用例** + Web **55 文件 / 475 用例**；
-  - `test:integration` PASS（111.2s）：**73 文件 / 582 用例**；
-  - `test:contract` PASS（0.8s，**107** 条路径与生成客户端一致）、`test:architecture` PASS（0.1s，6 项）；
-  - `test:e2e` PASS（159.5s，**87 passed**）、`test:smoke` PASS（3.9s，**31 项**）；
-  - 另有前置 `pnpm check:test-focus` PASS（261 文件，0 禁用标记）及本会话 `pnpm verify:migrations` PASS（56/56 迁移重放 + 备份恢复 0 mismatch，证据 `artifacts/verification/MEM2-12/migration/2026-12-09T03-37-47-078Z`）。
+  - ① 新建 `AdminAuditModule` 单向导入四个属主模块只读 Reader（`AdminAuditReader`、`StoryAuditReader`、`ReportEvidenceAuditReader`、`LiteratureAuditReader`），`ReportEvidenceRepository.listAccessForAudit` 在数据库 `select` 白名单层排除 `postcardId` / `reporterId` / `email` / 摘要 / `evidenceId`；`auditWindowError` 兜住 `Invalid Date` 抛 422；`LiteratureAuditQueryDto` 支持非 UUID 历史 `actor` 字符串反查；无 Prisma schema / 迁移改动。
+  - ② 前端 `AdminAuditView.vue`（0 `<style>`）实现六选项卡键盘切换、`appliedParams` 快照分页、常驻筛选栏保焦点、切 Tab 清空 `targetInput`（切离 `literature` 清非 UUID `actorInput`）、`loadToken` 竞态防覆盖、`moreError` 清除、消费 `taxonomyAvailable`、`from > to` 前置校验并复用 `roleLabel` / `restrictionReasonLabel`。
+  - ③ 新增 `tests/e2e/admin-audit.spec.ts` 验证 `/admin/audit` 六选项卡、键盘 `ArrowRight` / `End` / `Home`、筛选、`1440×900` & `390×844` 无横向溢出及 C 端访问拒绝。
+- 主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P0-12 E2E_TASK=ROLES-P0-12 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`）→ **11/11 全部 PASS（exit 0）**：
+  - 证据目录：`artifacts/verification/ROLES-P0-12/verify/2026-12-09T07-31-22-164Z`；
+  - `lint` PASS（3.7s，0 warnings）、`typecheck` PASS（3.1s）、`build` PASS（7.8s）、`check:web-css` PASS（0.1s）；
+  - `check:web-bundle` PASS（0.1s）：entry **138.8 / 160 KB**、JS **894.3 / 900 KB**、CSS **118.9 / 120 KB**（79 JS / 39 CSS，CSS 零增长）；
+  - `test:unit` PASS（7.5s）：API **72 文件 / 544 用例** + Web **56 文件 / 491 用例**；
+  - `test:integration` PASS（113.6s）：**74 文件 / 592 用例**；
+  - `test:contract` PASS（0.9s，**113** 条路径与生成客户端一致）、`test:architecture` PASS（0.2s，6 项）；
+  - `test:e2e` PASS（174.3s，**89 passed**）、`test:smoke` PASS（4.2s，**31 项**）；
+  - 另有前置 `pnpm check:test-focus` PASS（265 文件，0 禁用标记）。
 - 未执行：`pnpm test:visual`（无全局样式变更）。
 
 
