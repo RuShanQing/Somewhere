@@ -56,6 +56,7 @@ export type {
   CityMemoryItem,
   CityMemoryList,
   CitySummary,
+  DeliveryPreview,
   CreateContinuationInvitationInput,
   CreateEncounterInvitationInput,
   CreateInvitationInput,

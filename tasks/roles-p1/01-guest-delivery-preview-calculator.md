@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] 规范依据：`docs/roles_dev_spec.md`（`G-03`）
-- [ ] 公开试算接口：`DeliveryModule` 新增公开只读接口 `GET /api/v1/delivery/preview?originCityId=...&destinationCityId=...`，调用 `DeliveryPolicy.plan` 返回公里数与预计送达小时数（`12h` 同城至 `120h` 远距），响应严禁包含城市经纬度；非法或不存在 `cityId` 返回 `422`
-- [ ] 前端试算演示组件：`apps/web/src/features/discover/` 新增 `DeliveryPreviewCalculator.vue` 并挂入发现页（复用 `DeliveryRoute.vue` 象征性轨迹，保持懒加载或极简体积）；支持匿名访客与已登录用户在 `1440×900` 与 `390×844` 键盘可达操作、无横向溢出
-- [ ] OpenAPI 与客户端类型同步；`VERIFY_TASK=ROLES-P1-01 E2E_TASK=ROLES-P1-01 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内
+- [x] 规范依据：`docs/roles_dev_spec.md`（`G-03`）
+- [x] 公开试算接口：`DeliveryModule` 新增公开只读接口 `GET /api/v1/delivery/preview?originCityId=...&destinationCityId=...`，调用 `DeliveryPolicy.plan` 返回公里数与预计送达小时数（`12h` 同城至 `120h` 远距），响应严禁包含城市经纬度；非法或不存在 `cityId` 返回 `422`
+- [x] 前端试算演示组件：`apps/web/src/features/discover/` 新增 `DeliveryPreviewCalculator.vue` 并挂入发现页（复用 `DeliveryRoute.vue` 象征性轨迹，保持懒加载或极简体积）；支持匿名访客与已登录用户在 `1440×900` 与 `390×844` 键盘可达操作、无横向溢出
+- [x] OpenAPI 与客户端类型同步；`VERIFY_TASK=ROLES-P1-01 E2E_TASK=ROLES-P1-01 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内

@@ -17,6 +17,7 @@ export type EmailVerificationConfirmResponse =
 export type ApiErrorBody = components['schemas']['ErrorResponseDto'];
 export type HealthStatus = components['schemas']['HealthResponseDto'];
 export type CitySummary = components['schemas']['CitySummaryDto'];
+export type DeliveryPreview = components['schemas']['DeliveryPreviewResponseDto'];
 export type Profile = components['schemas']['ProfileResponseDto'];
 export type UpdateProfileInput = components['schemas']['UpdateProfileDto'];
 export type AvatarComposition = components['schemas']['AvatarCompositionDto'];
@@ -342,6 +343,8 @@ export interface ApiClient {
   confirmEmailVerification(input: ConfirmEmailVerificationInput): Promise<EmailVerificationConfirmResponse>;
   health(): Promise<HealthStatus>;
   cities(query?: string): Promise<CitySummary[]>;
+  /** G-03 公开只读试算：两城慢邮距离与时效，不关联账号，响应不含经纬度。 */
+  deliveryPreview(originCityId: string, destinationCityId: string): Promise<DeliveryPreview>;
   profileMe(): Promise<Profile>;
   updateProfile(input: UpdateProfileInput): Promise<Profile>;
   avatarCatalog(): Promise<AvatarCatalog>;
@@ -645,6 +648,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const suffix = trimmed ? `?query=${encodeURIComponent(trimmed)}` : '';
       return request<CitySummary[]>(`/api/v1/cities${suffix}`);
     },
+    deliveryPreview: (originCityId, destinationCityId) =>
+      request<DeliveryPreview>(
+        withQuery('/api/v1/delivery/preview', { originCityId, destinationCityId }),
+      ),
     profileMe: () => request<Profile>('/api/v1/profile/me'),
     updateProfile: (input) =>
       request<Profile>('/api/v1/profile/me', { method: 'PATCH', body: input }),

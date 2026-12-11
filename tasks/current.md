@@ -1,33 +1,33 @@
 # 当前开发任务
 
-状态：**无进行中任务**（最近完成 `ROLES-P0-12`，2026-12-09）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**无进行中任务**（最近完成 `ROLES-P1-01`，2026-12-11）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 最近完成任务：ROLES-P0-12 多维度只读审计日志检索中心（DONE，2026-12-09）
+## 0. 最近完成任务：ROLES-P1-01 慢邮距离时效交互试算演示（DONE，2026-12-11）
 
-- 票据来源：`tasks/roles-p0/12-admin-audit-log-center.md`（`done`）
-- 规范依据：`docs/roles_dev_spec.md`（`A-05`）
+- 票据来源：`tasks/roles-p1/01-guest-delivery-preview-calculator.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`G-03`）
 - 授权范围与验收条件：
-  1. 六类只读审计后端：新建 `AdminAuditController`（`@Controller('admin/audit')` `@UseGuards(AdminAuthGuard)`）替代旧 `GET /api/v1/admin/role-changes`，开放分页与时间范围 / 操作人 / 动作 / 目标过滤端点：`admin-accounts`（`AdminAccountAuditLog`）、`restrictions`（`AccountRestrictionOrder`）、`story-reviews`（`StoryReviewAction`）、`evidence-access`（`ReportEvidenceAccess`）、`literature`（`LiteratureAuditRecord`）及 `taxonomy`（为 `ROLES-P1-09` `PlatformTaxonomyAudit` 预留只读空降级）；严禁提供任何修改、删除或私人文本导出能力。
-  2. 隐私反推红线校验：`GET /api/v1/admin/audit/evidence-access` 响应严格仅含脱敏 `reportId`、查阅管理员 ID（及显示名）与查阅时间戳，测试断言绝对不含 `postcardId`、`reporterId`、email 或 300 字取证摘要；C 端 `user_token` 与未登录访问全审计接口被 `AdminAuthGuard` 拒绝。
-  3. 前端审计检索中心：新建六选项卡分页检索中心 `AdminAuditView.vue`（路由 `/admin/audit`，置于 `AdminShell` 懒加载），提供六类审计选项卡及时间范围 / 操作人 / 类型 / 目标检索条（0 B 新增 `<style>`，严格守住 `CSS <= 120 KB` 预算）；`1440×900` 与 `390×844` 键盘可达且无横向溢出。
-  4. OpenAPI 与客户端类型同步；`VERIFY_TASK=ROLES-P0-12 E2E_TASK=ROLES-P0-12 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内。
+  1. 规范依据：`docs/roles_dev_spec.md`（`G-03`）。
+  2. 公开试算接口：`DeliveryModule` 新增公开只读接口 `GET /api/v1/delivery/preview?originCityId=...&destinationCityId=...`，调用 `DeliveryPolicy.plan` 返回公里数与预计送达小时数（`12h` 同城至 `120h` 远距），响应严禁包含城市经纬度；非法或不存在 `cityId` 返回 `422`。
+  3. 前端试算演示组件：`apps/web/src/features/discover/` 新增 `DeliveryPreviewCalculator.vue` 并挂入发现页（复用 `DeliveryRoute.vue` 象征性轨迹，保持懒加载或极简体积）；支持匿名访客与已登录用户在 `1440×900` 与 `390×844` 键盘可达操作、无横向溢出。
+  4. OpenAPI 与客户端类型同步；`VERIFY_TASK=ROLES-P1-01 E2E_TASK=ROLES-P1-01 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内。
 
-### 本轮实测（2026-12-09，Review 整改 + `/admin/audit` E2E 补齐后全量 11 步门禁 PASS）
+### 本轮实测（2026-12-11，Review 整改 + 黑盒 E2E 补齐后全量 11 步门禁 PASS）
 
 - 实现与 Review 整改：
-  - ① 新建 `AdminAuditModule` 单向导入四个属主模块只读 Reader（`AdminAuditReader`、`StoryAuditReader`、`ReportEvidenceAuditReader`、`LiteratureAuditReader`），`ReportEvidenceRepository.listAccessForAudit` 在数据库 `select` 白名单层排除 `postcardId` / `reporterId` / `email` / 摘要 / `evidenceId`；`auditWindowError` 兜住 `Invalid Date` 抛 422；`LiteratureAuditQueryDto` 支持非 UUID 历史 `actor` 字符串反查；无 Prisma schema / 迁移改动。
-  - ② 前端 `AdminAuditView.vue`（0 `<style>`）实现六选项卡键盘切换、`appliedParams` 快照分页、常驻筛选栏保焦点、切 Tab 清空 `targetInput`（切离 `literature` 清非 UUID `actorInput`）、`loadToken` 竞态防覆盖、`moreError` 清除、消费 `taxonomyAvailable`、`from > to` 前置校验并复用 `roleLabel` / `restrictionReasonLabel`。
-  - ③ 新增 `tests/e2e/admin-audit.spec.ts` 验证 `/admin/audit` 六选项卡、键盘 `ArrowRight` / `End` / `Home`、筛选、`1440×900` & `390×844` 无横向溢出及 C 端访问拒绝。
-- 主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P0-12 E2E_TASK=ROLES-P0-12 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`）→ **11/11 全部 PASS（exit 0）**：
-  - 证据目录：`artifacts/verification/ROLES-P0-12/verify/2026-12-09T07-31-22-164Z`；
-  - `lint` PASS（3.7s，0 warnings）、`typecheck` PASS（3.1s）、`build` PASS（7.8s）、`check:web-css` PASS（0.1s）；
-  - `check:web-bundle` PASS（0.1s）：entry **138.8 / 160 KB**、JS **894.3 / 900 KB**、CSS **118.9 / 120 KB**（79 JS / 39 CSS，CSS 零增长）；
-  - `test:unit` PASS（7.5s）：API **72 文件 / 544 用例** + Web **56 文件 / 491 用例**；
-  - `test:integration` PASS（113.6s）：**74 文件 / 592 用例**；
-  - `test:contract` PASS（0.9s，**113** 条路径与生成客户端一致）、`test:architecture` PASS（0.2s，6 项）；
-  - `test:e2e` PASS（174.3s，**89 passed**）、`test:smoke` PASS（4.2s，**31 项**）；
-  - 另有前置 `pnpm check:test-focus` PASS（265 文件，0 禁用标记）。
-- 未执行：`pnpm test:visual`（无全局样式变更）。
+  - ① 后端 `DeliveryModule` 导入 `ProfileModule`（仅用 `CityService.findManyByIds` 与 `toSummary`）并注册入 `AppModule`；新建 `DeliveryController`、`DeliveryPreviewService` 与独立 DTO，暴露公开只读 `GET /api/v1/delivery/preview`，复用 `DeliveryPolicy.plan` 计算，响应严格不含经纬度，缺参/非法 UUID/不存在城市/未知额外参数均返回 `422`，坐标异常转 `503`。
+  - ② 前端新增 `DeliveryPreviewCalculator.vue`（0 `<style>` 块，全部复用全局样式与 `DeliveryRoute.vue`）并静态挂载于 `DiscoverView.vue` 的 `.section-stack` 内（路由级分片懒加载）；支持 `clearPreview()` 状态机防竞态、城市目录加载/失败重试空态及按钮禁用。
+  - ③ 同步 OpenAPI（114 条路径）、生成客户端与 `tests/contract/check-contract.ts` 反向坐标断言，并新增 `tests/e2e/delivery-preview.spec.ts`。
+- 主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P1-01 E2E_TASK=ROLES-P1-01 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`）→ **11/11 全部 PASS（exit 0，5m1s）**：
+  - 证据目录：`artifacts/verification/ROLES-P1-01/verify/2026-12-11T10-46-59-509Z`；
+  - `lint` PASS（3.8s）、`typecheck` PASS（3.1s）、`build` PASS（7.7s）、`check:web-css` PASS（0.1s）；
+  - `check:web-bundle` PASS（0.1s）：entry **139 / 160 KB**、JS **898.5 / 900 KB**、CSS **118.9 / 120 KB**（80 JS / 39 CSS，CSS 零增长）；
+  - `test:unit` PASS（7.5s）：API **73 文件 / 550 用例** + Web **57 文件 / 508 用例**；
+  - `test:integration` PASS（114.4s）：**75 文件 / 598 用例**；
+  - `test:contract` PASS（0.8s，**114** 条路径）、`test:architecture` PASS（0.1s，6 项）；
+  - `test:e2e` PASS（159.7s，**91 passed**）、`test:smoke` PASS（3.9s，**31 项**）；
+  - 另有前置 `pnpm check:test-focus` PASS（269 文件，0 禁用标记）。
+- 未执行：`pnpm test:visual`（发现页新增试算区块会改变 `discover` 视觉基线，需按需手动刷新）。
 
 
 ## 1. 历史归档索引

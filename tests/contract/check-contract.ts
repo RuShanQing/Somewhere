@@ -79,6 +79,7 @@ try {
     '/api/v1/auth/email/verification/send',
     '/api/v1/auth/email/verification/confirm',
     '/api/v1/cities',
+    '/api/v1/delivery/preview',
     '/api/v1/profile/me',
     '/api/v1/avatar/catalog',
     '/api/v1/encounters/daily',
@@ -343,6 +344,36 @@ try {
   }
   if (/centroidLat|centroidLon|latitude|longitude/.test(citySchema)) {
     fail('公开城市契约不能包含经纬度');
+  }
+
+  const deliveryPreviewPath = document.paths['/api/v1/delivery/preview'] ?? {};
+  for (const method of ['post', 'put', 'patch', 'delete']) {
+    if (deliveryPreviewPath[method]) {
+      fail(`慢邮试算 /delivery/preview 必须只读，禁止 ${method.toUpperCase()} 方法`);
+    }
+  }
+  const deliveryPreviewSchema = responseSchemaName(
+    document,
+    '/api/v1/delivery/preview',
+    'get',
+    '200',
+  );
+  if (deliveryPreviewSchema !== 'DeliveryPreviewResponseDto') {
+    fail(`慢邮试算成功响应必须使用 DeliveryPreviewResponseDto，实际为 ${deliveryPreviewSchema}`);
+  }
+  const previewResponseSchema = JSON.stringify(
+    document.components?.schemas?.DeliveryPreviewResponseDto ?? {},
+  );
+  for (const field of ['distanceKm', 'delayMinutes', 'delayHours', 'estimatedSentAt', 'estimatedDeliverAt']) {
+    if (!previewResponseSchema.includes(`"${field}"`)) {
+      fail(`DeliveryPreviewResponseDto 缺少 ${field}`);
+    }
+  }
+  for (const name of ['DeliveryPreviewResponseDto', 'DeliveryPreviewCityDto']) {
+    const schema = JSON.stringify(document.components?.schemas?.[name] ?? {});
+    if (/centroidLat|centroidLon|latitude|longitude/i.test(schema)) {
+      fail(`${name} 绝不含经纬度字段`);
+    }
   }
 
   const literatureCardSchema = JSON.stringify(

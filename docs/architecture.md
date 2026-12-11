@@ -63,7 +63,7 @@ artifacts/verification/ 忽略 Git 的检查证据
 | `profile` | 城市目录、昵称 / 城市 / 接信状态、头像组合、相遇偏好字段 | `CityService`、`ProfileReader` |
 | `encounter` | 每日相遇推荐、展示记录、相遇邀请入口；两阶段匹配排序引擎已随 `OL-01` 落地；原 `OL-03` 受控主动探索路线已废弃，排序按 `docs/roles_dev_spec.md` `U-07` 改造为统一 `pgvector` 日级快照（见 `docs/adr/0016`） | 无导出；只读 `ProfileReader` / `BlockPolicy` / `PassageReader` / `PostcardReader`（回复健康度匿名指标），调用 `PassageInvitationService` |
 | `open-letter` | **已废弃，不再落地**：公开信池路线（原 `OL-02` / `OL-03`）由 `docs/roles_dev_spec.md` `U-07`（`pgvector` 日级快照）与 `G-02` 取代（`docs/adr/0014` 已废弃，见 `docs/adr/0016`）；模块未建立，不建 `OpenLetterSafetyModule` | — |
-| `delivery` | 距离与延迟纯策略（不读写数据库） | `DeliveryPolicy` |
+| `delivery` | 距离与延迟纯策略 + G-03 公开只读慢邮试算（`GET /api/v1/delivery/preview`，经 `CityService` 只读城市质心，不写库） | `DeliveryPolicy` |
 | `postcard` | 草稿、发送、在途 / 收信、通信档案、回信引用、投递后共途完成对账；规划于 `PASS3-02` 拆分叶子模块 `postcard/escrow/PostcardEscrowModule` 承担托管首信锁定、释放与接受投递 | `PostcardService`、`PostcardDeliveryService`、`PostcardReader`；`PostcardSafetyModule` 单独导出 `PostcardSafetyReader`；`PostcardEscrowModule`（待 `PASS3-02` 落地）导出 `PostcardEscrowService` |
 | `story` | 城市故事、审核状态与审计、故事级邀请开关 | `ApprovedStoryReader`、`StoryReviewReader`、`StoryAuditReader`、`StoryService` |
 | `discovery` | 世界记忆地图城市聚合（只读组合） | 组合 `ApprovedStoryReader` + `CityService`；不持有表 |

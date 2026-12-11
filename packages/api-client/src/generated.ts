@@ -349,6 +349,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/delivery/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 慢邮距离时效交互试算（公开只读）
+         * @description 基于两城质心计算大圆距离与 12–120 小时预计送达时长；不关联用户或明信片，不返回经纬度。
+         */
+        get: operations["DeliveryController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cities": {
         parameters: {
             query?: never;
@@ -2657,6 +2677,54 @@ export interface components {
         LiftRestrictionDto: {
             /** @description 提前解除原因（必填留痕，1–500 字符） */
             liftedReason: string;
+        };
+        DeliveryPreviewCityDto: {
+            /**
+             * @description 城市 ID（UUID）
+             * @example 6b1e2f3a-4c5d-4e6f-8a9b-0c1d2e3f4a5b
+             */
+            id: string;
+            /**
+             * @description 城市名称
+             * @example 里斯本
+             */
+            name: string;
+            /**
+             * @description ISO 3166-1 alpha-2 国家代码
+             * @example PT
+             */
+            countryCode: string;
+        };
+        DeliveryPreviewResponseDto: {
+            /** @description 寄出城市（只含城市级信息） */
+            originCity: components["schemas"]["DeliveryPreviewCityDto"];
+            /** @description 到达城市（只含城市级信息） */
+            destinationCity: components["schemas"]["DeliveryPreviewCityDto"];
+            /**
+             * @description 两城质心大圆距离（公里，保留 1 位小数）
+             * @example 1454.3
+             */
+            distanceKm: number;
+            /**
+             * @description 预计送达时长（分钟，720–7200）
+             * @example 1302
+             */
+            delayMinutes: number;
+            /**
+             * @description 预计送达时长（小时，12–120，保留 1 位小数）
+             * @example 21.7
+             */
+            delayHours: number;
+            /**
+             * @description 试算基准寄出时间（ISO 8601）
+             * @example 2026-12-11T09:00:00.000Z
+             */
+            estimatedSentAt: string;
+            /**
+             * @description 预计送达时间（ISO 8601）
+             * @example 2026-12-12T06:42:00.000Z
+             */
+            estimatedDeliverAt: string;
         };
         CitySummaryDto: {
             /**
@@ -5795,6 +5863,49 @@ export interface operations {
                 };
             };
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    DeliveryController_preview: {
+        parameters: {
+            query: {
+                /** @description 寄出城市 ID（UUIDv4） */
+                originCityId: string;
+                /** @description 到达城市 ID（UUIDv4） */
+                destinationCityId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 试算结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryPreviewResponseDto"];
+                };
+            };
+            /** @description 城市 ID 缺失、不合法或不存在 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 城市坐标异常，暂无法试算 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
