@@ -76,6 +76,8 @@ export type {
   AnnualVolume,
   AnnualVolumeDetail,
   AnnualVolumeSeal,
+  VolumeManifestSummary,
+  VolumeManifestQuarterSummary,
   ConfirmVolumeSealInput,
   UpdateAnnualVolumeBindingInput,
   UpdateVolumeChapterTitleInput,

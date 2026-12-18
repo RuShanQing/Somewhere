@@ -39,16 +39,22 @@ export function notificationLabel(kind: string): string {
   if (kind === 'REPORT_RESOLVED') {
     return '你提交的举报有了处理结果';
   }
+  if (kind === 'NOTEBOOK_SURPRISE_UNLOCKED') {
+    return '共同手帐里有一页隐藏附页已到开启时间';
+  }
   return '有新的消息';
 }
 
 /**
  * 安全路由映射：只跳转到既有页面，不携带任何正文或对方身份。
- * SYSTEM 与未知类型返回 null，渲染为纯文本，不跳转。
+ * SYSTEM 与未知类型返回 null，渲染为纯文本，不跳转；
+ * NOTEBOOK_ENTRY 仅在成员关系有效、服务端附带 spaceId 时跳转，否则降级纯文本。
  */
 export function notificationTargetRoute(target: {
   type: string;
   id: string;
+  spaceId?: string | null;
+  volumeId?: string | null;
 }): RouteLocationRaw | null {
   switch (target.type) {
     case 'POSTCARD':
@@ -71,6 +77,17 @@ export function notificationTargetRoute(target: {
       return { name: 'diary-detail', params: { id: target.id } };
     case 'REPORT':
       return { name: 'settings' };
+    case 'NOTEBOOK_ENTRY':
+      return target.spaceId
+        ? {
+            name: 'notebook-space',
+            params: { id: target.spaceId },
+            query: {
+              entry: target.id,
+              ...(target.volumeId ? { volume: target.volumeId } : {}),
+            },
+          }
+        : null;
     default:
       return null;
   }

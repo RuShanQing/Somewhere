@@ -13,6 +13,7 @@ import {
   encodeNotificationCursor,
   invitationCancelledSourceEventKey,
   isNotificationKind,
+  notebookSurpriseUnlockedEventKey,
   passageInvitationReceivedEventKey,
   passageInvitationRespondedEventKey,
   penpalConsentRequestedEventKey,
@@ -66,7 +67,7 @@ describe('通知纯函数', () => {
     expect(NOTIFICATION_PAGE_MAX).toBe(50);
   });
 
-  it('枚举与 Prisma 完全一致：12 种通知类型、11 种目标类型', () => {
+  it('枚举与 Prisma 完全一致：13 种通知类型、12 种目标类型', () => {
     expect([...NOTIFICATION_KINDS]).toEqual([
       'POSTCARD_DELIVERED',
       'STORY_REVIEW_DECIDED',
@@ -80,6 +81,7 @@ describe('通知纯函数', () => {
       'VOLUME_SEAL_INVALIDATED',
       'DIARY_PAGE_CREATED',
       'REPORT_RESOLVED',
+      'NOTEBOOK_SURPRISE_UNLOCKED',
     ]);
     expect([...NOTIFICATION_TARGET_TYPES]).toEqual([
       'POSTCARD',
@@ -93,6 +95,7 @@ describe('通知纯函数', () => {
       'ANNUAL_VOLUME',
       'DIARY',
       'REPORT',
+      'NOTEBOOK_ENTRY',
     ]);
     for (const kind of NOTIFICATION_KINDS) {
       expect(isNotificationKind(kind)).toBe(true);
@@ -116,6 +119,7 @@ describe('通知纯函数', () => {
       ],
       [diaryPageCreatedEventKey(ID_A, ID_B), `diary_created:${ID_A}:${ID_B}`],
       [reportResolvedEventKey(ID_A), `report_resolved:${ID_A}`],
+      [notebookSurpriseUnlockedEventKey(ID_A), `notebook_surprise_unlocked:${ID_A}`],
     ];
     for (const [key, expected] of cases) {
       expect(key).toBe(expected);

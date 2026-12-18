@@ -1113,16 +1113,64 @@ try {
     fail('AnnualVolumeDetailDto 缺少 chapters');
   }
   const sealDto = JSON.stringify(document.components?.schemas?.AnnualVolumeSealDto ?? {});
+  const manifestSummaryObj = document.components?.schemas?.VolumeManifestSummaryDto as
+    | { properties?: Record<string, unknown> }
+    | undefined;
+  const manifestQuarterObj = document.components?.schemas?.VolumeManifestQuarterSummaryDto as
+    | { properties?: Record<string, unknown> }
+    | undefined;
+  const manifestSummaryDto = JSON.stringify(manifestSummaryObj ?? {});
+  const manifestQuarterDto = JSON.stringify(manifestQuarterObj ?? {});
   for (const field of [
     '"manifestHash"',
     '"canConfirm"',
     '"confirmedByMe"',
     '"counterpartConfirmed"',
     '"sealedAt"',
+    '"manifestSummary"',
   ]) {
     if (!sealDto.includes(field)) {
       fail(`AnnualVolumeSealDto 缺少 ${field}`);
     }
+  }
+  const expectedSummaryKeys = [
+    'publishedEntryCount',
+    'postcardReferenceCount',
+    'unlockedSurpriseCount',
+    'quarters',
+  ];
+  const actualSummaryKeys = Object.keys(manifestSummaryObj?.properties ?? {});
+  for (const field of expectedSummaryKeys) {
+    if (!actualSummaryKeys.includes(field)) {
+      fail(`VolumeManifestSummaryDto 缺少 ${field}`);
+    }
+  }
+  if (actualSummaryKeys.some((key) => !expectedSummaryKeys.includes(key))) {
+    fail(
+      `VolumeManifestSummaryDto 存在白名单外字段: ${actualSummaryKeys.filter((k) => !expectedSummaryKeys.includes(k)).join(', ')}`,
+    );
+  }
+  const expectedQuarterKeys = [
+    'quarter',
+    'chapterId',
+    'title',
+    'publishedEntryCount',
+    'postcardReferenceCount',
+    'unlockedSurpriseCount',
+  ];
+  const actualQuarterKeys = Object.keys(manifestQuarterObj?.properties ?? {});
+  for (const field of expectedQuarterKeys) {
+    if (!actualQuarterKeys.includes(field)) {
+      fail(`VolumeManifestQuarterSummaryDto 缺少 ${field}`);
+    }
+  }
+  if (actualQuarterKeys.some((key) => !expectedQuarterKeys.includes(key))) {
+    fail(
+      `VolumeManifestQuarterSummaryDto 存在白名单外字段: ${actualQuarterKeys.filter((k) => !expectedQuarterKeys.includes(k)).join(', ')}`,
+    );
+  }
+  if (/\b(pending|locked|totalSurprise|payload|filename|unlockAt)\b/i.test(`${manifestSummaryDto}${manifestQuarterDto}`)) {
+    fail('合册清单契约绝不含未到期附页、载荷、附件名或解锁时间字段');
   }
   if (!volumeDetailDto.includes('"seal"')) {
     fail('AnnualVolumeDetailDto 缺少 seal');
@@ -1166,6 +1214,9 @@ try {
     ['NotebookShelfDto', shelfDto],
     ['AnnualVolumeDto', volumeDto],
     ['AnnualVolumeDetailDto', volumeDetailDto],
+    ['AnnualVolumeSealDto', sealDto],
+    ['VolumeManifestSummaryDto', manifestSummaryDto],
+    ['VolumeManifestQuarterSummaryDto', manifestQuarterDto],
     ['NotebookChapterDto', chapterDto],
     ['AnnualVolumeCoverDto', coverDto],
     ['AnnualVolumeStatsDto', statsDto],
@@ -1645,8 +1696,24 @@ try {
       fail(`NotificationDto 缺少 ${field}`);
     }
   }
-  if (!notificationTargetSchema.includes('"type"') || !notificationTargetSchema.includes('"id"')) {
-    fail('NotificationTargetDto 必须只包含 type 与 id');
+  const notificationTargetObj = document.components?.schemas?.NotificationTargetDto as
+    | { properties?: Record<string, unknown>; required?: string[] }
+    | undefined;
+  const targetPropKeys = Object.keys(notificationTargetObj?.properties ?? {});
+  const expectedTargetKeys = ['type', 'id', 'spaceId', 'volumeId'];
+  for (const key of expectedTargetKeys) {
+    if (!targetPropKeys.includes(key)) {
+      fail(`NotificationTargetDto 缺少字段 ${key}`);
+    }
+  }
+  if (targetPropKeys.some((key) => !expectedTargetKeys.includes(key))) {
+    fail(
+      `NotificationTargetDto 存在白名单外字段: ${targetPropKeys.filter((k) => !expectedTargetKeys.includes(k)).join(', ')}`,
+    );
+  }
+  const requiredTargetKeys = notificationTargetObj?.required ?? [];
+  if (requiredTargetKeys.includes('spaceId') || requiredTargetKeys.includes('volumeId')) {
+    fail('NotificationTargetDto.spaceId 与 volumeId 必须保持可选（仅 NOTEBOOK_ENTRY 成员通知附带）');
   }
   if (!notificationListSchema.includes('"unreadCount"') || !notificationListSchema.includes('"nextCursor"')) {
     fail('NotificationListDto 缺少 unreadCount 或 nextCursor');
@@ -1675,7 +1742,7 @@ try {
   if (!notificationSchema.includes('POSTCARD_RESTRICTED')) {
     fail('NotificationDto 的 kind 必须包含 POSTCARD_RESTRICTED');
   }
-  // PASS3-04A：12 种通知类型与 11 种目标类型全部进入契约。
+  // PASS3-04A + ROLES-P1-05：13 种通知类型与 12 种目标类型全部进入契约。
   for (const kind of [
     'PASSAGE_INVITATION_RECEIVED',
     'PASSAGE_INVITATION_RESPONDED',
@@ -1685,6 +1752,7 @@ try {
     'VOLUME_SEAL_INVALIDATED',
     'DIARY_PAGE_CREATED',
     'REPORT_RESOLVED',
+    'NOTEBOOK_SURPRISE_UNLOCKED',
   ]) {
     if (!notificationSchema.includes(kind)) {
       fail(`NotificationDto 的 kind 必须包含 ${kind}`);
@@ -1699,6 +1767,7 @@ try {
     'ANNUAL_VOLUME',
     'DIARY',
     'REPORT',
+    'NOTEBOOK_ENTRY',
   ]) {
     if (!notificationTargetSchema.includes(targetType)) {
       fail(`NotificationTargetDto 的 type 必须包含 ${targetType}`);
@@ -1708,11 +1777,11 @@ try {
     fail('NotificationDto 不得暴露 deliverAfter 或 eventKey（防侧信道与去重键仅库内使用）');
   }
   if (
-    /"body"\s*:|"nickname"\s*:|"senderId"\s*:|"sender"\s*:|"email"\s*:|"city"\s*:|centroidLat|centroidLon|password|session|token/i.test(
+    /"body"\s*:|"nickname"\s*:|"senderId"\s*:|"sender"\s*:|"email"\s*:|"city"\s*:|"payload"\s*:|"filename"\s*:|"title"\s*:|"authorId"\s*:|"surpriseId"\s*:|"mediaId"\s*:|"unlockAt"\s*:|payloadJson|centroidLat|centroidLon|password|session|token/i.test(
       notificationAll,
     )
   ) {
-    fail('通知契约不能包含正文、昵称、寄件人、email、城市、坐标、密码或会话字段');
+    fail('通知契约不能包含正文、载荷、附件名、标题、附页/媒体/作者 ID、解锁时间、昵称、寄件人、email、城市、坐标、密码或会话字段');
   }
 
   const adminUserSchema = JSON.stringify(document.components?.schemas?.AdminUserDto ?? {});

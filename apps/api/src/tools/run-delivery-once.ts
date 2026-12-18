@@ -16,6 +16,7 @@ async function main(): Promise<void> {
     const notificationService = app.get(NotificationService);
     const notifications = await notificationService.syncDeliveredPostcards();
     const storyNotifications = await notificationService.syncStoryReviewDecisions();
+    const surpriseSync = await notificationService.syncUnlockedSurprises();
     const diaries = await app.get(MemoryService).generateDueDiaries(size);
     const releasedEscrows = await app
       .get(PassageInvitationService)
@@ -25,6 +26,8 @@ async function main(): Promise<void> {
         delivered,
         notifications,
         storyNotifications,
+        surprisesWoken: surpriseSync.woken,
+        surpriseSealInvalidated: surpriseSync.sealInvalidated,
         diaries,
         releasedEscrows,
         at: new Date().toISOString(),

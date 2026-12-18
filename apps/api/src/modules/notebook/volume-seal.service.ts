@@ -6,7 +6,12 @@ import { NotificationWriter } from '../notification/writer/notification-writer.s
 import { BlockPolicy } from '../safety/block-policy.service';
 import { NOTEBOOK_CLOCK, type NotebookClock } from './clock';
 import { canConfirmVolumeSeal } from './domain/annual-volume';
-import { deriveSealConfirmationView, type SealConfirmationFact } from './domain/volume-seal';
+import {
+  deriveSealConfirmationView,
+  hashVolumeManifest,
+  summarizeVolumeManifest,
+  type SealConfirmationFact,
+} from './domain/volume-seal';
 import type { AnnualVolumeSealDto } from './dto/annual-volume-response.dto';
 import type { ConfirmVolumeSealDto } from './dto/volume-seal.dto';
 import { NotebookVolumeAccess } from './notebook-volume-access.service';
@@ -45,12 +50,20 @@ export class VolumeSealService {
     counterpartId: string;
     /** 书房已结束或遇封锁降级；CLOSED_UNSEALED 不再允许确认。 */
     spaceClosed: boolean;
+    blockedAt?: Date | null;
   }): Promise<AnnualVolumeSealDto | null> {
     const now = this.clock.now();
     const stage = this.volumeAccess.stageOf(input.volume, now);
 
     if (input.volume.sealedAt !== null && input.volume.sealedManifestHash !== null) {
-      const confirmations = await this.seals.listConfirmations(input.volume.id);
+      // SEALED 口径：附页集合按 sealedAt（不超过 now，防时钟回退）冻结，
+      // 书页撤回与 RESTRICTED 珍藏则按当前实时可用状态过滤，确保核对摘要与当前可读版位一致。
+      const sealedAsOf =
+        input.volume.sealedAt.getTime() < now.getTime() ? input.volume.sealedAt : now;
+      const [confirmations, facts] = await Promise.all([
+        this.seals.listConfirmations(input.volume.id),
+        this.manifest.facts(input.volume.id, sealedAsOf),
+      ]);
       const view = deriveSealConfirmationView({
         confirmations: this.toFacts(confirmations),
         viewerId: input.viewerId,
@@ -63,6 +76,7 @@ export class VolumeSealService {
         confirmedByMe: view.confirmedByMe,
         counterpartConfirmed: view.counterpartConfirmed,
         sealedAt: input.volume.sealedAt.toISOString(),
+        manifestSummary: summarizeVolumeManifest(facts),
       };
     }
 
@@ -70,20 +84,32 @@ export class VolumeSealService {
       return null;
     }
 
-    const manifestHash = await this.manifest.hash(input.volume.id, now);
-
-    // FROZEN_UNSEALED / CLOSED_UNSEALED：未决确认已失效，不再呈现任何单方确认。
+    // FROZEN_UNSEALED / CLOSED_UNSEALED：截止点之后解锁的附页不计入清册与哈希。
     if (stage === 'LOCKED' || input.spaceClosed) {
+      const { cutoffAt } = this.volumeAccess.closureOf(
+        input.volume,
+        input.space,
+        input.blockedAt ?? null,
+        now,
+      );
+      const effectiveAsOf =
+        cutoffAt !== null && cutoffAt.getTime() < now.getTime() ? cutoffAt : now;
+      const facts = await this.manifest.facts(input.volume.id, effectiveAsOf);
       return {
-        manifestHash,
+        manifestHash: hashVolumeManifest(facts),
         canConfirm: false,
         confirmedByMe: false,
         counterpartConfirmed: false,
         sealedAt: null,
+        manifestSummary: summarizeVolumeManifest(facts),
       };
     }
 
-    const confirmations = await this.seals.listConfirmations(input.volume.id);
+    const [facts, confirmations] = await Promise.all([
+      this.manifest.facts(input.volume.id, now),
+      this.seals.listConfirmations(input.volume.id),
+    ]);
+    const manifestHash = hashVolumeManifest(facts);
     const view = deriveSealConfirmationView({
       confirmations: this.toFacts(confirmations),
       viewerId: input.viewerId,
@@ -101,6 +127,7 @@ export class VolumeSealService {
       confirmedByMe: view.confirmedByMe,
       counterpartConfirmed: view.counterpartConfirmed,
       sealedAt: null,
+      manifestSummary: summarizeVolumeManifest(facts),
     };
   }
 

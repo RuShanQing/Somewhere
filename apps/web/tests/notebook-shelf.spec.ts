@@ -1,6 +1,8 @@
 import { reactive } from 'vue';
-import { flushPromises, mount } from '@vue/test-utils';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+enableAutoUnmount(afterEach);
 
 const fixtures = vi.hoisted(() => {
   const volume = {
@@ -31,12 +33,18 @@ const fixtures = vi.hoisted(() => {
     chapters,
     state,
     routerPush,
+    setQuery: (next: Record<string, string>) => {
+      state.query = next;
+    },
   };
 });
 
 vi.mock('vue-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-router')>();
   const reactiveState = reactive(fixtures.state);
+  fixtures.setQuery = (next: Record<string, string>) => {
+    reactiveState.query = { ...next };
+  };
   return {
     ...actual,
     useRoute: () => ({
@@ -107,6 +115,23 @@ function mountView() {
   });
 }
 
+function manifestSummary(overrides: Record<string, unknown> = {}) {
+  return {
+    publishedEntryCount: 0,
+    postcardReferenceCount: 0,
+    unlockedSurpriseCount: 0,
+    quarters: fixtures.chapters.map((ch) => ({
+      quarter: ch.quarter,
+      chapterId: ch.id,
+      title: ch.title,
+      publishedEntryCount: 0,
+      postcardReferenceCount: 0,
+      unlockedSurpriseCount: 0,
+    })),
+    ...overrides,
+  };
+}
+
 function seal(overrides: Record<string, unknown> = {}) {
   return {
     manifestHash: 'a'.repeat(64),
@@ -114,13 +139,14 @@ function seal(overrides: Record<string, unknown> = {}) {
     confirmedByMe: false,
     counterpartConfirmed: false,
     sealedAt: null,
+    manifestSummary: manifestSummary(),
     ...overrides,
   };
 }
 
 describe('MEM2-03 · 书架与章节框架', () => {
   beforeEach(() => {
-    fixtures.state.query = {};
+    fixtures.setQuery({});
     vi.clearAllMocks();
   });
 
@@ -171,7 +197,7 @@ describe('MEM2-03 · 书架与章节框架', () => {
 
 describe('MEM2-09 · 年度冻结与合册界面', () => {
   beforeEach(() => {
-    fixtures.state.query = {};
+    fixtures.setQuery({});
     vi.clearAllMocks();
   });
 
@@ -340,7 +366,7 @@ describe('MEM2-09 · 年度冻结与合册界面', () => {
 
 describe('NOTEBOOK-BINDING · 装帧封面、书架与合册进度', () => {
   beforeEach(() => {
-    fixtures.state.query = {};
+    fixtures.setQuery({});
     vi.clearAllMocks();
   });
 
@@ -478,7 +504,7 @@ function mountViewWithLinks() {
 
 describe('NOTEBOOK-HOME-REDESIGN · 三段式手帐首页与欧式浪漫书封', () => {
   beforeEach(() => {
-    fixtures.state.query = {};
+    fixtures.setQuery({});
     vi.clearAllMocks();
   });
 
@@ -618,7 +644,7 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
   }));
 
   beforeEach(() => {
-    fixtures.state.query = {};
+    fixtures.setQuery({});
     vi.clearAllMocks();
   });
 
@@ -645,7 +671,50 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
         { ...fixtures.chapters[2]!, entryCount: 0 },
         { ...fixtures.chapters[3]!, entryCount: 3 },
       ],
-      seal: seal({ confirmedByMe: true, counterpartConfirmed: false, canConfirm: false }),
+      seal: seal({
+        confirmedByMe: true,
+        counterpartConfirmed: false,
+        canConfirm: false,
+        manifestSummary: manifestSummary({
+          publishedEntryCount: 6,
+          postcardReferenceCount: 2,
+          unlockedSurpriseCount: 1,
+          quarters: [
+            {
+              quarter: 1,
+              chapterId: fixtures.chapters[0]!.id,
+              title: fixtures.chapters[0]!.title,
+              publishedEntryCount: 2,
+              postcardReferenceCount: 1,
+              unlockedSurpriseCount: 1,
+            },
+            {
+              quarter: 2,
+              chapterId: fixtures.chapters[1]!.id,
+              title: fixtures.chapters[1]!.title,
+              publishedEntryCount: 1,
+              postcardReferenceCount: 1,
+              unlockedSurpriseCount: 0,
+            },
+            {
+              quarter: 3,
+              chapterId: fixtures.chapters[2]!.id,
+              title: fixtures.chapters[2]!.title,
+              publishedEntryCount: 0,
+              postcardReferenceCount: 0,
+              unlockedSurpriseCount: 0,
+            },
+            {
+              quarter: 4,
+              chapterId: fixtures.chapters[3]!.id,
+              title: fixtures.chapters[3]!.title,
+              publishedEntryCount: 3,
+              postcardReferenceCount: 0,
+              unlockedSurpriseCount: 0,
+            },
+          ],
+        }),
+      }),
     });
     vi.mocked(api.listNotebookEntries).mockResolvedValueOnce({
       items: [],
@@ -662,15 +731,17 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
     const manifest = wrapper.find('[data-seal-manifest]');
     expect(manifest.exists()).toBe(true);
     expect(manifest.text()).toContain('春日来信');
-    expect(manifest.text()).toContain('2 页');
+    expect(manifest.text()).toContain('2 页 · 1 信 · 1 附页');
     expect(manifest.text()).toContain('城市散步');
-    expect(manifest.text()).toContain('1 页');
+    expect(manifest.text()).toContain('1 页 · 1 信');
     expect(manifest.text()).toContain('海边周末');
     expect(manifest.text()).toContain('0 页');
     expect(manifest.text()).toContain('冬夜絮语');
     expect(manifest.text()).toContain('3 页');
+    expect(wrapper.find('[data-seal-manifest-entries]').text()).toContain('共 6 页');
     expect(wrapper.find('[data-seal-manifest-postcards]').text()).toContain('2 封');
-    expect(wrapper.find('[data-seal-drafts-notice]').text()).toContain('个人未发布草稿');
+    expect(wrapper.find('[data-seal-manifest-surprises]').text()).toContain('已到期附页 1 份');
+    expect(wrapper.find('[data-seal-drafts-notice]').text()).toContain('个人未发布草稿与未到期附页');
     expect(wrapper.find('[data-seal-seat="me"] [data-seal-emblem="confirmed"]').exists()).toBe(
       true,
     );
@@ -679,6 +750,119 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
     );
     expect(wrapper.find('[data-wax-seal-icon]').exists()).toBe(false);
     expect(wrapper.find('[data-seal-stamp]').exists()).toBe(false);
+  });
+
+  it('U-17 通过 ?volume=...&entry=... 进入书房时优先定位指定年册而非当年册', async () => {
+    fixtures.state.query = { volume: vol2025.id, entry: '44444444-4444-4444-8444-444444444441' };
+    vi.mocked(api.notebookShelf).mockResolvedValueOnce({
+      spaceId: fixtures.volume.spaceId,
+      currentYear: 2026,
+      items: [fixtures.volume, vol2025],
+    });
+    vi.mocked(api.notebookVolume).mockResolvedValueOnce({
+      ...vol2025,
+      chapters: chapters2025,
+      seal: seal({ canConfirm: false }),
+    });
+
+    const wrapper = mountViewWithLinks();
+    await flushPromises();
+
+    expect(api.notebookVolume).toHaveBeenCalledWith(fixtures.volume.spaceId, vol2025.id);
+    expect(wrapper.find('[data-volume-cover]').attributes('data-volume-id')).toBe(vol2025.id);
+  });
+
+  it('U-17 仅带 ?entry=:entryId（无 volume）且书页位于往年册时自动探测并切换', async () => {
+    const pastEntryId = '44444444-4444-4444-8444-444444442025';
+    fixtures.setQuery({ entry: pastEntryId });
+    vi.mocked(api.notebookShelf).mockResolvedValueOnce({
+      spaceId: fixtures.volume.spaceId,
+      currentYear: 2026,
+      items: [fixtures.volume, vol2025],
+    });
+    vi.mocked(api.notebookVolume)
+      .mockResolvedValueOnce({ ...fixtures.volume, chapters: fixtures.chapters })
+      .mockResolvedValueOnce({
+        ...vol2025,
+        chapters: chapters2025,
+        seal: seal({ canConfirm: false }),
+      });
+    vi.mocked(api.listNotebookEntries)
+      .mockResolvedValueOnce({ items: [], postcardReferences: [], pageOrder: [] } as never)
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: pastEntryId,
+            spaceId: fixtures.volume.spaceId,
+            volumeId: vol2025.id,
+            chapterId: chapters2025[0]!.id,
+            kind: 'DIARY',
+            state: 'PUBLISHED',
+            title: '去年的附页宿主',
+            content: { schemaVersion: 1, type: 'doc', content: [] },
+            body: '正文',
+            eventDate: null,
+            parentEntryId: null,
+            revision: 1,
+            isMine: false,
+            withdrawn: false,
+            placedAt: '2025-02-01T00:00:00.000Z',
+            placementKey: 'a',
+            createdAt: '2025-02-01T00:00:00.000Z',
+            updatedAt: '2025-02-01T00:00:00.000Z',
+            publishedAt: '2025-02-01T00:00:00.000Z',
+          },
+        ],
+        postcardReferences: [],
+        pageOrder: [],
+      } as never)
+      .mockResolvedValueOnce({ items: [], postcardReferences: [], pageOrder: [] } as never);
+
+    const probeWrapper = mountViewWithLinks();
+    await flushPromises();
+
+    expect(api.notebookVolume).toHaveBeenCalledWith(fixtures.volume.spaceId, vol2025.id);
+    expect(probeWrapper.find('[data-volume-cover]').attributes('data-volume-id')).toBe(vol2025.id);
+    probeWrapper.unmount();
+  });
+
+  it('U-17 仅带 ?volume=... 切回当年册时清理 URL query，且 watch(selectedVolumeId) 失败显示错误态', async () => {
+    fixtures.setQuery({ volume: vol2025.id });
+    vi.mocked(api.notebookShelf).mockResolvedValueOnce({
+      spaceId: fixtures.volume.spaceId,
+      currentYear: 2026,
+      items: [fixtures.volume, vol2025],
+    });
+    vi.mocked(api.notebookVolume)
+      .mockResolvedValueOnce({
+        ...vol2025,
+        chapters: chapters2025,
+        seal: seal({ canConfirm: false }),
+      })
+      .mockResolvedValueOnce({ ...fixtures.volume, chapters: fixtures.chapters });
+    const cleanWrapper = mountViewWithLinks();
+    await flushPromises();
+    expect(cleanWrapper.find('[data-volume-cover]').attributes('data-volume-id')).toBe(vol2025.id);
+    expect(cleanWrapper.find('[data-volume-switch-error]').exists()).toBe(false);
+
+    await cleanWrapper.find(`[data-volume-option="${fixtures.volume.id}"]`).trigger('click');
+    await flushPromises();
+    expect(cleanWrapper.find('[data-volume-cover]').attributes('data-volume-id')).toBe(
+      fixtures.volume.id,
+    );
+    expect(cleanWrapper.find('[data-volume-switch-error]').exists()).toBe(false);
+    expect(fixtures.routerPush).toHaveBeenCalledWith({
+      name: 'notebook-space',
+      params: { id: fixtures.volume.spaceId },
+    });
+
+    vi.mocked(api.notebookVolume).mockRejectedValueOnce(
+      new ApiError('RESOURCE_NOT_ACCESSIBLE', 404, '不可访问'),
+    );
+    fixtures.setQuery({ volume: '99999999-9999-4999-8999-999999999999' });
+    await flushPromises();
+    expect(cleanWrapper.find('[data-volume-switch-error]').exists()).toBe(true);
+    cleanWrapper.unmount();
   });
 
   it('BR-05 SEALED 显示火漆印章图标与双方封存徽记；ENDED 未合册仅显示素墨归档印记', async () => {
@@ -817,7 +1001,7 @@ describe('BINDING-RITUAL · 成册清册、火漆徽记与跨年同季切换', (
 
 describe('O-06 / O-07 · 开放期装帧定制、实时预览与打印元数据', () => {
   beforeEach(() => {
-    fixtures.state.query = {};
+    fixtures.setQuery({});
     vi.clearAllMocks();
   });
 

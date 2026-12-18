@@ -165,6 +165,19 @@ const fixtures = vi.hoisted(() => {
         confirmedByMe: boolean;
         counterpartConfirmed: boolean;
         sealedAt: string | null;
+        manifestSummary: {
+          publishedEntryCount: number;
+          postcardReferenceCount: number;
+          unlockedSurpriseCount: number;
+          quarters: Array<{
+            quarter: number;
+            chapterId: string;
+            title: string;
+            publishedEntryCount: number;
+            postcardReferenceCount: number;
+            unlockedSurpriseCount: number;
+          }>;
+        };
       },
     },
   };
@@ -488,6 +501,19 @@ describe('MEM2-05 · 书册阅读器（组件黑盒）', () => {
       confirmedByMe: true,
       counterpartConfirmed: true,
       sealedAt: '2029-01-10T00:00:00.000Z',
+      manifestSummary: {
+        publishedEntryCount: 3,
+        postcardReferenceCount: 0,
+        unlockedSurpriseCount: 0,
+        quarters: fixtures.chapters.map((ch) => ({
+          quarter: ch.quarter,
+          chapterId: ch.id,
+          title: ch.title,
+          publishedEntryCount: ch.quarter === 1 ? 3 : 0,
+          postcardReferenceCount: 0,
+          unlockedSurpriseCount: 0,
+        })),
+      },
     };
     const wrapper = mountView();
     await flushPromises();

@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { Notification } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
+import { NotebookSurpriseReader } from '../notebook/notebook-surprise-reader.service';
 import { PostcardReader } from '../postcard/postcard-reader.service';
 import { StoryReviewReader } from '../story/story-review-reader.service';
 import {
@@ -26,8 +27,11 @@ import { NotificationWriter } from './writer/notification-writer.service';
 
 @Injectable()
 export class NotificationService {
+  private readonly logger = new Logger(NotificationService.name);
+
   constructor(
     private readonly notifications: NotificationRepository,
+    private readonly surprises: NotebookSurpriseReader,
     private readonly postcards: PostcardReader,
     private readonly storyReviews: StoryReviewReader,
     private readonly writer: NotificationWriter,
@@ -45,9 +49,16 @@ export class NotificationService {
     const visible = hasMore ? rows.slice(0, limit) : rows;
     const unreadCount = await this.notifications.countUnread(user.id, now);
     const last = visible.at(-1);
+    const entryIds = visible
+      .filter((row) => row.targetType === 'NOTEBOOK_ENTRY')
+      .map((row) => row.targetId);
+    const entryTargets =
+      entryIds.length > 0
+        ? await this.surprises.resolveEntryTargetsForMember(user.id, entryIds)
+        : new Map<string, { spaceId: string; volumeId: string }>();
 
     return {
-      items: visible.map((row) => this.toDto(row)),
+      items: visible.map((row) => this.toDto(row, entryTargets.get(row.targetId))),
       nextCursor:
         hasMore && last
           ? encodeNotificationCursor({ at: last.createdAt, id: last.id })
@@ -112,6 +123,31 @@ export class NotificationService {
     );
   }
 
+  /**
+   * U-17 隐藏附页到期中性唤醒：扫描已到点且未唤醒附页，在卷行锁内幂等发送中性提醒；
+   * 若整理期存在旧单方合册确认，同步失效该确认并向双方发送 VOLUME_SEAL_INVALIDATED。
+   */
+  async syncUnlockedSurprises(
+    now?: Date,
+  ): Promise<{ woken: number; sealInvalidated: number }> {
+    const due = await this.surprises.listDueForWakeup(now);
+    let woken = 0;
+    let sealInvalidated = 0;
+    for (const item of due) {
+      try {
+        const result = await this.surprises.processUnlockedSurprise(item, now);
+        woken += result.woken;
+        sealInvalidated += result.sealInvalidated;
+      } catch (error) {
+        this.logger.error(
+          `notebook_surprise_wakeup_failed surpriseId=${item.surpriseId} volumeId=${item.volumeId}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+    }
+    return { woken, sealInvalidated };
+  }
+
   private parseCursor(raw: string | undefined): NotificationCursor | null {
     if (raw === undefined) {
       return null;
@@ -123,14 +159,26 @@ export class NotificationService {
     return cursor;
   }
 
-  private toDto(row: Notification): NotificationDto {
+  private toDto(
+    row: Notification,
+    entryTarget?: { spaceId: string; volumeId: string },
+  ): NotificationDto {
+    const target =
+      row.targetType === 'NOTEBOOK_ENTRY' && entryTarget
+        ? {
+            type: row.targetType,
+            id: row.targetId,
+            spaceId: entryTarget.spaceId,
+            volumeId: entryTarget.volumeId,
+          }
+        : {
+            type: row.targetType,
+            id: row.targetId,
+          };
     return {
       id: row.id,
       kind: row.kind,
-      target: {
-        type: row.targetType,
-        id: row.targetId,
-      },
+      target,
       createdAt: row.createdAt.toISOString(),
       dismissedAt: row.dismissedAt?.toISOString() ?? null,
     };

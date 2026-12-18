@@ -84,6 +84,19 @@ export class NotebookEntryRepository {
     return this.db(tx).notebookEntry.findFirst({ where: { id, volumeId } });
   }
 
+  /** 通知路由定位用：仅取已发布条目的书房与年册 ID，绝不返回草稿所属位置或正文。 */
+  findEntryTargetsByIds(
+    entryIds: readonly string[],
+  ): Promise<Array<{ id: string; spaceId: string; volumeId: string }>> {
+    if (entryIds.length === 0) {
+      return Promise.resolve([]);
+    }
+    return this.prisma.notebookEntry.findMany({
+      where: { id: { in: [...entryIds] }, state: 'PUBLISHED' },
+      select: { id: true, spaceId: true, volumeId: true },
+    });
+  }
+
   async findParentSnapshot(
     volumeId: string,
     parentId: string,

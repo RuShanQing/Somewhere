@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../../config/app-config';
 import { computePostcardRestrictedDeliverAfter } from '../domain/notification';
 import {
@@ -6,6 +7,7 @@ import {
   type AccountSecurityNotificationInput,
   type DiaryPageCreatedRow,
   type InvitationCancelledSourceRow,
+  type NotebookSurpriseUnlockedInput,
   type PassageInvitationReceivedInput,
   type PassageInvitationRespondedInput,
   type PenpalConsentRequestedInput,
@@ -88,9 +90,20 @@ export class NotificationWriter {
     return this.repository.createSharedSpaceInvited(input);
   }
 
-  /** 整理期改版使单方合册确认失效时调用；合册与附页解锁复用同一入口。 */
-  async createVolumeSealInvalidated(input: VolumeSealInvalidatedInput): Promise<number> {
-    return this.repository.createVolumeSealInvalidated(input);
+  /** 整理期改版或附页解锁使单方合册确认失效时调用；支持随业务事务原子提交。 */
+  async createVolumeSealInvalidated(
+    input: VolumeSealInvalidatedInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<number> {
+    return this.repository.createVolumeSealInvalidated(input, tx);
+  }
+
+  /** U-17 隐藏附页到期中性唤醒：仅面向接收成员，不含载荷正文或文件名。 */
+  async createNotebookSurpriseUnlocked(
+    input: NotebookSurpriseUnlockedInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<number> {
+    return this.repository.createNotebookSurpriseUnlocked(input, tx);
   }
 
   async createDiaryPageCreated(rows: DiaryPageCreatedRow[]): Promise<number> {

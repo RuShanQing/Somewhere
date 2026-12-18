@@ -99,6 +99,22 @@ async function bootstrap(): Promise<void> {
           error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
         logger.record({ level: 'error', msg: 'escrow_expiry_release_failed', detail: message });
       }
+      try {
+        // U-17 隐藏附页到点唤醒与合册确认失效联动；只输出计数，不记录任何载荷或文件名。
+        const surpriseSync = await notifications.syncUnlockedSurprises();
+        if (surpriseSync.woken > 0 || surpriseSync.sealInvalidated > 0) {
+          logger.record({
+            level: 'info',
+            msg: 'notebook_surprises_synced',
+            woken: surpriseSync.woken,
+            sealInvalidated: surpriseSync.sealInvalidated,
+          });
+        }
+      } catch (error) {
+        const message =
+          error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
+        logger.record({ level: 'error', msg: 'notebook_surprise_sync_failed', detail: message });
+      }
     } catch (error) {
       const message = error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
       logger.record({ level: 'error', msg: 'postcard_delivery_failed', detail: message });

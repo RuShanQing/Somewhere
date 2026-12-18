@@ -3,6 +3,7 @@ import {
   canonicalVolumeManifest,
   deriveSealConfirmationView,
   hashVolumeManifest,
+  summarizeVolumeManifest,
   type VolumeManifestFacts,
 } from '../../src/modules/notebook/domain/volume-seal';
 
@@ -163,5 +164,79 @@ describe('MEM2-09 · 合册 manifest 与双确认纯策略', () => {
     expect(hashVolumeManifest(diffTitle)).not.toBe(baseHash);
     expect(hashVolumeManifest(diffEpigraph)).not.toBe(baseHash);
     expect(hashVolumeManifest(diffChapter)).not.toBe(baseHash);
+  });
+
+  it('U-17 summarizeVolumeManifest 精确统计已发布页、非受限珍藏、已到期附页与季度分布，不含未统计项', () => {
+    const base = facts();
+    const empty = summarizeVolumeManifest({ ...base, entries: [], references: [] });
+    expect(empty).toEqual({
+      publishedEntryCount: 0,
+      postcardReferenceCount: 0,
+      unlockedSurpriseCount: 0,
+      quarters: [
+        {
+          quarter: 1,
+          chapterId: base.chapters[0]!.id,
+          title: '一月至三月',
+          publishedEntryCount: 0,
+          postcardReferenceCount: 0,
+          unlockedSurpriseCount: 0,
+        },
+        {
+          quarter: 2,
+          chapterId: base.chapters[1]!.id,
+          title: '四月至六月',
+          publishedEntryCount: 0,
+          postcardReferenceCount: 0,
+          unlockedSurpriseCount: 0,
+        },
+      ],
+    });
+
+    const summary = summarizeVolumeManifest({
+      ...base,
+      entries: [
+        { ...base.entries[0]!, surprise: { id: '88888888-8888-4888-8888-888888888881', version: 1 } },
+        {
+          ...base.entries[0]!,
+          id: '44444444-4444-4444-8444-444444444442',
+          chapterId: base.chapters[1]!.id,
+          placementKey: 'b',
+        },
+      ],
+      references: [
+        ...base.references,
+        {
+          id: '66666666-6666-4666-8666-666666666662',
+          postcardId: '77777777-7777-4777-8777-777777777772',
+          chapterId: base.chapters[1]!.id,
+          placedAt: '2028-05-01T01:00:00.000Z',
+          placementKey: 'c',
+        },
+      ],
+    });
+    expect(summary).toEqual({
+      publishedEntryCount: 2,
+      postcardReferenceCount: 2,
+      unlockedSurpriseCount: 1,
+      quarters: [
+        {
+          quarter: 1,
+          chapterId: base.chapters[0]!.id,
+          title: '一月至三月',
+          publishedEntryCount: 1,
+          postcardReferenceCount: 1,
+          unlockedSurpriseCount: 1,
+        },
+        {
+          quarter: 2,
+          chapterId: base.chapters[1]!.id,
+          title: '四月至六月',
+          publishedEntryCount: 1,
+          postcardReferenceCount: 1,
+          unlockedSurpriseCount: 0,
+        },
+      ],
+    });
   });
 });

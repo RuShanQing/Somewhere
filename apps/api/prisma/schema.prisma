@@ -185,6 +185,7 @@ enum NotificationKind {
   VOLUME_SEAL_INVALIDATED
   DIARY_PAGE_CREATED
   REPORT_RESOLVED
+  NOTEBOOK_SURPRISE_UNLOCKED
 }
 
 enum NotificationTargetType {
@@ -199,6 +200,7 @@ enum NotificationTargetType {
   ANNUAL_VOLUME
   DIARY
   REPORT
+  NOTEBOOK_ENTRY
 }
 
 model User {
@@ -1003,6 +1005,7 @@ model NotebookSurprise {
   payloadJson    Json      @map("payload_json")
   payloadVersion Int       @default(1) @map("payload_version")
   revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  notifiedAt     DateTime? @map("notified_at") @db.Timestamptz(3)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
 
@@ -1015,6 +1018,7 @@ model NotebookSurprise {
   @@index([volumeId, revokedAt])
   @@index([recipientId, unlockAt])
   @@index([entryId, revokedAt])
+  @@index([notifiedAt, revokedAt, unlockAt])
   @@map("notebook_surprises")
 }
 

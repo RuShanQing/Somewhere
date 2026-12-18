@@ -1,6 +1,29 @@
 # 当前开发任务
 
-状态：**无进行中任务**（最近完成 `ROLES-P1-04`，2026-12-18）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**无进行中任务**（最近完成 ROLES-P1-05，2026-12-18）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+
+## 本轮任务：ROLES-P1-05 隐藏附页到期中性唤醒与合册确认核对清单（DONE，2026-12-18）
+
+- 票据来源：`tasks/roles-p1/05-surprise-unlock-wake-and-seal-checklist.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`U-17`、`U-19`、`U-16`）
+- 授权范围与验收条件：
+  1. 规范依据：`docs/roles_dev_spec.md`（`U-17`、`U-19`、`U-16`）。
+  2. 数据模型与迁移：为 `NotificationKind` 追加 `NOTEBOOK_SURPRISE_UNLOCKED`、为 `NotificationTargetType` 追加 `NOTEBOOK_ENTRY`，在 `NotebookSurprise` 新增可空防重标记 `notified_at TIMESTAMPTZ(3)`；`pnpm verify:migrations` 重放通过。
+  3. Worker 到期唤醒与确认失效联动：在 `apps/api/src/worker/main.ts` 增加 `syncUnlockedSurprises`（调用 `NotebookSurpriseReader` 检查 `unlockAt <= now`、`revokedAt IS NULL`、对应书页 `PUBLISHED` 且未撤回、书房未结束且无封锁），仅向接收方写不含 `payloadJson` 正文/附件名/暗示文字的中性通知；若书册存在未决单方合册确认，同步清除该确认并触发双方 `VOLUME_SEAL_INVALIDATED` 提醒。
+  4. 合册确认核对清单：`AnnualVolumeDetailDto.seal` 新增只读 `manifestSummary`（仅计入已发布书页数、非 `RESTRICTED` 珍藏引用数与已到期附页数及季度分布，严禁计入/泄露对方 `DRAFT` 或未到期附页存在性）；更新 `NotebookBindingDeck.vue` 渲染清单与提示、更新 `NotificationsView.vue` / 通知映射支持跳转 `/memories/notebooks/:spaceId?entry=:entryId`；全量 `pnpm verify` 11/11 PASS。
+
+### 本轮实测（2026-12-18，Review 整改后全量 11 步门禁 + 迁移重放 PASS）
+
+- 全量门禁：`VERIFY_TASK=ROLES-P1-05 E2E_TASK=ROLES-P1-05 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` → **11/11 PASS**（证据目录：`artifacts/verification/ROLES-P1-05/verify/2026-12-18T16-07-33-294Z`）：
+  - `lint` PASS（6.6s）、`typecheck` PASS（6.9s）、`build` PASS（12.6s）、`check:web-bundle` PASS（0.1s：`entry 139.2 KB / 160 KB；JS 913 KB / 930 KB；CSS 119 KB / 120 KB`，80 JS / 39 CSS）、`check:web-css` PASS（0.1s，0 泄漏）。
+  - `test:unit` PASS（16.3s：API 76 文件 / 567 用例 + Web 60 文件 / 538 用例）。
+  - `test:integration` PASS（153.6s：78 文件 / 617 用例，含 `notebook-surprise-wake-and-checklist.spec.ts`）。
+  - `test:contract` PASS（0.8s：116 条 OpenAPI 路径，`packages/api-client/src/generated.ts` 一致且契约字段白名单通过）。
+  - `test:architecture` PASS（0.1s）、`test:e2e` PASS（169.6s：95 / 95 默认回归用例，含 `notebook-surprises.spec.ts`）、`test:smoke` PASS（4.6s：31 / 31）。
+- 迁移重放：`pnpm verify:migrations` → **PASS**（57 / 57 迁移全量重放、0 schema diff、两条 hand-written partial unique index 与备份恢复 md5 校验 0 mismatch；证据目录：`artifacts/verification/MEM2-12/migration/2026-12-18T16-14-12-443Z`）。
+- 未执行：`pnpm test:visual`（按规范属手动视觉基线，未运行）。
+
+---
 
 ## 0. 最近完成任务：ROLES-P1-04 世界来信离线静态相似推荐与心境/文体筛选（DONE，2026-12-18）
 

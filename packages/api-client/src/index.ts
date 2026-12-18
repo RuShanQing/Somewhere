@@ -149,6 +149,9 @@ export type NotebookShelf = components['schemas']['NotebookShelfDto'];
 export type AnnualVolume = components['schemas']['AnnualVolumeDto'];
 export type AnnualVolumeDetail = components['schemas']['AnnualVolumeDetailDto'];
 export type AnnualVolumeSeal = components['schemas']['AnnualVolumeSealDto'];
+export type VolumeManifestSummary = components['schemas']['VolumeManifestSummaryDto'];
+export type VolumeManifestQuarterSummary =
+  components['schemas']['VolumeManifestQuarterSummaryDto'];
 export type ConfirmVolumeSealInput = components['schemas']['ConfirmVolumeSealDto'];
 export type UpdateVolumeChapterTitleInput = components['schemas']['UpdateVolumeChapterTitleDto'];
 export type UpdateAnnualVolumeBindingInput = components['schemas']['UpdateAnnualVolumeBindingDto'];

@@ -267,7 +267,7 @@ defineExpose({ scrollToReading });
 
 /** URL query 是唯一锚点来源，不用浏览器存储；减少动效偏好下不做平滑滚动。 */
 watch(
-  () => [props.selectedEntryId, chapterPages.value.length],
+  () => [props.volumeId, props.selectedEntryId, chapterPages.value.length],
   async () => {
     if (
       props.selectedEntryId &&

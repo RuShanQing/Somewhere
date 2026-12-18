@@ -33,7 +33,7 @@ export class NotificationTargetDto {
   @ApiProperty({
     enum: NOTIFICATION_TARGET_TYPES,
     description:
-      '目标类型：POSTCARD / STORY / ACCOUNT / PASSAGE / INVITATION / PENPAL / SHARED_SPACE / ANNUAL_VOLUME / DIARY / REPORT 指向对应资源；SYSTEM 为脱敏系统提示（如受限通知），targetId 不指向任何真实资源',
+      '目标类型：POSTCARD / STORY / ACCOUNT / PASSAGE / INVITATION / PENPAL / SHARED_SPACE / ANNUAL_VOLUME / DIARY / REPORT / NOTEBOOK_ENTRY 指向对应资源；SYSTEM 为脱敏系统提示（如受限通知），targetId 不指向任何真实资源',
   })
   type!: NotificationTargetType;
 
@@ -42,6 +42,20 @@ export class NotificationTargetDto {
       '目标资源 ID（多态引用，无外键）；SYSTEM 类型为随机 UUID，不代表任何可访问资源',
   })
   id!: string;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: '仅 NOTEBOOK_ENTRY 且当前读者仍是书房成员时附带所属书房 ID，用于前端直达跳转',
+  })
+  spaceId?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: '仅 NOTEBOOK_ENTRY 且当前读者仍是书房成员时附带所属年册 ID，用于跨年册定位',
+  })
+  volumeId?: string | null;
 }
 
 export class NotificationDto {
@@ -51,7 +65,7 @@ export class NotificationDto {
   @ApiProperty({
     enum: NOTIFICATION_KINDS,
     description:
-      '通知类型（12 种中性事件）；只返回已到释放时间的通知，POSTCARD_RESTRICTED 经服务端随机延迟窗口脱敏派发',
+      '通知类型（13 种中性事件）；只返回已到释放时间的通知，POSTCARD_RESTRICTED 经服务端随机延迟窗口脱敏派发',
   })
   kind!: NotificationKind;
 

@@ -24,6 +24,7 @@ export const NOTIFICATION_KINDS = [
   'VOLUME_SEAL_INVALIDATED',
   'DIARY_PAGE_CREATED',
   'REPORT_RESOLVED',
+  'NOTEBOOK_SURPRISE_UNLOCKED',
 ] as const;
 export const NOTIFICATION_TARGET_TYPES = [
   'POSTCARD',
@@ -37,6 +38,7 @@ export const NOTIFICATION_TARGET_TYPES = [
   'ANNUAL_VOLUME',
   'DIARY',
   'REPORT',
+  'NOTEBOOK_ENTRY',
 ] as const;
 
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
@@ -53,6 +55,8 @@ export const STORY_REVIEW_DECIDED_EVENT_PREFIX = 'story_review_decided';
 export const ACCOUNT_SECURITY_EVENT_PREFIX = 'account_security:session_replaced';
 /** 安全处置通知同样不补发：一次处置只通知一次。 */
 export const POSTCARD_RESTRICTED_EVENT_PREFIX = 'postcard_restricted';
+/** 隐藏附页到期中性唤醒：每个附页仅唤醒接收方一次。 */
+export const NOTEBOOK_SURPRISE_UNLOCKED_EVENT_PREFIX = 'notebook_surprise_unlocked';
 
 export const NOTIFICATION_PAGE_DEFAULT = 20;
 export const NOTIFICATION_PAGE_MAX = 50;
@@ -131,6 +135,11 @@ export function diaryPageCreatedEventKey(diaryPageId: string, userId: string): s
 /** 一次举报裁决只向举报人回传一次结果。 */
 export function reportResolvedEventKey(reportId: string): string {
   return `report_resolved:${reportId}`;
+}
+
+/** 隐藏附页到点唤醒只向接收成员写入一次中性提醒，不含载荷或文件名。 */
+export function notebookSurpriseUnlockedEventKey(surpriseId: string): string {
+  return `${NOTEBOOK_SURPRISE_UNLOCKED_EVENT_PREFIX}:${surpriseId}`;
 }
 
 /**

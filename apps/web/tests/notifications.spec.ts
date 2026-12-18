@@ -8,7 +8,7 @@ import {
 } from '../src/features/notifications/messages';
 
 describe('通知展示与提示', () => {
-  it('全部 12 种通知类型都有中性文案，未知类型保持中性', () => {
+  it('全部 13 种通知类型都有中性文案，未知类型保持中性', () => {
     expect(notificationLabel('POSTCARD_DELIVERED')).toBe('有一封信到了');
     expect(notificationLabel('STORY_REVIEW_DECIDED')).toBe('你的城市故事有了结果');
     expect(notificationLabel('ACCOUNT_SECURITY')).toBe('你的账号在别处登录');
@@ -25,11 +25,16 @@ describe('通知展示与提示', () => {
     );
     expect(notificationLabel('DIARY_PAGE_CREATED')).toBe('你们的双城日记添了新一页');
     expect(notificationLabel('REPORT_RESOLVED')).toBe('你提交的举报有了处理结果');
+    expect(notificationLabel('NOTEBOOK_SURPRISE_UNLOCKED')).toBe(
+      '共同手帐里有一页隐藏附页已到开启时间',
+    );
     expect(notificationLabel('UNKNOWN')).toBe('有新的消息');
   });
 
-  it('安全路由映射覆盖全部目标类型；SYSTEM 与未知类型不跳转', () => {
+  it('安全路由映射覆盖全部目标类型；SYSTEM 与缺 spaceId 的 NOTEBOOK_ENTRY 不跳转', () => {
     const id = '11111111-1111-4111-8111-111111111111';
+    const spaceId = '22222222-2222-4222-8222-222222222222';
+    const volumeId = '33333333-3333-4333-8333-333333333333';
     expect(notificationTargetRoute({ type: 'POSTCARD', id })).toEqual({
       name: 'postcard-detail',
       params: { id },
@@ -52,6 +57,17 @@ describe('通知展示与提示', () => {
       params: { id },
     });
     expect(notificationTargetRoute({ type: 'REPORT', id })).toEqual({ name: 'settings' });
+    expect(notificationTargetRoute({ type: 'NOTEBOOK_ENTRY', id, spaceId, volumeId })).toEqual({
+      name: 'notebook-space',
+      params: { id: spaceId },
+      query: { entry: id, volume: volumeId },
+    });
+    expect(notificationTargetRoute({ type: 'NOTEBOOK_ENTRY', id, spaceId })).toEqual({
+      name: 'notebook-space',
+      params: { id: spaceId },
+      query: { entry: id },
+    });
+    expect(notificationTargetRoute({ type: 'NOTEBOOK_ENTRY', id })).toBeNull();
     expect(notificationTargetRoute({ type: 'SYSTEM', id })).toBeNull();
     expect(notificationTargetRoute({ type: 'UNKNOWN', id })).toBeNull();
   });

@@ -24,7 +24,7 @@ export function useNotebookShelf(spaceId: string) {
   const volumes = computed<AnnualVolume[]>(() => shelf.value?.items ?? []);
   const currentYear = computed(() => shelf.value?.currentYear ?? new Date().getFullYear());
 
-  async function load(): Promise<void> {
+  async function load(preferredVolumeId?: string | null): Promise<void> {
     isShelfLoading.value = true;
     shelfError.value = null;
     try {
@@ -43,7 +43,11 @@ export function useNotebookShelf(spaceId: string) {
       }
       shelf.value = result;
       const current =
-        result.items.find((item) => item.year === result.currentYear) ?? result.items[0];
+        (preferredVolumeId
+          ? result.items.find((item) => item.id === preferredVolumeId)
+          : undefined) ??
+        result.items.find((item) => item.year === result.currentYear) ??
+        result.items[0];
       volume.value = current ? await api.notebookVolume(spaceId, current.id) : null;
     } catch (error) {
       shelf.value = null;

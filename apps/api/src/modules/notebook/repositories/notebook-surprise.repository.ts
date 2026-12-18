@@ -27,6 +27,31 @@ export interface UpdateSurpriseInput {
   timezone?: string;
 }
 
+export interface SurpriseWakeCandidateRow {
+  id: string;
+  spaceId: string;
+  volumeId: string;
+  entryId: string;
+  authorId: string;
+  recipientId: string;
+  unlockAt: Date;
+  entry: { contentJson: Prisma.JsonValue };
+  space: { state: string; endedAt: Date | null };
+  volume: { year: number; sealedAt: Date | null };
+}
+
+export interface SurpriseWakeMetaRow {
+  id: string;
+  spaceId: string;
+  volumeId: string;
+  entryId: string;
+  authorId: string;
+  recipientId: string;
+  unlockAt: Date;
+  revokedAt: Date | null;
+  notifiedAt: Date | null;
+}
+
 function isUniqueViolation(error: unknown): boolean {
   return (
     typeof error === 'object' &&
@@ -131,6 +156,80 @@ export class NotebookSurpriseRepository {
       where: { entryId },
       select: { id: true },
     });
+  }
+
+  /** U-17 Worker 扫描候选：支持 keyset 游标分页且只取最小中性元数据，绝不 select payloadJson。 */
+  listDueForWakeup(
+    now: Date,
+    limit = 100,
+    cursor?: { unlockAt: Date; id: string },
+  ): Promise<SurpriseWakeCandidateRow[]> {
+    return this.db().notebookSurprise.findMany({
+      where: {
+        revokedAt: null,
+        notifiedAt: null,
+        unlockAt: { lte: now },
+        entry: { state: 'PUBLISHED', withdrawnAt: null },
+        space: { state: 'ACTIVE' },
+        ...(cursor
+          ? {
+              OR: [
+                { unlockAt: { gt: cursor.unlockAt } },
+                { unlockAt: cursor.unlockAt, id: { gt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ unlockAt: 'asc' }, { id: 'asc' }],
+      take: limit,
+      select: {
+        id: true,
+        spaceId: true,
+        volumeId: true,
+        entryId: true,
+        authorId: true,
+        recipientId: true,
+        unlockAt: true,
+        entry: { select: { contentJson: true } },
+        space: { select: { state: true, endedAt: true } },
+        volume: { select: { year: true, sealedAt: true } },
+      },
+    });
+  }
+
+  /** 卷行锁内复查唤醒元数据：不含 payloadJson。 */
+  findWakeupMetaById(
+    volumeId: string,
+    id: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<SurpriseWakeMetaRow | null> {
+    return this.db(tx).notebookSurprise.findFirst({
+      where: { id, volumeId },
+      select: {
+        id: true,
+        spaceId: true,
+        volumeId: true,
+        entryId: true,
+        authorId: true,
+        recipientId: true,
+        unlockAt: true,
+        revokedAt: true,
+        notifiedAt: true,
+      },
+    });
+  }
+
+  /** 条件置位防重标记，保证同一附页只打一次已唤醒时间戳。 */
+  async markNotified(
+    id: string,
+    notifiedAt: Date,
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const result = await this.db(tx).notebookSurprise.updateMany({
+      where: { id, notifiedAt: null },
+      data: { notifiedAt },
+    });
+    return result.count > 0;
   }
 
   async update(

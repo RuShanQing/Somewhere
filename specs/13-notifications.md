@@ -2,7 +2,7 @@
 
 **优先级：来信通知 P0；细化设置 P1** · 归属：NotificationModule
 
-> 实现状态（2026-12-05，PASS3-04A）：12 种通知类型均已实现——既有四类 `POSTCARD_DELIVERED`（Worker 投递后派生同步）、`STORY_REVIEW_DECIDED`（独立 Writer 审核事务后即时写入 + 7 天补发）、`ACCOUNT_SECURITY`（登录顶替旧会话）、`POSTCARD_RESTRICTED`（私人明信片受限裁决，**随机延迟窗口脱敏派发**，见第 10 节），以及八类异步协作事件（共途邀请收到 / 回应、源故事失效取消、信友单方请求、书房邀请、合册确认失效、双城日记生成、举报裁决结果，见第 10 节）。含 `notifications` 表（`deliver_after` 延迟释放字段）、列表 / 未读数 / 标记已处理、`/notifications` 页面与页头未读红点。代码见 `apps/api/src/modules/notification/` 与 `apps/web/src/features/notifications/`。**未实现**：通知偏好、邮件发送、批量已读、实时推送、隐藏附页到期唤醒（U-17）。各类型的写入与幂等细节见第 6–10 节。
+> 实现状态（2026-12-18，PASS3-04A + ROLES-P1-05）：13 种通知类型均已实现——既有四类 `POSTCARD_DELIVERED`（Worker 投递后派生同步）、`STORY_REVIEW_DECIDED`（独立 Writer 审核事务后即时写入 + 7 天补发）、`ACCOUNT_SECURITY`（登录顶替旧会话）、`POSTCARD_RESTRICTED`（私人明信片受限裁决，**随机延迟窗口脱敏派发**，见第 10 节），八类异步协作事件（共途邀请收到 / 回应、源故事失效取消、信友单方请求、书房邀请、合册确认失效、双城日记生成、举报裁决结果，见第 10 节），以及 `NOTEBOOK_SURPRISE_UNLOCKED`（隐藏附页到期中性唤醒，U-17 / ROLES-P1-05，见第 11 节）。含 `notifications` 表（`deliver_after` 延迟释放字段）、列表 / 未读数 / 标记已处理、`/notifications` 页面与页头未读红点。代码见 `apps/api/src/modules/notification/` 与 `apps/web/src/features/notifications/`。**未实现**：通知偏好、邮件发送、批量已读、实时推送。各类型的写入与幂等细节见第 6–11 节。
 
 ## NOTICE-01 目标
 
@@ -259,3 +259,9 @@
 - 管理员置 `RESTRICTED` 后发件人不会即时收到通知；随机延迟到期后收到的通知不含信件 ID、收件人标识或送达时间戳；未到点时列表 / 未读数 / dismiss 完全不可见。
 - 响应与数据库行不含主题、正文、昵称、城市或 email；他人通知仍统一 404。
 - 仅通过增量迁移扩展枚举与字段，不重建 `notifications` 表；既有四类通知与两条手写 partial unique index 回归通过。
+
+## 11. 隐藏附页到期中性唤醒（U-17 / ROLES-P1-05）
+
+- **触发扫描与游标防饥饿**：Worker（`apps/api/src/worker/main.ts`）与联调工具（`run-delivery-once.ts`）每轮调用 `NotificationService.syncUnlockedSurprises` → `NotebookSurpriseReader.listDueForWakeup`；基于 `notifiedAt IS NULL AND revokedAt IS NULL AND unlockAt <= now` 键集游标分页扫描（单轮最多扫描 1000 条、返回至多 200 条可唤醒对象），跳过已撤销、非 `PUBLISHED` 书页、已结束书房、双人封锁（`SafetyService`）、`SEALED` 或过 cutoff（`FROZEN_UNSEALED` / `CLOSED_UNSEALED` 且 `unlockAt > cutoffAt`）记录。
+- **中性通知与安全路由**：对接收方（同书房另一位活跃成员）写入 `kind = NOTEBOOK_SURPRISE_UNLOCKED`、`targetType = NOTEBOOK_ENTRY`、`targetId = entryId`、`eventKey = notebook_surprise_unlocked:<surpriseId>`；`GET /notifications` 额外校验成员权限并填充脱敏路由上下文 `spaceId` / `volumeId`，Web 文案固定为中性提示「共同手帐里有一页隐藏附页已到开启时间」，点击直达 `/memories/notebooks/:spaceId?entry=:entryId&volume=:volumeId`，严禁泄露 `payloadJson` 正文、附件文件名或倒计时暗示。
+- **幂等与未决合册失效联动**：事务内先比对解锁前一毫秒快照与当前 `manifestHash`（`preUnlockHash !== currentHash`），若存在未决单方合册确认且持有哈希非当前最新哈希，则清除过期确认票并向剩余确认持有者写入 `VOLUME_SEAL_INVALIDATED`；同时写入 `NOTEBOOK_SURPRISE_UNLOCKED` 并更新 `notebook_surprises.notified_at`。

@@ -79,6 +79,21 @@ export class SharedSpaceRepository {
     return this.prisma.sharedSpaceMembership.findMany({ where: { spaceId } });
   }
 
+  /** 校验用户仍属哪些书房（通知跳转时仅放行本人仍所属书房）。 */
+  async listMemberSpaceIds(
+    userId: string,
+    spaceIds: readonly string[],
+  ): Promise<Set<string>> {
+    if (spaceIds.length === 0) {
+      return new Set();
+    }
+    const rows = await this.prisma.sharedSpaceMembership.findMany({
+      where: { userId, spaceId: { in: [...spaceIds] } },
+      select: { spaceId: true },
+    });
+    return new Set(rows.map((row) => row.spaceId));
+  }
+
   async listSpacesForUser(userId: string): Promise<SharedSpace[]> {
     return this.prisma.sharedSpace.findMany({
       where: { memberships: { some: { userId } } },

@@ -115,6 +115,11 @@ async function treasure(item: NotebookPostcardCandidate): Promise<void> {
       (candidate) => candidate.postcardId !== item.postcardId,
     );
     await loadEntries();
+    try {
+      await reloadVolume();
+    } catch {
+      // 珍藏已落库成功；核对清单统计刷新失败不覆盖已成功的反馈。
+    }
   } catch {
     treasureError.value = NOTEBOOK_TREASURE_COPY.failure;
   }
@@ -127,6 +132,11 @@ const selectedChapterId = computed(() => {
 
 const selectedEntryId = computed(() => {
   const value = route.query.entry;
+  return typeof value === 'string' && value.length > 0 ? value : null;
+});
+
+const selectedVolumeId = computed(() => {
+  const value = route.query.volume;
   return typeof value === 'string' && value.length > 0 ? value : null;
 });
 
@@ -243,37 +253,58 @@ function chapterQuarter(
   return typeof q === 'number' && q >= 1 && q <= 4 ? q : idx + 1;
 }
 
+let volumeSwitchSeq = 0;
+
+async function switchToVolume(id: string): Promise<boolean> {
+  const seq = ++volumeSwitchSeq;
+  volumeSwitchError.value = null;
+  isSwitchingVolume.value = true;
+  try {
+    await openVolume(id);
+    if (seq !== volumeSwitchSeq) {
+      return false;
+    }
+    await loadEntries();
+    return seq === volumeSwitchSeq;
+  } catch (error) {
+    if (seq === volumeSwitchSeq) {
+      volumeSwitchError.value = toFriendlySharedSpaceMessage(error);
+    }
+    return false;
+  } finally {
+    if (seq === volumeSwitchSeq) {
+      isSwitchingVolume.value = false;
+    }
+  }
+}
+
 async function selectVolume(id: string, preferredQuarter?: number): Promise<void> {
   if (id === volume.value?.id) {
     return;
   }
   const targetQuarter =
     preferredQuarter ?? chapterQuarter(volume.value?.chapters ?? [], selectedChapterId.value);
-  const hadAnchor = Boolean(selectedChapterId.value || selectedEntryId.value);
-  volumeSwitchError.value = null;
-  isSwitchingVolume.value = true;
-  try {
-    await openVolume(id);
-    await loadEntries();
-    const matched =
-      targetQuarter !== null
-        ? volume.value?.chapters.find(
-            (ch, idx) => (typeof ch.quarter === 'number' ? ch.quarter : idx + 1) === targetQuarter,
-          )
-        : undefined;
-    if (matched) {
-      await router.push({
-        name: 'notebook-space',
-        params: { id: spaceId },
-        query: { chapter: matched.id },
-      });
-    } else if (hadAnchor) {
-      await router.push({ name: 'notebook-space', params: { id: spaceId } });
-    }
-  } catch (error) {
-    volumeSwitchError.value = toFriendlySharedSpaceMessage(error);
-  } finally {
-    isSwitchingVolume.value = false;
+  const hadAnchor = Boolean(
+    selectedChapterId.value || selectedEntryId.value || selectedVolumeId.value,
+  );
+  const ok = await switchToVolume(id);
+  if (!ok) {
+    return;
+  }
+  const matched =
+    targetQuarter !== null
+      ? volume.value?.chapters.find(
+          (ch, idx) => (typeof ch.quarter === 'number' ? ch.quarter : idx + 1) === targetQuarter,
+        )
+      : undefined;
+  if (matched) {
+    await router.push({
+      name: 'notebook-space',
+      params: { id: spaceId },
+      query: { chapter: matched.id },
+    });
+  } else if (hadAnchor) {
+    await router.push({ name: 'notebook-space', params: { id: spaceId } });
   }
 }
 
@@ -341,7 +372,7 @@ async function endSpace(): Promise<void> {
   try {
     space.value = await api.endSharedSpace(spaceId);
     confirmingEnd.value = false;
-    await loadShelf();
+    await loadShelf(volume.value?.id ?? selectedVolumeId.value);
     await loadEntries();
   } catch (error) {
     endError.value = toFriendlySharedSpaceMessage(error);
@@ -389,7 +420,7 @@ async function loadSpace(): Promise<void> {
 }
 
 async function refresh(): Promise<void> {
-  await loadShelf();
+  await loadShelf(volume.value?.id ?? selectedVolumeId.value);
   await loadEntries();
 }
 
@@ -418,10 +449,38 @@ onMounted(async () => {
   if (!space.value) {
     return;
   }
-  await loadShelf();
+  await loadShelf(selectedVolumeId.value);
   await loadEntries();
+  if (
+    selectedEntryId.value &&
+    !selectedVolumeId.value &&
+    !published.value.some((item) => item.id === selectedEntryId.value) &&
+    volumes.value.length > 1
+  ) {
+    const currentId = volume.value?.id;
+    for (const candidate of volumes.value) {
+      if (candidate.id === currentId) {
+        continue;
+      }
+      try {
+        const list = await api.listNotebookEntries(spaceId, candidate.id, { state: 'PUBLISHED' });
+        if (list.items.some((item) => item.id === selectedEntryId.value)) {
+          await switchToVolume(candidate.id);
+          break;
+        }
+      } catch {
+        // 单册探测失败跳过，继续检查其余年册。
+      }
+    }
+  }
   if (selectedChapterId.value) {
     await openChapter(selectedChapterId.value);
+  }
+});
+
+watch(selectedVolumeId, (id) => {
+  if (id && volume.value && id !== volume.value.id) {
+    void switchToVolume(id);
   }
 });
 

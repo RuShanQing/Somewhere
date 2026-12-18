@@ -94,8 +94,48 @@ export class NotebookChapterDto {
 }
 
 /**
+ * U-17 季度核对清单明细：仅统计已发布页、非受限珍藏与已到期附页，不含未发布或未到期记录。
+ */
+export class VolumeManifestQuarterSummaryDto {
+  @ApiProperty({ description: '日历季度 1–4' })
+  quarter!: number;
+
+  @ApiProperty({ description: '章节稳定 ID' })
+  chapterId!: string;
+
+  @ApiProperty({ description: '章节标题' })
+  title!: string;
+
+  @ApiProperty({ description: '本季已发布且未撤回的书页数' })
+  publishedEntryCount!: number;
+
+  @ApiProperty({ description: '本季有效非受限珍藏引用数' })
+  postcardReferenceCount!: number;
+
+  @ApiProperty({ description: '本季已到期可封存附页数' })
+  unlockedSurpriseCount!: number;
+}
+
+/**
+ * U-17 合册确认核对清单摘要：只读呈现将进入合册的真实集合。
+ */
+export class VolumeManifestSummaryDto {
+  @ApiProperty({ description: '已发布且未撤回的书页总数' })
+  publishedEntryCount!: number;
+
+  @ApiProperty({ description: '有效非受限珍藏引用总数' })
+  postcardReferenceCount!: number;
+
+  @ApiProperty({ description: '已到期可封存附页总数' })
+  unlockedSurpriseCount!: number;
+
+  @ApiProperty({ type: () => [VolumeManifestQuarterSummaryDto], description: '按季度排列的明细分布' })
+  quarters!: VolumeManifestQuarterSummaryDto[];
+}
+
+/**
  * 合册是独立于 stage 的双人记录；未合册时 sealedAt 必须为 null。
- * manifestHash 只是服务端版本标识，不含正文、草稿或邮局内容。
+ * manifestHash 只是服务端版本标识，不含正文或邮局信件原文。
  */
 export class AnnualVolumeSealDto {
   @ApiProperty({ description: '服务端 manifest 哈希（64 位小写十六进制）' })
@@ -112,6 +152,9 @@ export class AnnualVolumeSealDto {
 
   @ApiPropertyOptional({ type: String, nullable: true, description: '合册时间（UTC ISO 8601）；未合册为 null' })
   sealedAt?: string | null;
+
+  @ApiProperty({ type: () => VolumeManifestSummaryDto, description: 'U-17 合册核对清单只读摘要' })
+  manifestSummary!: VolumeManifestSummaryDto;
 }
 
 export class AnnualVolumeDetailDto {

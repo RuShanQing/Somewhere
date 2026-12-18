@@ -4725,6 +4725,30 @@ export interface components {
             /** @description 本章已发布且当前可读的条目数；只统计已发布行 */
             entryCount: number;
         };
+        VolumeManifestQuarterSummaryDto: {
+            /** @description 日历季度 1–4 */
+            quarter: number;
+            /** @description 章节稳定 ID */
+            chapterId: string;
+            /** @description 章节标题 */
+            title: string;
+            /** @description 本季已发布且未撤回的书页数 */
+            publishedEntryCount: number;
+            /** @description 本季有效非受限珍藏引用数 */
+            postcardReferenceCount: number;
+            /** @description 本季已到期可封存附页数 */
+            unlockedSurpriseCount: number;
+        };
+        VolumeManifestSummaryDto: {
+            /** @description 已发布且未撤回的书页总数 */
+            publishedEntryCount: number;
+            /** @description 有效非受限珍藏引用总数 */
+            postcardReferenceCount: number;
+            /** @description 已到期可封存附页总数 */
+            unlockedSurpriseCount: number;
+            /** @description 按季度排列的明细分布 */
+            quarters: components["schemas"]["VolumeManifestQuarterSummaryDto"][];
+        };
         AnnualVolumeSealDto: {
             /** @description 服务端 manifest 哈希（64 位小写十六进制） */
             manifestHash: string;
@@ -4736,6 +4760,8 @@ export interface components {
             counterpartConfirmed: boolean;
             /** @description 合册时间（UTC ISO 8601）；未合册为 null */
             sealedAt?: string | null;
+            /** @description U-17 合册核对清单只读摘要 */
+            manifestSummary: components["schemas"]["VolumeManifestSummaryDto"];
         };
         AnnualVolumeDetailDto: {
             /** @description 年册稳定 ID */
@@ -5013,21 +5039,25 @@ export interface components {
         };
         NotificationTargetDto: {
             /**
-             * @description 目标类型：POSTCARD / STORY / ACCOUNT / PASSAGE / INVITATION / PENPAL / SHARED_SPACE / ANNUAL_VOLUME / DIARY / REPORT 指向对应资源；SYSTEM 为脱敏系统提示（如受限通知），targetId 不指向任何真实资源
+             * @description 目标类型：POSTCARD / STORY / ACCOUNT / PASSAGE / INVITATION / PENPAL / SHARED_SPACE / ANNUAL_VOLUME / DIARY / REPORT / NOTEBOOK_ENTRY 指向对应资源；SYSTEM 为脱敏系统提示（如受限通知），targetId 不指向任何真实资源
              * @enum {string}
              */
-            type: "POSTCARD" | "STORY" | "ACCOUNT" | "SYSTEM" | "PASSAGE" | "INVITATION" | "PENPAL" | "SHARED_SPACE" | "ANNUAL_VOLUME" | "DIARY" | "REPORT";
+            type: "POSTCARD" | "STORY" | "ACCOUNT" | "SYSTEM" | "PASSAGE" | "INVITATION" | "PENPAL" | "SHARED_SPACE" | "ANNUAL_VOLUME" | "DIARY" | "REPORT" | "NOTEBOOK_ENTRY";
             /** @description 目标资源 ID（多态引用，无外键）；SYSTEM 类型为随机 UUID，不代表任何可访问资源 */
             id: string;
+            /** @description 仅 NOTEBOOK_ENTRY 且当前读者仍是书房成员时附带所属书房 ID，用于前端直达跳转 */
+            spaceId?: string | null;
+            /** @description 仅 NOTEBOOK_ENTRY 且当前读者仍是书房成员时附带所属年册 ID，用于跨年册定位 */
+            volumeId?: string | null;
         };
         NotificationDto: {
             /** @description 通知 ID */
             id: string;
             /**
-             * @description 通知类型（12 种中性事件）；只返回已到释放时间的通知，POSTCARD_RESTRICTED 经服务端随机延迟窗口脱敏派发
+             * @description 通知类型（13 种中性事件）；只返回已到释放时间的通知，POSTCARD_RESTRICTED 经服务端随机延迟窗口脱敏派发
              * @enum {string}
              */
-            kind: "POSTCARD_DELIVERED" | "STORY_REVIEW_DECIDED" | "ACCOUNT_SECURITY" | "POSTCARD_RESTRICTED" | "PASSAGE_INVITATION_RECEIVED" | "PASSAGE_INVITATION_RESPONDED" | "INVITATION_CANCELLED_SOURCE_INVALID" | "PENPAL_CONSENT_REQUESTED" | "SHARED_SPACE_INVITED" | "VOLUME_SEAL_INVALIDATED" | "DIARY_PAGE_CREATED" | "REPORT_RESOLVED";
+            kind: "POSTCARD_DELIVERED" | "STORY_REVIEW_DECIDED" | "ACCOUNT_SECURITY" | "POSTCARD_RESTRICTED" | "PASSAGE_INVITATION_RECEIVED" | "PASSAGE_INVITATION_RESPONDED" | "INVITATION_CANCELLED_SOURCE_INVALID" | "PENPAL_CONSENT_REQUESTED" | "SHARED_SPACE_INVITED" | "VOLUME_SEAL_INVALIDATED" | "DIARY_PAGE_CREATED" | "REPORT_RESOLVED" | "NOTEBOOK_SURPRISE_UNLOCKED";
             target: components["schemas"]["NotificationTargetDto"];
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;

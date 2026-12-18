@@ -56,6 +56,68 @@ export interface VolumeManifestFacts {
   references: VolumeManifestReference[];
 }
 
+export interface VolumeManifestQuarterSummary {
+  quarter: number;
+  chapterId: string;
+  title: string;
+  publishedEntryCount: number;
+  postcardReferenceCount: number;
+  unlockedSurpriseCount: number;
+}
+
+export interface VolumeManifestSummary {
+  publishedEntryCount: number;
+  postcardReferenceCount: number;
+  unlockedSurpriseCount: number;
+  quarters: VolumeManifestQuarterSummary[];
+}
+
+/**
+ * U-17 合册确认核对清单统计：严格从已过滤的 VolumeManifestFacts 派生，
+ * 仅统计已发布书页、非受限珍藏引用与已到期附页，绝不计入未发布条目或未到期附页。
+ */
+export function summarizeVolumeManifest(facts: VolumeManifestFacts): VolumeManifestSummary {
+  const quarters = [...facts.chapters]
+    .sort((left, right) => left.quarter - right.quarter || left.id.localeCompare(right.id))
+    .map<VolumeManifestQuarterSummary>((chapter) => ({
+      quarter: chapter.quarter,
+      chapterId: chapter.id,
+      title: chapter.title,
+      publishedEntryCount: 0,
+      postcardReferenceCount: 0,
+      unlockedSurpriseCount: 0,
+    }));
+  const byChapter = new Map(quarters.map((item) => [item.chapterId, item]));
+  let unlockedSurpriseCount = 0;
+
+  for (const entry of facts.entries) {
+    const chapter = entry.chapterId ? byChapter.get(entry.chapterId) : undefined;
+    if (chapter) {
+      chapter.publishedEntryCount += 1;
+    }
+    if (entry.surprise) {
+      unlockedSurpriseCount += 1;
+      if (chapter) {
+        chapter.unlockedSurpriseCount += 1;
+      }
+    }
+  }
+
+  for (const reference of facts.references) {
+    const chapter = reference.chapterId ? byChapter.get(reference.chapterId) : undefined;
+    if (chapter) {
+      chapter.postcardReferenceCount += 1;
+    }
+  }
+
+  return {
+    publishedEntryCount: facts.entries.length,
+    postcardReferenceCount: facts.references.length,
+    unlockedSurpriseCount,
+    quarters,
+  };
+}
+
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value);

@@ -294,3 +294,26 @@ export function advancePostcardDelivery(postcardId: string): void {
     stdio: 'pipe',
   });
 }
+
+/**
+ * 测试专用：以 WORKER_RUN_ONCE=1 执行一轮已构建的 Worker 扫描，验证真实异步提醒与合册失效联动。
+ */
+export function runWorkerOnceForTest(): void {
+  const apiRoot = resolve(__dirname, '../../apps/api');
+  const testDatabaseUrl = process.env.E2E_TEST_DATABASE_URL;
+  if (!testDatabaseUrl) {
+    throw new Error('E2E 缺少 E2E_TEST_DATABASE_URL');
+  }
+  execFileSync('node', ['dist/worker/main.js'], {
+    cwd: apiRoot,
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      WORKER_RUN_ONCE: '1',
+      DATABASE_URL: testDatabaseUrl,
+      TEST_DATABASE_URL: testDatabaseUrl,
+      NOTEBOOK_VOLUME_GRACE_DAYS: '700',
+    },
+    stdio: 'pipe',
+  });
+}

@@ -101,13 +101,35 @@ const sealSeats = computed(() =>
       ]
     : [],
 );
-const treasuredCount = computed(() => Math.max(0, props.treasuredPostcardCount ?? 0));
-const manifestChapters = computed(() =>
-  (props.volume?.chapters ?? []).map((ch, idx) => {
-    const q = typeof ch.quarter === 'number' && ch.quarter >= 1 && ch.quarter <= 4 ? ch.quarter : idx + 1;
-    return { id: ch.id, quarter: q, seasonName: chapterThemeMeta(q).name, entryCount: ch.entryCount };
-  }),
+const sealManifestSummary = computed(() => props.volume?.seal?.manifestSummary ?? null);
+const manifestEntryCount = computed(
+  () => sealManifestSummary.value?.publishedEntryCount ?? props.volume?.stats.publishedEntryCount ?? 0,
 );
+const manifestPostcardCount = computed(
+  () =>
+    sealManifestSummary.value?.postcardReferenceCount ??
+    Math.max(0, props.treasuredPostcardCount ?? 0),
+);
+const manifestSurpriseCount = computed(
+  () => sealManifestSummary.value?.unlockedSurpriseCount ?? 0,
+);
+const manifestChapters = computed(() => {
+  const byQuarter = new Map(
+    (sealManifestSummary.value?.quarters ?? []).map((item) => [item.quarter, item]),
+  );
+  return (props.volume?.chapters ?? []).map((ch, idx) => {
+    const q = typeof ch.quarter === 'number' && ch.quarter >= 1 && ch.quarter <= 4 ? ch.quarter : idx + 1;
+    const summary = byQuarter.get(q);
+    return {
+      id: ch.id,
+      quarter: q,
+      seasonName: chapterThemeMeta(q).name,
+      entryCount: summary?.publishedEntryCount ?? ch.entryCount,
+      postcardReferenceCount: summary?.postcardReferenceCount ?? 0,
+      unlockedSurpriseCount: summary?.unlockedSurpriseCount ?? 0,
+    };
+  });
+});
 const sameSeasonTarget = computed(() => {
   const cur = props.volume;
   if (!cur || props.volumes.length < 2) return null;
@@ -365,7 +387,7 @@ function coverStyle(preset: string | null | undefined) {
             {{
               isSealed
                 ? '双方已共同封存本册'
-                : isEnded
+                : isEnded || isClosedUnsealed
                   ? '书房已结束 · 未合册保留'
                   : isFrozenUnsealed
                     ? '整理期届满 · 未合册冻结'
@@ -377,7 +399,7 @@ function coverStyle(preset: string | null | undefined) {
         <div v-else class="meta-box grid gap-1">
           <span class="text-xs font-semibold text-muted">装帧纸面</span>
           <p class="font-cover text-sm font-semibold text-post-navy">{{ activePreset.label }}</p>
-          <p class="text-xs text-muted">{{ isEnded ? '书房已结束 · 只读' : '开放书写期 · 随笔入册' }}</p>
+          <p class="text-xs text-muted">{{ isEnded || isClosedUnsealed ? '书房已结束 · 只读' : '开放书写期 · 随笔入册' }}</p>
         </div>
       </section>
 
@@ -446,8 +468,9 @@ function coverStyle(preset: string | null | undefined) {
             <div class="row flex-wrap text-xs">
               <span class="font-semibold text-post-navy">成册清册</span>
               <span class="font-num text-muted">
-                共 {{ volume.stats.publishedEntryCount }} 页 ·
-                <span data-seal-manifest-postcards>珍藏明信片 {{ treasuredCount }} 封</span>
+                <span data-seal-manifest-entries>共 {{ manifestEntryCount }} 页</span> ·
+                <span data-seal-manifest-postcards>珍藏明信片 {{ manifestPostcardCount }} 封</span> ·
+                <span data-seal-manifest-surprises>已到期附页 {{ manifestSurpriseCount }} 份</span>
               </span>
             </div>
             <ul class="grid grid-cols-2 gap-1" data-seal-manifest-chapters>
@@ -458,11 +481,13 @@ function coverStyle(preset: string | null | undefined) {
                 :data-manifest-quarter="ch.quarter"
               >
                 <span class="truncate text-ink-soft">{{ ch.seasonName }}</span>
-                <span class="font-num text-post-navy">{{ ch.entryCount }} 页</span>
+                <span class="font-num text-post-navy">
+                  {{ ch.entryCount }} 页<template v-if="ch.postcardReferenceCount > 0"> · {{ ch.postcardReferenceCount }} 信</template><template v-if="ch.unlockedSurpriseCount > 0"> · {{ ch.unlockedSurpriseCount }} 附页</template>
+                </span>
               </li>
             </ul>
             <p class="font-note text-xs text-muted" data-seal-drafts-notice>
-              个人未发布草稿不纳入合册封存，也不向对方展示。
+              个人未发布草稿与未到期附页不纳入合册封存，也不向对方展示或计入清单。
             </p>
           </div>
 
@@ -518,7 +543,7 @@ function coverStyle(preset: string | null | undefined) {
             </p>
           </div>
 
-          <div v-else-if="isEnded" class="grid gap-1">
+          <div v-else-if="isEnded || isClosedUnsealed" class="grid gap-1">
             <p
               class="ended-stamp inline-flex items-center gap-2 justify-self-start rounded-xs bg-surface px-3 py-1 font-note text-xs text-muted"
               data-seal-ended-stamp
@@ -567,7 +592,7 @@ function coverStyle(preset: string | null | undefined) {
 
         <div v-else class="seal-divider grid gap-1 pt-3">
           <p
-            v-if="isEnded"
+            v-if="isEnded || isClosedUnsealed"
             class="ended-stamp inline-flex items-center gap-2 justify-self-start rounded-xs bg-surface px-3 py-1 font-note text-xs text-muted"
             data-seal-ended-stamp
           >
@@ -576,7 +601,7 @@ function coverStyle(preset: string | null | undefined) {
           </p>
           <p class="font-note text-xs text-muted">
             {{
-              isEnded
+              isEnded || isClosedUnsealed
                 ? '共同书写已结束，本书作为未合册历史只读保留，不再发起新的合册确认。'
                 : '当前为开放书写期；跨入次年整理期后，双方可就同一版内容共同确认封存。'
             }}

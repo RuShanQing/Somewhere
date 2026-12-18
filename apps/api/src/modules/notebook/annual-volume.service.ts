@@ -113,6 +113,7 @@ export class AnnualVolumeService {
       viewerId: user.id,
       counterpartId,
       spaceClosed,
+      blockedAt: access.blockedAt,
     });
     return {
       ...(await this.toVolumeDto(row, now, spaceClosed)),

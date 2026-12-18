@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   accountSecuritySessionReplacedEventKey,
   diaryPageCreatedEventKey,
   invitationCancelledSourceEventKey,
+  notebookSurpriseUnlockedEventKey,
   passageInvitationReceivedEventKey,
   passageInvitationRespondedEventKey,
   penpalConsentRequestedEventKey,
@@ -84,6 +86,12 @@ export interface ReportResolvedInput {
   resolvedAt: Date;
 }
 
+export interface NotebookSurpriseUnlockedInput {
+  userId: string;
+  entryId: string;
+  surpriseId: string;
+}
+
 /**
  * 通知写入的窄仓储：只提供跨模块需要的幂等批量写入。
  * 全部依赖 (user_id, kind, event_key) 唯一键 + skipDuplicates；
@@ -92,6 +100,10 @@ export interface ReportResolvedInput {
 @Injectable()
 export class NotificationWriterRepository {
   constructor(private readonly prisma: PrismaService) {}
+
+  private db(tx?: Prisma.TransactionClient): Prisma.TransactionClient {
+    return tx ?? (this.prisma as unknown as Prisma.TransactionClient);
+  }
 
   async createStoryReviewDecisions(rows: StoryReviewNotificationRow[]): Promise<number> {
     if (rows.length === 0) {
@@ -248,8 +260,11 @@ export class NotificationWriterRepository {
   }
 
   /** 单方合册确认失效提醒：只指向年册 ID，不含书页标题或正文。 */
-  async createVolumeSealInvalidated(input: VolumeSealInvalidatedInput): Promise<number> {
-    const result = await this.prisma.notification.createMany({
+  async createVolumeSealInvalidated(
+    input: VolumeSealInvalidatedInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<number> {
+    const result = await this.db(tx).notification.createMany({
       data: [
         {
           userId: input.userId,
@@ -261,6 +276,26 @@ export class NotificationWriterRepository {
             input.userId,
             input.invalidationKey,
           ),
+        },
+      ],
+      skipDuplicates: true,
+    });
+    return result.count;
+  }
+
+  /** 隐藏附页到期唤醒提醒：只向接收方写入中性入口，严禁携带正文或附件名。 */
+  async createNotebookSurpriseUnlocked(
+    input: NotebookSurpriseUnlockedInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<number> {
+    const result = await this.db(tx).notification.createMany({
+      data: [
+        {
+          userId: input.userId,
+          kind: 'NOTEBOOK_SURPRISE_UNLOCKED',
+          targetType: 'NOTEBOOK_ENTRY',
+          targetId: input.entryId,
+          eventKey: notebookSurpriseUnlockedEventKey(input.surpriseId),
         },
       ],
       skipDuplicates: true,

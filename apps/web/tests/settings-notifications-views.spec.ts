@@ -185,9 +185,28 @@ describe('通知页迁移到 Button 原语与工具类', () => {
           dismissedAt: null,
           target: { type: 'REPORT', id: 'report-1' },
         },
+        {
+          id: 'nt_surprise',
+          kind: 'NOTEBOOK_SURPRISE_UNLOCKED',
+          createdAt: '2026-12-05T00:30:00.000Z',
+          dismissedAt: null,
+          target: {
+            type: 'NOTEBOOK_ENTRY',
+            id: 'entry-1',
+            spaceId: 'space-1',
+            volumeId: 'volume-1',
+          },
+        },
+        {
+          id: 'nt_surprise_orphaned',
+          kind: 'NOTEBOOK_SURPRISE_UNLOCKED',
+          createdAt: '2026-12-05T00:15:00.000Z',
+          dismissedAt: null,
+          target: { type: 'NOTEBOOK_ENTRY', id: 'entry-lost' },
+        },
       ],
       nextCursor: null,
-      unreadCount: 8,
+      unreadCount: 10,
     });
     const router = makeRouter();
     await router.push('/notifications');
@@ -196,21 +215,26 @@ describe('通知页迁移到 Button 原语与工具类', () => {
     await flushPromises();
 
     const links = wrapper.findAll('a.delivery-link');
-    expect(links).toHaveLength(7);
+    expect(links).toHaveLength(8);
     const hrefs = links.map((link) => link.attributes('href'));
     expect(hrefs).toContain('/passages/passage-1');
     expect(hrefs).toContain('/passages');
     expect(hrefs).toContain('/penpals');
     expect(hrefs).toContain('/memories/notebooks/space-1');
+    expect(hrefs).toContain('/memories/notebooks/space-1?entry=entry-1&volume=volume-1');
     expect(hrefs).toContain('/memories');
     expect(hrefs).toContain('/memories/diaries/diary-1');
     expect(hrefs).toContain('/settings');
 
-    // SYSTEM：纯文本 span，无链接、不泄露任何资源 ID。
+    // SYSTEM 与缺 spaceId 的 NOTEBOOK_ENTRY：纯文本 span，无链接、不泄露任何资源 ID。
     const systemRow = wrapper.findAll('.record-row')[0];
     expect(systemRow?.find('a').exists()).toBe(false);
     expect(systemRow?.find('span').text()).toBe('一张明信片因安全处理已受限');
+    const orphanRow = wrapper.findAll('.record-row')[9];
+    expect(orphanRow?.find('a').exists()).toBe(false);
+    expect(orphanRow?.find('span').text()).toBe('共同手帐里有一页隐藏附页已到开启时间');
     expect(wrapper.text()).not.toContain('random-uuid');
+    expect(wrapper.text()).not.toContain('entry-lost');
     wrapper.unmount();
   });
 });
