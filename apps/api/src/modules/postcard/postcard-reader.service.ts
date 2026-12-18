@@ -3,11 +3,7 @@ import type { City, Postcard, Prisma } from '@prisma/client';
 import { AccountService } from '../auth/account.service';
 import { CityService } from '../profile/city.service';
 import { isValidDiaryPostcardPair } from './domain/diary-pair';
-import {
-  canReadPostcardBody,
-  canTreasurePostcard,
-  isPostcardBetween,
-} from './domain/visibility';
+import { canTreasurePostcard } from './domain/visibility';
 import { PostcardRepository } from './repositories/postcard.repository';
 
 export type DiaryPostcardStatus =
@@ -332,7 +328,7 @@ export class PostcardReader {
       const row = byId.get(id);
       resolved.set(
         id,
-        row && isPostcardBetween(row, viewerId, counterpartId) && canReadPostcardBody(viewerId, row, now)
+        row && canTreasurePostcard(viewerId, counterpartId, row, now)
           ? this.toTreasurable(row)
           : null,
       );

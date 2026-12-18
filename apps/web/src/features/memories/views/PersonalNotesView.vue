@@ -14,6 +14,10 @@ import {
   toFriendlyMediaUploadMessage,
   toFriendlyMemoryMessage,
 } from "../messages";
+import {
+  archiveDateStamp,
+  triggerSanitizedArchiveDownload,
+} from "../archive-export";
 import { usePersonalMemories } from "../composables/usePersonalMemories";
 import {
   emptyContent,
@@ -45,6 +49,9 @@ const mediaInput = ref<HTMLInputElement | null>(null);
 const form = reactive({ title: "", content: emptyContent() });
 const editingId = ref<string | null>(null);
 const isSaving = ref(false);
+const isExporting = ref(false);
+const exportNotice = ref<string | null>(null);
+const exportError = ref<string | null>(null);
 const formError = ref<string | null>(null);
 const formNotice = ref<string | null>(null);
 const deleteConfirmId = ref<string | null>(null);
@@ -210,6 +217,27 @@ function confirmDiscard(): boolean {
   );
 }
 
+async function exportArchive(): Promise<void> {
+  if (isExporting.value || isLoading.value) {
+    return;
+  }
+  isExporting.value = true;
+  exportNotice.value = null;
+  exportError.value = null;
+  try {
+    const archive = await api.exportPersonalMemories();
+    triggerSanitizedArchiveDownload(
+      `personal-notes-archive-${archiveDateStamp(archive.exportedAt)}.json`,
+      archive,
+    );
+    exportNotice.value = `已导出脱敏归档（共 ${archive.totalCount} 篇，不含私密媒体路径）。`;
+  } catch (error) {
+    exportError.value = toFriendlyMemoryMessage(error);
+  } finally {
+    isExporting.value = false;
+  }
+}
+
 onBeforeRouteLeave(
   () => !auth.isAuthenticated || (!isSaving.value && !mediaBusy.value && confirmDiscard()),
 );
@@ -344,7 +372,24 @@ onMounted(load);
       class="section-card"
       aria-labelledby="saved-notes"
     >
-      <h2 id="saved-notes">已保存的手记</h2>
+      <div class="form-actions">
+        <h2 id="saved-notes">已保存的手记</h2>
+        <button
+          class="button button-quiet"
+          type="button"
+          data-personal-export
+          :disabled="isExporting || isLoading"
+          @click="exportArchive"
+        >
+          {{ isExporting ? "正在导出…" : "导出脱敏归档" }}
+        </button>
+      </div>
+      <p v-if="exportNotice" class="form-success" role="status" data-personal-export-done>
+        {{ exportNotice }}
+      </p>
+      <p v-if="exportError" class="form-alert" role="alert" data-personal-export-error>
+        {{ exportError }}
+      </p>
       <EmptyState
         v-if="!isLoading && !loadError && items.length === 0"
         title="还没有私人手记"

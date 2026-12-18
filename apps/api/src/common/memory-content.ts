@@ -451,3 +451,163 @@ export function memoryContentToPlainText(doc: MemoryContentDoc): string {
   }
   return parts.join('').trim();
 }
+
+/** 清洗单行 Markdown 文本（标题 / 章名 / 图片说明 / 附页标签）：折叠换行并剔除控制字符。 */
+export function sanitizeSingleLineMarkdown(value: string): string {
+  if (typeof value !== 'string') {
+    return '';
+  }
+  let cleaned = '';
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code === 0x0d || code === 0x0a) {
+      cleaned += ' ';
+    } else if (code <= 0x1f || code === 0x7f) {
+      continue;
+    } else {
+      cleaned += value[index];
+    }
+  }
+  return cleaned.replace(/\s+/g, ' ').trim();
+}
+
+function renderSanitizedInline(node: unknown): string {
+  if (typeof node !== 'object' || node === null || Array.isArray(node)) {
+    return '';
+  }
+  const value = node as Record<string, unknown>;
+  if (value.type === 'text') {
+    let text = typeof value.text === 'string' ? value.text : '';
+    if (!text) {
+      return '';
+    }
+    const marks = Array.isArray(value.marks) ? value.marks : [];
+    for (const rawMark of marks) {
+      if (typeof rawMark !== 'object' || rawMark === null || Array.isArray(rawMark)) {
+        continue;
+      }
+      const markType = (rawMark as Record<string, unknown>).type;
+      if (markType === 'bold') {
+        text = `**${text}**`;
+      } else if (markType === 'italic') {
+        text = `*${text}*`;
+      }
+    }
+    return text;
+  }
+  if (value.type === 'hardBreak') {
+    return '\n';
+  }
+  if (value.type === 'surpriseRef') {
+    return '';
+  }
+  if (value.type === 'imageCard' || value.type === 'audioCard') {
+    const attrs =
+      typeof value.attrs === 'object' && value.attrs !== null && !Array.isArray(value.attrs)
+        ? (value.attrs as Record<string, unknown>)
+        : {};
+    const caption =
+      typeof attrs.caption === 'string' ? sanitizeSingleLineMarkdown(attrs.caption) : '';
+    const label = value.type === 'imageCard' ? '图片' : '音频';
+    return caption ? `[${label}：${caption}]` : `[${label}]`;
+  }
+  if (!ALLOWED_NODE_TYPES.has(String(value.type))) {
+    return '';
+  }
+  const children = Array.isArray(value.content) ? value.content : [];
+  return children.map(renderSanitizedInline).join('');
+}
+
+function renderSanitizedBlock(node: unknown): string {
+  if (typeof node !== 'object' || node === null || Array.isArray(node)) {
+    return '';
+  }
+  const value = node as Record<string, unknown>;
+  const type = typeof value.type === 'string' ? value.type : '';
+  if (!ALLOWED_NODE_TYPES.has(type) || type === 'surpriseRef') {
+    return '';
+  }
+
+  if (type === 'imageCard' || type === 'audioCard') {
+    return renderSanitizedInline(value);
+  }
+
+  if (type === 'heading') {
+    const attrs =
+      typeof value.attrs === 'object' && value.attrs !== null && !Array.isArray(value.attrs)
+        ? (value.attrs as Record<string, unknown>)
+        : {};
+    const rawLevel = attrs.level;
+    const level = rawLevel === 1 || rawLevel === 2 || rawLevel === 3 ? rawLevel : 2;
+    const children = Array.isArray(value.content) ? value.content : [];
+    const text = sanitizeSingleLineMarkdown(children.map(renderSanitizedInline).join(''));
+    return text ? `${'#'.repeat(level)} ${text}` : '';
+  }
+
+  if (type === 'paragraph') {
+    const children = Array.isArray(value.content) ? value.content : [];
+    return children.map(renderSanitizedInline).join('').trim();
+  }
+
+  if (type === 'blockquote') {
+    const children = Array.isArray(value.content) ? value.content : [];
+    const inner = children.map(renderSanitizedBlock).filter(Boolean).join('\n\n');
+    if (!inner) {
+      return '';
+    }
+    return inner
+      .split('\n')
+      .map((line) => (line.length > 0 ? `> ${line}` : '>'))
+      .join('\n');
+  }
+
+  if (type === 'bulletList' || type === 'orderedList') {
+    const children = Array.isArray(value.content) ? value.content : [];
+    const lines: string[] = [];
+    let index = 0;
+    for (const item of children) {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+        continue;
+      }
+      const itemRecord = item as Record<string, unknown>;
+      if (itemRecord.type !== 'listItem') {
+        continue;
+      }
+      const itemChildren = Array.isArray(itemRecord.content) ? itemRecord.content : [];
+      const itemText = itemChildren.map(renderSanitizedBlock).filter(Boolean).join('\n');
+      if (!itemText) {
+        continue;
+      }
+      index += 1;
+      const prefix = type === 'bulletList' ? '- ' : `${index}. `;
+      const itemLines = itemText.split('\n');
+      lines.push(
+        itemLines
+          .map((line, lineIdx) => (lineIdx === 0 ? `${prefix}${line}` : `  ${line}`))
+          .join('\n'),
+      );
+    }
+    return lines.join('\n');
+  }
+
+  return renderSanitizedInline(value).trim();
+}
+
+/**
+ * U-18 静态归档脱敏序列化：
+ * - 仅接受白名单节点，丢弃未知节点与属性；
+ * - 图片 / 音频卡转为无害说明，严禁输出 mediaId、URL 或私密二进制路径；
+ * - surpriseRef 从正文流彻底忽略（到期附页由导出器在受控校验后独立附段输出）。
+ */
+export function renderSanitizedMemoryMarkdown(content: unknown, fallbackBody: string): string {
+  const safeFallback = typeof fallbackBody === 'string' ? fallbackBody.trim() : '';
+  if (typeof content !== 'object' || content === null || Array.isArray(content)) {
+    return safeFallback;
+  }
+  const value = content as Record<string, unknown>;
+  if (!Array.isArray(value.content) || value.content.length === 0) {
+    return safeFallback;
+  }
+  const blocks = value.content.map(renderSanitizedBlock).filter((block) => block.length > 0);
+  return blocks.join('\n\n').trim();
+}

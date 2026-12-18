@@ -573,6 +573,7 @@ watch(selectedChapterId, (id) => {
         :page-order="pageOrder"
         :chapters="volume?.chapters ?? []"
         :stage="volume?.stage ?? 'OPEN'"
+        :lifecycle-state="volume?.lifecycleState"
         :is-ended="isEnded"
         :volume-title="volume?.cover.title"
         :volume-year="volume?.year"

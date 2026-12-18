@@ -15,6 +15,24 @@ export const ANNUAL_VOLUME_LIFECYCLE_STATES = [
 ] as const;
 export type AnnualVolumeLifecycleState = (typeof ANNUAL_VOLUME_LIFECYCLE_STATES)[number];
 
+/** U-18 合法可导出终态：仅已合册封存、期满只读冻结、已终止只读归档（含单向封锁降级）允许导出。 */
+export const EXPORTABLE_VOLUME_LIFECYCLE_STATES = [
+  'SEALED',
+  'FROZEN_UNSEALED',
+  'CLOSED_UNSEALED',
+] as const;
+export type ExportableVolumeLifecycleState = (typeof EXPORTABLE_VOLUME_LIFECYCLE_STATES)[number];
+
+export function canExportAnnualVolume(
+  lifecycleState: AnnualVolumeLifecycleState,
+): lifecycleState is ExportableVolumeLifecycleState {
+  return (
+    lifecycleState === 'SEALED' ||
+    lifecycleState === 'FROZEN_UNSEALED' ||
+    lifecycleState === 'CLOSED_UNSEALED'
+  );
+}
+
 export const CALENDAR_QUARTERS = [1, 2, 3, 4] as const;
 export type CalendarQuarter = (typeof CALENDAR_QUARTERS)[number];
 
@@ -100,6 +118,14 @@ export function unsealedSurpriseCutoffAt(input: {
       (value): value is Date => value !== null,
     );
     return new Date(Math.min(...candidates.map((value) => value.getTime())));
+  }
+  if (input.lifecycleState === 'SEALED') {
+    const closedCandidates = [input.endedAt, input.blockedAt].filter(
+      (value): value is Date => value !== null,
+    );
+    if (closedCandidates.length > 0) {
+      return new Date(Math.min(...closedCandidates.map((value) => value.getTime())));
+    }
   }
   return null;
 }

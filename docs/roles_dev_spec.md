@@ -31,7 +31,7 @@
 | `U-15` | 普通用户 | 私人手记与多媒体记录 | ✅ 已实现 | 核心已落地 |
 | `U-16` | 普通用户 | 双人书房（共同手帐）定向发起与协作合册 | ✅ 已实现 | P0 核心必补（ROLES-P0-09 落地） |
 | `U-17` | 普通用户 | 隐藏附页到期中性唤醒与合册确认核对清单 | ✅ 已实现（ROLES-P1-05，2026-12-18） | P1 答辩加分 |
-| `U-18` | 普通用户 | 私人手记与年度书册脱敏静态归档导出 | ⬜ 未实现 | P1 答辩加分 |
+| `U-18` | 普通用户 | 私人手记与年度书册脱敏静态归档导出 | ✅ 已实现（ROLES-P1-06，2026-12-19） | P1 答辩加分 |
 | `U-19` | 普通用户 | 异步协作全事件站内通知中心 | 🚧 部分实现待对齐 | P0 核心必补 |
 | `U-20` | 普通用户 | 安全举报、举报状态追踪与双向封锁管理 | ✅ 已实现（ROLES-P0-10，2026-12-07） | P0 核心必补 |
 | `A-01` | 管理员 | 前台用户脱敏治理、能力限制单管控与独立管理员账号维护 | 🚧 部分实现待对齐 | P0 核心必补 |
@@ -340,16 +340,16 @@
   1. 隐藏附页到点后，Worker 扫描对指定接收方生成 1 条不含秘密载荷的中性提醒；若当时书册已有单方合册确认，同时自动失效该确认并提醒双方重新核对。
   2. 合册清单仅统计已发布页、有效非受限珍藏信件与已到期附页数；未发布草稿与未到期隐藏附页均不计入统计且不泄露存在性。
 
-#### `U-18` 私人手记与年度书册脱敏静态归档导出（⬜ 未实现 · P1 答辩加分）
+#### `U-18` 私人手记与年度书册脱敏静态归档导出（✅ 已实现 · ROLES-P1-06，2026-12-19）
 - **权限与安全约束**：
-  - `UserAuthGuard` 鉴权；私人手记导出严格限 `ownerId === user.id`；年度书册导出支持三种合法终态——**已合册封存态（`SEALED`）、期满只读冻结态（`FROZEN_UNSEALED`）及已终止只读归档态（`CLOSED_UNSEALED`，含因封锁降级的历史只读态）**（`OPEN` / `GRACE` 未终态书册不允许导出或依规控制）。
-  - **强制实时复检与脱敏原则**：导出构造器在每次执行导出时必须**实时回表复检书册内所有珍藏明信片的最新合规状态**（严禁复用未经实时复检的历史导出缓存），彻底过滤：对方所有 `DRAFT`、对方已撤回书页原文（仅输出统一占位文本）、未到 `unlockAt` 或已撤销的 `NotebookSurprise` 载荷、已被管理员限制（`RESTRICTED`）的珍藏明信片正文（保留受限占位提示）及媒体二进制私密路径。
+  - `UserAuthGuard` 鉴权（匿名与 `admin_token` 统一 `401`）；私人手记导出严格限 `ownerId === user.id`；年度书册导出强制校验 `SharedSpaceAccess` 成员资格（非成员与跨书房 ID 统一 `404`），仅支持三种合法终态——**已合册封存态（`SEALED`）、期满只读冻结态（`FROZEN_UNSEALED`）及已终止只读归档态（`CLOSED_UNSEALED`，含因单向封锁降级的历史只读态）**（`OPEN` / `GRACE` 未终态返回 `409 ANNUAL_VOLUME_CONFLICT`）；响应显式设置 `Cache-Control: no-store`。
+  - **强制实时复检与脱敏原则**：导出构造器在每次执行导出时**实时回表复检书册内所有珍藏明信片的最新合规状态**（`PostcardReader.resolveTreasured` 复用 `canTreasurePostcard` 口径，严禁任何导出缓存），彻底过滤：双方所有 `DRAFT`、对方已撤回书页原文（输出统一占位文本并清空标题与事件日期）、未到 `unlockAt` / 已撤销 / 引用已移除 / 越终态（含 `SEALED` 叠加结束或封锁）截止点的 `NotebookSurprise` 载荷、已被管理员限制（`RESTRICTED`）的珍藏明信片正文与时间（保留合规占位提示）及媒体 `mediaId` / 私密二进制路径，同时清洗多行标题/题词/说明以防 Markdown 结构注入。
 - **代码锚点与改动范围**：
-  - 建议后端：在 `MemoriesController` 新增 `GET /api/v1/memories/personal/export`（返回脱敏 Markdown/JSON 归档包）；在 `NotebookVolumesController` 新增 `GET /api/v1/memories/notebooks/spaces/:spaceId/volumes/:volumeId/export`（在复用读侧可见性过滤的基础上实时联表复检 `Postcard.status` 后输出只读归档 JSON 或可打印 HTML，无导出内容持久化缓存）。
-  - 建议前端：在 `PersonalNotesView.vue` 与 `NotebookPrintSheet.vue`（`NotebookReader.vue` 打印留存模态框）新增“导出脱敏归档”按钮。
+  - 后端：`MemoriesController`（`GET /api/v1/memories/personal/export`）、`MemoryService.exportPersonal`、`MemoryRepository.listAllByOwner`、`domain/personal-memory-export.ts`、`NotebookVolumesController`（`GET /api/v1/memories/notebooks/spaces/:spaceId/volumes/:volumeId/export`）、`NotebookVolumeExportService`、`domain/volume-export.ts`、`domain/annual-volume.ts`（`canExportAnnualVolume` 与 `unsealedSurpriseCutoffAt`）、`apps/api/src/common/memory-content.ts`（`renderSanitizedMemoryMarkdown` 与 `sanitizeSingleLineMarkdown`）。
+  - 前端：`PersonalNotesView.vue`、`NotebookPrintSheet.vue`（与 `NotebookReader.vue`、`NotebookSpaceView.vue` 联动，空终态书册亦允许打开弹窗导出）、`apps/web/src/features/memories/archive-export.ts`、`toFriendlyVolumeExportMessage`。
 - **最小验收标准（DoD）**：
-  1. 书册处于 `SEALED`、`FROZEN_UNSEALED` 或因封锁导致的 `CLOSED_UNSEALED` 均可正常导出；存在对方未发布草稿、撤回页、未到期附页或事后被置为 `RESTRICTED` 的珍藏明信片时，导出文件实时将其正文剥离为占位文本。
-  2. 非书房成员或管理员调用导出接口统一返回 `404`。
+  1. 书册处于 `SEALED`、`FROZEN_UNSEALED` 或因封锁导致的 `CLOSED_UNSEALED` 均可正常导出；存在对方未发布草稿、撤回页、未到期/越截止点附页或事后被置为 `RESTRICTED` 的珍藏明信片时，导出文件实时将其正文剥离为占位文本。
+  2. 非书房成员访问导出接口统一返回 `404`，匿名与后台管理员凭据统一返回 `401`。
 
 #### `U-19` 异步协作全事件站内通知中心（🚧 部分实现待对齐）
 - **权限与安全约束**：

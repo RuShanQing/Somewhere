@@ -1,8 +1,31 @@
 # 当前开发任务
 
-状态：**无进行中任务**（最近完成 ROLES-P1-05，2026-12-18）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**无进行中任务**（最近完成 ROLES-P1-06，2026-12-19）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 本轮任务：ROLES-P1-05 隐藏附页到期中性唤醒与合册确认核对清单（DONE，2026-12-18）
+## 本轮任务：ROLES-P1-06 私人手记与年度书册脱敏静态归档导出（DONE，2026-12-19）
+
+- 票据来源：`tasks/roles-p1/06-memories-sanitized-archive-export.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`U-18`、`U-15`、`U-16`、`A-03`）
+- 授权范围与验收条件：
+  1. 规范依据：`docs/roles_dev_spec.md`（`U-18`、`U-15`、`U-16`、`A-03`）。
+  2. 私人手记与书册终态导出：`MemoriesController`（`UserAuthGuard`，仅限 `ownerId === user.id`）新增 `GET /api/v1/memories/personal/export`；`NotebookVolumesController`（`UserAuthGuard` + `SharedSpaceAccess`，非成员统一 `404`、匿名与管理员 `401`）新增 `GET /api/v1/memories/notebooks/spaces/:spaceId/volumes/:volumeId/export`，仅允许 `SEALED`、`FROZEN_UNSEALED` 与 `CLOSED_UNSEALED`（含因单向封锁降级）终态导出（`OPEN`/`GRACE` 未终态返回 `409 ANNUAL_VOLUME_CONFLICT`）。
+  3. 强制实时回表复检与脱敏（无导出缓存）：两导出端点显式声明 `Cache-Control: no-store`，每次实时回表复检珍藏明信片最新 `Postcard.status`（`PostcardReader.resolveTreasured` 对齐 `canTreasurePostcard`），彻底剥离草稿、对方已撤回书页原文、未到 `unlockAt` / 已撤销 / 越截止点（含 `SEALED` 叠加结束或封锁）`NotebookSurprise` 载荷、`RESTRICTED` 珍藏正文与日期及媒体 `mediaId` / 私密路径，并清洗单行 Markdown 字段。
+  4. 前端导出入口：在 `PersonalNotesView.vue` 与 `NotebookPrintSheet.vue`（含空终态书册 `NotebookReader.vue` 入口放行）新增「导出脱敏归档」按钮（0 新增 CSS）；`VERIFY_TASK=ROLES-P1-06 E2E_TASK=ROLES-P1-06 pnpm verify` 11/11 PASS 且构建体积在预算内。
+
+### 本轮实测（2026-12-19，Review 整改后全量 11 步门禁 PASS）
+
+- 全量门禁：`VERIFY_TASK=ROLES-P1-06 E2E_TASK=ROLES-P1-06 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` → **11/11 PASS**（5m41s，证据目录：`artifacts/verification/ROLES-P1-06/verify/2026-12-18T16-55-39-122Z`）：
+  - `lint` PASS（3.7s）、`typecheck` PASS（3.2s）、`build` PASS（8.1s）、`check:web-bundle` PASS（0.1s：`entry 139.3 KB / 160 KB；JS 916.7 KB / 930 KB；CSS 119 KB / 120 KB`，80 JS / 39 CSS）、`check:web-css` PASS（0.1s，0 泄漏）。
+  - `test:unit` PASS（8.0s：API 77 文件 / 572 用例 + Web 61 文件 / 541 用例）。
+  - `test:integration` PASS（136.1s：79 文件 / 620 用例，含 `memories-archive-export.spec.ts`）。
+  - `test:contract` PASS（0.8s：118 条 OpenAPI 路径，`packages/api-client/src/generated.ts` 一致且导出敏感字段白名单通过）。
+  - `test:architecture` PASS（0.1s）、`test:e2e` PASS（176.0s：96 / 96 默认回归用例，含 `memories-archive-export.spec.ts`）、`test:smoke` PASS（4.6s：31 / 31）。
+- 测试聚焦检查：`pnpm check:test-focus` → **PASS**（282 文件，0 `skip`/`only`/`todo`）。
+- 未执行：`pnpm test:visual`（按规范属手动视觉基线，未运行）；未触及 Prisma 迁移。
+
+---
+
+## 0. 最近完成任务：ROLES-P1-05 隐藏附页到期中性唤醒与合册确认核对清单（DONE，2026-12-18）
 
 - 票据来源：`tasks/roles-p1/05-surprise-unlock-wake-and-seal-checklist.md`（`done`）
 - 规范依据：`docs/roles_dev_spec.md`（`U-17`、`U-19`、`U-16`）
@@ -96,7 +119,7 @@ VERIFY_TASK=<TASK-ID> E2E_TASK=<TASK-ID> pnpm verify
 2. 视觉基线只对生成它的机器与字体版本有效（`*-darwin`），不进 `pnpm verify`；不覆盖 `/memories`，宽度为 390 / 1280。改样式后需 `pnpm test:visual -- --update-snapshots` 并人工核对。
 3. 通知同步偶发竞态：`apps/api/test/integration/notifications.spec.ts` 曾在全量 verify 中复现 2 次，单独跑为 2 PASS / 1 FAIL；与既有时钟 / 通知同步竞态一致，`fileParallelism:false` 已排除并行清空。建议单独开票据排查根因。
 4. 邀请入口右上角定位用了 `:deep(.page-actions)`；若第二个页面也需要，应改成 `PageHeader` 显式属性。
-5. 体积余量控制：预算 entry 160 / JS 930 / CSS 120 KB（2026-12-18 经用户批准仅上调 JS 总预算 900 → 930 KB），最新实测（ROLES-P1-04，2026-12-18）**139.2 / 911.2 / 119 KB**（JS 约 18.8 KB、CSS 约 1.0 KB 余量）。最大分片是 Tiptap 运行时（约 303 KB）；下一次前端改动需特别留意 CSS 约 1.0 KB 余量并先实测增量。
+5. 体积余量控制：预算 entry 160 / JS 930 / CSS 120 KB（2026-12-18 经用户批准仅上调 JS 总预算 900 → 930 KB），最新实测（ROLES-P1-06，2026-12-19）**139.3 / 916.7 / 119 KB**（JS 约 13.3 KB、CSS 约 1.0 KB 余量）。最大分片是 Tiptap 运行时（约 303 KB）；下一次前端改动需特别留意 CSS 约 1.0 KB 余量并先实测增量。
 6. 两条手写 partial unique index（`shared_space_invitations_one_pending_per_space`、`notebook_surprises_one_active_per_entry`）Prisma schema 不表达；`prisma migrate dev` 生成迁移时需人工核对，勿误删。
 7. `O-10`（30 天整理期精确窗口与 IANA 时区协议）仍 OPEN：`NOTEBOOK_VOLUME_GRACE_DAYS=30` 只是暂定可配置值，暂按 UTC 日历边界计算。
 8. 修订历史表未落库（D8=A）：作者撤回只覆盖当前行与媒体上下文，`MEM2-10` 完整验收因此 **PARTIAL**；是否单独立项补表待产品裁定。封面 / 书名 / 题词 / 章名当前无写接口；没有撤回本人确认票、反合册或反撤回。

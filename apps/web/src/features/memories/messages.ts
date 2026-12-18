@@ -190,3 +190,18 @@ export const NOTEBOOK_TREASURE_COPY = {
   done: '这封信已经收进书册，位置由服务端确定。',
   failure: '没能收进这本书，请稍后再试。',
 } as const;
+
+/** U-18 年度书册终态导出提示；单独处理 409 ANNUAL_VOLUME_CONFLICT，避免复用建册文案。 */
+export function toFriendlyVolumeExportMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'ANNUAL_VOLUME_CONFLICT':
+        return '书册尚未进入只读终态，仅已合册、期满冻结或已结束归档的书册支持导出。';
+      case 'RESOURCE_NOT_ACCESSIBLE':
+        return '这本年度书册不存在，或不属于当前账号。';
+      default:
+        return toFriendlySharedSpaceMessage(error);
+    }
+  }
+  return '网络暂时不可用，请稍后再试。';
+}

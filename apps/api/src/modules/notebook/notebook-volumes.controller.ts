@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -26,6 +27,7 @@ import type { AuthenticatedUser } from '../../common/http/request.types';
 import { UserAuthGuard } from '../auth/guards/user-auth.guard';
 import { AnnualVolumeService } from './annual-volume.service';
 import { UpdateAnnualVolumeBindingDto } from './dto/annual-volume-binding.dto';
+import { NotebookVolumeExportDto } from './dto/annual-volume-export.dto';
 import {
   AnnualVolumeDetailDto,
   AnnualVolumeDto,
@@ -33,6 +35,7 @@ import {
   NotebookShelfDto,
 } from './dto/annual-volume-response.dto';
 import { ConfirmVolumeSealDto } from './dto/volume-seal.dto';
+import { NotebookVolumeExportService } from './notebook-volume-export.service';
 import { VolumeSealService } from './volume-seal.service';
 
 const uuidPipe = new ParseUUIDPipe({ version: '4', errorHttpStatusCode: 404 });
@@ -45,6 +48,7 @@ export class NotebookVolumesController {
   constructor(
     private readonly volumes: AnnualVolumeService,
     private readonly seals: VolumeSealService,
+    private readonly exports: NotebookVolumeExportService,
   ) {}
 
   @Get()
@@ -92,6 +96,29 @@ export class NotebookVolumesController {
     @Param('volumeId', uuidPipe) volumeId: string,
   ): Promise<AnnualVolumeDetailDto> {
     return this.volumes.detail(user, spaceId, volumeId);
+  }
+
+  @Get(':volumeId/export')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: '导出年度书册脱敏静态归档',
+    description:
+      'U-18：仅允许 SEALED / FROZEN_UNSEALED / CLOSED_UNSEALED 终态书册导出；每次实时回表复检明信片合规状态与撤回/附页/封锁边界，严禁缓存；非成员统一 404，匿名与管理员凭据统一 401。',
+  })
+  @ApiOkResponse({ type: NotebookVolumeExportDto })
+  @ApiResponse({
+    status: 409,
+    description: '书册尚未进入只读终态（OPEN / GRACE 不允许导出）',
+    type: ErrorResponseDto,
+  })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  exportVolume(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('spaceId', uuidPipe) spaceId: string,
+    @Param('volumeId', uuidPipe) volumeId: string,
+  ): Promise<NotebookVolumeExportDto> {
+    return this.exports.exportVolume(user, spaceId, volumeId);
   }
 
   @Patch(':volumeId/binding')

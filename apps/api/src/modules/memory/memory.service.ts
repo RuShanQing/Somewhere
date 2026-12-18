@@ -25,6 +25,7 @@ import {
   validatePersonalMemoryCreate,
   validatePersonalMemoryUpdate,
 } from './domain/personal-memory';
+import { buildPersonalMemoryExport } from './domain/personal-memory-export';
 import type {
   DiaryDetailDto,
   DiaryListDto,
@@ -38,6 +39,7 @@ import type {
 } from './dto/personal-memory.dto';
 import type {
   PersonalMemoryDto,
+  PersonalMemoryExportDto,
   PersonalMemoryListDto,
   PersonalMemoryListQueryDto,
 } from './dto/personal-memory-response.dto';
@@ -67,6 +69,12 @@ export class MemoryService {
       query.offset ?? 0,
     );
     return { items: rows.map((row) => this.toDto(row)) };
+  }
+
+  /** U-18：实时导出本人私人手记脱敏静态归档，无服务端缓存。 */
+  async exportPersonal(user: AuthenticatedUser): Promise<PersonalMemoryExportDto> {
+    const rows = await this.memories.listAllByOwner(user.id);
+    return buildPersonalMemoryExport(rows, new Date());
   }
 
   async create(

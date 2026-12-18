@@ -158,6 +158,18 @@ describe('MEM2-03 · 年册阶段与季度章节纯策略（注入时钟）', ()
     expect(unsealedSurpriseCutoffAt({ ...base, lifecycleState: 'OPEN' })).toBeNull();
     expect(unsealedSurpriseCutoffAt({ ...base, lifecycleState: 'GRACE' })).toBeNull();
     expect(unsealedSurpriseCutoffAt({ ...base, lifecycleState: 'SEALED' })).toBeNull();
+    // P0-1：已合册年册遇结束书房或单向封锁时，同样以最早关闭时间收窄附页截止点。
+    expect(
+      unsealedSurpriseCutoffAt({ ...base, lifecycleState: 'SEALED', endedAt })?.getTime(),
+    ).toBe(endedAt.getTime());
+    expect(
+      unsealedSurpriseCutoffAt({
+        ...base,
+        lifecycleState: 'SEALED',
+        endedAt,
+        blockedAt,
+      })?.getTime(),
+    ).toBe(blockedAt.getTime());
   });
 
   it('O-06：装帧预设词表、默认回退与单行标题 / 题词规范化纯策略', () => {

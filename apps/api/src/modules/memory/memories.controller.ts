@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   ParseUUIDPipe,
@@ -32,6 +33,7 @@ import {
 } from './dto/personal-memory.dto';
 import {
   PersonalMemoryDto,
+  PersonalMemoryExportDto,
   PersonalMemoryListDto,
   PersonalMemoryListQueryDto,
 } from './dto/personal-memory-response.dto';
@@ -59,6 +61,19 @@ export class MemoriesController {
     @Query() query: PersonalMemoryListQueryDto,
   ): Promise<PersonalMemoryListDto> {
     return this.memories.list(user, query);
+  }
+
+  @Get('export')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: '导出本人私人手记脱敏静态归档',
+    description:
+      'U-18：仅限本人调用，每次实时构造并剥离媒体私密路径与账号标识，不缓存也不生成公开链接。',
+  })
+  @ApiOkResponse({ type: PersonalMemoryExportDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  exportPersonal(@CurrentUser() user: AuthenticatedUser): Promise<PersonalMemoryExportDto> {
+    return this.memories.exportPersonal(user);
   }
 
   @Post()

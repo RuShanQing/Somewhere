@@ -4,9 +4,9 @@
 
 **Blocked by:** `tasks/roles-p0/09-shared-space-candidates-sealing-and-closure.md`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] 规范依据：`docs/roles_dev_spec.md`（`U-18`、`U-15`、`U-16`、`A-03`）
-- [ ] 私人手记与书册终态导出：`MemoriesController`（`UserAuthGuard`，仅限 `ownerId === user.id`）新增 `GET /api/v1/memories/personal/export`；`NotebookVolumesController`（`UserAuthGuard` + `SharedSpaceAccess`，非成员与管理员统一 `404`）新增 `GET /api/v1/memories/notebooks/spaces/:spaceId/volumes/:volumeId/export`，仅允许 `SEALED`、`FROZEN_UNSEALED` 与 `CLOSED_UNSEALED`（含因单向封锁降级）终态导出（`OPEN`/`GRACE` 未终态拒绝）
-- [ ] 强制实时回表复检与脱敏（无导出缓存）：导出构造器每次实时回表复检所有珍藏明信片最新 `Postcard.status`，彻底剥离对方 `DRAFT`、对方已撤回书页原文（输出统一占位文本）、未到 `unlockAt` 或已撤销 `NotebookSurprise` 载荷、已被置为 `RESTRICTED` 的珍藏正文（输出合规占位提示）及媒体私密二进制路径
-- [ ] 前端导出入口：在 `PersonalNotesView.vue` 与 `NotebookPrintSheet.vue` 新增「导出脱敏归档」按钮；验证封锁降级只读书册、`RESTRICTED` 珍藏与未到期附页脱敏导出行为及 `404` 越权阻断；`VERIFY_TASK=ROLES-P1-06 E2E_TASK=ROLES-P1-06 pnpm verify` 11/11 PASS 且构建体积在预算内
+- [x] 规范依据：`docs/roles_dev_spec.md`（`U-18`、`U-15`、`U-16`、`A-03`）
+- [x] 私人手记与书册终态导出：`MemoriesController`（`UserAuthGuard`，仅限 `ownerId === user.id`）新增 `GET /api/v1/memories/personal/export`；`NotebookVolumesController`（`UserAuthGuard` + `SharedSpaceAccess`，非成员与管理员统一 `404`）新增 `GET /api/v1/memories/notebooks/spaces/:spaceId/volumes/:volumeId/export`，仅允许 `SEALED`、`FROZEN_UNSEALED` 与 `CLOSED_UNSEALED`（含因单向封锁降级）终态导出（`OPEN`/`GRACE` 未终态拒绝）
+- [x] 强制实时回表复检与脱敏（无导出缓存）：导出构造器每次实时回表复检所有珍藏明信片最新 `Postcard.status`，彻底剥离对方 `DRAFT`、对方已撤回书页原文（输出统一占位文本）、未到 `unlockAt` 或已撤销 `NotebookSurprise` 载荷、已被置为 `RESTRICTED` 的珍藏正文（输出合规占位提示）及媒体私密二进制路径
+- [x] 前端导出入口：在 `PersonalNotesView.vue` 与 `NotebookPrintSheet.vue` 新增「导出脱敏归档」按钮；验证封锁降级只读书册、`RESTRICTED` 珍藏与未到期附页脱敏导出行为及 `404` 越权阻断；`VERIFY_TASK=ROLES-P1-06 E2E_TASK=ROLES-P1-06 pnpm verify` 11/11 PASS 且构建体积在预算内

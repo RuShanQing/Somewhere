@@ -1780,6 +1780,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/memories/personal/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 导出本人私人手记脱敏静态归档
+         * @description U-18：仅限本人调用，每次实时构造并剥离媒体私密路径与账号标识，不缓存也不生成公开链接。
+         */
+        get: operations["MemoriesController_exportPersonal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/memories/personal/{id}": {
         parameters: {
             query?: never;
@@ -2104,6 +2124,26 @@ export interface paths {
          * @description 四个章节以稳定 ID 定位；跨书房、猜 ID 与非成员统一 404。
          */
         get: operations["NotebookVolumesController_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 导出年度书册脱敏静态归档
+         * @description U-18：仅允许 SEALED / FROZEN_UNSEALED / CLOSED_UNSEALED 终态书册导出；每次实时回表复检明信片合规状态与撤回/附页/封锁边界，严禁缓存；非成员统一 404，匿名与管理员凭据统一 401。
+         */
+        get: operations["NotebookVolumesController_exportVolume"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4400,6 +4440,39 @@ export interface components {
         PersonalMemoryListDto: {
             items: components["schemas"]["PersonalMemoryDto"][];
         };
+        PersonalMemoryExportItemDto: {
+            /** @description 私人手记 ID */
+            id: string;
+            /** @description 标题 */
+            title: string;
+            /** @description 脱敏后 Markdown / 纯文本正文（不含媒体路径与私密标识） */
+            body: string;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 最后更新时间（UTC ISO 8601） */
+            updatedAt: string;
+        };
+        PersonalMemoryExportDto: {
+            /**
+             * @description 导出归档协议版本
+             * @example 1
+             */
+            schemaVersion: number;
+            /**
+             * @description 归档类型标识
+             * @example PERSONAL_MEMORIES
+             */
+            archiveType: string;
+            /** @description 本次实时导出时间（UTC ISO 8601） */
+            exportedAt: string;
+            /** @description 仅限本人本地留存的范围声明 */
+            scopeNote: string;
+            /** @description 已导出的私人手记总数 */
+            totalCount: number;
+            items: components["schemas"]["PersonalMemoryExportItemDto"][];
+            /** @description 汇总脱敏静态 Markdown 归档文本 */
+            markdown: string;
+        };
         CreatePersonalMemoryDto: {
             /**
              * @description 标题，1–80 个字符；去首尾空白后不能为空
@@ -4787,6 +4860,97 @@ export interface components {
             chapters: components["schemas"]["NotebookChapterDto"][];
             /** @description 合册状态；OPEN 阶段为 null，未合册时 sealedAt 必为 null */
             seal?: components["schemas"]["AnnualVolumeSealDto"] | null;
+        };
+        NotebookVolumeExportMetaDto: {
+            /** @description 年册稳定 ID */
+            id: string;
+            /** @description 服务端年份 */
+            year: number;
+            /**
+             * @description 仅限三种合法终态（SEALED / FROZEN_UNSEALED / CLOSED_UNSEALED）
+             * @enum {string}
+             */
+            lifecycleState: "SEALED" | "FROZEN_UNSEALED" | "CLOSED_UNSEALED";
+            /** @description 书册标题（自定义书名或默认年度书名） */
+            title: string;
+            /** @description 封面题词，未设置时为 null */
+            epigraph: string | null;
+            /** @description 合册时间（UTC ISO 8601）；未合册终态严格为 null，绝不伪造 */
+            sealedAt: string | null;
+        };
+        NotebookVolumeExportChapterDto: {
+            /** @description 章节稳定 ID */
+            id: string;
+            /** @description 日历季度 1–4 */
+            quarter: number;
+            /** @description 章节标题 */
+            title: string;
+            /** @description 本章可导出的已发布页与珍藏版位数量 */
+            itemCount: number;
+        };
+        NotebookVolumeExportSurpriseDto: {
+            /** @description 附页外部展示标签（已到期且仍有效时出现） */
+            label: string;
+            /** @description 授权可见的解锁时间（UTC ISO 8601）；未授权公开日期时为 null */
+            unlockAt: string | null;
+            /** @description 脱敏后的附页正文（已剥离媒体路径） */
+            body: string;
+        };
+        NotebookVolumeExportItemDto: {
+            /** @description 条目或珍藏引用 ID */
+            id: string;
+            /**
+             * @description 归档版位类型
+             * @enum {string}
+             */
+            itemType: "ENTRY" | "POSTCARD_REF";
+            /** @description 内容种类（DIARY / NOTE / ECHO / POSTCARD_REF） */
+            kind: string;
+            /** @description 所属章节 ID */
+            chapterId: string | null;
+            /** @description 脱敏后的标题；对方撤回页固定为安全占位标题 */
+            title: string;
+            /** @description 脱敏后的正文或合规占位文本 */
+            body: string;
+            /** @description 事件日期（对方撤回页必为 null） */
+            eventDate: string | null;
+            /** @description 服务端入册时间（UTC ISO 8601） */
+            placedAt: string;
+            /** @description 是否已撤回 */
+            withdrawn: boolean;
+            /** @description 正文当前是否可读（未受限、未撤回） */
+            available: boolean;
+            /** @description 是否已脱敏替换为占位文本 */
+            redacted: boolean;
+            /** @description 是否为本人书页；珍藏引用为 null */
+            isMine: boolean | null;
+            /** @description 珍藏明信片寄出时间（受限或书页条目为 null） */
+            sentAt: string | null;
+            /** @description 珍藏明信片送达时间（受限或书页条目为 null） */
+            deliveredAt: string | null;
+            /** @description 仅在未撤销、引用仍在、已到 unlockAt 且未越截止点时导出，其余为 null */
+            surprise: components["schemas"]["NotebookVolumeExportSurpriseDto"] | null;
+        };
+        NotebookVolumeExportDto: {
+            /**
+             * @description 导出归档协议版本
+             * @example 1
+             */
+            schemaVersion: number;
+            /**
+             * @description 归档类型标识
+             * @example ANNUAL_VOLUME
+             */
+            archiveType: string;
+            /** @description 本次实时导出时间（UTC ISO 8601） */
+            exportedAt: string;
+            /** @description 仅限本册成员本地静态归档留存的范围声明 */
+            scopeNote: string;
+            volume: components["schemas"]["NotebookVolumeExportMetaDto"];
+            chapters: components["schemas"]["NotebookVolumeExportChapterDto"][];
+            items: components["schemas"]["NotebookVolumeExportItemDto"][];
+            /** @description 脱敏静态 Markdown 归档全文 */
+            markdown: string;
         };
         UpdateVolumeChapterTitleDto: {
             /** @description 要修改标题的季度章节稳定 ID（UUID v4） */
@@ -9389,6 +9553,33 @@ export interface operations {
             };
         };
     };
+    MemoriesController_exportPersonal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalMemoryExportDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
     MemoriesController_remove: {
         parameters: {
             query?: never;
@@ -10108,6 +10299,53 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    NotebookVolumesController_exportVolume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spaceId: string;
+                volumeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotebookVolumeExportDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 书册尚未进入只读终态（OPEN / GRACE 不允许导出） */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

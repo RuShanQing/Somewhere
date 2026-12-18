@@ -139,6 +139,7 @@ try {
     '/api/v1/penpals/{counterpartId}/consent',
     '/api/v1/penpals/{counterpartId}/passages',
     '/api/v1/memories/personal',
+    '/api/v1/memories/personal/export',
     '/api/v1/memories/personal/{id}',
     '/api/v1/memories/diaries',
     '/api/v1/memories/diaries/{id}',
@@ -150,6 +151,7 @@ try {
     '/api/v1/memories/notebooks/invitations/{id}/cancel',
     '/api/v1/memories/notebooks/spaces/{spaceId}/volumes',
     '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}',
+    '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/export',
     '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/binding',
     '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/seal-confirmations',
     '/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/chapters/{chapterId}',
@@ -1979,6 +1981,92 @@ try {
     if (privacyFindingKeys.includes(forbidden)) {
       fail(`StoryPrivacyFindingDto 不得包含原文回显字段 ${forbidden}`);
     }
+  }
+
+  // ROLES-P1-06（U-18）：私人手记与年度书册脱敏静态归档导出只读、只认 user_token 且剥离私密标识。
+  const exportEndpoints = [
+    ['/api/v1/memories/personal/export', 'PersonalMemoryExportDto'],
+    ['/api/v1/memories/notebooks/spaces/{spaceId}/volumes/{volumeId}/export', 'NotebookVolumeExportDto'],
+  ] as const;
+  for (const [exportPath, expectedSchema] of exportEndpoints) {
+    const pathItem = document.paths[exportPath] as Record<string, unknown> | undefined;
+    if (!pathItem?.get) {
+      fail(`缺少 GET ${exportPath}`);
+    }
+    for (const method of ['post', 'put', 'patch', 'delete']) {
+      if (pathItem[method]) {
+        fail(`${exportPath} 必须只读，禁止 ${method.toUpperCase()} 方法`);
+      }
+    }
+    if (responseSchemaName(document, exportPath, 'get', '200') !== expectedSchema) {
+      fail(`GET ${exportPath} 200 响应必须使用 ${expectedSchema}`);
+    }
+    const opJson = JSON.stringify(pathItem.get);
+    if ((!opJson.includes('"cookie"') && !opJson.includes('user_token')) || opJson.includes('admin_token')) {
+      fail(`GET ${exportPath} 只允许 C 端认证 Cookie，不得接受 admin_token`);
+    }
+  }
+
+  const personalExportSchema = JSON.stringify(
+    document.components?.schemas?.PersonalMemoryExportDto ?? {},
+  );
+  const personalExportItemSchema = JSON.stringify(
+    document.components?.schemas?.PersonalMemoryExportItemDto ?? {},
+  );
+  for (const field of ['"schemaVersion"', '"archiveType"', '"exportedAt"', '"scopeNote"', '"totalCount"', '"items"', '"markdown"']) {
+    if (!personalExportSchema.includes(field)) {
+      fail(`PersonalMemoryExportDto 缺少 ${field}`);
+    }
+  }
+  for (const field of ['"id"', '"title"', '"body"', '"createdAt"', '"updatedAt"']) {
+    if (!personalExportItemSchema.includes(field)) {
+      fail(`PersonalMemoryExportItemDto 缺少 ${field}`);
+    }
+  }
+
+  const volumeExportSchema = JSON.stringify(
+    document.components?.schemas?.NotebookVolumeExportDto ?? {},
+  );
+  const volumeExportMetaSchema = JSON.stringify(
+    document.components?.schemas?.NotebookVolumeExportMetaDto ?? {},
+  );
+  const volumeExportItemSchema = JSON.stringify(
+    document.components?.schemas?.NotebookVolumeExportItemDto ?? {},
+  );
+  for (const field of ['"schemaVersion"', '"archiveType"', '"exportedAt"', '"scopeNote"', '"volume"', '"chapters"', '"items"', '"markdown"']) {
+    if (!volumeExportSchema.includes(field)) {
+      fail(`NotebookVolumeExportDto 缺少 ${field}`);
+    }
+  }
+  for (const state of ['SEALED', 'FROZEN_UNSEALED', 'CLOSED_UNSEALED']) {
+    if (!volumeExportMetaSchema.includes(state)) {
+      fail(`NotebookVolumeExportMetaDto 缺少终态 ${state}`);
+    }
+  }
+  if (volumeExportMetaSchema.includes('"OPEN"') || volumeExportMetaSchema.includes('"GRACE"')) {
+    fail('NotebookVolumeExportMetaDto.lifecycleState 只能包含终态，不得包含 OPEN / GRACE');
+  }
+  for (const field of ['"itemType"', '"kind"', '"title"', '"body"', '"withdrawn"', '"available"', '"redacted"', '"surprise"']) {
+    if (!volumeExportItemSchema.includes(field)) {
+      fail(`NotebookVolumeExportItemDto 缺少 ${field}`);
+    }
+  }
+
+  const allExportSchemas = JSON.stringify({
+    personal: document.components?.schemas?.PersonalMemoryExportDto ?? {},
+    personalItem: document.components?.schemas?.PersonalMemoryExportItemDto ?? {},
+    volume: document.components?.schemas?.NotebookVolumeExportDto ?? {},
+    volumeMeta: document.components?.schemas?.NotebookVolumeExportMetaDto ?? {},
+    volumeChapter: document.components?.schemas?.NotebookVolumeExportChapterDto ?? {},
+    volumeItem: document.components?.schemas?.NotebookVolumeExportItemDto ?? {},
+    volumeSurprise: document.components?.schemas?.NotebookVolumeExportSurpriseDto ?? {},
+  });
+  if (
+    /"(ownerId|userId|authorId|partnerId|counterpartId|email|mediaId|storageKey|surpriseId|postcardId|payloadJson|blocked|blockedAt|draft|password|token|session|isPublic|shareUrl)"\s*:/.test(
+      allExportSchemas,
+    )
+  ) {
+    fail('U-18 导出归档契约严禁包含用户/媒体/附页/明信片标识、封锁标记、草稿或公开分享字段');
   }
 
   const committed = readFileSync(clientPath, 'utf8').replace(/\r\n/g, '\n');

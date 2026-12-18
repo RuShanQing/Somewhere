@@ -11,6 +11,7 @@ import {
   NOTEBOOK_SURPRISE_COPY,
   NOTEBOOK_WITHDRAW_COPY,
 } from '../messages';
+import { isExportableVolumeLifecycle } from '../archive-export';
 import NotebookChapterShelf from './NotebookChapterShelf.vue';
 import NotebookEntryBody from './NotebookEntryBody.vue';
 import NotebookPostcardReferenceCard from './NotebookPostcardReferenceCard.vue';
@@ -37,6 +38,7 @@ const props = defineProps<{
   references?: NotebookPostcardReference[];
   pageOrder?: NotebookPageOrderItem[];
   stage: string;
+  lifecycleState?: string;
   isEnded?: boolean;
   volumeTitle?: string;
   volumeYear?: number;
@@ -193,7 +195,9 @@ const canPrint = computed(
     !props.isLoading &&
     !props.errorCode &&
     !props.errorMessage &&
-    (published.value.length > 0 || (props.references?.length ?? 0) > 0),
+    (published.value.length > 0 ||
+      (props.references?.length ?? 0) > 0 ||
+      isExportableVolumeLifecycle(props.lifecycleState)),
 );
 /** P11：只给中性提示，不含正文 / 封面 / 数量，也不产生已读回执或催促。 */
 const hasReadySurprise = computed(() =>
@@ -576,6 +580,9 @@ watch(
 
     <NotebookPrintSheet
       v-if="showPrint"
+      :space-id="spaceId"
+      :volume-id="volumeId"
+      :lifecycle-state="lifecycleState"
       :entries="published"
       :references="references"
       :page-order="pageOrder"

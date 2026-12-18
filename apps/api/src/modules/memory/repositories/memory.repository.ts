@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { DiaryPage, PersonalMemory, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import type { PersonalMemoryExportSourceRow } from '../domain/personal-memory-export';
 
 /**
  * 个人记忆唯一的数据访问点。
@@ -16,6 +17,22 @@ export class MemoryRepository {
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       skip: offset,
       take: limit,
+    });
+  }
+
+  /** U-18 私人手记归档导出：只按 ownerId 实时读取本人全集，显式排除 ownerId 列。 */
+  async listAllByOwner(ownerId: string): Promise<PersonalMemoryExportSourceRow[]> {
+    return this.prisma.personalMemory.findMany({
+      where: { ownerId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        title: true,
+        body: true,
+        contentJson: true,
+        createdAt: true,
+        updatedAt: true,
+      },
     });
   }
 

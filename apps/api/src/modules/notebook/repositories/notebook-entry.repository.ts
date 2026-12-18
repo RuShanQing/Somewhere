@@ -142,6 +142,19 @@ export class NotebookEntryRepository {
     });
   }
 
+  /** U-18 导出专用：仅查询已发布书页，从数据源头不拉取任何草稿。 */
+  async listPublishedByVolume(volumeId: string): Promise<NotebookEntry[]> {
+    return this.prisma.notebookEntry.findMany({
+      where: { volumeId, state: 'PUBLISHED' },
+      orderBy: [
+        { placedAt: { sort: 'asc', nulls: 'last' } },
+        { placementKey: { sort: 'asc', nulls: 'last' } },
+        { createdAt: 'asc' },
+        { id: 'asc' },
+      ],
+    });
+  }
+
   /** 条件更新实现乐观锁：同 revision 的并发写入只有一次生效，其余 409。 */
   async updateEntry(
     input: UpdateEntryInput,

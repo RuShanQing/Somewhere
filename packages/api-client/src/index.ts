@@ -131,6 +131,8 @@ export type ReportEvidence = components['schemas']['ReportEvidenceDto'];
 export type ReportEvidenceMetadata = components['schemas']['ReportEvidenceMetadataDto'];
 export type PersonalMemory = components['schemas']['PersonalMemoryDto'];
 export type PersonalMemoryList = components['schemas']['PersonalMemoryListDto'];
+export type PersonalMemoryExport = components['schemas']['PersonalMemoryExportDto'];
+export type PersonalMemoryExportItem = components['schemas']['PersonalMemoryExportItemDto'];
 export type CreatePersonalMemoryInput = components['schemas']['CreatePersonalMemoryDto'];
 export type UpdatePersonalMemoryInput = components['schemas']['UpdatePersonalMemoryDto'];
 export type DiaryCity = components['schemas']['DiaryCityDto'];
@@ -149,6 +151,11 @@ export type NotebookShelf = components['schemas']['NotebookShelfDto'];
 export type AnnualVolume = components['schemas']['AnnualVolumeDto'];
 export type AnnualVolumeDetail = components['schemas']['AnnualVolumeDetailDto'];
 export type AnnualVolumeSeal = components['schemas']['AnnualVolumeSealDto'];
+export type NotebookVolumeExport = components['schemas']['NotebookVolumeExportDto'];
+export type NotebookVolumeExportMeta = components['schemas']['NotebookVolumeExportMetaDto'];
+export type NotebookVolumeExportChapter = components['schemas']['NotebookVolumeExportChapterDto'];
+export type NotebookVolumeExportItem = components['schemas']['NotebookVolumeExportItemDto'];
+export type NotebookVolumeExportSurprise = components['schemas']['NotebookVolumeExportSurpriseDto'];
 export type VolumeManifestSummary = components['schemas']['VolumeManifestSummaryDto'];
 export type VolumeManifestQuarterSummary =
   components['schemas']['VolumeManifestQuarterSummaryDto'];
@@ -445,6 +452,8 @@ export interface ApiClient {
     input: CreatePenpalPassageInput,
   ): Promise<PassageSummary>;
   personalMemories(query?: { limit?: number; offset?: number }): Promise<PersonalMemoryList>;
+  /** U-18：实时导出本人私人手记脱敏静态归档。 */
+  exportPersonalMemories(): Promise<PersonalMemoryExport>;
   createPersonalMemory(input: CreatePersonalMemoryInput): Promise<PersonalMemory>;
   updatePersonalMemory(
     id: string,
@@ -466,6 +475,8 @@ export interface ApiClient {
   notebookShelf(spaceId: string): Promise<NotebookShelf>;
   createAnnualVolume(spaceId: string): Promise<AnnualVolume>;
   notebookVolume(spaceId: string, volumeId: string): Promise<AnnualVolumeDetail>;
+  /** U-18：导出终态年度书册（SEALED / FROZEN_UNSEALED / CLOSED_UNSEALED）脱敏静态归档。 */
+  exportNotebookVolume(spaceId: string, volumeId: string): Promise<NotebookVolumeExport>;
   /** O-06：开放期 / 整理期定制年册装帧（封面预设、书名、题词与季度章名）。 */
   updateVolumeBinding(
     spaceId: string,
@@ -905,6 +916,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         `/api/v1/memories/personal${suffix ? `?${suffix}` : ''}`,
       );
     },
+    exportPersonalMemories: () => request<PersonalMemoryExport>('/api/v1/memories/personal/export'),
     createPersonalMemory: (input) =>
       request<PersonalMemory>('/api/v1/memories/personal', {
         method: 'POST',
@@ -947,6 +959,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<AnnualVolume>(volumesPath(spaceId), { method: 'POST' }),
     notebookVolume: (spaceId, volumeId) =>
       request<AnnualVolumeDetail>(volumesPath(spaceId, volumeId)),
+    exportNotebookVolume: (spaceId, volumeId) =>
+      request<NotebookVolumeExport>(`${volumesPath(spaceId, volumeId)}/export`),
     updateVolumeBinding: (spaceId, volumeId, input) =>
       request<AnnualVolumeDetail>(`${volumesPath(spaceId, volumeId)}/binding`, {
         method: 'PATCH',

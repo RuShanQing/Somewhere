@@ -9,6 +9,7 @@ import { ProfileModule } from '../profile/profile.module';
 import { SafetyModule } from '../safety/safety.module';
 import { AnnualVolumeService } from './annual-volume.service';
 import { NOTEBOOK_CLOCK, systemClock } from './clock';
+import { NotebookVolumeExportService } from './notebook-volume-export.service';
 import { NotebookEntriesController } from './notebook-entries.controller';
 import { NotebookEntryService } from './notebook-entry.service';
 import { NotebookPostcardReferencesController } from './notebook-postcard-references.controller';
@@ -49,6 +50,7 @@ import { SharedSpaceService } from './shared-space.service';
     SharedSpaceRepository,
     SharedSpaceAccess,
     AnnualVolumeService,
+    NotebookVolumeExportService,
     AnnualVolumeRepository,
     NotebookEntryService,
     NotebookEntryRepository,

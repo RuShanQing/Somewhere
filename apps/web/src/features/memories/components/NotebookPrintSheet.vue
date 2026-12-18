@@ -1,15 +1,26 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, type VNode } from 'vue';
 import {
+  api,
   mediaAssetUrl,
   type NotebookEntry,
   type NotebookPageOrderItem,
   type NotebookPostcardReference,
 } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
+import {
+  archiveDateStamp,
+  isExportableVolumeLifecycle,
+  triggerSanitizedArchiveDownload,
+} from '../archive-export';
 import { chapterThemeMeta, formatSealTime } from '../binding';
 import { fromPlainText, normalizeContent, type MemoryContentNode } from '../content';
-import { NOTEBOOK_END_COPY, NOTEBOOK_READER_NOTICES, NOTEBOOK_WITHDRAW_COPY } from '../messages';
+import {
+  NOTEBOOK_END_COPY,
+  NOTEBOOK_READER_NOTICES,
+  NOTEBOOK_WITHDRAW_COPY,
+  toFriendlyVolumeExportMessage,
+} from '../messages';
 
 interface PrintChapter {
   id: string;
@@ -29,6 +40,9 @@ interface PrintSection {
 }
 
 const props = defineProps<{
+  spaceId?: string;
+  volumeId?: string;
+  lifecycleState?: string;
   entries: NotebookEntry[];
   references?: NotebookPostcardReference[];
   pageOrder?: NotebookPageOrderItem[];
@@ -42,6 +56,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: [] }>();
 const closeBtn = ref<HTMLButtonElement | null>(null);
+const isExporting = ref(false);
+const exportNotice = ref<string | null>(null);
+const exportError = ref<string | null>(null);
 const SCOPE_NOTE = '仅限本人本地排版留存 · 不生成公开链接';
 const KINDS: Record<string, string> = { DIARY: '日记', NOTE: '留笺', ECHO: '回音' };
 const TAGS: Record<string, string> = {
@@ -67,6 +84,48 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 
 function triggerPrint(): void {
   if (typeof window.print === 'function') window.print();
+}
+
+const effectiveLifecycle = computed(() => {
+  if (props.lifecycleState === 'SEALED' || props.sealedAt) {
+    return 'SEALED';
+  }
+  if (props.lifecycleState === 'CLOSED_UNSEALED' || props.isEnded) {
+    return 'CLOSED_UNSEALED';
+  }
+  return props.lifecycleState || 'OPEN';
+});
+
+const hasPages = computed(() => sections.value.length > 0);
+const hasExportTarget = computed(() => Boolean(props.spaceId && props.volumeId));
+const canExportArchive = computed(
+  () => hasExportTarget.value && isExportableVolumeLifecycle(effectiveLifecycle.value),
+);
+const exportDisabledReason = computed(() =>
+  hasExportTarget.value && !canExportArchive.value
+    ? '仅已合册、期满冻结或已结束归档的书册可导出脱敏归档；当前仍可先用浏览器打印留存。'
+    : null,
+);
+
+async function exportArchive(): Promise<void> {
+  if (!canExportArchive.value || isExporting.value || !props.spaceId || !props.volumeId) {
+    return;
+  }
+  isExporting.value = true;
+  exportNotice.value = null;
+  exportError.value = null;
+  try {
+    const archive = await api.exportNotebookVolume(props.spaceId, props.volumeId);
+    triggerSanitizedArchiveDownload(
+      `notebook-${archive.volume.year}-archive-${archiveDateStamp(archive.exportedAt)}.json`,
+      archive,
+    );
+    exportNotice.value = `已导出脱敏归档（含 ${archive.items.length} 页实时复检内容）。`;
+  } catch (error) {
+    exportError.value = toFriendlyVolumeExportMessage(error);
+  } finally {
+    isExporting.value = false;
+  }
 }
 
 /** 仅纳入已发布书页与珍藏引用，按服务端原序分段，绝不混入草稿。 */
@@ -176,12 +235,33 @@ function PrintBody(p: { entry: NotebookEntry }): VNode {
     @click.self="emit('close')"
   >
     <div class="ps-s grid gap-4">
-      <div class="ps-bar flex flex-wrap items-center justify-between gap-2">
-        <p class="m-0 font-note text-xs text-ink-soft" data-print-scope-note>{{ SCOPE_NOTE }}</p>
-        <div class="flex flex-wrap items-center gap-2">
-          <button class="button" type="button" data-print-trigger @click="triggerPrint">打印 / 另存为 PDF</button>
-          <button ref="closeBtn" class="button button-quiet" type="button" data-print-close @click="emit('close')">关闭预览</button>
+      <div class="ps-bar grid gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="m-0 font-note text-xs text-ink-soft" data-print-scope-note>{{ SCOPE_NOTE }}</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              v-if="hasExportTarget"
+              class="button button-quiet"
+              type="button"
+              data-volume-export
+              :disabled="!canExportArchive || isExporting"
+              @click="exportArchive"
+            >
+              {{ isExporting ? '正在导出…' : '导出脱敏归档' }}
+            </button>
+            <button class="button" type="button" data-print-trigger :disabled="!hasPages" @click="triggerPrint">打印 / 另存为 PDF</button>
+            <button ref="closeBtn" class="button button-quiet" type="button" data-print-close @click="emit('close')">关闭预览</button>
+          </div>
         </div>
+        <p v-if="exportDisabledReason" class="m-0 text-xs text-muted" data-volume-export-hint>
+          {{ exportDisabledReason }}
+        </p>
+        <p v-if="exportNotice" class="m-0 form-success" role="status" data-volume-export-done>
+          {{ exportNotice }}
+        </p>
+        <p v-if="exportError" class="m-0 form-alert" role="alert" data-volume-export-error>
+          {{ exportError }}
+        </p>
       </div>
 
       <article class="ps-doc grid gap-6">
@@ -192,6 +272,10 @@ function PrintBody(p: { entry: NotebookEntry }): VNode {
           <p v-if="epigraph" class="m-0 font-note text-sm text-ink-soft" data-print-epigraph>{{ epigraph }}</p>
           <span aria-hidden="true">✦</span>
         </header>
+
+        <p v-if="!hasPages" class="ps-note m-0" data-print-empty>
+          这本年度书册目前没有已发布书页或珍藏信件；若已进入只读终态，仍可点击上方「导出脱敏归档」留存静态归档。
+        </p>
 
         <section v-for="sec in sections" :key="sec.key" class="ps-ch grid gap-4" data-print-chapter>
           <header class="flex flex-wrap items-baseline justify-between gap-2">
