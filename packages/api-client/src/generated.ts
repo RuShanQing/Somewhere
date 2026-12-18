@@ -656,6 +656,26 @@ export interface paths {
         patch: operations["StoryActionsController_invokeOptIn"];
         trace?: never;
     };
+    "/api/v1/stories/{id}/privacy-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 城市故事投稿前本地隐私风险预检
+         * @description 仅作者本人草稿或未通过故事可触发；纯本地确定性规则检测联系方式与细粒度地址，不阻断提交且零外网调用。
+         */
+        post: operations["StoryActionsController_privacyCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stories/{id}/submit": {
         parameters: {
             query?: never;
@@ -3162,6 +3182,37 @@ export interface components {
             id: string;
             /** @description 是否允许读者发出共途邀请 */
             acceptsPassageInvites: boolean;
+        };
+        StoryPrivacyFindingDto: {
+            /**
+             * @description 脱敏风险类别
+             * @enum {string}
+             */
+            category: "PHONE_MOBILE" | "PHONE_LANDLINE" | "SOCIAL_CONTACT" | "EMAIL" | "ID_CARD" | "FINE_ADDRESS";
+            /**
+             * @description 对应后台分诊风险标签
+             * @enum {string}
+             */
+            flag: "CONTACT_INFO" | "PRIVACY";
+            /**
+             * @description 命中的故事字段
+             * @enum {string}
+             */
+            field: "title" | "body" | "topicTags";
+            /** @description 命中区间的 0-based Unicode 起始字符下标 */
+            start: number;
+            /** @description 命中区间的 0-based Unicode 结束字符下标（开区间） */
+            end: number;
+            /** @description 静态脱敏修改建议（不含任何原文） */
+            suggestion: string;
+        };
+        StoryPrivacyCheckResponseDto: {
+            /** @description 是否检出潜在隐私或联系方式风险（非阻断） */
+            hasRisk: boolean;
+            /** @description 脱敏风险类别标签（与 Story.privacyFlags 对齐，不含原文） */
+            privacyFlags: ("CONTACT_INFO" | "PRIVACY")[];
+            /** @description 脱敏风险位置与建议列表 */
+            findings: components["schemas"]["StoryPrivacyFindingDto"][];
         };
         PublicStoryItemDto: {
             /** @description 故事 ID */
@@ -6630,6 +6681,51 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    StoryActionsController_privacyCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoryPrivacyCheckResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

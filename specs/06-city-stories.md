@@ -2,7 +2,7 @@
 
 **优先级：P0** · 主导航：发现 · 归属：StoryModule / DiscoveryModule
 
-> 实现状态（2026-12-06，ROLES-P0-08）：故事草稿 / 提交 / 撤回、管理员审核（通过 / 驳回 / 下架）与 `story_review_actions` 审计、公开故事站与详情、提交配额、故事级 `invite_opt_in` 邀请开关（默认关闭）均已实现。**同城候补容量已取消**：审核通过即写入 `publishedAt` 并生成 `story_embedding`（部分 HNSW 索引仅覆盖公开故事）；公开列表支持自然语言语义搜索 `q`、相似故事 `similarTo` 与登录态名片向量个性化排序（匿名或无向量降级发布时间 / 关键词）；撤回 / 下架同事务置空向量并作废源自故事的 `PENDING` 邀请；`OwnStoryDto.lastDecisionReason` 仅向作者本人回显最近驳回 / 管理员下架原因码；后台新增 `GET /api/v1/moderation/stories/published` 巡检与只读 `privacyFlags` 脱敏标签（标签写入属 P1 预检票据）。代码见 `apps/api/src/modules/story/` 与 `apps/web/src/features/discover/`。显示城市 / 上地图、匿名作者、30 天轮换仍是暂缓项，见 [14-story-deferred-scope.md](14-story-deferred-scope.md)。本文件的数值与状态规则仍是当前合同。
+> 实现状态（2026-12-18，ROLES-P0-08 + ROLES-P1-03）：故事草稿 / 提交 / 撤回、投稿前纯本地隐私风险预检（`POST /api/v1/stories/:id/privacy-check` 与提交时脱敏写入 `privacyFlags`，零外网/Embedding 请求、非阻断提醒）、管理员审核（通过 / 驳回 / 下架）与 `story_review_actions` 审计、公开故事站与详情、提交配额、故事级 `invite_opt_in` 邀请开关（默认关闭）均已实现。**同城候补容量已取消**：审核通过即写入 `publishedAt` 并生成 `story_embedding`（部分 HNSW 索引仅覆盖公开故事）；公开列表支持自然语言语义搜索 `q`、相似故事 `similarTo` 与登录态名片向量个性化排序（匿名或无向量降级发布时间 / 关键词）；撤回 / 下架同事务置空向量并作废源自故事的 `PENDING` 邀请；`OwnStoryDto.lastDecisionReason` 仅向作者本人回显最近驳回 / 管理员下架原因码；后台新增 `GET /api/v1/moderation/stories/published` 巡检与只读 `privacyFlags` 脱敏标签。代码见 `apps/api/src/modules/story/` 与 `apps/web/src/features/discover/`。显示城市 / 上地图、匿名作者、30 天轮换仍是暂缓项，见 [14-story-deferred-scope.md](14-story-deferred-scope.md)。本文件的数值与状态规则仍是当前合同。
 
 ## STORY-01 目标与产品形态
 
@@ -41,7 +41,7 @@ APPROVED ─→ REMOVED（作者撤回或安全下架；同事务 story_embeddin
 - 发布授权必须是显式操作；私信和私人日记不会成为自动公开来源。
 - 公开作者显示昵称或匿名标识（由授权决定），不显示邮箱、收件地址、精确坐标。
 - `storyEmbedding` 为 1536 维 pgvector 列，仅审核通过后由统一 `EmbeddingService` 以公开字段生成；部分 HNSW 索引只覆盖公开且向量非空的行。
-- `privacyFlags` 只存脱敏风险类别标签（如 `["CONTACT_INFO"]`），绝不存原文；仅在管理员审核 / 巡检 DTO 以 `string[]` 输出（写入属 P1 本地预检票据）。
+- `privacyFlags` 只存脱敏风险类别标签（如 `["CONTACT_INFO"]`、`["PRIVACY"]`），绝不存原文；投稿前预检与 `submit` 同事务本地计算写入，仅在管理员审核 / 巡检 DTO 以 `string[]` 输出。
 
 ## STORY-05 API
 
@@ -51,7 +51,8 @@ APPROVED ─→ REMOVED（作者撤回或安全下架；同事务 story_embeddin
 - `GET /api/v1/stories/mine`：作者查看自己的各状态记录；`lastDecisionReason` 仅在 `REJECTED` 或 `REMOVED(ADMIN)` 时回显最近原因码，其余为 null。
 - `GET /api/v1/stories/mine/:id`：作者查看自己的单条故事（包含未公开内容与 `lastDecisionReason`）。
 - `PATCH /api/v1/stories/:id`：作者编辑 `DRAFT` / `REJECTED` 状态的故事。
-- `POST /api/v1/stories/:id/submit`：作者把 `DRAFT` / `REJECTED` 提交为 `PENDING`。
+- `POST /api/v1/stories/:id/privacy-check`：作者对 `DRAFT` / `REJECTED` 故事触发纯本地隐私风险预检（零外网与 Embedding 请求、绝不回显原文、非阻断，仅返回脱敏风险类别、`privacyFlags`、字段、Unicode 字符区间与静态建议）。
+- `POST /api/v1/stories/:id/submit`：作者把 `DRAFT` / `REJECTED` 提交为 `PENDING`，同事务运行本地预检写入/刷新 `privacyFlags`（不阻断提交）。
 - `DELETE /api/v1/stories/:id`：作者删除 `DRAFT`；已提交故事只能撤回。
 - `POST /api/v1/stories/:id/withdraw`：作者撤回公开授权；`PENDING` / `APPROVED → REMOVED`。
 - 审核端点属于 [12-safety-and-moderation.md](12-safety-and-moderation.md)，要求管理员（`AdminAuthGuard`，`SUPER_ADMIN` / `CONTENT_MODERATOR`）；StoryModule 提供故事审核控制器与 `GET /api/v1/moderation/stories/published` 已发布巡检（支持 `cityId` / `publishedFrom` / `publishedTo` 筛选，`publishedFrom > publishedTo` 返回 422），通用举报处理在 SafetyModule。角色定义见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。

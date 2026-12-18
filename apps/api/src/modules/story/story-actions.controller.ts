@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiConflictResponse,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiNoContentResponse,
@@ -33,6 +34,7 @@ import {
 import {
   OwnStoryDto,
   StoryInviteOptInResponseDto,
+  StoryPrivacyCheckResponseDto,
 } from './dto/story-response.dto';
 import { StoryService } from './story.service';
 
@@ -85,6 +87,24 @@ export class StoryActionsController {
     @Body() dto: StoryInviteOptInDto,
   ): Promise<StoryInviteOptInResponseDto> {
     return this.stories.setInviteOptIn(user, id, dto);
+  }
+
+  @Post(':id/privacy-check')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: '城市故事投稿前本地隐私风险预检',
+    description:
+      '仅作者本人草稿或未通过故事可触发；纯本地确定性规则检测联系方式与细粒度地址，不阻断提交且零外网调用。',
+  })
+  @ApiOkResponse({ type: StoryPrivacyCheckResponseDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiConflictResponse({ type: ErrorResponseDto })
+  privacyCheck(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', storyIdPipe) id: string,
+  ): Promise<StoryPrivacyCheckResponseDto> {
+    return this.stories.checkStoryPrivacy(user, id);
   }
 
   @Post(':id/submit')

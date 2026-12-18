@@ -101,6 +101,8 @@ export type CreateContinuationInvitationInput =
   components['schemas']['CreateContinuationInvitationDto'];
 export type StoryInviteOptInInput = components['schemas']['StoryInviteOptInDto'];
 export type StoryInviteOptInResponse = components['schemas']['StoryInviteOptInResponseDto'];
+export type StoryPrivacyFinding = components['schemas']['StoryPrivacyFindingDto'];
+export type StoryPrivacyCheckResult = components['schemas']['StoryPrivacyCheckResponseDto'];
 export type BlockedUser = components['schemas']['BlockedUserDto'];
 export type BlockList = components['schemas']['BlockListDto'];
 export type BlockUserInput = components['schemas']['BlockUserDto'];
@@ -380,6 +382,7 @@ export interface ApiClient {
   createStory(input: CreateStoryInput): Promise<OwnStory>;
   updateStory(id: string, input: UpdateStoryInput): Promise<OwnStory>;
   deleteStory(id: string): Promise<void>;
+  checkStoryPrivacy(id: string): Promise<StoryPrivacyCheckResult>;
   submitStory(id: string): Promise<OwnStory>;
   withdrawStory(id: string): Promise<OwnStory>;
   setStoryInviteOptIn(
@@ -734,6 +737,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }),
     deleteStory: (id) =>
       request<void>(`/api/v1/stories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    checkStoryPrivacy: (id) =>
+      request<StoryPrivacyCheckResult>(`/api/v1/stories/${encodeURIComponent(id)}/privacy-check`, {
+        method: 'POST',
+      }),
     submitStory: (id) =>
       request<OwnStory>(`/api/v1/stories/${encodeURIComponent(id)}/submit`, {
         method: 'POST',

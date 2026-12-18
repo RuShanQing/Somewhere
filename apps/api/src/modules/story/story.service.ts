@@ -8,12 +8,14 @@ import { EmbeddingService } from '../embedding/embedding.service';
 import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { PassageInvitationInvalidator } from '../passage/invalidation/passage-invitation-invalidator.service';
 import { CityService } from '../profile/city.service';
+import { checkStoryPrivacy } from './domain/privacy-precheck';
 import {
   validateStoryBody,
   validateStoryTags,
   validateStoryTitle,
 } from './domain/story-content';
 import { buildStoryEmbeddingText } from './domain/story-embedding-text';
+import { canSubmitStory } from './domain/story-state';
 import type {
   CreateStoryDto,
   StoryDecisionDto,
@@ -25,6 +27,7 @@ import type {
   StoryCityDto,
   StoryDecisionResponseDto,
   StoryInviteOptInResponseDto,
+  StoryPrivacyCheckResponseDto,
 } from './dto/story-response.dto';
 import { StoryRepository } from './repositories/story.repository';
 import { StoryReviewActionRepository } from './repositories/story-review-action.repository';
@@ -148,6 +151,21 @@ export class StoryService {
       this.reviewActions.findLatestDecisionReasons(needsDecisionReason(updated) ? [updated.id] : []),
     ]);
     return this.toOwnStory(updated, city, decisionReasonFor(updated, reasonById));
+  }
+
+  async checkStoryPrivacy(
+    user: AuthenticatedUser,
+    id: string,
+  ): Promise<StoryPrivacyCheckResponseDto> {
+    const story = await this.requireOwned(user, id);
+    if (!canSubmitStory(story.reviewStatus)) {
+      throw AppError.storyStateConflict('只有草稿或未通过的故事可以进行提交前隐私预检');
+    }
+    return checkStoryPrivacy({
+      title: story.title,
+      body: story.body,
+      topicTags: story.topicTags,
+    });
   }
 
   async submitStory(user: AuthenticatedUser, id: string): Promise<OwnStoryDto> {

@@ -112,3 +112,77 @@ test('STORY AC-06 写作页在 390px 可用且无横向溢出', async ({ page })
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth + 1);
   await capture(page, 'story-write-mobile');
 });
+
+test('U-09 故事投稿前本地隐私预检：零外网请求、非阻断确认提交并同步后台标签', async ({ page }) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  const externalRequests: string[] = [];
+  page.on('request', (req) => {
+    const url = req.url();
+    if (
+      url.startsWith('http') &&
+      !url.startsWith('http://127.0.0.1') &&
+      !url.startsWith('http://localhost')
+    ) {
+      externalRequests.push(url);
+    }
+  });
+
+  await registerViaUi(page, {
+    email: uniqueEmail('story-precheck'),
+    nickname: '预检测试作者',
+  });
+  await page.goto('/discover/write');
+  await expect(page.locator('#story-city')).not.toHaveValue('');
+
+  const secretPhone = '13800138000';
+  const secretAddress = '建国西路18号';
+  const riskyTitle = `U09本地隐私预检-${Date.now()}`;
+  await page.getByLabel('标题').fill(riskyTitle);
+  await page
+    .getByLabel('正文')
+    .fill(`昨夜雨停后我在${secretAddress}门口等人，手机 ${secretPhone} 一直在口袋里震动。`);
+
+  // 触发提交审核 -> 自动先保存并执行本地隐私预检，弹出非阻断卡片
+  await page.getByRole('button', { name: '提交审核' }).click();
+  const card = page.getByTestId('privacy-precheck-card');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('手机号码');
+  await expect(card).toContainText('详细门牌或楼栋');
+  await expect(card).not.toContainText(secretPhone);
+  await expect(card).not.toContainText(secretAddress);
+
+  // 390×844 移动端下风险卡展开无横向溢出
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileLayout = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(mobileLayout.scrollWidth).toBeLessThanOrEqual(mobileLayout.innerWidth + 1);
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // 点击「返回修改」不阻断且未提交
+  await card.getByRole('button', { name: '返回修改' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText('等待审核', { exact: true })).toHaveCount(0);
+
+  // 再次提交并选择「确认无误并提交」
+  await page.getByRole('button', { name: '提交审核' }).click();
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: '确认无误并提交' }).click();
+  await expect(page.getByText('等待审核', { exact: true })).toBeVisible();
+  expect(externalRequests).toEqual([]);
+
+  // 管理员审核台可以看到脱敏 privacyFlags 徽章，并驳回清理队列
+  await page.getByRole('button', { name: '退出' }).click();
+  await createAndLoginAdmin(page, {
+    email: uniqueEmail('precheck-admin'),
+    name: '预检审核员',
+  });
+  await expect(page).toHaveURL(/\/admin\/moderation$/);
+  await page.locator('.admin-queue-title').filter({ hasText: riskyTitle }).click();
+  const queueFlags = page.getByTestId('queue-privacy-flags');
+  await expect(queueFlags).toContainText('联系方式');
+  await expect(queueFlags).toContainText('隐私或精确位置');
+  await page.getByRole('button', { name: '驳回' }).click();
+  await expect(page.getByText('已驳回。')).toBeVisible();
+});

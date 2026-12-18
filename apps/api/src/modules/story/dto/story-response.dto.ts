@@ -1,5 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { AvatarCompositionDto } from '../../../common/http/avatar-composition.dto';
+import {
+  PRIVACY_CHECK_FIELDS,
+  PRIVACY_FLAGS,
+  PRIVACY_RISK_CATEGORIES,
+} from '../domain/privacy-precheck';
 import { STORY_REVIEW_REASONS } from './story.dto';
 
 export class StoryCityDto {
@@ -222,4 +227,42 @@ export class StoryInviteOptInResponseDto {
 
   @ApiProperty({ description: '是否允许读者发出共途邀请' })
   acceptsPassageInvites!: boolean;
+}
+
+export class StoryPrivacyFindingDto {
+  @ApiProperty({ enum: PRIVACY_RISK_CATEGORIES, description: '脱敏风险类别' })
+  category!: (typeof PRIVACY_RISK_CATEGORIES)[number];
+
+  @ApiProperty({ enum: PRIVACY_FLAGS, description: '对应后台分诊风险标签' })
+  flag!: (typeof PRIVACY_FLAGS)[number];
+
+  @ApiProperty({ enum: PRIVACY_CHECK_FIELDS, description: '命中的故事字段' })
+  field!: (typeof PRIVACY_CHECK_FIELDS)[number];
+
+  @ApiProperty({ description: '命中区间的 0-based Unicode 起始字符下标' })
+  start!: number;
+
+  @ApiProperty({ description: '命中区间的 0-based Unicode 结束字符下标（开区间）' })
+  end!: number;
+
+  @ApiProperty({ description: '静态脱敏修改建议（不含任何原文）' })
+  suggestion!: string;
+}
+
+export class StoryPrivacyCheckResponseDto {
+  @ApiProperty({ description: '是否检出潜在隐私或联系方式风险（非阻断）' })
+  hasRisk!: boolean;
+
+  @ApiProperty({
+    enum: PRIVACY_FLAGS,
+    isArray: true,
+    description: '脱敏风险类别标签（与 Story.privacyFlags 对齐，不含原文）',
+  })
+  privacyFlags!: (typeof PRIVACY_FLAGS)[number][];
+
+  @ApiProperty({
+    type: () => [StoryPrivacyFindingDto],
+    description: '脱敏风险位置与建议列表',
+  })
+  findings!: StoryPrivacyFindingDto[];
 }

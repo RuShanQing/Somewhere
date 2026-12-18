@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, type Story, type StoryReviewDecision } from '@prisma/client';
 import { AppError } from '../../../common/errors/app-error';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { checkStoryPrivacy } from '../domain/privacy-precheck';
 import type { StoryCursor } from '../domain/story-cursor';
 import {
   canDeleteStory,
@@ -136,6 +137,7 @@ export class StoryRepository {
     maxSubmissions: number,
   ): Promise<Story> {
     return this.prisma.$transaction(async (tx) => {
+      await this.lockStory(tx, id);
       const story = await tx.story.findFirst({ where: { id, authorId } });
       if (!story) {
         throw AppError.resourceNotAccessible();
@@ -151,6 +153,12 @@ export class StoryRepository {
         throw AppError.storySubmissionLimitReached();
       }
 
+      const precheck = checkStoryPrivacy({
+        title: story.title,
+        body: story.body,
+        topicTags: story.topicTags,
+      });
+
       const updated = await tx.story.update({
         where: { id },
         data: {
@@ -162,6 +170,7 @@ export class StoryRepository {
           publishedAt: null,
           archivedAt: null,
           removedBy: null,
+          privacyFlags: precheck.privacyFlags.length > 0 ? precheck.privacyFlags : Prisma.DbNull,
         },
       });
       // 防御性置空：重新提交的故事绝不带着旧向量进入任何检索。

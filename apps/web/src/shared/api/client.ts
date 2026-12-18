@@ -186,6 +186,8 @@ export type {
   StoryInviteOptInInput,
   StoryInviteOptInResponse,
   StoryListParams,
+  StoryPrivacyCheckResult,
+  StoryPrivacyFinding,
   UpdatePostcardDraftInput,
   UpdateProfileInput,
   UpdateStoryInput,

@@ -98,6 +98,7 @@ try {
     '/api/v1/stories/{id}',
     '/api/v1/stories/mine',
     '/api/v1/stories/mine/{id}',
+    '/api/v1/stories/{id}/privacy-check',
     '/api/v1/stories/{id}/submit',
     '/api/v1/stories/{id}/withdraw',
     '/api/v1/discovery/cities',
@@ -1829,6 +1830,44 @@ try {
   const entrySchemaJson = JSON.stringify(entrySchemaObject ?? {});
   if (entrySchemaJson.includes('WITHDRAWN')) {
     fail('撤回不得新增条目状态枚举；它只是 withdrawnAt 访问覆盖层');
+  }
+
+  // ROLES-P1-03：POST /api/v1/stories/{id}/privacy-check 必须声明脱敏风险预检响应字段且不暴露原文。
+  const privacyCheckOp = document.paths['/api/v1/stories/{id}/privacy-check']?.post as
+    | (OpenApiOperation & { responses?: Record<string, unknown> })
+    | undefined;
+  if (!privacyCheckOp) {
+    fail('缺少 POST /api/v1/stories/{id}/privacy-check');
+  }
+  const privacyCheck200 = JSON.stringify(privacyCheckOp.responses?.['200'] ?? {});
+  if (!privacyCheck200.includes('StoryPrivacyCheckResponseDto')) {
+    fail('POST /api/v1/stories/{id}/privacy-check 的 200 响应必须引用 StoryPrivacyCheckResponseDto');
+  }
+  const privacyCheckSecurity = JSON.stringify(privacyCheckOp.security ?? []);
+  if (privacyCheckSecurity.includes('admin_token')) {
+    fail('POST /api/v1/stories/{id}/privacy-check 不得使用 admin_token 鉴权');
+  }
+  const privacyCheckSchema = JSON.stringify(
+    document.components?.schemas?.StoryPrivacyCheckResponseDto ?? {},
+  );
+  for (const field of ['"hasRisk"', '"privacyFlags"', '"findings"']) {
+    if (!privacyCheckSchema.includes(field)) {
+      fail(`StoryPrivacyCheckResponseDto 缺少 ${field}`);
+    }
+  }
+  const privacyFindingObject = document.components?.schemas?.StoryPrivacyFindingDto as
+    | { properties?: Record<string, unknown> }
+    | undefined;
+  const privacyFindingKeys = Object.keys(privacyFindingObject?.properties ?? {});
+  for (const field of ['category', 'flag', 'field', 'start', 'end', 'suggestion']) {
+    if (!privacyFindingKeys.includes(field)) {
+      fail(`StoryPrivacyFindingDto 缺少字段 ${field}`);
+    }
+  }
+  for (const forbidden of ['raw', 'text', 'matched', 'excerpt', 'body']) {
+    if (privacyFindingKeys.includes(forbidden)) {
+      fail(`StoryPrivacyFindingDto 不得包含原文回显字段 ${forbidden}`);
+    }
   }
 
   const committed = readFileSync(clientPath, 'utf8').replace(/\r\n/g, '\n');
