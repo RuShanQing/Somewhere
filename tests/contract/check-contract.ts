@@ -103,6 +103,7 @@ try {
     '/api/v1/stories/{id}/withdraw',
     '/api/v1/discovery/cities',
     '/api/v1/literature',
+    '/api/v1/literature/{workId}/similar',
     '/api/v1/literature/{workId}',
     '/api/v1/literature/issues/current',
     '/api/v1/literature/issues/recent',
@@ -409,6 +410,47 @@ try {
   );
   if (/bodyMarkdown|contentBody|approvedBy|evidenceKey|sourcePath/.test(literatureCalendarSchema)) {
     fail('日历契约不能包含正文或内部审批字段');
+  }
+
+  const literatureSimilarPath = document.paths['/api/v1/literature/{workId}/similar'] ?? {};
+  const literatureSimilarGet = (literatureSimilarPath as Record<string, unknown>).get as
+    | { parameters?: Array<{ name?: string; in?: string }>; security?: unknown }
+    | undefined;
+  if (!literatureSimilarGet) {
+    fail('/api/v1/literature/{workId}/similar 必须提供 GET 操作');
+  }
+  if (
+    responseSchemaName(document, '/api/v1/literature/{workId}/similar', 'get', '200') !==
+    'LiteratureSimilarListDto'
+  ) {
+    fail('/api/v1/literature/{workId}/similar 200 响应必须使用 LiteratureSimilarListDto');
+  }
+  const similarOpJson = JSON.stringify(literatureSimilarGet);
+  if (similarOpJson.includes('admin_token') || similarOpJson.includes('user_token')) {
+    fail('/api/v1/literature/{workId}/similar 必须匿名可访问，不得要求 Cookie 鉴权');
+  }
+  if (
+    !(literatureSimilarGet.parameters ?? []).some(
+      (param) => param.name === 'limit' && param.in === 'query',
+    )
+  ) {
+    fail('/api/v1/literature/{workId}/similar 必须声明 limit 查询参数');
+  }
+  const literatureSimilarSchema = JSON.stringify(
+    document.components?.schemas?.LiteratureSimilarListDto ?? {},
+  );
+  if (
+    !literatureSimilarSchema.includes('"items"') ||
+    !literatureSimilarSchema.includes('"strategy"')
+  ) {
+    fail('LiteratureSimilarListDto 契约必须包含 items 与 strategy');
+  }
+  if (
+    /bodyMarkdown|contentBody|approvedBy|evidenceKey|sourcePath|rightsType|staticEmbedding|distance|score/.test(
+      literatureSimilarSchema,
+    )
+  ) {
+    fail('相似文学契约不能包含正文、向量、距离分数或内部审批字段');
   }
 
   const profileSchema = JSON.stringify(document.components?.schemas?.ProfileResponseDto ?? {});

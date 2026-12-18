@@ -17,6 +17,7 @@
 | 声明式公有领域种子库幂等导入（36 篇、离线静态向量、零外部 Embedding API） | P0 | 已实现（ROLES-P0-11，`pnpm seed:world-letters`） |
 | 后台一键下架 / 恢复上线与只追加审计 | P0 | 已实现（ROLES-P0-11，`/admin/moderation/literature`） |
 | 公开档案与详情 API（筛选、游标分页） | P1 | 已实现（TASK-LIT-03，匿名只读） |
+| 离线静态相似推荐与心境/文体筛选 | P1 | 已实现（ROLES-P1-04 / U-10，零线上调用） |
 | UTC 每日期刊、历史/最近/月历 API | P1 | 已实现（TASK-LIT-05，确定性轮换） |
 | Worker 半点调度、幂等与故障恢复 | P1 | 已实现（TASK-LIT-04） |
 | OpenAPI / API Client / 契约测试 | P1 | 已实现（TASK-LIT-03） |
@@ -151,8 +152,9 @@ Front Matter 与审批/证据的字段、长度与错误码见 `apps/api/src/mod
 
 ### 6.1 档案与详情（TASK-LIT-03，匿名只读）
 
-- `GET /api/v1/literature`：已发布档案；支持 `form`、`mood`、`cursor`、`limit`。
+- `GET /api/v1/literature`：已发布档案；支持 `form`、`mood`、`cursor`、`limit`（接受大写机器值与小写 slug，内联校验当前版本与有效公开授权）。
 - `GET /api/v1/literature/{workId}`：公开详情；只返回当前有效公开版本。
+- `GET /api/v1/literature/{workId}/similar`：离线静态相似推荐（`ROLES-P1-04` / `U-10`，匿名与登录态同响应）；仅基于随种子库预写入的 `static_embedding` `<=>` 余弦距离或 `mood`/`form` 标签回退返回至多 4 篇当前授权有效的公开相似作品，零线上 Embedding API 调用且不返回向量或距离分。
 
 规则：
 
@@ -293,6 +295,9 @@ Front Matter 与审批/证据的字段、长度与错误码见 `apps/api/src/mod
 - AC-88 管理员一键下架后公开档案列表与详情即时 404，`literature_audit_records` 追加 `TAKEDOWN`（数据库禁止改删）；重复下架 409；重跑种子不复活已下架作品。
 - AC-89 恢复上线后公开读取即时恢复，审计追加 `RESTORE`，被撤回的审批一并恢复；重复恢复 409。
 - AC-90 匿名与 C 端会话访问后台上下架接口 401；`SUPER_ADMIN` 与 `CONTENT_MODERATOR` 均可操作；不存在 / 非法 `workId` 统一 404。
+- AC-91 `GET /api/v1/literature/{workId}/similar` 仅基于 `static_embedding` `<=>` 余弦距离（或 `mood`/`form` 回退）返回至多 4 篇公开相似作品，全程零外部 Embedding API / `fetch` 调用、零跨模块个人向量或距离分泄漏；匿名与登录态响应一致并带 `Cache-Control: no-store`。
+- AC-92 列表、详情与相似推荐统一内联当前版本指针与有效 `LiteraryPublicGrant`（未撤销且未过期）；`A-04` 下架后立即从相似推荐与档案列表/详情消失（404），旧版本历史授权不幽灵泄漏，且每日期刊周期不受影响。
+- AC-93 `LiteratureArchiveView.vue` 支持文体/心境快捷筛选与 URL 同步（草稿与已生效条件隔离），`LiteratureDetailView.vue` 底部展示「相似心境 · 关联阅读」卡片区并支持切换作品、独立重试与 390px/1440px 无横向溢出。
 
 ## 9. 依赖与非目标
 

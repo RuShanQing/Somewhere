@@ -53,6 +53,8 @@ export type PublicStoryList = components['schemas']['PublicStoryListDto'];
 export type PublicStoryDetail = components['schemas']['PublicStoryDetailDto'];
 export type LiteratureCard = components['schemas']['LiteratureCardDto'];
 export type LiteratureList = components['schemas']['LiteratureListDto'];
+export type LiteratureSimilarList = components['schemas']['LiteratureSimilarListDto'];
+export type LiteratureSimilarStrategy = LiteratureSimilarList['strategy'];
 export type LiteratureDetail = components['schemas']['LiteratureDetailDto'];
 export type LiteratureIssue = components['schemas']['LiteratureIssueDto'];
 export type LiteratureRecentIssues = components['schemas']['LiteratureRecentIssuesDto'];
@@ -272,6 +274,10 @@ export interface LiteratureListParams {
   limit?: number;
 }
 
+export interface LiteratureSimilarParams {
+  limit?: number;
+}
+
 export interface LiteratureRecentIssuesParams {
   limit?: number;
 }
@@ -371,6 +377,10 @@ export interface ApiClient {
   stories(params?: StoryListParams): Promise<PublicStoryList>;
   storyDetail(id: string): Promise<PublicStoryDetail>;
   literature(params?: LiteratureListParams): Promise<LiteratureList>;
+  literatureSimilar(
+    workId: string,
+    params?: LiteratureSimilarParams,
+  ): Promise<LiteratureSimilarList>;
   literatureDetail(workId: string): Promise<LiteratureDetail>;
   literatureCurrentIssue(): Promise<LiteratureIssue>;
   literatureIssue(date: string): Promise<LiteratureIssue>;
@@ -709,6 +719,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<PublicStoryDetail>(`/api/v1/stories/${encodeURIComponent(id)}`),
     literature: (params) =>
       request<LiteratureList>(withQuery('/api/v1/literature', params)),
+    literatureSimilar: (workId, params) =>
+      request<LiteratureSimilarList>(
+        withQuery(`/api/v1/literature/${encodeURIComponent(workId)}/similar`, params),
+      ),
     literatureDetail: (workId) =>
       request<LiteratureDetail>(`/api/v1/literature/${encodeURIComponent(workId)}`),
     literatureCurrentIssue: () =>

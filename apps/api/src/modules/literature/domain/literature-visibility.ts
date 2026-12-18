@@ -26,7 +26,10 @@ export function isGrantActive(
   return grant.expiresAt === null || grant.expiresAt.getTime() > now.getTime();
 }
 
-const HTML_TAG_PATTERN = /<[A-Za-z!/][^>]*>/;
+/** 正文禁止包含 HTML 标签的正则源码；与 Postgres `$queryRaw` 的 `!~` 兜底保持同源。 */
+export const LITERATURE_HTML_TAG_REGEX_SOURCE = '<[A-Za-z!/][^>]*>';
+
+const HTML_TAG_PATTERN = new RegExp(LITERATURE_HTML_TAG_REGEX_SOURCE);
 
 /**
  * 正文在批准时已拒绝 HTML；这里再做一次读取侧兜底，

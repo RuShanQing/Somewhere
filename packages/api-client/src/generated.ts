@@ -940,6 +940,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/literature/{workId}/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 离线静态相似文学推荐
+         * @description 基于声明式种子库预计算静态向量或心境/文体标签匹配返回至多 4 篇当前授权有效的相似公开作品，零线上 Embedding API 调用。
+         */
+        get: operations["LiteraturePublicController_similar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/literature/{workId}": {
         parameters: {
             query?: never;
@@ -3553,6 +3573,15 @@ export interface components {
             items: components["schemas"]["LiteratureCardDto"][];
             /** @description 下一页游标；没有更多时为 null */
             nextCursor?: string | null;
+        };
+        LiteratureSimilarListDto: {
+            /** @description 至多 4 篇公开相似作品卡片 */
+            items: components["schemas"]["LiteratureCardDto"][];
+            /**
+             * @description 相似推荐来源：STATIC_VECTOR（离线静态向量）或 TAG_FALLBACK（心境/文体回退）
+             * @enum {string}
+             */
+            strategy: "STATIC_VECTOR" | "TAG_FALLBACK";
         };
         LiteratureDetailDto: {
             /** @description 稳定作品 ID */
@@ -7345,6 +7374,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LiteratureListDto"];
+                };
+            };
+        };
+    };
+    LiteraturePublicController_similar: {
+        parameters: {
+            query?: {
+                /** @description 相似作品数量，1–4，默认 4 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiteratureSimilarListDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
         };

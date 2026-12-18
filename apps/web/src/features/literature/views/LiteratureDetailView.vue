@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import {
   ApiError,
   api,
+  type LiteratureCard as LiteratureCardModel,
   type LiteratureDetail,
+  type LiteratureSimilarStrategy,
 } from '../../../shared/api/client';
+import LiteratureCard from '../components/LiteratureCard.vue';
 import LiteratureMarkdown from '../components/LiteratureMarkdown.vue';
 import StoryWindow from '../components/StoryWindow.vue';
 import ContentUnavailableState from '../../../shared/ui/ContentUnavailableState.vue';
@@ -13,10 +16,18 @@ import { formLabel, moodLabel } from '../options';
 import { parseLiteratureBody } from '../markdown';
 
 const route = useRoute();
-const workId = typeof route.params.workId === 'string' ? route.params.workId : '';
+const workId = computed(() => (typeof route.params.workId === 'string' ? route.params.workId : ''));
 const detail = ref<LiteratureDetail | null>(null);
 const loading = ref(true);
 const errorType = ref<'not-found' | 'network' | null>(null);
+
+const similarItems = ref<LiteratureCardModel[]>([]);
+const similarStrategy = ref<LiteratureSimilarStrategy | null>(null);
+const similarLoading = ref(false);
+const similarError = ref(false);
+
+let loadSeq = 0;
+let similarSeq = 0;
 
 const blocks = computed(() =>
   detail.value === null ? [] : parseLiteratureBody(detail.value.bodyMarkdown),
@@ -37,20 +48,89 @@ const archiveTarget = computed(() => ({
       : {},
 }));
 
+function similarTarget(targetWorkId: string) {
+  return {
+    name: 'literature-detail' as const,
+    params: { workId: targetWorkId },
+    query:
+      route.query.from === 'archive'
+        ? {
+            from: 'archive',
+            ...(typeof route.query.form === 'string' ? { form: route.query.form } : {}),
+            ...(typeof route.query.mood === 'string' ? { mood: route.query.mood } : {}),
+          }
+        : {},
+  };
+}
+
+async function loadSimilar(targetWorkId: string): Promise<void> {
+  const seq = ++similarSeq;
+  similarLoading.value = true;
+  similarError.value = false;
+
+  try {
+    const result = await api.literatureSimilar(targetWorkId, { limit: 4 });
+    if (seq !== similarSeq || workId.value !== targetWorkId) {
+      return;
+    }
+    similarItems.value = result.items;
+    similarStrategy.value = result.strategy;
+  } catch {
+    if (seq !== similarSeq || workId.value !== targetWorkId) {
+      return;
+    }
+    similarItems.value = [];
+    similarStrategy.value = null;
+    similarError.value = true;
+  } finally {
+    if (seq === similarSeq && workId.value === targetWorkId) {
+      similarLoading.value = false;
+    }
+  }
+}
+
 async function load(): Promise<void> {
+  const targetWorkId = workId.value;
+  if (route.name !== 'literature-detail' || !targetWorkId) {
+    return;
+  }
+  const seq = ++loadSeq;
+  similarSeq += 1;
   loading.value = true;
   errorType.value = null;
+  similarItems.value = [];
+  similarStrategy.value = null;
+  similarError.value = false;
+  similarLoading.value = false;
+
   try {
-    detail.value = await api.literatureDetail(workId);
+    const loaded = await api.literatureDetail(targetWorkId);
+    if (seq !== loadSeq) {
+      return;
+    }
+    detail.value = loaded;
+    loading.value = false;
+    void loadSimilar(loaded.workId);
   } catch (error) {
+    if (seq !== loadSeq) {
+      return;
+    }
     detail.value = null;
     errorType.value = error instanceof ApiError && error.status === 404 ? 'not-found' : 'network';
-  } finally {
     loading.value = false;
   }
 }
 
-onMounted(load);
+watch(
+  workId,
+  (nextWorkId) => {
+    if (route.name !== 'literature-detail' || !nextWorkId) {
+      return;
+    }
+    void load();
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -133,7 +213,51 @@ onMounted(load);
         <RouterLink class="button button-quiet" :to="archiveTarget">再读一页</RouterLink>
       </footer>
 
-      <StoryWindow :mood="detail.mood" :work-id="detail.workId" />
+      <section
+        class="work-foot"
+        data-testid="literature-similar-section"
+        aria-labelledby="literature-similar-heading"
+      >
+        <h2 id="literature-similar-heading">相似心境 · 关联阅读</h2>
+        <p>
+          {{
+            similarStrategy === 'TAG_FALLBACK'
+              ? '按相近心境与文体为你选出同处公共阅读馆藏的公开来信，不依赖外部推荐服务。'
+              : '根据馆藏作品的离线静态文脉与心境相近度选出，不追踪阅读历史，也不调用线上模型。'
+          }}
+        </p>
+
+        <p v-if="similarLoading" class="form-status" role="status">正在寻找相近来信…</p>
+
+        <div v-else-if="similarError" role="status">
+          <p class="form-alert">相似来信暂时没有读出来，正文仍可继续阅读。</p>
+          <div class="form-actions">
+            <button
+              class="button button-quiet"
+              type="button"
+              @click="loadSimilar(detail.workId)"
+            >
+              重新读取
+            </button>
+          </div>
+        </div>
+
+        <ul
+          v-else-if="similarItems.length > 0"
+          class="similar-list"
+          data-testid="literature-similar-list"
+        >
+          <li v-for="item in similarItems" :key="item.workId">
+            <LiteratureCard :item="item" :to="similarTarget(item.workId)" />
+          </li>
+        </ul>
+
+        <p v-else class="form-status" data-testid="literature-similar-empty">
+          当前暂无其他同心境或相似的公开来信。
+        </p>
+      </section>
+
+      <StoryWindow :key="detail.workId" :mood="detail.mood" :work-id="detail.workId" />
     </article>
   </div>
 </template>
@@ -280,6 +404,13 @@ onMounted(load);
   font-size: 10px;
 }
 
+.similar-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  margin-top: 14px;
+}
+
 .reading-error {
   max-width: 40rem;
   margin: clamp(60px, 12vw, 120px) auto;
@@ -322,6 +453,10 @@ onMounted(load);
 
   .work-meta {
     gap: 8px 16px;
+  }
+
+  .similar-list {
+    grid-template-columns: 1fr;
   }
 }
 </style>

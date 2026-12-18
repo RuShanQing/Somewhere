@@ -15,10 +15,19 @@ import {
   type LiteraryMoodValue,
 } from './domain/literature-mood';
 import { isSafeMarkdownBody } from './domain/literature-visibility';
-import type { LiteratureListQueryDto } from './dto/literature-public.dto';
+import {
+  LITERATURE_SIMILAR_DEFAULT_LIMIT,
+  mergeSimilarCandidates,
+  type LiteratureSimilarCard,
+} from './domain/literature-similarity';
+import type {
+  LiteratureListQueryDto,
+  LiteratureSimilarQueryDto,
+} from './dto/literature-public.dto';
 import {
   LiteratureDetailDto,
   LiteratureListDto,
+  LiteratureSimilarListDto,
   type LiteratureCardDto,
 } from './dto/literature-public-response.dto';
 import {
@@ -81,6 +90,47 @@ export class LiteraturePublicService {
 
     return toDetail(row);
   }
+
+  async similar(workId: string, query: LiteratureSimilarQueryDto): Promise<LiteratureSimilarListDto> {
+    if (!WORK_ID_PATTERN.test(workId) || workId.length > 80) {
+      throw AppError.resourceNotAccessible();
+    }
+
+    const now = new Date();
+    const limit = query.limit ?? LITERATURE_SIMILAR_DEFAULT_LIMIT;
+    const source = await this.repository.findPublicDetail(workId, now);
+    if (
+      source === null ||
+      source.version.workId !== workId ||
+      !isSafeMarkdownBody(source.version.contentBody)
+    ) {
+      throw AppError.resourceNotAccessible();
+    }
+
+    const vectorRows = await this.repository.findSimilarByStaticVector({
+      sourceWorkId: workId,
+      sourceVersionId: source.version.id,
+      limit,
+      now,
+    });
+
+    const fallbackRows =
+      vectorRows.length < limit
+        ? await this.repository.findSimilarByTags({
+            excludeWorkIds: [workId, ...vectorRows.map((row) => row.workId)],
+            mood: source.version.mood,
+            form: source.version.form,
+            limit: limit - vectorRows.length,
+            now,
+          })
+        : [];
+
+    const merged = mergeSimilarCandidates(workId, vectorRows, fallbackRows, limit);
+    return {
+      items: merged.items.map(similarToCard),
+      strategy: merged.strategy,
+    };
+  }
 }
 
 function parseForm(raw: string | undefined): LiteraryFormValue | undefined {
@@ -119,6 +169,19 @@ function parseMood(raw: string | undefined): LiteraryMoodValue | undefined {
     throw AppError.validation(['mood 不在允许范围']);
   }
   return slug;
+}
+
+function similarToCard(row: LiteratureSimilarCard): LiteratureCardDto {
+  return {
+    workId: row.workId,
+    versionId: row.versionId,
+    title: row.title,
+    authorName: row.authorName,
+    form: row.form,
+    mood: row.mood,
+    displayLanguage: row.displayLanguage,
+    sourceEdition: row.sourceEdition,
+  };
 }
 
 function toCard(row: LiteratureCardRow): LiteratureCardDto {

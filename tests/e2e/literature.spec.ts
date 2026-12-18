@@ -298,3 +298,93 @@ test('ROLES-P0-11 后台世界来信一键下架与恢复上线、双视口无�
   await expect(page.getByRole('heading', { level: 1, name: 'E2E 前日书信' })).toBeVisible();
   await expect(page.getByText('这是一封测试书信。')).toBeVisible();
 });
+
+test('ROLES-P1-04 离线静态相似推荐、A-04 下架即时剔除与档案心境/文体快捷筛选', async ({
+  page,
+}) => {
+  const externalUrls: string[] = [];
+  page.on('request', (req) => {
+    const url = req.url();
+    if (!url.startsWith('http://127.0.0.1') && !url.startsWith('http://localhost')) {
+      externalUrls.push(url);
+    }
+  });
+
+  await page.goto('/discover/literature/archive');
+  await expect(page.getByRole('heading', { level: 1, name: '文学档案' })).toBeVisible();
+  await page.getByTestId('archive-form-pills').getByRole('button', { name: '书信' }).click();
+  await page
+    .getByTestId('archive-mood-pills')
+    .getByRole('button', { name: '城市与远方' })
+    .click();
+  await expect(page).toHaveURL(/form=LETTER/);
+  await expect(page).toHaveURL(/mood=CITY_AND_DISTANCE/);
+  await expect(page.getByRole('heading', { name: 'E2E 前日书信' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'E2E 今日散文' })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const archiveOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(archiveOverflow).toBeLessThanOrEqual(1);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/discover/literature/e2e-today-essay');
+  const similarSection = page.getByTestId('literature-similar-section');
+  await expect(similarSection).toBeVisible();
+  await expect(page.getByTestId('literature-similar-list')).toBeVisible();
+  await expect(similarSection.getByRole('heading', { name: 'E2E 前日书信' })).toBeVisible();
+  await expect(similarSection.getByRole('heading', { name: 'E2E 已撤回' })).toHaveCount(0);
+  expect(externalUrls).toEqual([]);
+
+  await similarSection.getByRole('link', { name: '阅读《E2E 前日书信》' }).click();
+  await expect(page).toHaveURL(/\/discover\/literature\/e2e-before-letter/);
+  await expect(page.getByRole('heading', { level: 1, name: 'E2E 前日书信' })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/discover/literature/e2e-today-essay');
+  await expect(page.getByTestId('literature-similar-list')).toBeVisible();
+  const mobileOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(mobileOverflow).toBeLessThanOrEqual(1);
+
+  await createAndLoginAdmin(page, {
+    email: uniqueEmail('lit-sim-admin'),
+    name: '文学审核员',
+    role: 'CONTENT_MODERATOR',
+  });
+  await page.goto('/admin/moderation/literature');
+  await page.getByRole('button', { name: '下架 E2E 前日书信' }).click();
+  await expect(page.getByText('已下架《E2E 前日书信》')).toBeVisible();
+
+  let restored = false;
+  try {
+    await page.goto('/discover/literature/e2e-today-essay');
+    await expect(page.getByTestId('literature-similar-list')).toBeVisible();
+    await expect(
+      page.getByTestId('literature-similar-list').getByRole('heading', { name: 'E2E 长文阅读' }),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId('literature-similar-section').getByRole('heading', { name: 'E2E 前日书信' }),
+    ).toHaveCount(0);
+
+    await page.goto('/admin/moderation/literature');
+    await page.getByRole('button', { name: '恢复上线 E2E 前日书信' }).click();
+    await expect(page.getByText('已恢复上线《E2E 前日书信》')).toBeVisible();
+    restored = true;
+
+    await page.goto('/discover/literature/e2e-today-essay');
+    await expect(
+      page.getByTestId('literature-similar-section').getByRole('heading', { name: 'E2E 前日书信' }),
+    ).toBeVisible();
+  } finally {
+    if (!restored) {
+      await page.goto('/admin/moderation/literature');
+      const restoreBtn = page.getByRole('button', { name: '恢复上线 E2E 前日书信' });
+      if ((await restoreBtn.count()) > 0) {
+        await restoreBtn.click();
+      }
+    }
+  }
+});

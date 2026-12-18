@@ -30,3 +30,13 @@ export class LiteratureListQueryDto {
   @Max(50)
   limit?: number;
 }
+
+export class LiteratureSimilarQueryDto {
+  @ApiPropertyOptional({ description: '相似作品数量，1–4，默认 4', minimum: 1, maximum: 4 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(4)
+  limit?: number;
+}

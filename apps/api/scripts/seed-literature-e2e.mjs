@@ -7,6 +7,17 @@ function hash(value) {
   return createHash('sha256').update(Buffer.from(value, 'utf8')).digest('hex');
 }
 
+function unitVectorLiteral(weights) {
+  const norm = Math.hypot(...weights);
+  const vec = new Array(1536).fill(0);
+  if (norm > 0) {
+    for (let i = 0; i < weights.length; i += 1) {
+      vec[i] = weights[i] / norm;
+    }
+  }
+  return `[${vec.join(',')}]`;
+}
+
 function utcDate(offsetDays) {
   const now = new Date();
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offsetDays));
@@ -21,6 +32,7 @@ async function createPublishedWork({
   body,
   issueOffset = 0,
   createIssue = true,
+  vectorWeights = null,
 }) {
   const contentHash = hash(`${workId}:${body}`);
   const issueDate = utcDate(issueOffset);
@@ -53,6 +65,15 @@ async function createPublishedWork({
       mood,
     },
   });
+
+  if (vectorWeights !== null) {
+    const literal = unitVectorLiteral(vectorWeights);
+    await prisma.$executeRaw`
+      UPDATE "literary_versions"
+      SET "static_embedding" = ${literal}::vector
+      WHERE "id" = ${version.id}::uuid
+    `;
+  }
 
   await prisma.literaryWork.update({
     where: { workId },
@@ -112,6 +133,7 @@ async function main() {
     mood: 'ORDINARY_DAYS',
     body: '今天的测试正文。\n\n窗边有一盏灯，风从走廊尽头吹来。',
     issueOffset: 0,
+    vectorWeights: [1, 0, 0, 0],
   });
 
   await createPublishedWork({
@@ -122,6 +144,7 @@ async function main() {
     mood: 'SOLITUDE_AND_ALONENESS',
     body: '第一行\n第二行\n第三行',
     issueOffset: -1,
+    vectorWeights: [0.2, 0.98, 0, 0],
   });
 
   await createPublishedWork({
@@ -132,6 +155,7 @@ async function main() {
     mood: 'CITY_AND_DISTANCE',
     body: '这是一封测试书信。\n\n城市在远处亮着。',
     issueOffset: -2,
+    vectorWeights: [0.92, 0.39, 0, 0],
   });
 
   const longParagraph = (index) =>
@@ -150,6 +174,7 @@ async function main() {
       '长文结束：读完以后，应该还能看见清楚的正文结束标记。',
     ].join('\n\n'),
     createIssue: false,
+    vectorWeights: [0.65, 0.76, 0, 0],
   });
 
   const withdrawnBody = '撤回正文不应显示。';
@@ -180,6 +205,12 @@ async function main() {
       mood: 'TIME_AND_MEMORY',
     },
   });
+  const withdrawnLiteral = unitVectorLiteral([0.99, 0.14, 0, 0]);
+  await prisma.$executeRaw`
+    UPDATE "literary_versions"
+    SET "static_embedding" = ${withdrawnLiteral}::vector
+    WHERE "id" = ${withdrawnVersion.id}::uuid
+  `;
   await prisma.literaryWork.update({
     where: { workId: 'e2e-withdrawn' },
     data: { currentVersionId: withdrawnVersion.id },

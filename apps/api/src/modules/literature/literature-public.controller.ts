@@ -6,10 +6,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
-import { LiteratureListQueryDto } from './dto/literature-public.dto';
+import {
+  LiteratureListQueryDto,
+  LiteratureSimilarQueryDto,
+} from './dto/literature-public.dto';
 import {
   LiteratureDetailDto,
   LiteratureListDto,
+  LiteratureSimilarListDto,
 } from './dto/literature-public-response.dto';
 import { LiteraturePublicService } from './literature-public.service';
 
@@ -34,6 +38,22 @@ export class LiteraturePublicController {
   @ApiOkResponse({ type: LiteratureListDto })
   list(@Query() query: LiteratureListQueryDto): Promise<LiteratureListDto> {
     return this.literature.list(query);
+  }
+
+  @Get(':workId/similar')
+  @Header('Cache-Control', 'no-store, max-age=0')
+  @ApiOperation({
+    summary: '离线静态相似文学推荐',
+    description:
+      '基于声明式种子库预计算静态向量或心境/文体标签匹配返回至多 4 篇当前授权有效的相似公开作品，零线上 Embedding API 调用。',
+  })
+  @ApiOkResponse({ type: LiteratureSimilarListDto })
+  @ApiNotFoundResponse({ type: ErrorResponseDto })
+  similar(
+    @Param('workId') workId: string,
+    @Query() query: LiteratureSimilarQueryDto,
+  ): Promise<LiteratureSimilarListDto> {
+    return this.literature.similar(workId, query);
   }
 
   @Get(':workId')

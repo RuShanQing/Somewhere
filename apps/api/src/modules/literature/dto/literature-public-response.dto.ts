@@ -1,6 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { LITERARY_FORMS, type LiteraryFormValue } from '../domain/literature-form';
 import { LITERARY_MOODS, type LiteraryMoodValue } from '../domain/literature-mood';
+import {
+  LITERATURE_SIMILAR_STRATEGIES,
+  type LiteratureSimilarStrategy,
+} from '../domain/literature-similarity';
 
 /** 列表卡片：只含公开书目信息，不含正文、审批、路径或证据。 */
 export class LiteratureCardDto {
@@ -50,4 +54,15 @@ export class LiteratureListDto {
 
   @ApiPropertyOptional({ type: String, nullable: true, description: '下一页游标；没有更多时为 null' })
   nextCursor!: string | null;
+}
+
+export class LiteratureSimilarListDto {
+  @ApiProperty({ type: () => [LiteratureCardDto], description: '至多 4 篇公开相似作品卡片' })
+  items!: LiteratureCardDto[];
+
+  @ApiProperty({
+    enum: LITERATURE_SIMILAR_STRATEGIES,
+    description: '相似推荐来源：STATIC_VECTOR（离线静态向量）或 TAG_FALLBACK（心境/文体回退）',
+  })
+  strategy!: LiteratureSimilarStrategy;
 }

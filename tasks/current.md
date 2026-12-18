@@ -1,35 +1,40 @@
 # 当前开发任务
 
-状态：**无进行中任务**（最近完成 `ROLES-P1-03`，2026-12-18）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**无进行中任务**（最近完成 `ROLES-P1-04`，2026-12-18）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 最近完成任务：ROLES-P1-03 城市故事投稿前本地隐私风险预检（DONE，2026-12-18）
+## 0. 最近完成任务：ROLES-P1-04 世界来信离线静态相似推荐与心境/文体筛选（DONE，2026-12-18）
 
-- 票据来源：`tasks/roles-p1/03-story-local-privacy-precheck.md`（`done`）
-- 规范依据：`docs/roles_dev_spec.md`（`U-09`、`A-02`）
+- 票据来源：`tasks/roles-p1/04-literature-offline-static-similarity.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`U-10`、`A-04`、第三章 §2）
 - 授权范围与验收条件：
-  1. 规范依据：`docs/roles_dev_spec.md`（`U-09`、`A-02`）。
-  2. 纯本地预检领域规则：在 `apps/api/src/modules/story/domain/privacy-precheck.ts` 实现纯确定性本地规则（正则 + 词典/上下文规则识别手机号、固话、微信号/QQ、邮箱、身份证号及门牌号/小区楼栋等细粒度地址，精确排除纯城市名与普通年份/日期），仅输出脱敏风险类别与字符区间提示，**零外网 HTTP/Embedding 请求**。
-  3. 端点与审计快照整合：`StoryActionsController`（`UserAuthGuard`，仅作者本人草稿/驳回）新增 `POST /api/v1/stories/:id/privacy-check`；并在 `submitOwned` 行锁事务内将命中的脱敏类别写入 `Story.privacyFlags` 供后台 `A-02` 展示；检测出风险不硬阻断保存或提交。
-  4. 前端非阻断提醒卡与验证：更新 `StoryWriteView.vue` 在提交审核前触发预检并展示非阻断风险提醒卡片（提供「返回修改」与「确认无误并提交」）；在冻结测试集单测、集成测试与 E2E 中验证零外网调用及检出/不误报边界；`VERIFY_TASK=ROLES-P1-03 E2E_TASK=ROLES-P1-03 pnpm verify` 11/11 PASS 且构建体积在预算内。
+  1. 规范依据：`docs/roles_dev_spec.md`（`U-10`、`A-04`、第三章 §2）。
+  2. 离线静态相似推荐与零线上调用：`LiteraturePublicController` 强化 `GET /api/v1/literature` 按 `mood` / `form` 精准过滤，新增 `GET /api/v1/literature/:workId/similar`（允许匿名与登录访问，基于 `static_embedding` `<=>` 余弦距离或 `mood` / `form` 回退返回至多 4 篇公开相似作品）；严禁调用任何线上 Embedding API 或个人向量。
+  3. 实时有效授权隔离：相似查询、列表与详情统一内联校验当前有效 `LiteraryPublicGrant`（未撤销且未过期）；已下架作品（`A-04`）立即在相似推荐中被过滤、访问详情返回 `404`，每日期刊周期不受影响。
+  4. 前端文学档案与详情关联卡：更新 `LiteratureDetailView.vue` 底部展示「相似心境 · 关联阅读」卡片区；聚焦 `LiteratureArchiveView.vue` 心境与文体筛选交互；`VERIFY_TASK=ROLES-P1-04 E2E_TASK=ROLES-P1-04 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内。
 
 ### 本轮实测（2026-12-18，Review 整改后全量 11 步门禁 PASS）
 
 - 实现与 Review 整改：
-  - ① 领域规则与端点：新增 `apps/api/src/modules/story/domain/privacy-precheck.ts`（支持 1:1 全角归一化与 Unicode 码点区间、前导动词裁剪、排除 49 个种子城市名与常见日期/公交地铁/日常叙事误报）；扩展 `StoryPrivacyCheckResponseDto` / `StoryPrivacyFindingDto`、`StoryActionsController.privacyCheck`、`StoryService.checkStoryPrivacy` 与 `StoryRepository.submitOwned`（行锁内写入/刷新 `privacyFlags`）。
-  - ② 前端非阻断交互与契约同步：更新 `StoryWriteView.vue` 与 `apps/web/src/shared/story/status.ts`，实现「隐私预检」与提交前自动保存预检、非阻断风险提示卡（`contentRevision` 新鲜度保护、在途表单锁定、`aria-live="polite"` + 焦点引导，**0 新增 CSS 规则**）；同步 `packages/api-client`、`apps/web/src/shared/api/client.ts` 与 `tests/contract/check-contract.ts`（115 路径）。
-  - ③ 测试覆盖：新增 API 单测 `story-privacy-precheck.spec.ts`、API 集成测试 `stories-privacy-precheck.spec.ts`、Web 单测 `story-privacy-precheck.spec.ts` 与黑盒 E2E `tests/e2e/stories.spec.ts` `U-09` 用例。
-- 主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P1-03 E2E_TASK=ROLES-P1-03 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`）→ **11/11 全部 PASS（exit 0，5m25s）**：
-  - 证据目录：`artifacts/verification/ROLES-P1-03/verify/2026-12-18T11-49-04-201Z`；
-  - `lint` PASS（3.8s）、`typecheck` PASS（3.2s）、`build` PASS（7.9s）、`check:web-css` PASS（0.1s）；
-  - `check:web-bundle` PASS（0.1s）：entry **139.1 / 160 KB**、JS **907 / 930 KB**、CSS **118.9 / 120 KB**（81 JS / 39 CSS，CSS 零增长）；
-  - `test:unit` PASS（7.8s）：API **75 文件 / 564 用例** + Web **59 文件 / 529 用例**；
-  - `test:integration` PASS（128.4s）：**76 文件 / 607 用例**；
-  - `test:contract` PASS（0.8s，**115** 条路径）、`test:architecture` PASS（0.1s，6 项）；
-  - `test:e2e` PASS（168.5s，**93 passed**）、`test:smoke` PASS（4.6s，**31 项**）；
-  - 另有 Review 整改后 `pnpm check:test-focus` PASS（274 文件，0 禁用标记）。
-- 未执行：`pnpm test:visual`（故事写作页新增非阻断预检交互，未改既有视觉基线截图）。
+  - ① 离线相似领域规则与端点：新增 `apps/api/src/modules/literature/domain/literature-similarity.ts`（`mergeSimilarCandidates`）、`LITERATURE_HTML_TAG_REGEX_SOURCE` 同源正则常量、`LiteratureSimilarQueryDto` / `LiteratureSimilarListDto`、`LiteraturePublicController.similar`（`@Get(':workId/similar')`）、`LiteraturePublicService.similar` 与 `LiteraturePublicRepository.findSimilarByStaticVector` / `findSimilarByTags`；`listPublic` 与 `findPublicDetail` 补齐 `currentOf: { isNot: null }` 当前版本约束。
+  - ② 前端档案筛选与详情关联卡：更新 `apps/web/src/features/literature/options.ts`（`readValidForm`）、`LiteratureArchiveView.vue`（`<select>` 草稿态与已生效态 `appliedForm`/`appliedMood` 分离、文体/心境快捷按钮组、防重复请求与 `route.query` 同步，0 新增 CSS）与 `LiteratureDetailView.vue`（底部「相似心境 · 关联阅读」区、`watch(workId)` 与空 `workId` / 路由名守卫、独立失败重试与 `StoryWindow` key 重置）；同步 `packages/api-client`、`apps/web/src/shared/api/client.ts` 与 `tests/contract/check-contract.ts`（116 路径）。
+  - ③ 测试覆盖：新增 API 单测 `literature-similarity.spec.ts`、API 集成测试 `literature-similar.spec.ts`（含真实 36 篇种子库与 `A-04` 下架联动、独立零向量 `NaN` 过滤、标签破平局与筛选分页）、Web 单测 `literature-similar-and-archive.spec.ts`、更新 `seed-literature-e2e.mjs` 与 `tests/e2e/literature.spec.ts` `ROLES-P1-04` 用例。
+- 主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P1-04 E2E_TASK=ROLES-P1-04 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`）→ **11/11 全部 PASS（exit 0，5m26s）**：
+  - 证据目录：`artifacts/verification/ROLES-P1-04/verify/2026-12-18T12-48-33-913Z`；
+  - `lint` PASS（3.9s）、`typecheck` PASS（3.2s）、`build` PASS（7.9s）、`check:web-css` PASS（0.1s）；
+  - `check:web-bundle` PASS（0.1s）：entry **139.2 / 160 KB**、JS **911.2 / 930 KB**、CSS **119 / 120 KB**（80 JS / 39 CSS）；
+  - `test:unit` PASS（7.8s）：API **76 文件 / 566 用例** + Web **60 文件 / 535 用例**；
+  - `test:integration` PASS（129.8s）：**77 文件 / 614 用例**；
+  - `test:contract` PASS（0.8s，**116** 条路径）、`test:architecture` PASS（0.1s，6 项）；
+  - `test:e2e` PASS（167.6s，**94 passed**）、`test:smoke` PASS（4.7s，**31 项**）。
+- 未执行：`pnpm test:visual`（详情页新增底部关联卡与档案快捷按钮，未改既有视觉基线截图）。
 
-### 此前最近完成：ROLES-P1-02 世界记忆地图与文学档案多维联动导览（DONE，2026-12-18）
+### 此前最近完成：ROLES-P1-03 城市故事投稿前本地隐私风险预检（DONE，2026-12-18）
+
+- 票据来源：`tasks/roles-p1/03-story-local-privacy-precheck.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`U-09`、`A-02`）
+- 本轮主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P1-03 E2E_TASK=ROLES-P1-03 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`）→ **11/11 全部 PASS（exit 0，5m25s）**，证据目录 `artifacts/verification/ROLES-P1-03/verify/2026-12-18T11-49-04-201Z`，构建体积 entry **139.1 / 160 KB**、JS **907 / 930 KB**、CSS **118.9 / 120 KB**。
+
+### 此前完成：ROLES-P1-02 世界记忆地图与文学档案多维联动导览（DONE，2026-12-18）
 
 - 票据来源：`tasks/roles-p1/02-map-and-literature-cross-navigation.md`（`done`）
 - 规范依据：`docs/roles_dev_spec.md`（`G-04`、`G-01`）
@@ -68,7 +73,7 @@ VERIFY_TASK=<TASK-ID> E2E_TASK=<TASK-ID> pnpm verify
 2. 视觉基线只对生成它的机器与字体版本有效（`*-darwin`），不进 `pnpm verify`；不覆盖 `/memories`，宽度为 390 / 1280。改样式后需 `pnpm test:visual -- --update-snapshots` 并人工核对。
 3. 通知同步偶发竞态：`apps/api/test/integration/notifications.spec.ts` 曾在全量 verify 中复现 2 次，单独跑为 2 PASS / 1 FAIL；与既有时钟 / 通知同步竞态一致，`fileParallelism:false` 已排除并行清空。建议单独开票据排查根因。
 4. 邀请入口右上角定位用了 `:deep(.page-actions)`；若第二个页面也需要，应改成 `PageHeader` 显式属性。
-5. 体积余量控制：预算 entry 160 / JS 930 / CSS 120 KB（2026-12-18 经用户批准仅上调 JS 总预算 900 → 930 KB），最新实测（ROLES-P1-03，2026-12-18）**139.1 / 907 / 118.9 KB**（JS 约 23.0 KB、CSS 约 1.1 KB 余量）。最大分片是 Tiptap 运行时（约 303 KB）；下一次前端改动需特别留意 CSS 约 1.1 KB 余量并先实测增量。
+5. 体积余量控制：预算 entry 160 / JS 930 / CSS 120 KB（2026-12-18 经用户批准仅上调 JS 总预算 900 → 930 KB），最新实测（ROLES-P1-04，2026-12-18）**139.2 / 911.2 / 119 KB**（JS 约 18.8 KB、CSS 约 1.0 KB 余量）。最大分片是 Tiptap 运行时（约 303 KB）；下一次前端改动需特别留意 CSS 约 1.0 KB 余量并先实测增量。
 6. 两条手写 partial unique index（`shared_space_invitations_one_pending_per_space`、`notebook_surprises_one_active_per_entry`）Prisma schema 不表达；`prisma migrate dev` 生成迁移时需人工核对，勿误删。
 7. `O-10`（30 天整理期精确窗口与 IANA 时区协议）仍 OPEN：`NOTEBOOK_VOLUME_GRACE_DAYS=30` 只是暂定可配置值，暂按 UTC 日历边界计算。
 8. 修订历史表未落库（D8=A）：作者撤回只覆盖当前行与媒体上下文，`MEM2-10` 完整验收因此 **PARTIAL**；是否单独立项补表待产品裁定。封面 / 书名 / 题词 / 章名当前无写接口；没有撤回本人确认票、反合册或反撤回。
