@@ -44,6 +44,11 @@ describe('举报展示与提示', () => {
       ),
     ).toContain('改为驳回');
     expect(
+      toFriendlyReportDecisionMessage(
+        new ApiError('POSTCARD_STATE_CONFLICT', 409, '明信片状态冲突'),
+      ),
+    ).toContain('改为驳回');
+    expect(
       toFriendlyReportDecisionMessage(new ApiError('FORBIDDEN', 403, '无权限')),
     ).toContain('自己故事');
   });

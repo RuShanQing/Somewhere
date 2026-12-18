@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Postcard } from '@prisma/client';
+import type { Postcard, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 /**
@@ -14,9 +14,22 @@ export class PostcardSafetyRepository {
     return this.prisma.postcard.findUnique({ where: { id } });
   }
 
+  async findByIdInTx(tx: Prisma.TransactionClient, id: string): Promise<Postcard | null> {
+    return tx.postcard.findUnique({ where: { id } });
+  }
+
   /** 只把已送达的信件置为受限；在途与已受限的都不改动。 */
   async restrictDelivered(id: string): Promise<number> {
     const updated = await this.prisma.postcard.updateMany({
+      where: { id, status: 'DELIVERED' },
+      data: { status: 'RESTRICTED' },
+    });
+    return updated.count;
+  }
+
+  /** 在调用方事务内将已送达的信件置为受限。 */
+  async restrictDeliveredInTx(tx: Prisma.TransactionClient, id: string): Promise<number> {
+    const updated = await tx.postcard.updateMany({
       where: { id, status: 'DELIVERED' },
       data: { status: 'RESTRICTED' },
     });

@@ -3,8 +3,11 @@ import {
   MAX_REPORT_DETAILS_LENGTH,
   reportCreateBlockReason,
   reportDecisionOutcome,
+  reportGroupKey,
   reportOpenKey,
   reportResolutionFor,
+  selectBatchStoryReviewReason,
+  sortReportReasonCounts,
   validateReportDetails,
 } from '../../src/modules/safety/domain/report';
 
@@ -98,5 +101,43 @@ describe('举报纯函数', () => {
       status: 'ACTIONED',
       resolution: 'REMOVE_STORY',
     });
+  });
+
+  it('聚合分诊：分组键、原因分布排序与批量下架主原因选择', () => {
+    expect(reportGroupKey('STORY', 'story-1')).toBe('STORY:story-1');
+    expect(selectBatchStoryReviewReason([])).toBe('OTHER');
+
+    const t1 = new Date('2026-12-01T01:00:00.000Z');
+    const t2 = new Date('2026-12-01T02:00:00.000Z');
+    const t3 = new Date('2026-12-01T03:00:00.000Z');
+
+    expect(
+      selectBatchStoryReviewReason([
+        { id: 'r1', reason: 'PRIVACY', createdAt: t1 },
+        { id: 'r2', reason: 'HARASSMENT', createdAt: t2 },
+        { id: 'r3', reason: 'HARASSMENT', createdAt: t3 },
+      ]),
+    ).toBe('HARASSMENT');
+
+    // 票数相同时取最早举报时间，再按 id 字典序稳定破平
+    expect(
+      selectBatchStoryReviewReason([
+        { id: 'b-id', reason: 'ILLEGAL', createdAt: t1 },
+        { id: 'a-id', reason: 'CONTACT_INFO', createdAt: t1 },
+        { id: 'c-id', reason: 'PRIVACY', createdAt: t2 },
+      ]),
+    ).toBe('CONTACT_INFO');
+
+    expect(
+      sortReportReasonCounts([
+        { reason: 'OTHER', count: 1 },
+        { reason: 'HARASSMENT', count: 2 },
+        { reason: 'PRIVACY', count: 2 },
+      ]),
+    ).toEqual([
+      { reason: 'PRIVACY', count: 2 },
+      { reason: 'HARASSMENT', count: 2 },
+      { reason: 'OTHER', count: 1 },
+    ]);
   });
 });

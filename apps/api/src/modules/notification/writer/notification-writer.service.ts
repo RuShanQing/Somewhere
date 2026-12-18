@@ -113,4 +113,8 @@ export class NotificationWriter {
   async createReportResolved(input: ReportResolvedInput): Promise<number> {
     return this.repository.createReportResolved(input);
   }
+
+  async createReportResolvedBatch(rows: ReportResolvedInput[]): Promise<number> {
+    return this.repository.createReportResolvedBatch(rows);
+  }
 }

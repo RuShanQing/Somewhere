@@ -131,6 +131,7 @@ try {
     '/api/v1/moderation/reports',
     '/api/v1/moderation/reports/{id}/evidence',
     '/api/v1/moderation/reports/{id}/decision',
+    '/api/v1/moderation/reports/batch-decision',
     '/api/v1/safety/reports',
     '/api/v1/safety/blocks',
     '/api/v1/safety/blocks/{userId}',
@@ -733,6 +734,90 @@ try {
   }
   if (/"body"\s*:|"senderId"\s*:|"email"\s*:|password|session/i.test(reportEvidenceSchema)) {
     fail('举报证据契约不能包含完整正文、发件人、email 或会话字段');
+  }
+
+  // ROLES-P1-07：同目标聚合分诊与批量裁决契约。
+  const reportsListOp = document.paths['/api/v1/moderation/reports']?.['get'] as
+    | OpenApiOperation
+    | undefined;
+  const reportsListPathOps = JSON.stringify(reportsListOp ?? {});
+  if (!reportsListPathOps.includes('admin_token') || reportsListPathOps.includes('user_token')) {
+    fail('GET /api/v1/moderation/reports 必须只声明 admin_token 且不接受 user_token');
+  }
+  const reportsListParamNames = (reportsListOp?.parameters ?? []).map((param) => param.name);
+  if (!reportsListParamNames.includes('grouped')) {
+    fail('GET /api/v1/moderation/reports 缺少 grouped 查询参数');
+  }
+  const batchDecisionPathOps = JSON.stringify(
+    document.paths['/api/v1/moderation/reports/batch-decision'] ?? {},
+  );
+  if (!batchDecisionPathOps.includes('admin_token') || batchDecisionPathOps.includes('user_token')) {
+    fail('/api/v1/moderation/reports/batch-decision 必须只声明 admin_token 且不接受 user_token');
+  }
+  const batchDecisionResponseSchema = responseSchemaName(
+    document,
+    '/api/v1/moderation/reports/batch-decision',
+    'post',
+    '200',
+  );
+  if (batchDecisionResponseSchema !== 'BatchReportDecisionResponseDto') {
+    fail(
+      `POST /api/v1/moderation/reports/batch-decision 200 响应必须是 BatchReportDecisionResponseDto，实际为 ${batchDecisionResponseSchema}`,
+    );
+  }
+  const reportListSchema = JSON.stringify(document.components?.schemas?.ReportListDto ?? {});
+  if (!reportListSchema.includes('"grouped"') || !reportListSchema.includes('"groups"')) {
+    fail('ReportListDto 缺少 grouped / groups 字段');
+  }
+  const reportGroupSchema = JSON.stringify({
+    group: document.components?.schemas?.ReportGroupDto ?? {},
+    member: document.components?.schemas?.ReportGroupMemberDto ?? {},
+    reasonCount: document.components?.schemas?.ReportReasonCountDto ?? {},
+  });
+  for (const field of [
+    '"targetType"',
+    '"targetId"',
+    '"openCount"',
+    '"totalCount"',
+    '"reasonCounts"',
+    '"earliestCreatedAt"',
+    '"latestCreatedAt"',
+    '"reports"',
+  ]) {
+    if (!reportGroupSchema.includes(field)) {
+      fail(`举报聚合分组契约缺少 ${field}`);
+    }
+  }
+  if (/authorId|senderId|centroidLat|centroidLon|"email"|password|session|excerpt/i.test(reportGroupSchema)) {
+    fail('举报聚合分组契约不能包含作者/发件人 ID、邮箱、坐标、会话或明信片摘要原文');
+  }
+  const batchDecisionSchema = JSON.stringify({
+    input: document.components?.schemas?.BatchReportDecisionDto ?? {},
+    output: document.components?.schemas?.BatchReportDecisionResponseDto ?? {},
+  });
+  for (const field of [
+    '"targetType"',
+    '"targetId"',
+    '"action"',
+    '"status"',
+    '"resolution"',
+    '"resolvedCount"',
+    '"resolvedReportIds"',
+    '"resolvedAt"',
+  ]) {
+    if (!batchDecisionSchema.includes(field)) {
+      fail(`举报批量裁决契约缺少 ${field}`);
+    }
+  }
+  if (
+    !batchDecisionSchema.includes('DISMISS') ||
+    !batchDecisionSchema.includes('REMOVE_STORY') ||
+    !batchDecisionSchema.includes('RESTRICT_POSTCARD')
+  ) {
+    fail('举报批量裁决契约缺少 DISMISS/REMOVE_STORY/RESTRICT_POSTCARD');
+  }
+  if (/authorId|senderId|"email"|password|session|excerpt/i.test(batchDecisionSchema)) {
+    fail('举报批量裁决契约不能包含作者/发件人 ID、邮箱、会话或摘要字段');
   }
 
   const passageSchema = JSON.stringify({

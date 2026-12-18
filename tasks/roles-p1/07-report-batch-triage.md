@@ -4,8 +4,8 @@
 
 **Blocked by:** `tasks/roles-p0/10-report-tracking-block-orchestration-and-restriction-consistency.md`
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] 规范依据：`docs/roles_dev_spec.md`（`A-03` P1 聚合分诊增强、`U-19`）
-- [ ] 聚合查询与批量裁决端点：`ReportsModerationController`（`AdminAuthGuard`）扩展 `GET /api/v1/moderation/reports` 支持可选 `grouped=true` 返回按 `(targetType, targetId)` 聚合的未决举报计数与批次摘要；新增 `POST /api/v1/moderation/reports/batch-decision` 在单一事务内原子裁决同目标所有 `OPEN` 举报、复用既有动作生效与审计规则并向每位举报人异步写 `REPORT_RESOLVED` 通知
-- [ ] 前端分组分诊 UI：更新 `ReportsView.vue` 支持展示聚合折叠徽章与同目标批量裁决操作（仍维持私人明信片证据单条按举报 ID 查阅与 30 天过期防线）；`VERIFY_TASK=ROLES-P1-07 E2E_TASK=ROLES-P1-07 pnpm verify` 11/11 PASS 且构建体积在预算内
+- [x] 规范依据：`docs/roles_dev_spec.md`（`A-03` P1 聚合分诊增强、`U-19`）
+- [x] 聚合查询与批量裁决端点：`ReportsModerationController`（`AdminAuthGuard`）扩展 `GET /api/v1/moderation/reports` 支持可选 `grouped=true` 返回按 `(targetType, targetId)` 聚合的未决举报计数与批次摘要；新增 `POST /api/v1/moderation/reports/batch-decision` 在单一事务内原子裁决同目标所有 `OPEN` 举报、复用既有动作生效与审计规则并向每位举报人异步写 `REPORT_RESOLVED` 通知
+- [x] 前端分组分诊 UI：更新 `ReportsView.vue` 支持展示聚合折叠徽章与同目标批量裁决操作（仍维持私人明信片证据单条按举报 ID 查阅与 30 天过期防线）；`VERIFY_TASK=ROLES-P1-07 E2E_TASK=ROLES-P1-07 pnpm verify` 11/11 PASS 且构建体积在预算内

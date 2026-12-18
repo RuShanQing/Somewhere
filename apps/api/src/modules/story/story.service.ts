@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { City, Story, StoryReviewReason } from '@prisma/client';
+import type { City, Prisma, Story, StoryReviewReason } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
 import type { AdminContext, AuthenticatedUser } from '../../common/http/request.types';
@@ -34,6 +34,12 @@ import { StoryReviewActionRepository } from './repositories/story-review-action.
 import { StorySemanticRepository } from './repositories/story-semantic.repository';
 
 const MINE_LIMIT = 50;
+
+export interface StoryRemovalPostCommitEffect {
+  story: Story;
+  reviewActionId: string;
+  cancelled: Array<{ id: string; initiatorId: string }>;
+}
 
 /** 仅驳回与管理员下架向作者本人回显原因码；作者自行撤回不展示。 */
 function needsDecisionReason(story: Story): boolean {
@@ -276,6 +282,44 @@ export class StoryService {
       action: 'REMOVE',
       reasonCode,
     });
+  }
+
+  /**
+   * 在调用方事务内执行故事下架（供同目标举报批量裁决原子提交使用）。
+   * 事务提交后由调用方调用 `runStoryRemovalPostCommitNotifications` 发送通知。
+   */
+  async removeStoryForModerationInTx(
+    tx: Prisma.TransactionClient,
+    user: AdminContext,
+    id: string,
+    reasonCode: StoryReviewReason,
+    now: Date,
+  ): Promise<StoryRemovalPostCommitEffect> {
+    let cancelled: Array<{ id: string; initiatorId: string }> = [];
+    const { story, reviewActionId } = await this.stories.decideStoryInTx(tx, {
+      storyId: id,
+      moderatorId: user.id,
+      decision: 'REMOVE',
+      reasonCode,
+      now,
+      requirePublic: true,
+      onRemovedInTx: async (innerTx, storyId) => {
+        cancelled = await this.invitationInvalidator.cancelPendingForStoryInTx(
+          innerTx,
+          storyId,
+          now,
+        );
+      },
+    });
+    return { story, reviewActionId, cancelled };
+  }
+
+  /** 故事下架事务提交后的 best-effort 通知（取消待回应邀请 + 通知作者）。 */
+  async runStoryRemovalPostCommitNotifications(
+    effect: StoryRemovalPostCommitEffect,
+  ): Promise<void> {
+    await this.notifyInvitationsCancelled(effect.cancelled);
+    await this.notifyReviewDecision(effect.story, effect.reviewActionId);
   }
 
   /**

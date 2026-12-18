@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { Report } from '@prisma/client';
+import type { Prisma, Report } from '@prisma/client';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
 import { AppError } from '../../common/errors/app-error';
 import type { AdminContext, AuthenticatedUser } from '../../common/http/request.types';
@@ -7,9 +7,10 @@ import { AccountService } from '../auth/account.service';
 import { NotificationWriter } from '../notification/writer/notification-writer.service';
 import { PostcardSafetyReader } from '../postcard/safety/postcard-safety-reader.service';
 import { ApprovedStoryReader } from '../story/approved-story-reader.service';
-import { StoryService } from '../story/story.service';
+import { StoryService, type StoryRemovalPostCommitEffect } from '../story/story.service';
 import { BlockPolicy } from './block-policy.service';
 import {
+  MAX_GROUP_MEMBER_REPORTS,
   evidenceExcerpt,
   evidenceExpiresAt,
   isEvidenceExpired,
@@ -18,18 +19,29 @@ import {
   reportActionAllowed,
   reportCreateBlockReason,
   reportDecisionOutcome,
+  reportGroupKey,
   reportOpenKey,
   reportResolutionFor,
+  selectBatchStoryReviewReason,
+  sortReportReasonCounts,
   toStoryReviewReason,
   validateReportDetails,
 } from './domain/report';
-import type { CreateReportDto, ReportDecisionDto, ReportListQueryDto } from './dto/report.dto';
 import type {
+  BatchReportDecisionDto,
+  CreateReportDto,
+  ReportDecisionDto,
+  ReportListQueryDto,
+} from './dto/report.dto';
+import type {
+  BatchReportDecisionResponseDto,
   MyReportListDto,
   ReportCreatedDto,
   ReportDecisionResponseDto,
   ReportDto,
   ReportEvidenceDto,
+  ReportGroupDto,
+  ReportGroupMemberDto,
   ReportListDto,
   ReportPostcardDto,
   ReportStoryDto,
@@ -213,8 +225,13 @@ export class ReportService {
   async list(query: ReportListQueryDto): Promise<ReportListDto> {
     const limit = query.limit ?? DEFAULT_LIMIT;
     const offset = query.offset ?? 0;
+    const status = query.status ?? 'OPEN';
+    if (query.grouped === true) {
+      return this.listGrouped(status, limit, offset);
+    }
+
     const rows = await this.reports.list({
-      status: query.status ?? 'OPEN',
+      status,
       limit,
       offset,
     });
@@ -234,7 +251,142 @@ export class ReportService {
       rows.map(async (row) => this.toDto(row, nicknameById, evidenceByReportId)),
     );
 
-    return { items, limit, offset };
+    return { items, grouped: false, limit, offset };
+  }
+
+  private async listGrouped(
+    status: 'OPEN' | 'ALL',
+    limit: number,
+    offset: number,
+  ): Promise<ReportListDto> {
+    const { targetRows, memberRows, reasonRows } = await this.reports.listGroupedSnapshot({
+      status,
+      limit,
+      offset,
+      maxPerGroup: MAX_GROUP_MEMBER_REPORTS,
+    });
+    if (targetRows.length === 0) {
+      return { items: [], grouped: true, groups: [], limit, offset };
+    }
+
+    const reporterIds = Array.from(new Set(memberRows.map((row) => row.reporterId)));
+    const postcardReportIds = memberRows
+      .filter((row) => row.targetType === 'POSTCARD')
+      .map((row) => row.id);
+    const [accounts, evidenceList] = await Promise.all([
+      this.accounts.findPublicByIds(reporterIds),
+      this.evidence.findByReportIds(postcardReportIds),
+    ]);
+    const nicknameById = new Map(accounts.map((account) => [account.id, account.nickname]));
+    const evidenceByReportId = new Map(evidenceList.map((item) => [item.reportId, item]));
+
+    const membersByGroupKey = new Map<string, typeof memberRows>();
+    for (const row of memberRows) {
+      const key = reportGroupKey(row.targetType, row.targetId);
+      const list = membersByGroupKey.get(key);
+      if (list) {
+        list.push(row);
+      } else {
+        membersByGroupKey.set(key, [row]);
+      }
+    }
+
+    const reasonsByGroupKey = new Map<string, Array<{ reason: typeof reasonRows[number]['reason']; count: number }>>();
+    for (const row of reasonRows) {
+      const key = reportGroupKey(row.targetType, row.targetId);
+      const list = reasonsByGroupKey.get(key);
+      const entry = { reason: row.reason, count: row.count };
+      if (list) {
+        list.push(entry);
+      } else {
+        reasonsByGroupKey.set(key, [entry]);
+      }
+    }
+
+    const now = new Date();
+    const groups: ReportGroupDto[] = await Promise.all(
+      targetRows.map(async (targetRow) => {
+        const key = reportGroupKey(targetRow.targetType, targetRow.targetId);
+        const groupMembers = membersByGroupKey.get(key) ?? [];
+        const reasonCounts = sortReportReasonCounts(reasonsByGroupKey.get(key) ?? []);
+
+        let story: ReportStoryDto | null = null;
+        let groupPostcard: ReportPostcardDto | null = null;
+        let postcardTargetStatus: 'IN_TRANSIT' | 'DELIVERED' | 'RESTRICTED' = 'RESTRICTED';
+
+        if (targetRow.targetType === 'STORY') {
+          const publicStory = await this.stories.findPublicById(targetRow.targetId);
+          if (publicStory) {
+            story = {
+              id: publicStory.id,
+              title: publicStory.title,
+              body: publicStory.body,
+              topicTags: publicStory.topicTags,
+            };
+          }
+        } else {
+          const target = await this.postcards.findModerationTarget(targetRow.targetId);
+          postcardTargetStatus =
+            target && target.status !== 'DELIVERED_SUPPRESSED' ? target.status : 'RESTRICTED';
+        }
+
+        const reports: ReportGroupMemberDto[] = groupMembers.map((member) => {
+          let memberPostcard: ReportPostcardDto | null = null;
+          if (member.targetType === 'POSTCARD') {
+            const evidence = evidenceByReportId.get(member.id);
+            memberPostcard = {
+              id: targetRow.targetId,
+              status: postcardTargetStatus,
+              evidenceAvailable: evidence ? !isEvidenceExpired(evidence.expiresAt, now) : false,
+              evidenceExpiresAt: evidence?.expiresAt.toISOString() ?? null,
+              evidenceViewed: evidence !== undefined && evidence.firstViewedAt !== null,
+            };
+          }
+          return {
+            id: member.id,
+            status: member.status,
+            reason: member.reason,
+            details: member.details,
+            createdAt: member.createdAt.toISOString(),
+            reporter: {
+              id: member.reporterId,
+              nickname: nicknameById.get(member.reporterId) ?? '已注销用户',
+            },
+            postcard: memberPostcard,
+          };
+        });
+
+        if (targetRow.targetType === 'POSTCARD') {
+          const representative =
+            reports.find((member) => member.status === 'OPEN') ?? reports[0];
+          groupPostcard = representative?.postcard ?? {
+            id: targetRow.targetId,
+            status: postcardTargetStatus,
+            evidenceAvailable: false,
+            evidenceExpiresAt: null,
+            evidenceViewed: false,
+          };
+        }
+
+        return {
+          targetType: targetRow.targetType,
+          targetId: targetRow.targetId,
+          openCount: targetRow.openCount,
+          totalCount: targetRow.totalCount,
+          reasonCounts,
+          earliestCreatedAt: targetRow.earliestCreatedAt.toISOString(),
+          latestCreatedAt: targetRow.latestCreatedAt.toISOString(),
+          target: {
+            type: targetRow.targetType,
+            story,
+            postcard: groupPostcard,
+          },
+          reports,
+        };
+      }),
+    );
+
+    return { items: [], grouped: true, groups, limit, offset };
   }
 
   /**
@@ -298,6 +450,118 @@ export class ReportService {
       return this.decideStoryReport(user, report, input);
     }
     return this.decidePostcardReport(user, report, input);
+  }
+
+  /**
+   * 同目标未决举报批量裁决：
+   * 单一事务内锁定目标所有 OPEN 举报并原子执行目标动作与完结更新，
+   * 提交后向关联举报人（及受影响方）异步写入通知。
+   */
+  async decideBatch(
+    user: AdminContext,
+    input: BatchReportDecisionDto,
+  ): Promise<BatchReportDecisionResponseDto> {
+    if (!reportActionAllowed(input.targetType, input.action)) {
+      throw AppError.validation(['action:invalid']);
+    }
+
+    // 避免在持锁事务内发起事务外查询（防止连接池自死锁）；authorId 不可变。
+    if (input.targetType === 'STORY' && input.action === 'DISMISS') {
+      const story = await this.stories.findPublicById(input.targetId);
+      if (story && story.authorId === user.id) {
+        throw AppError.forbidden('不能处理针对自己故事的举报');
+      }
+    }
+
+    const decision = reportResolutionFor(input.action);
+    const now = new Date();
+    let storyRemovalEffect: StoryRemovalPostCommitEffect | null = null;
+    let restrictedPostcardSenderId: string | null = null;
+
+    const { resolvedReports, resolvedAt } = await this.reports.resolveOpenBatch({
+      targetType: input.targetType,
+      targetId: input.targetId,
+      status: decision.status,
+      resolution: decision.resolution,
+      resolvedById: user.id,
+      now,
+      applyTargetActionInTx: async (tx: Prisma.TransactionClient, openReports: Report[]) => {
+        if (input.targetType === 'STORY') {
+          if (input.action === 'REMOVE_STORY') {
+            const primaryReason = toStoryReviewReason(selectBatchStoryReviewReason(openReports));
+            storyRemovalEffect = await this.storyService.removeStoryForModerationInTx(
+              tx,
+              user,
+              input.targetId,
+              primaryReason,
+              now,
+            );
+          }
+          return;
+        }
+
+        const target = await this.postcards.findModerationTargetInTx(tx, input.targetId);
+        if (!target) {
+          throw AppError.resourceNotAccessible();
+        }
+        if (target.senderId === user.id || target.receiverId === user.id) {
+          throw AppError.forbidden('不能处理自己参与的举报');
+        }
+        if (input.action === 'RESTRICT_POSTCARD') {
+          if (target.status !== 'DELIVERED') {
+            throw AppError.postcardStateConflict('这封信已不在可处置状态');
+          }
+          const restricted = await this.postcards.restrictForModerationInTx(tx, target.id);
+          if (!restricted) {
+            throw AppError.postcardStateConflict('这封信已不在可处置状态');
+          }
+          restrictedPostcardSenderId = target.senderId;
+        }
+      },
+    });
+
+    if (storyRemovalEffect) {
+      await this.storyService.runStoryRemovalPostCommitNotifications(storyRemovalEffect);
+    }
+    if (restrictedPostcardSenderId) {
+      try {
+        await this.writer.createPostcardRestricted({
+          userId: restrictedPostcardSenderId,
+          postcardId: input.targetId,
+          decidedAt: now,
+        });
+      } catch (error) {
+        this.logger.error(
+          `postcard_restricted_notification_failed postcardId=${input.targetId}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+    }
+
+    try {
+      await this.writer.createReportResolvedBatch(
+        resolvedReports.map((report) => ({
+          userId: report.reporterId,
+          reportId: report.id,
+          resolvedAt,
+        })),
+      );
+    } catch (error) {
+      this.logger.error(
+        `report_resolved_batch_notification_failed targetType=${input.targetType} targetId=${input.targetId}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+
+    return {
+      targetType: input.targetType,
+      targetId: input.targetId,
+      status: decision.status,
+      resolution: decision.resolution,
+      resolvedCount: resolvedReports.length,
+      resolvedReportIds: resolvedReports.map((report) => report.id),
+      resolvedAt: resolvedAt.toISOString(),
+    };
   }
 
   private async decideStoryReport(

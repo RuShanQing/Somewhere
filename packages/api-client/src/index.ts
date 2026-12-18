@@ -123,10 +123,15 @@ export type MyReportList = components['schemas']['MyReportListDto'];
 export type ReportStory = components['schemas']['ReportStoryDto'];
 export type ReportReporter = components['schemas']['ReportReporterDto'];
 export type ReportTarget = components['schemas']['ReportTargetDto'];
+export type ReportReasonCount = components['schemas']['ReportReasonCountDto'];
+export type ReportGroupMember = components['schemas']['ReportGroupMemberDto'];
+export type ReportGroup = components['schemas']['ReportGroupDto'];
 export type Report = components['schemas']['ReportDto'];
 export type ReportList = components['schemas']['ReportListDto'];
 export type ReportDecisionInput = components['schemas']['ReportDecisionDto'];
 export type ReportDecisionResult = components['schemas']['ReportDecisionResponseDto'];
+export type BatchReportDecisionInput = components['schemas']['BatchReportDecisionDto'];
+export type BatchReportDecisionResult = components['schemas']['BatchReportDecisionResponseDto'];
 export type ReportEvidence = components['schemas']['ReportEvidenceDto'];
 export type ReportEvidenceMetadata = components['schemas']['ReportEvidenceMetadataDto'];
 export type PersonalMemory = components['schemas']['PersonalMemoryDto'];
@@ -311,6 +316,7 @@ export interface ReportListParams {
   status?: 'OPEN' | 'ALL';
   limit?: number;
   offset?: number;
+  grouped?: boolean;
 }
 
 export interface NotificationListParams {
@@ -428,6 +434,7 @@ export interface ApiClient {
   myReports(): Promise<MyReportList>;
   moderationReports(params?: ReportListParams): Promise<ReportList>;
   decideReport(id: string, input: ReportDecisionInput): Promise<ReportDecisionResult>;
+  batchDecideReports(input: BatchReportDecisionInput): Promise<BatchReportDecisionResult>;
   reportEvidence(id: string): Promise<ReportEvidence>;
   passages(params?: PassageListParams): Promise<PassageList>;
   passageDetail(id: string): Promise<PassageSummary>;
@@ -846,6 +853,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         `/api/v1/moderation/reports/${encodeURIComponent(id)}/decision`,
         { method: 'POST', body: input },
       ),
+    batchDecideReports: (input) =>
+      request<BatchReportDecisionResult>('/api/v1/moderation/reports/batch-decision', {
+        method: 'POST',
+        body: input,
+      }),
     reportEvidence: (id) =>
       request<ReportEvidence>(`/api/v1/moderation/reports/${encodeURIComponent(id)}/evidence`),
     passages: (params) =>
@@ -1096,14 +1108,18 @@ export function mediaAssetUrl(
   return withQuery(`/api/v1/media/assets/${encodeURIComponent(mediaId)}/bytes`, context);
 }
 
-/** 只拼接字符串 / 数字查询参数；空字符串与 undefined 视为未提供。 */
+/** 只拼接字符串 / 数字 / 布尔查询参数；空字符串与 undefined 视为未提供。 */
 function withQuery(path: string, params?: object): string {
   if (!params) {
     return path;
   }
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if ((typeof value === 'string' && value !== '') || typeof value === 'number') {
+    if (
+      (typeof value === 'string' && value !== '') ||
+      typeof value === 'number' ||
+      typeof value === 'boolean'
+    ) {
       search.set(key, String(value));
     }
   }

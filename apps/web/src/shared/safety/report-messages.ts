@@ -34,6 +34,8 @@ export function toFriendlyReportDecisionMessage(error: unknown): string {
         return '这条举报已经处理过了，请刷新后再看。';
       case 'STORY_STATE_CONFLICT':
         return '故事已经不在公开状态，可以改为驳回举报。';
+      case 'POSTCARD_STATE_CONFLICT':
+        return '这封信已不在可处置状态，可以改为驳回举报。';
       case 'FORBIDDEN':
         return '不能处理针对自己故事的举报，或你没有这个权限。';
       default:

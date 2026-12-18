@@ -868,12 +868,32 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 举报队列（公开故事与私人明信片举报）
-         * @description 仅管理员；覆盖 STORY 与 POSTCARD 举报。故事只返回公开内容；明信片只返回最小摘要与证据可用性，正文片段必须经单条证据接口打开并写审计。默认只看待处理。
+         * 举报队列（公开故事与私人明信片举报，支持按目标聚合分诊）
+         * @description 仅管理员；覆盖 STORY 与 POSTCARD 举报。默认返回逐条队列（grouped=false）；传入 grouped=true 时按 (targetType, targetId) 折叠聚合未决计数、原因分布与关联举报列表。故事只返回公开内容；明信片只返回最小摘要与证据可用性，正文片段必须经单条证据接口打开并写审计。默认只看待处理。
          */
         get: operations["ReportsModerationController_list"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/moderation/reports/batch-decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 同目标未决举报批量裁决（DISMISS / REMOVE_STORY / RESTRICT_POSTCARD）
+         * @description 仅管理员；在单一事务内原子裁决指定目标下全部 OPEN 举报，复用故事下架或明信片受限动作，并向关联举报人逐条写入 REPORT_RESOLVED 通知。目标无 OPEN 举报且存在历史举报返回 409，无任何举报返回 404。
+         */
+        post: operations["ReportsModerationController_decideBatch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3516,19 +3536,114 @@ export interface components {
              */
             reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
             /** @description 举报补充说明；可能为空 */
-            details?: Record<string, never> | null;
+            details?: string | null;
             /** @description 创建时间（UTC ISO 8601） */
             createdAt: string;
             reporter: components["schemas"]["ReportReporterDto"];
             target: components["schemas"]["ReportTargetDto"];
         };
+        ReportReasonCountDto: {
+            /**
+             * @description 举报原因
+             * @enum {string}
+             */
+            reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
+            /** @description 该原因下的举报数量 */
+            count: number;
+        };
+        ReportGroupMemberDto: {
+            /** @description 举报 ID */
+            id: string;
+            /**
+             * @description 举报状态
+             * @enum {string}
+             */
+            status: "OPEN" | "DISMISSED" | "ACTIONED";
+            /**
+             * @description 举报原因
+             * @enum {string}
+             */
+            reason: "PRIVACY" | "CONTACT_INFO" | "HARASSMENT" | "ILLEGAL" | "OTHER";
+            /** @description 举报补充说明；可能为空 */
+            details?: string | null;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            reporter: components["schemas"]["ReportReporterDto"];
+            /** @description 私人明信片举报的该条证据状态摘要；STORY 目标为 null */
+            postcard?: components["schemas"]["ReportPostcardDto"] | null;
+        };
+        ReportGroupDto: {
+            /**
+             * @description 目标类型
+             * @enum {string}
+             */
+            targetType: "STORY" | "POSTCARD";
+            /** @description 目标 ID */
+            targetId: string;
+            /** @description 当前未决（OPEN）举报数量 */
+            openCount: number;
+            /** @description 当前筛选范围内的举报总数 */
+            totalCount: number;
+            /** @description 原因分布（按数量降序） */
+            reasonCounts: components["schemas"]["ReportReasonCountDto"][];
+            /** @description 最早举报时间（UTC ISO 8601） */
+            earliestCreatedAt: string;
+            /** @description 最近举报时间（UTC ISO 8601） */
+            latestCreatedAt: string;
+            target: components["schemas"]["ReportTargetDto"];
+            /** @description 该目标关联的举报列表（按创建时间升序） */
+            reports: components["schemas"]["ReportGroupMemberDto"][];
+        };
         ReportListDto: {
-            /** @description 按创建时间升序的举报 */
+            /** @description 按创建时间升序的举报；grouped=true 时为空数组 */
             items: components["schemas"]["ReportDto"][];
+            /** @description 是否为同目标聚合分诊模式 */
+            grouped: boolean;
+            /** @description 仅当 grouped=true 时返回的同目标聚合批次列表 */
+            groups?: components["schemas"]["ReportGroupDto"][];
             /** @description 本次请求的每页数量 */
             limit: number;
             /** @description 本次请求的偏移量 */
             offset: number;
+        };
+        BatchReportDecisionDto: {
+            /**
+             * @description 聚合目标类型；STORY 为公开城市故事，POSTCARD 为私人明信片
+             * @enum {string}
+             */
+            targetType: "STORY" | "POSTCARD";
+            /** @description 目标 ID */
+            targetId: string;
+            /**
+             * @description DISMISS 只关闭未决举报；REMOVE_STORY 下架被举报故事；RESTRICT_POSTCARD 把被举报明信片置为受限
+             * @enum {string}
+             */
+            action: "DISMISS" | "REMOVE_STORY" | "RESTRICT_POSTCARD";
+        };
+        BatchReportDecisionResponseDto: {
+            /**
+             * @description 目标类型
+             * @enum {string}
+             */
+            targetType: "STORY" | "POSTCARD";
+            /** @description 目标 ID */
+            targetId: string;
+            /**
+             * @description 批量裁决后的举报状态
+             * @enum {string}
+             */
+            status: "DISMISSED" | "ACTIONED";
+            /**
+             * @description 对应裁决动作
+             * @enum {string}
+             */
+            resolution: "DISMISS" | "REMOVE_STORY" | "RESTRICT_POSTCARD";
+            /** @description 本次批量完结的 OPEN 举报数量 */
+            resolvedCount: number;
+            /** @description 本次批量完结的举报 ID 列表（按创建时间升序） */
+            resolvedReportIds: string[];
+            /** @description 处理时间（UTC ISO 8601） */
+            resolvedAt: string;
         };
         ReportEvidenceMetadataDto: {
             /** @description 原信发送时间（UTC ISO 8601） */
@@ -7376,6 +7491,8 @@ export interface operations {
                 limit?: number;
                 /** @description 偏移量，默认 0 */
                 offset?: number;
+                /** @description 是否按 (targetType, targetId) 聚合分诊返回；默认 false */
+                grouped?: boolean;
             };
             header?: never;
             path?: never;
@@ -7400,6 +7517,69 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    ReportsModerationController_decideBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchReportDecisionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchReportDecisionResponseDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

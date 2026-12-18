@@ -11,6 +11,8 @@ export const MAX_REPORT_DETAILS_LENGTH = 500;
 export const EVIDENCE_EXCERPT_MAX_LENGTH = 300;
 /** 证据 30 天后自动不可读，元数据保留。 */
 export const EVIDENCE_TTL_DAYS = 30;
+/** 聚合分诊视图单目标默认最多展开的举报成员条数。 */
+export const MAX_GROUP_MEMBER_REPORTS = 50;
 
 export const REPORT_TARGET_TYPES = ['STORY', 'POSTCARD'] as const;
 export const REPORT_REASONS = [
@@ -189,4 +191,69 @@ export function evidenceReadable(
   now: Date,
 ): evidence is { expiresAt: Date } {
   return evidence !== null && !isEvidenceExpired(evidence.expiresAt, now);
+}
+
+/** 聚合分诊按目标分组键。 */
+export function reportGroupKey(targetType: ReportTargetType, targetId: string): string {
+  return `${targetType}:${targetId}`;
+}
+
+/**
+ * 批量下架故事写入 StoryReviewAction 时选择主原因码：
+ * 优先取未决举报中出现次数最多的 reason；票数相同时取最早举报时间，再按 id 字典序稳定破平。
+ */
+export function selectBatchStoryReviewReason(
+  reports: ReadonlyArray<{ id: string; reason: ReportReason; createdAt: Date }>,
+): ReportReason {
+  if (reports.length === 0) {
+    return 'OTHER';
+  }
+  const stats = new Map<
+    ReportReason,
+    { count: number; earliestAt: number; earliestId: string }
+  >();
+  for (const report of reports) {
+    const at = report.createdAt.getTime();
+    const existing = stats.get(report.reason);
+    if (!existing) {
+      stats.set(report.reason, { count: 1, earliestAt: at, earliestId: report.id });
+    } else {
+      existing.count += 1;
+      if (
+        at < existing.earliestAt ||
+        (at === existing.earliestAt && report.id < existing.earliestId)
+      ) {
+        existing.earliestAt = at;
+        existing.earliestId = report.id;
+      }
+    }
+  }
+
+  let bestReason: ReportReason = 'OTHER';
+  let best: { count: number; earliestAt: number; earliestId: string } | null = null;
+  for (const [reason, stat] of stats.entries()) {
+    if (
+      !best ||
+      stat.count > best.count ||
+      (stat.count === best.count &&
+        (stat.earliestAt < best.earliestAt ||
+          (stat.earliestAt === best.earliestAt && stat.earliestId < best.earliestId)))
+    ) {
+      bestReason = reason;
+      best = stat;
+    }
+  }
+  return bestReason;
+}
+
+/** 原因分布按数量降序排列，相同时按固定原因枚举顺序稳定排序。 */
+export function sortReportReasonCounts(
+  rows: ReadonlyArray<{ reason: ReportReason; count: number }>,
+): Array<{ reason: ReportReason; count: number }> {
+  return [...rows].sort((a, b) => {
+    if (b.count !== a.count) {
+      return b.count - a.count;
+    }
+    return REPORT_REASONS.indexOf(a.reason) - REPORT_REASONS.indexOf(b.reason);
+  });
 }

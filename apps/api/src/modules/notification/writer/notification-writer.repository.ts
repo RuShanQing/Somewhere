@@ -322,17 +322,23 @@ export class NotificationWriterRepository {
 
   /** 举报裁决结果只回传举报人；不含被举报人、原因、证据或正文。 */
   async createReportResolved(input: ReportResolvedInput): Promise<number> {
+    return this.createReportResolvedBatch([input]);
+  }
+
+  /** 批量举报裁决结果通知每位举报人；幂等键按 reportId 去重。 */
+  async createReportResolvedBatch(rows: ReportResolvedInput[]): Promise<number> {
+    if (rows.length === 0) {
+      return 0;
+    }
     const result = await this.prisma.notification.createMany({
-      data: [
-        {
-          userId: input.userId,
-          kind: 'REPORT_RESOLVED',
-          targetType: 'REPORT',
-          targetId: input.reportId,
-          eventKey: reportResolvedEventKey(input.reportId),
-          createdAt: input.resolvedAt,
-        },
-      ],
+      data: rows.map((row) => ({
+        userId: row.userId,
+        kind: 'REPORT_RESOLVED',
+        targetType: 'REPORT',
+        targetId: row.reportId,
+        eventKey: reportResolvedEventKey(row.reportId),
+        createdAt: row.resolvedAt,
+      })),
       skipDuplicates: true,
     });
     return result.count;

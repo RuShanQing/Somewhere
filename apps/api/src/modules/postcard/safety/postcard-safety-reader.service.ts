@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PostcardSafetyRepository } from './postcard-safety.repository';
 
 export type SafetyPostcardStatus =
@@ -76,8 +77,29 @@ export class PostcardSafetyReader {
     };
   }
 
+  async findModerationTargetInTx(
+    tx: Prisma.TransactionClient,
+    id: string,
+  ): Promise<ModerationPostcardTarget | null> {
+    const postcard = await this.postcards.findByIdInTx(tx, id);
+    if (!postcard) {
+      return null;
+    }
+    return {
+      id: postcard.id,
+      senderId: postcard.senderId,
+      receiverId: postcard.receiverId,
+      status: postcard.status,
+    };
+  }
+
   /** 只允许 DELIVERED → RESTRICTED；并发下只有一个调用能成功。 */
   async restrictForModeration(id: string): Promise<boolean> {
     return (await this.postcards.restrictDelivered(id)) === 1;
+  }
+
+  /** 在调用方事务内执行 DELIVERED → RESTRICTED。 */
+  async restrictForModerationInTx(tx: Prisma.TransactionClient, id: string): Promise<boolean> {
+    return (await this.postcards.restrictDeliveredInTx(tx, id)) === 1;
   }
 }

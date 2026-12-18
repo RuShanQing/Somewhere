@@ -76,11 +76,17 @@ export class ReportEvidenceRepository {
     return this.prisma.reportEvidence.findUnique({ where: { reportId } });
   }
 
-  async findByReportIds(reportIds: string[]): Promise<ReportEvidence[]> {
+  /** 队列列表仅需证据可用性与首阅状态；白名单投影避免把私信摘录读入内存。 */
+  async findByReportIds(
+    reportIds: string[],
+  ): Promise<Array<{ reportId: string; expiresAt: Date; firstViewedAt: Date | null }>> {
     if (reportIds.length === 0) {
       return [];
     }
-    return this.prisma.reportEvidence.findMany({ where: { reportId: { in: reportIds } } });
+    return this.prisma.reportEvidence.findMany({
+      where: { reportId: { in: reportIds } },
+      select: { reportId: true, expiresAt: true, firstViewedAt: true },
+    });
   }
 
   /** 读取证据必须留痕：同事务内累加次数、记录首次查看时间并写审计行。 */

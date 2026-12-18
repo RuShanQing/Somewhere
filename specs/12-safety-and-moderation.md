@@ -44,7 +44,8 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - `DELETE /api/v1/safety/blocks/:userId`：由封锁者本人解除；重复调用幂等。TASK-009 已实现。
 - `POST /api/v1/safety/reports`：提交举报；TASK-018 已实现公开故事举报（`targetType=STORY`），TASK-025 起收件人可举报私人明信片（`targetType=POSTCARD`，冻结 300 字证据快照）。
 - `GET /api/v1/safety/reports/mine`：本人举报状态追踪（ROLES-P0-10 已实现）；只返回 `id/targetType/reason/status/resolutionAction/createdAt/resolvedAt`，按创建时间倒序；不返回补充说明、证据、目标内容或操作管理员；`admin_token` 与匿名 401。
-- `GET /api/v1/moderation/reports?status=OPEN|ALL`：仅管理员查看举报队列（STORY 与 POSTCARD）；TASK-018 已实现，roles-p0 起由 `AdminAuthGuard + AdminRolesGuard` 强制鉴权。
+- `GET /api/v1/moderation/reports?status=OPEN|ALL&grouped=true|false`：仅管理员查看举报队列（STORY 与 POSTCARD）；TASK-018 已实现，roles-p0 起由 `AdminAuthGuard + AdminRolesGuard` 强制鉴权，`ROLES-P1-07` 扩展 `grouped=true` 按 `(targetType, targetId)` 聚合分诊。
+- `POST /api/v1/moderation/reports/batch-decision`：仅管理员对同目标全部 `OPEN` 举报在单一事务内原子裁决并逐条推送 `REPORT_RESOLVED` 通知（`ROLES-P1-07`）。
 - `POST /api/v1/moderation/reports/:id/decision`：仅管理员裁决 `DISMISS / REMOVE_STORY / RESTRICT_POSTCARD`；TASK-018 已实现，roles-p0 起由 `AdminAuthGuard + AdminRolesGuard` 强制鉴权；裁决后向举报人写 `REPORT_RESOLVED` 通知（PASS3-04A）。
 - `GET /api/v1/moderation/queue`：仅 `ADMIN` 访问；匿名 401，普通用户 403。
 - `POST /api/v1/moderation/stories/:id/decision`：仅 `ADMIN` 执行故事审核；匿名 401，普通用户 403。
@@ -231,7 +232,7 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 
 ## SAFETY-13 举报状态追踪与封锁全链路编排（ROLES-P0-10 实现）
 
-> 2026-12-07 实现。对应 `docs/roles_dev_spec.md` `U-20` 与 `A-03` P0 核心部分；P1 同目标聚合分诊（`grouped=true` / `batch-decision`）仍未实现。零数据库迁移。
+> 2026-12-07 实现。对应 `docs/roles_dev_spec.md` `U-20` 与 `A-03` P0 核心部分；P1 同目标聚合分诊（`grouped=true` / `batch-decision`）随后随 `ROLES-P1-07` 落地（见 SAFETY-14）。零数据库迁移。
 
 ### 13.1 我的举报状态追踪（U-20）
 
@@ -253,3 +254,25 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - `ReportService.decide` 裁决后写 `REPORT_RESOLVED`；`RESTRICT_POSTCARD` 写随机延迟脱敏 `POSTCARD_RESTRICTED`（见 SAFETY-11.4）。
 - 全视图一致性：邮局档案/详情占位（U-06）、双城日记 `HIDDEN_BY_RESTRICTION` 且对端不重配（U-14）、书房合册前排除/合册后保留 `sealedManifestHash` 与阅读占位（U-16）、证据 30 天 410 与只追加审计（SAFETY-11）。
 - 验收测试：`apps/api/test/integration/safety-report-tracking-and-block-orchestration.spec.ts`（U-20 追踪与封锁编排，含反向封锁对称清理与重复封锁/解封不复活）、`apps/api/test/integration/moderation-restriction-consistency.spec.ts`（A-03 全视图一致性与证据审计；公共夹具 `safety-report-fixtures.ts`）、`tests/e2e/reports.spec.ts`（设置页状态更新）、`tests/e2e/safety.spec.ts`（中性停泊降级）。
+
+## SAFETY-14 同目标未决举报聚合分诊与批量裁决（ROLES-P1-07）
+
+> 对应 `docs/roles_dev_spec.md` `A-03` P1 聚合分诊增强与 `U-19`。零数据库迁移。
+
+### 14.1 聚合队列（`GET /api/v1/moderation/reports?grouped=true`）
+
+- 仅 `AdminAuthGuard + AdminRolesGuard`（`SUPER_ADMIN | CONTENT_MODERATOR`）可访问；默认 `grouped=false` 保持既有逐条队列兼容，`grouped=true` 按 `(targetType, targetId)` 分页返回 `groups[]`（`items: []`）。
+- 每组只返回白名单字段：`targetType`、`targetId`、`openCount`、`totalCount`、`reasonCounts`（按数量降序、原因枚举顺序破平）、`earliestCreatedAt`、`latestCreatedAt`、`target`（故事公开摘要或明信片最小状态，含 `null` 不可见兜底）与 `reports[]`（每组最多 50 条关联举报摘要；明信片组成员仅携带该举报的 `evidenceAvailable / evidenceExpiresAt / evidenceViewed`）。
+- 绝不在聚合队列返回 `authorId`、`senderId`、邮箱、坐标、明信片摘要正文或完整正文。
+
+### 14.2 单事务批量裁决（`POST /api/v1/moderation/reports/batch-decision`）
+
+- 入参 `{ targetType, targetId, action }`（`DISMISS | REMOVE_STORY | RESTRICT_POSTCARD`，并校验动作与目标类型匹配，否则 `422`）。
+- 事务锁序固定为先按 `id` 升序 `FOR UPDATE` 锁定同目标全部 `OPEN` 举报，再锁定目标故事或更新明信片；无任何 `OPEN` 举报时若存在历史举报返回 `409 REPORT_STATE_CONFLICT`，否则返回 `404 RESOURCE_NOT_ACCESSIBLE`。
+- `REMOVE_STORY` 从未决举报中按最高频（同票取最早时间、再按举报 ID 字典序）选择主 `reasonCode`，在**同一事务内**调用 `StoryService.removeStoryForModerationInTx` 完成下架、`story_embedding` 置 `NULL`、单条 `StoryReviewAction` 审计与取消源自该故事的 `PENDING` 共途邀请并解锁托管草稿；若故事已撤回或已不可见，整笔事务回滚（`409 STORY_STATE_CONFLICT`），不修改任何举报状态。
+- `RESTRICT_POSTCARD` 在同一事务内执行 `DELIVERED → RESTRICTED`；若非 `DELIVERED` 返回 `409 POSTCARD_STATE_CONFLICT`。管理员不得处置本人参与的举报或故事（`403`）。
+- 事务提交后按 best-effort 向每位被本次裁决完结的举报人批量写入 `REPORT_RESOLVED` 通知（按 `reportId` 幂等）；若触发下架或受限，同步发送作者/邀请取消或发件人随机延迟脱敏 `POSTCARD_RESTRICTED` 通知。
+
+### 14.3 私人明信片证据隔离
+
+- 聚合视图与批量裁决均不提供私人明信片正文片段的列表或批量读取；`GET /api/v1/moderation/reports/:id/evidence` 继续维持按单条举报 ID 查阅、每次写 `evidence_access_log` 只追加审计与 30 天过期 `410` 防线。

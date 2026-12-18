@@ -136,7 +136,7 @@ export class ReportDto {
   @ApiProperty({ description: '举报原因', enum: REPORT_REASONS })
   reason!: (typeof REPORT_REASONS)[number];
 
-  @ApiPropertyOptional({ description: '举报补充说明；可能为空', nullable: true })
+  @ApiPropertyOptional({ type: String, description: '举报补充说明；可能为空', nullable: true })
   details!: string | null;
 
   @ApiProperty({ description: '创建时间（UTC ISO 8601）' })
@@ -149,9 +149,82 @@ export class ReportDto {
   target!: ReportTargetDto;
 }
 
+export class ReportReasonCountDto {
+  @ApiProperty({ description: '举报原因', enum: REPORT_REASONS })
+  reason!: (typeof REPORT_REASONS)[number];
+
+  @ApiProperty({ description: '该原因下的举报数量' })
+  count!: number;
+}
+
+export class ReportGroupMemberDto {
+  @ApiProperty({ description: '举报 ID' })
+  id!: string;
+
+  @ApiProperty({ description: '举报状态', enum: REPORT_STATUSES })
+  status!: (typeof REPORT_STATUSES)[number];
+
+  @ApiProperty({ description: '举报原因', enum: REPORT_REASONS })
+  reason!: (typeof REPORT_REASONS)[number];
+
+  @ApiPropertyOptional({ type: String, description: '举报补充说明；可能为空', nullable: true })
+  details!: string | null;
+
+  @ApiProperty({ description: '创建时间（UTC ISO 8601）' })
+  createdAt!: string;
+
+  @ApiProperty({ type: () => ReportReporterDto })
+  reporter!: ReportReporterDto;
+
+  @ApiPropertyOptional({
+    type: () => ReportPostcardDto,
+    nullable: true,
+    description: '私人明信片举报的该条证据状态摘要；STORY 目标为 null',
+  })
+  postcard!: ReportPostcardDto | null;
+}
+
+export class ReportGroupDto {
+  @ApiProperty({ description: '目标类型', enum: REPORT_TARGET_TYPES })
+  targetType!: (typeof REPORT_TARGET_TYPES)[number];
+
+  @ApiProperty({ description: '目标 ID' })
+  targetId!: string;
+
+  @ApiProperty({ description: '当前未决（OPEN）举报数量' })
+  openCount!: number;
+
+  @ApiProperty({ description: '当前筛选范围内的举报总数' })
+  totalCount!: number;
+
+  @ApiProperty({ type: () => [ReportReasonCountDto], description: '原因分布（按数量降序）' })
+  reasonCounts!: ReportReasonCountDto[];
+
+  @ApiProperty({ description: '最早举报时间（UTC ISO 8601）' })
+  earliestCreatedAt!: string;
+
+  @ApiProperty({ description: '最近举报时间（UTC ISO 8601）' })
+  latestCreatedAt!: string;
+
+  @ApiProperty({ type: () => ReportTargetDto })
+  target!: ReportTargetDto;
+
+  @ApiProperty({ type: () => [ReportGroupMemberDto], description: '该目标关联的举报列表（按创建时间升序）' })
+  reports!: ReportGroupMemberDto[];
+}
+
 export class ReportListDto {
-  @ApiProperty({ type: () => [ReportDto], description: '按创建时间升序的举报' })
+  @ApiProperty({ type: () => [ReportDto], description: '按创建时间升序的举报；grouped=true 时为空数组' })
   items!: ReportDto[];
+
+  @ApiProperty({ description: '是否为同目标聚合分诊模式' })
+  grouped!: boolean;
+
+  @ApiPropertyOptional({
+    type: () => [ReportGroupDto],
+    description: '仅当 grouped=true 时返回的同目标聚合批次列表',
+  })
+  groups?: ReportGroupDto[];
 
   @ApiProperty({ description: '本次请求的每页数量' })
   limit!: number;
@@ -225,6 +298,35 @@ export class ReportDecisionResponseDto {
     enum: REPORT_RESOLUTIONS,
   })
   resolution!: (typeof REPORT_RESOLUTIONS)[number];
+
+  @ApiProperty({ description: '处理时间（UTC ISO 8601）' })
+  resolvedAt!: string;
+}
+
+export class BatchReportDecisionResponseDto {
+  @ApiProperty({ description: '目标类型', enum: REPORT_TARGET_TYPES })
+  targetType!: (typeof REPORT_TARGET_TYPES)[number];
+
+  @ApiProperty({ description: '目标 ID' })
+  targetId!: string;
+
+  @ApiProperty({
+    description: '批量裁决后的举报状态',
+    enum: ['DISMISSED', 'ACTIONED'],
+  })
+  status!: 'DISMISSED' | 'ACTIONED';
+
+  @ApiProperty({
+    description: '对应裁决动作',
+    enum: REPORT_RESOLUTIONS,
+  })
+  resolution!: (typeof REPORT_RESOLUTIONS)[number];
+
+  @ApiProperty({ description: '本次批量完结的 OPEN 举报数量' })
+  resolvedCount!: number;
+
+  @ApiProperty({ type: [String], description: '本次批量完结的举报 ID 列表（按创建时间升序）' })
+  resolvedReportIds!: string[];
 
   @ApiProperty({ description: '处理时间（UTC ISO 8601）' })
   resolvedAt!: string;

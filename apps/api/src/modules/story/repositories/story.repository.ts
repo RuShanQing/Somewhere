@@ -10,6 +10,7 @@ import {
   canReviewStory,
   canSubmitStory,
   canWithdrawStory,
+  isPublicStory,
 } from '../domain/story-state';
 import { PUBLIC_STORY_CONDITION } from '../domain/story-visibility';
 import type { PublicCityStorySummary } from '../story.types';
@@ -412,83 +413,103 @@ export class StoryRepository {
     decision: StoryReviewDecision;
     reasonCode: 'PRIVACY' | 'CONTACT_INFO' | 'HARASSMENT' | 'ILLEGAL' | 'OTHER' | null;
     now: Date;
+    requirePublic?: boolean;
     onRemovedInTx?: (tx: Prisma.TransactionClient, storyId: string) => Promise<void>;
   }): Promise<{ story: Story; reviewActionId: string }> {
-    return this.prisma.$transaction(async (tx) => {
-      await this.lockStory(tx, input.storyId);
-      const story = await tx.story.findUnique({ where: { id: input.storyId } });
-      if (!story) {
-        throw AppError.resourceNotAccessible();
-      }
-      if (story.authorId === input.moderatorId) {
-        throw AppError.forbidden('不能审核自己创作的故事');
-      }
-      if (!canReviewStory(story.reviewStatus, input.decision)) {
-        throw AppError.storyStateConflict();
-      }
+    return this.prisma.$transaction((tx) => this.decideStoryInTx(tx, input));
+  }
 
-      let publishedAt = story.publishedAt;
-      let archivedAt = story.archivedAt;
-      let removedBy = story.removedBy;
-      let reviewStatus = story.reviewStatus;
-
-      if (input.decision === 'APPROVE') {
-        // U-08 取消同城候补：审核通过立即公开发布。
-        reviewStatus = 'APPROVED';
-        publishedAt = input.now;
-        archivedAt = null;
-        removedBy = null;
-      } else if (input.decision === 'REJECT') {
-        reviewStatus = 'REJECTED';
-        publishedAt = null;
-        archivedAt = null;
-        removedBy = null;
-      } else {
-        reviewStatus = 'REMOVED';
-        archivedAt = input.now;
-        removedBy = 'ADMIN';
+  async decideStoryInTx(
+    tx: Prisma.TransactionClient,
+    input: {
+      storyId: string;
+      moderatorId: string;
+      decision: StoryReviewDecision;
+      reasonCode: 'PRIVACY' | 'CONTACT_INFO' | 'HARASSMENT' | 'ILLEGAL' | 'OTHER' | null;
+      now: Date;
+      requirePublic?: boolean;
+      onRemovedInTx?: (tx: Prisma.TransactionClient, storyId: string) => Promise<void>;
+    },
+  ): Promise<{ story: Story; reviewActionId: string }> {
+    await this.lockStory(tx, input.storyId);
+    const story = await tx.story.findUnique({ where: { id: input.storyId } });
+    if (!story) {
+      if (input.requirePublic) {
+        throw AppError.storyStateConflict('故事已不可见，请驳回这条举报');
       }
+      throw AppError.resourceNotAccessible();
+    }
+    if (story.authorId === input.moderatorId) {
+      throw AppError.forbidden('不能审核自己创作的故事');
+    }
+    if (input.requirePublic && !isPublicStory(story)) {
+      throw AppError.storyStateConflict('故事已不可见，请驳回这条举报');
+    }
+    if (!canReviewStory(story.reviewStatus, input.decision)) {
+      throw AppError.storyStateConflict();
+    }
 
-      const updated = await tx.story.updateMany({
-        where: { id: story.id, reviewStatus: story.reviewStatus },
-        data: {
-          reviewStatus,
-          publishedAt,
-          archivedAt,
-          removedBy,
-          reviewedAt: input.now,
-          reviewedById: input.moderatorId,
-        },
-      });
-      if (updated.count !== 1) {
-        throw AppError.storyStateConflict();
-      }
+    let publishedAt = story.publishedAt;
+    let archivedAt = story.archivedAt;
+    let removedBy = story.removedBy;
+    let reviewStatus = story.reviewStatus;
 
-      if (input.decision !== 'APPROVE') {
-        // U-08/A-02 零幽灵召回：驳回/下架同事务置空向量（REJECT 为防御性兜底）。
-        await tx.$executeRaw`UPDATE "stories" SET "story_embedding" = NULL WHERE "id" = ${story.id}::uuid`;
-      }
+    if (input.decision === 'APPROVE') {
+      // U-08 取消同城候补：审核通过立即公开发布。
+      reviewStatus = 'APPROVED';
+      publishedAt = input.now;
+      archivedAt = null;
+      removedBy = null;
+    } else if (input.decision === 'REJECT') {
+      reviewStatus = 'REJECTED';
+      publishedAt = null;
+      archivedAt = null;
+      removedBy = null;
+    } else {
+      reviewStatus = 'REMOVED';
+      archivedAt = input.now;
+      removedBy = 'ADMIN';
+    }
 
-      const reviewAction = await tx.storyReviewAction.create({
-        data: {
-          storyId: story.id,
-          moderatorId: input.moderatorId,
-          action: input.decision,
-          reasonCode: input.reasonCode,
-          createdAt: input.now,
-        },
-      });
-
-      if (input.decision === 'REMOVE') {
-        await input.onRemovedInTx?.(tx, story.id);
-      }
-
-      const result = await tx.story.findUnique({ where: { id: story.id } });
-      if (!result) {
-        throw AppError.resourceNotAccessible();
-      }
-      return { story: result, reviewActionId: reviewAction.id };
+    const updated = await tx.story.updateMany({
+      where: { id: story.id, reviewStatus: story.reviewStatus },
+      data: {
+        reviewStatus,
+        publishedAt,
+        archivedAt,
+        removedBy,
+        reviewedAt: input.now,
+        reviewedById: input.moderatorId,
+      },
     });
+    if (updated.count !== 1) {
+      throw AppError.storyStateConflict();
+    }
+
+    if (input.decision !== 'APPROVE') {
+      // U-08/A-02 零幽灵召回：驳回/下架同事务置空向量（REJECT 为防御性兜底）。
+      await tx.$executeRaw`UPDATE "stories" SET "story_embedding" = NULL WHERE "id" = ${story.id}::uuid`;
+    }
+
+    const reviewAction = await tx.storyReviewAction.create({
+      data: {
+        storyId: story.id,
+        moderatorId: input.moderatorId,
+        action: input.decision,
+        reasonCode: input.reasonCode,
+        createdAt: input.now,
+      },
+    });
+
+    if (input.decision === 'REMOVE') {
+      await input.onRemovedInTx?.(tx, story.id);
+    }
+
+    const result = await tx.story.findUnique({ where: { id: story.id } });
+    if (!result) {
+      throw AppError.resourceNotAccessible();
+    }
+    return { story: result, reviewActionId: reviewAction.id };
   }
 
   private async lockStory(tx: Prisma.TransactionClient, storyId: string): Promise<void> {

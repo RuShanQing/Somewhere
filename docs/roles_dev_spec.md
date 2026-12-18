@@ -36,7 +36,7 @@
 | `U-20` | 普通用户 | 安全举报、举报状态追踪与双向封锁管理 | ✅ 已实现（ROLES-P0-10，2026-12-07） | P0 核心必补 |
 | `A-01` | 管理员 | 前台用户脱敏治理、能力限制单管控与独立管理员账号维护 | 🚧 部分实现待对齐 | P0 核心必补 |
 | `A-02` | 管理员 | 故事审核队列与已发布故事巡检下架 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `A-03` | 管理员 | 举报处理与同目标聚合分诊 | ✅ P0 已实现（ROLES-P0-10）；聚合分诊 P1 未实现 | P0 核心必补（聚合分诊为 P1） |
+| `A-03` | 管理员 | 举报处理与同目标聚合分诊 | ✅ 已实现（P0 ROLES-P0-10；P1 ROLES-P1-07） | P0 核心必补（聚合分诊为 P1） |
 | `A-04` | 管理员 | 世界来信公有领域声明式种子库与上下架管控 | ✅ 已实现（ROLES-P0-11） | P0 核心必补 |
 | `A-05` | 管理员 | 多维度只读审计日志检索中心 | ✅ 已实现（ROLES-P0-12；词表审计 P1 预留空降级） | P0 核心必补 |
 | `A-06` | 管理员 | 脱敏运行态势与慢邮时效统计看板 | ⬜ 未实现 | P1 答辩加分 |
@@ -420,7 +420,7 @@
   1. 待审队列中带有联系方式/细粒度地址嫌疑的故事正确显示只读风险标签；管理员通过后该故事立即具备 `publishedAt` 并可通过语义搜索召回。
   2. 管理员在“已发布故事巡检”列表主动下架故事后，公开端与语义检索即刻不可见，源自该故事的 `PENDING` 邀请同事务作废且托管草稿解锁，而基于该故事已成立的 `ACTIVE` 共途仍可正常通信。
 
-#### `A-03` 举报处理与同目标聚合分诊（✅ P0 已实现 · ROLES-P0-10；聚合分诊 P1 未实现）
+#### `A-03` 举报处理与同目标聚合分诊（✅ 已实现 · P0 ROLES-P0-10；P1 ROLES-P1-07）
 - **权限与安全约束**：
   - 强制 `@UseGuards(AdminAuthGuard)`（允许 `SUPER_ADMIN` 与 `CONTENT_MODERATOR`）；读取私人证据强制单条按举报 ID 打开、写入 `ReportEvidenceAccess` 只追加记录（审计端不展示原明信片与举报人标识），且超过 30 天（`expiresAt <= now`）返回 `410`。
   - **裁决 `RESTRICT_POSTCARD` 全派生视图一致性联动**：将私人明信片置为 `RESTRICTED` 时，必须保证以下全链路一致性：
@@ -433,7 +433,7 @@
   - 现有锚点：`ReportsView.vue`（`/admin/moderation/reports`）、`ReportsModerationController`（`GET /api/v1/moderation/reports`、`GET /api/v1/moderation/reports/:id/evidence`、`POST /api/v1/moderation/reports/:id/decision`）、`ReportService`、`ReportEvidenceRepository`。
   - 改动范围：
     - 核心合规对齐（P0，✅ 已落地）：`ReportsModerationController` 已使用 `@UseGuards(AdminAuthGuard, AdminRolesGuard)` + `@AdminRoles('SUPER_ADMIN','CONTENT_MODERATOR')`（roles-p0/02 落地）；`ReportService.decide` 裁决 `RESTRICT_POSTCARD` 后按 `U-19` 规则写入随机延迟脱敏 `POSTCARD_RESTRICTED` 通知并向举报人写 `REPORT_RESOLVED`（PASS3-04A 落地）；`U-06`/`U-14`/`U-16` 全视图一致性经 ROLES-P0-06/09/10 集成与 E2E 核验（`moderation-restriction-consistency.spec.ts`、`postcard-reports.spec.ts`、`memories-diaries.spec.ts`、`notebook-seal-manifest.spec.ts`）。`U-18` 脱敏导出联动随 `U-18` 票据实现。
-    - 聚合分诊增强（P1 答辩加分，⬜ 未实现）：扩展 `GET /api/v1/moderation/reports` 支持可选 `grouped=true` 按 `(targetType, targetId)` 返回关联未决举报聚合计数与批次信息，新增 `POST /api/v1/moderation/reports/batch-decision` 对同目标所有 `OPEN` 举报在事务内同步裁决并逐条通知举报人；更新 `ReportsView.vue` 展示分组折叠徽章与批量处置选项。
+    - 聚合分诊增强（P1 答辩加分，✅ 已落地 · ROLES-P1-07）：扩展 `GET /api/v1/moderation/reports` 支持可选 `grouped=true` 按 `(targetType, targetId)` 返回关联未决举报聚合计数与批次信息，新增 `POST /api/v1/moderation/reports/batch-decision` 对同目标所有 `OPEN` 举报在事务内同步裁决并逐条通知举报人；更新 `ReportsView.vue` 展示分组折叠徽章与同目标批量裁决选项（仍维持私人明信片证据按单条举报 ID 查阅与 30 天过期防线）。
 - **最小验收标准（DoD）**：
   1. 管理员将某明信片置为 `RESTRICTED` 后，邮局档案降级占位、双城日记隐藏且对端未受限信件不被重配、书房与导出实时剥离正文，发件人仅在随机延迟后收到脱敏提醒。
   2. （P1 聚合分诊）3 名用户举报同一篇公开故事时，后台队列可按目标折叠聚合显示，管理员一次处置即可同步完结这 3 条举报并通知 3 位举报人。
