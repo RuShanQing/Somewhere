@@ -111,3 +111,93 @@ test('MAP AC-05 城市入口与故事站指向同一 Story ID，撤回后同时�
   await expect(page.getByRole('link', { name: STORY_TITLE })).toHaveCount(0);
   await capture(page, 'map-after-withdraw');
 });
+
+test('G-04 世界记忆地图心境筛选与故事详情跨页导览（匿名 + 双视口）', async ({ page }) => {
+  page.on('dialog', (dialog) => dialog.accept());
+
+  const authorEmail = uniqueEmail('g04-author');
+  await registerViaUi(page, { email: authorEmail, nickname: '季节作者' });
+  await page.getByRole('link', { name: '设置' }).click();
+  await chooseFirstCityAndSave(page);
+
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /发现/ }).click();
+  await page.getByRole('link', { name: '写一段城市故事' }).click();
+  const citySelect = page.getByLabel('城市', { exact: true });
+  await expect(citySelect).not.toHaveValue('');
+  const cityOptionText = (await citySelect.locator('option:checked').textContent())?.trim() ?? '';
+  const cityName = cityOptionText.split('·')[0]?.trim() ?? '';
+  expect(cityName).not.toBe('');
+  expect(cityName).not.toBe('请选择城市');
+
+  const seasonalTitle = '雨季屋檐下';
+  await page.getByLabel('标题').fill(seasonalTitle);
+  await page
+    .getByLabel('正文')
+    .fill('雨水顺着老屋檐慢慢滴在石阶上，街角的咖啡店正好亮起一盏暖黄的灯。');
+  await page.getByLabel('主题标签').fill('雨天');
+  await page.getByRole('button', { name: '提交审核' }).click();
+  await expect(page.getByText('等待审核', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '退出' }).click();
+
+  const adminEmail = uniqueEmail('g04-admin');
+  await createAndLoginAdmin(page, { email: adminEmail, name: '季节审核员' });
+  const queueItem = page.locator('.admin-queue-title').filter({ hasText: seasonalTitle });
+  await expect(queueItem).toBeVisible();
+  await queueItem.click();
+  await page.getByRole('button', { name: '通过' }).click();
+  await expect(page.getByText('已通过。')).toBeVisible();
+  await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL(/\/admin\/login$/);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/discover/map');
+  const moodSelect = page.locator('#map-mood-filter');
+  await moodSelect.focus();
+  await expect(moodSelect).toBeFocused();
+  await moodSelect.selectOption('SEASONS_AND_WEATHER');
+  await page.getByRole('button', { name: '筛选' }).click();
+
+  await expect(page).toHaveURL(/mood=SEASONS_AND_WEATHER/);
+  const cityCard = page.getByRole('link', { name: cityName });
+  await expect(cityCard).toContainText(/\d+ 篇可读故事/);
+  const cityText = (await cityCard.textContent()) ?? '';
+  const countMatch = cityText.match(/(\d+)\s*篇可读故事/);
+  const expectedCount = Number(countMatch?.[1] ?? '0');
+  expect(expectedCount).toBeGreaterThanOrEqual(1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
+
+  await cityCard.click();
+  await expect(page).toHaveURL(/\/discover\/map\/[0-9a-f-]+\?mood=SEASONS_AND_WEATHER/);
+  await expect(page.locator('.story-list > li')).toHaveCount(expectedCount);
+  await expect(page.getByRole('link', { name: seasonalTitle })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
+
+  await page.getByRole('link', { name: seasonalTitle }).click();
+  await expect(page).toHaveURL(/\/discover\/stories\/[0-9a-f-]+$/);
+  const storyPath = new URL(page.url()).pathname;
+
+  await page.getByRole('link', { name: '同主题公开故事' }).click();
+  await expect(page).toHaveURL(/\/discover\?topic=%E9%9B%A8%E5%A4%A9/);
+  await expect(page.getByRole('link', { name: seasonalTitle })).toBeVisible();
+
+  await page.goto(storyPath);
+  const archiveLink = page.getByRole('link', { name: '同心境文学档案（四季与天气）' });
+  await expect(archiveLink).toBeVisible();
+  await archiveLink.click();
+  await expect(page).toHaveURL(/\/discover\/literature\/archive\?mood=SEASONS_AND_WEATHER/);
+  await expect(page.locator('#literature-mood-filter')).toHaveValue('SEASONS_AND_WEATHER');
+
+  // 清理公开故事，避免影响后续依赖“空故事池”的旁路 E2E 用例（如 navigation.spec.ts）。
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginViaUi(page, authorEmail);
+  await expect(page).toHaveURL(/\/post-office$/);
+  await page.goto('/discover/mine');
+  await page.getByRole('button', { name: '撤回' }).click();
+  await expect(page.getByText('已撤回公开授权。')).toBeVisible();
+});

@@ -6,6 +6,8 @@ import { toFriendlyStoryMessage } from '../../../shared/story/messages';
 export interface PublicFeedFilters {
   cityId?: string;
   topic?: string;
+  /** 文学心境；服务端映射为固定主题标签集合。 */
+  mood?: string;
   /** 自然语言语义搜索词；排序与降级由服务端决定。 */
   q?: string;
 }
@@ -46,12 +48,14 @@ export function usePublicFeed(
   let requestToken = 0;
 
   function buildParams(cursor?: string): StoryListParams {
-    const { cityId, topic, q } = filters();
+    const { cityId, topic, mood, q } = filters();
     const trimmedTopic = topic?.trim();
+    const trimmedMood = mood?.trim();
     const trimmedQuery = q?.trim();
     return {
       ...(cityId ? { cityId } : {}),
       ...(trimmedTopic ? { topic: trimmedTopic } : {}),
+      ...(trimmedMood ? { mood: trimmedMood } : {}),
       ...(trimmedQuery ? { q: trimmedQuery } : {}),
       ...(cursor ? { cursor } : {}),
       limit: pageSize,

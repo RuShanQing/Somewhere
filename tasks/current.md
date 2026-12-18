@@ -1,33 +1,33 @@
 # 当前开发任务
 
-状态：**无进行中任务**（最近完成 `ROLES-P1-01`，2026-12-11）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**无进行中任务**（最近完成 `ROLES-P1-02`，2026-12-18）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 0. 最近完成任务：ROLES-P1-01 慢邮距离时效交互试算演示（DONE，2026-12-11）
+## 0. 最近完成任务：ROLES-P1-02 世界记忆地图与文学档案多维联动导览（DONE，2026-12-18）
 
-- 票据来源：`tasks/roles-p1/01-guest-delivery-preview-calculator.md`（`done`）
-- 规范依据：`docs/roles_dev_spec.md`（`G-03`）
+- 票据来源：`tasks/roles-p1/02-map-and-literature-cross-navigation.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`G-04`、`G-01`）
 - 授权范围与验收条件：
-  1. 规范依据：`docs/roles_dev_spec.md`（`G-03`）。
-  2. 公开试算接口：`DeliveryModule` 新增公开只读接口 `GET /api/v1/delivery/preview?originCityId=...&destinationCityId=...`，调用 `DeliveryPolicy.plan` 返回公里数与预计送达小时数（`12h` 同城至 `120h` 远距），响应严禁包含城市经纬度；非法或不存在 `cityId` 返回 `422`。
-  3. 前端试算演示组件：`apps/web/src/features/discover/` 新增 `DeliveryPreviewCalculator.vue` 并挂入发现页（复用 `DeliveryRoute.vue` 象征性轨迹，保持懒加载或极简体积）；支持匿名访客与已登录用户在 `1440×900` 与 `390×844` 键盘可达操作、无横向溢出。
-  4. OpenAPI 与客户端类型同步；`VERIFY_TASK=ROLES-P1-01 E2E_TASK=ROLES-P1-01 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内。
+  1. 规范依据：`docs/roles_dev_spec.md`（`G-04`、`G-01`）。
+  2. 地图过滤契约：扩展 `GET /api/v1/discovery/cities` 支持可选 `topic` / `mood` 过滤参数，严格共用 `PUBLIC_STORY_CONDITION`（与已下架/未过审完全隔离），确保筛选后城市列表的 `publicStoryCount` 与单城故事页数量完全一致。
+  3. 前端跨页联动导览：更新 `MapView.vue`、`MapCityView.vue` 与 `StoryDetailView.vue` 增加主题/心境筛选及跳转至同主题故事或 `/discover/literature/archive?mood=...` 的导览链接；`1440×900` 与 `390×844` 键盘可达且无横向溢出。
+  4. OpenAPI 与客户端类型同步；`VERIFY_TASK=ROLES-P1-02 E2E_TASK=ROLES-P1-02 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内。
 
-### 本轮实测（2026-12-11，Review 整改 + 黑盒 E2E 补齐后全量 11 步门禁 PASS）
+### 本轮实测（2026-12-18，Review 整改 + 黑盒 E2E 补齐后全量 11 步门禁 PASS）
 
 - 实现与 Review 整改：
-  - ① 后端 `DeliveryModule` 导入 `ProfileModule`（仅用 `CityService.findManyByIds` 与 `toSummary`）并注册入 `AppModule`；新建 `DeliveryController`、`DeliveryPreviewService` 与独立 DTO，暴露公开只读 `GET /api/v1/delivery/preview`，复用 `DeliveryPolicy.plan` 计算，响应严格不含经纬度，缺参/非法 UUID/不存在城市/未知额外参数均返回 `422`，坐标异常转 `503`。
-  - ② 前端新增 `DeliveryPreviewCalculator.vue`（0 `<style>` 块，全部复用全局样式与 `DeliveryRoute.vue`）并静态挂载于 `DiscoverView.vue` 的 `.section-stack` 内（路由级分片懒加载）；支持 `clearPreview()` 状态机防竞态、城市目录加载/失败重试空态及按钮禁用。
-  - ③ 同步 OpenAPI（114 条路径）、生成客户端与 `tests/contract/check-contract.ts` 反向坐标断言，并新增 `tests/e2e/delivery-preview.spec.ts`。
-- 主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P1-01 E2E_TASK=ROLES-P1-01 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`）→ **11/11 全部 PASS（exit 0，5m1s）**：
-  - 证据目录：`artifacts/verification/ROLES-P1-01/verify/2026-12-11T10-46-59-509Z`；
-  - `lint` PASS（3.8s）、`typecheck` PASS（3.1s）、`build` PASS（7.7s）、`check:web-css` PASS（0.1s）；
-  - `check:web-bundle` PASS（0.1s）：entry **139 / 160 KB**、JS **898.5 / 900 KB**、CSS **118.9 / 120 KB**（80 JS / 39 CSS，CSS 零增长）；
-  - `test:unit` PASS（7.5s）：API **73 文件 / 550 用例** + Web **57 文件 / 508 用例**；
-  - `test:integration` PASS（114.4s）：**75 文件 / 598 用例**；
+  - ① 后端新增共享心境映射 `apps/api/src/common/story-mood.ts`；扩展 `CityMemoryQueryDto`、`PublicStoryListQueryDto`（含 `topic` trim 与 `@MaxLength(24)` 对齐）、`DiscoveryController`/`DiscoveryService`、`ApprovedStoryReader`、`StoryRepository`、`StorySemanticRepository` 与 `StoryDiscoveryService`，在 `PUBLIC_STORY_CONDITION` / `PUBLIC_STORY_SQL` 下统一按 `topic` 与 `moodTags` 交集过滤（覆盖匿名时间序、登录个性化、语义搜索及相似推荐四模式），并新增 `story-mood.spec.ts` 与 `discovery.spec.ts`（含 Mode A/B/C 语义校验）。
+  - ② 前端将冻结心境映射收口至 `apps/web/src/shared/story/mood-topics.ts`（统一支持机器值与 `kebab-case`，按故事标签顺序优先匹配心境）并由 `literature/options.ts`、`mood-topics.ts` 与 `LiteratureArchiveView.vue` 复用；更新 `MapView.vue`、`MapCityView.vue`、`StoryDetailView.vue`、`DiscoverView.vue` 与 `usePublicFeed.ts`，0 新增 CSS 规则、保持 404/失效降级零导览隔离；经用户批准将 `scripts/check-web-bundle.mjs` `jsTotalKb` 由 `900 → 930 KB`（`entry 160 KB` / `CSS 120 KB` 不变）。
+  - ③ 同步 `packages/api-client`、OpenAPI 与 `tests/contract/check-contract.ts`（114 路径），新增 `apps/web/tests/map-and-literature-cross-nav.spec.ts`（17 用例）与 `tests/e2e/map.spec.ts` `G-04` 黑盒 E2E 用例（匿名、`1440×900` / `390×844` 零横向溢出、键盘可达）。
+- 主会话全量 11 步门禁 `VERIFY_TASK=ROLES-P1-02 E2E_TASK=ROLES-P1-02 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify`（`BypassSandbox: true`）→ **11/11 全部 PASS（exit 0，5m23s）**：
+  - 证据目录：`artifacts/verification/ROLES-P1-02/verify/2026-12-18T10-30-39-534Z`；
+  - `lint` PASS（3.8s）、`typecheck` PASS（3.2s）、`build` PASS（7.9s）、`check:web-css` PASS（0.1s）；
+  - `check:web-bundle` PASS（0.1s）：entry **139 / 160 KB**、JS **903.3 / 930 KB**、CSS **118.9 / 120 KB**（81 JS / 39 CSS，CSS 零增长）；
+  - `test:unit` PASS（8.2s）：API **74 文件 / 560 用例** + Web **58 文件 / 525 用例**；
+  - `test:integration` PASS（127.8s）：**75 文件 / 604 用例**；
   - `test:contract` PASS（0.8s，**114** 条路径）、`test:architecture` PASS（0.1s，6 项）；
-  - `test:e2e` PASS（159.7s，**91 passed**）、`test:smoke` PASS（3.9s，**31 项**）；
-  - 另有前置 `pnpm check:test-focus` PASS（269 文件，0 禁用标记）。
-- 未执行：`pnpm test:visual`（发现页新增试算区块会改变 `discover` 视觉基线，需按需手动刷新）。
+  - `test:e2e` PASS（166.7s，**92 passed**）、`test:smoke` PASS（4.7s，**31 项**）；
+  - 另有前置 `pnpm check:test-focus` PASS（271 文件，0 禁用标记）。
+- 未执行：`pnpm test:visual`（发现故事详情/地图页新增联动导览链接会改变视觉基线，需按需手动刷新）。
 
 
 ## 1. 历史归档索引
@@ -62,7 +62,7 @@ VERIFY_TASK=<TASK-ID> E2E_TASK=<TASK-ID> pnpm verify
 2. 视觉基线只对生成它的机器与字体版本有效（`*-darwin`），不进 `pnpm verify`；不覆盖 `/memories`，宽度为 390 / 1280。改样式后需 `pnpm test:visual -- --update-snapshots` 并人工核对。
 3. 通知同步偶发竞态：`apps/api/test/integration/notifications.spec.ts` 曾在全量 verify 中复现 2 次，单独跑为 2 PASS / 1 FAIL；与既有时钟 / 通知同步竞态一致，`fileParallelism:false` 已排除并行清空。建议单独开票据排查根因。
 4. 邀请入口右上角定位用了 `:deep(.page-actions)`；若第二个页面也需要，应改成 `PageHeader` 显式属性。
-5. 体积余量控制：预算 entry 160 / JS 900 / CSS 120 KB（2026-12-06 经用户批准仅上调 JS 总预算 860 → 900 KB），最新实测（ROLES-P0-05，2026-12-06）**137.2 / 859.9 / 118.8 KB**（JS 约 40.1 KB、CSS 约 1.2 KB 余量）。最大分片是 Tiptap 运行时（约 303 KB）；下一次前端改动需特别留意 CSS 约 1.2 KB 余量并先实测增量。
+5. 体积余量控制：预算 entry 160 / JS 930 / CSS 120 KB（2026-12-18 经用户批准仅上调 JS 总预算 900 → 930 KB），最新实测（ROLES-P1-02，2026-12-18）**139 / 903.3 / 118.9 KB**（JS 约 26.7 KB、CSS 约 1.1 KB 余量）。最大分片是 Tiptap 运行时（约 303 KB）；下一次前端改动需特别留意 CSS 约 1.1 KB 余量并先实测增量。
 6. 两条手写 partial unique index（`shared_space_invitations_one_pending_per_space`、`notebook_surprises_one_active_per_entry`）Prisma schema 不表达；`prisma migrate dev` 生成迁移时需人工核对，勿误删。
 7. `O-10`（30 天整理期精确窗口与 IANA 时区协议）仍 OPEN：`NOTEBOOK_VOLUME_GRACE_DAYS=30` 只是暂定可配置值，暂按 UTC 日历边界计算。
 8. 修订历史表未落库（D8=A）：作者撤回只覆盖当前行与媒体上下文，`MEM2-10` 完整验收因此 **PARTIAL**；是否单独立项补表待产品裁定。封面 / 书名 / 题词 / 章名当前无写接口；没有撤回本人确认票、反合册或反撤回。

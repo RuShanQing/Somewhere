@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -97,10 +97,23 @@ export class PublicStoryListQueryDto {
   @IsUUID('4', { message: '城市 ID 不合法' })
   cityId?: string;
 
-  @ApiPropertyOptional({ description: '按主题标签精确筛选，最多 24 字符' })
+  @ApiPropertyOptional({ description: '按主题标签精确筛选，最多 24 字符', maxLength: 24 })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsOptional()
   @IsString({ message: '主题必须是字符串' })
+  @MaxLength(24, { message: '主题不能超过 24 个字符' })
   topic?: string;
+
+  @ApiPropertyOptional({
+    description: '按文学心境筛选（大写机器值或小写 kebab-case）；映射为固定主题标签集合',
+    example: 'SEASONS_AND_WEATHER',
+    maxLength: 40,
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsOptional()
+  @IsString({ message: '心境必须是字符串' })
+  @MaxLength(40, { message: '心境不能超过 40 个字符' })
+  mood?: string;
 
   @ApiPropertyOptional({
     description: '自然语言语义搜索；向量化后按余弦距离排序，向量引擎不可用时降级关键词检索',

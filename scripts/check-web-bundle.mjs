@@ -39,9 +39,11 @@ const assetsDir = resolve(root, 'apps/web/dist/assets');
 // 仅上调 JS 830 → 860 KB（余 13.9 KB），entry 160 与 CSS 120 保持不动。
 // ROLES-P0-03 + PASS3-04A/04B + ROLES-P0-05（能力限制抽屉、异步通知、共途往来与意图回跳/共用失效降级）经用户 2026-12-06 按实测批准：
 // 实测 entry 137.2 KB、总 JS 846.1 → 859.9 KB、总 CSS 118.8 KB；仅上调 JS 860 → 900 KB（余 ~40.1 KB），entry 160 与 CSS 120 保持不动。
+// ROLES-P1-01/02（慢邮试算演示 + 世界记忆地图与文学档案多维联动导览）经用户 2026-12-18 按实测批准：
+// 实测 entry 139 KB（+0.0 KB）、总 JS 898.5 → 903.3 KB、总 CSS 118.9 KB（+0.0 KB）；仅上调 JS 900 → 930 KB（余 ~26.7 KB 供后续 P1 前端联动），entry 160 与 CSS 120 保持不动。
 const BUDGETS = {
   entryKb: 160,
-  jsTotalKb: 900,
+  jsTotalKb: 930,
   cssTotalKb: 120,
 };
 

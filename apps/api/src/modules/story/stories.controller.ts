@@ -4,6 +4,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { AppError } from '../../common/errors/app-error';
 import { ErrorResponseDto } from '../../common/http/error-response.dto';
@@ -35,9 +36,10 @@ export class StoriesController {
   @ApiOperation({
     summary: '公开城市故事列表',
     description:
-      '只返回审核通过、已获得公开授权、已发布且未归档的故事；支持城市、主题、自然语言语义搜索 q、相似故事 similarTo 与游标分页。匿名可访问；登录用户默认按名片向量个性化排序（无向量时按发布时间）。',
+      '只返回审核通过、已获得公开授权、已发布且未归档的故事；支持城市、主题、心境、自然语言语义搜索 q、相似故事 similarTo 与游标分页。匿名可访问；登录用户默认按名片向量个性化排序（无向量时按发布时间）。',
   })
   @ApiOkResponse({ type: PublicStoryListDto })
+  @ApiUnprocessableEntityResponse({ type: ErrorResponseDto, description: '筛选或游标参数不合法' })
   list(
     @Query() query: PublicStoryListQueryDto,
     @OptionalCurrentUser() user: AuthenticatedUser | null,

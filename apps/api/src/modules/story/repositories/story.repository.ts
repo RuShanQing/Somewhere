@@ -33,6 +33,8 @@ export interface UpdateStoryInput {
 export interface PublicStoryQuery {
   cityId?: string;
   topic?: string;
+  /** 心境映射出的固定标签集合：命中任一标签即候选，与 topic / tagsAny 独立叠加。 */
+  moodTags?: readonly string[];
   /** 关键词降级检索（ILIKE，大小写不敏感），仅在向量引擎不可用时使用。 */
   keyword?: string;
   /** 标签重合降级：命中任一标签即候选，按发布时间排序。 */
@@ -206,8 +208,11 @@ export class StoryRepository {
       ...(query.cityId ? { cityId: query.cityId } : {}),
       ...(query.excludeStoryId ? { id: { not: query.excludeStoryId } } : {}),
       AND: [
-        // topic 与 tagsAny 必须同时生效（同键 spread 会互相覆盖），一律放进 AND。
+        // topic / moodTags / tagsAny 必须同时生效（同键 spread 会互相覆盖），一律放进 AND。
         ...(query.topic ? [{ topicTags: { has: query.topic } }] : []),
+        ...(query.moodTags && query.moodTags.length > 0
+          ? [{ topicTags: { hasSome: [...query.moodTags] } }]
+          : []),
         ...(query.tagsAny && query.tagsAny.length > 0
           ? [{ topicTags: { hasSome: query.tagsAny } }]
           : []),
@@ -295,12 +300,20 @@ export class StoryRepository {
    * 按城市聚合公开故事数量。与 listPublic 共用同一谓词，
    * 保证地图城市入口与故事站返回同一批 Story。
    */
-  async groupPublicByCity(topic: string | null): Promise<PublicCityStorySummary[]> {
+  async groupPublicByCity(filter: {
+    topic: string | null;
+    moodTags: readonly string[] | null;
+  }): Promise<PublicCityStorySummary[]> {
     const grouped = await this.prisma.story.groupBy({
       by: ['cityId'],
       where: {
         ...PUBLIC_STORY_CONDITION,
-        ...(topic ? { topicTags: { has: topic } } : {}),
+        AND: [
+          ...(filter.topic ? [{ topicTags: { has: filter.topic } }] : []),
+          ...(filter.moodTags && filter.moodTags.length > 0
+            ? [{ topicTags: { hasSome: [...filter.moodTags] } }]
+            : []),
+        ],
       },
       _count: { _all: true },
       _max: { publishedAt: true },

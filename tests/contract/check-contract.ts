@@ -594,6 +594,19 @@ try {
     fail('世界记忆地图契约不能包含坐标、作者 ID 或 email');
   }
 
+  // G-04 地图与故事站多维联动：两个入口都必须声明 topic 与 mood 查询参数。
+  for (const path of ['/api/v1/discovery/cities', '/api/v1/stories']) {
+    const operation = document.paths[path]?.get as OpenApiOperation | undefined;
+    for (const name of ['topic', 'mood']) {
+      const parameter = operation?.parameters?.find(
+        (item) => item.in === 'query' && item.name === name,
+      );
+      if (!parameter) {
+        fail(`${path} 缺少 ${name} 查询参数（地图与故事站过滤契约必须对齐）`);
+      }
+    }
+  }
+
   const ownStorySchema = JSON.stringify(document.components?.schemas?.OwnStoryDto ?? {});
   if (!ownStorySchema.includes('"reviewStatus"') || !ownStorySchema.includes('"body"')) {
     fail('作者故事契约缺少审核状态或正文');

@@ -6,13 +6,14 @@ import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import DiscoverNav from '../../../shared/ui/DiscoverNav.vue';
 import LiteratureCard from '../components/LiteratureCard.vue';
-import { LITERATURE_FORMS, LITERATURE_MOODS } from '../options';
+import { LITERATURE_FORMS } from '../options';
+import { LITERATURE_MOODS, readValidMood } from '../../../shared/story/mood-topics';
 
 const route = useRoute();
 const router = useRouter();
 
 const form = ref(readForm(route.query.form));
-const mood = ref(readMood(route.query.mood));
+const mood = ref(readValidMood(route.query.mood));
 const items = ref<LiteratureCardModel[]>([]);
 const nextCursor = ref<string | null>(null);
 const loading = ref(true);
@@ -21,12 +22,6 @@ const error = ref('');
 
 function readForm(value: unknown): string {
   return typeof value === 'string' && LITERATURE_FORMS.some((item) => item.value === value)
-    ? value
-    : '';
-}
-
-function readMood(value: unknown): string {
-  return typeof value === 'string' && LITERATURE_MOODS.some((item) => item.value === value)
     ? value
     : '';
 }

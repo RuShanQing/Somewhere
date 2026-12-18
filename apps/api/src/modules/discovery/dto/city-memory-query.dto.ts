@@ -18,4 +18,15 @@ export class CityMemoryQueryDto {
     message: `主题不能超过 ${CITY_MEMORY_TOPIC_MAX_LENGTH} 个字符`,
   })
   topic?: string;
+
+  @ApiPropertyOptional({
+    description: '按文学心境筛选（大写机器值或小写 kebab-case）；映射为固定主题标签集合',
+    example: 'SEASONS_AND_WEATHER',
+    maxLength: 40,
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsOptional()
+  @IsString({ message: '心境必须是字符串' })
+  @MaxLength(40, { message: '心境不能超过 40 个字符' })
+  mood?: string;
 }

@@ -8,6 +8,8 @@ export interface SemanticStoryQuery {
   vectorLiteral: string;
   cityId?: string;
   topic?: string;
+  /** 心境映射出的固定标签集合：命中任一标签即候选。 */
+  moodTags?: readonly string[];
   excludeStoryId?: string;
   cursor: RankedStoryCursor | null;
   limit: number;
@@ -16,6 +18,8 @@ export interface SemanticStoryQuery {
 export interface SemanticTailQuery {
   cityId?: string;
   topic?: string;
+  /** 心境映射出的固定标签集合：与第一段过滤保持一致。 */
+  moodTags?: readonly string[];
   /** Mode A 降级关键词：对 title/body 做 ILIKE。 */
   keyword?: string;
   /** Mode B 标签重合降级：命中任一标签即候选。 */
@@ -58,6 +62,11 @@ export class StorySemanticRepository {
           AND ${distance} <> 'NaN'::float8
           ${query.cityId ? Prisma.sql`AND s."city_id" = ${query.cityId}::uuid` : Prisma.empty}
           ${query.topic ? Prisma.sql`AND ${query.topic} = ANY(s."topic_tags")` : Prisma.empty}
+          ${
+            query.moodTags && query.moodTags.length > 0
+              ? Prisma.sql`AND s."topic_tags" && ${[...query.moodTags]}::text[]`
+              : Prisma.empty
+          }
           ${query.excludeStoryId ? Prisma.sql`AND s."id" <> ${query.excludeStoryId}::uuid` : Prisma.empty}
           ${
             query.cursor
@@ -92,6 +101,11 @@ export class StorySemanticRepository {
         AND s."story_embedding" IS NULL
         ${query.cityId ? Prisma.sql`AND s."city_id" = ${query.cityId}::uuid` : Prisma.empty}
         ${query.topic ? Prisma.sql`AND ${query.topic} = ANY(s."topic_tags")` : Prisma.empty}
+        ${
+          query.moodTags && query.moodTags.length > 0
+            ? Prisma.sql`AND s."topic_tags" && ${[...query.moodTags]}::text[]`
+            : Prisma.empty
+        }
         ${
           query.tagsAny && query.tagsAny.length > 0
             ? Prisma.sql`AND s."topic_tags" && ${query.tagsAny}::text[]`

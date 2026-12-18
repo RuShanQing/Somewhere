@@ -31,8 +31,11 @@ export class ApprovedStoryReader {
   }
 
   /** 有活跃公开故事的城市聚合；世界记忆地图入口只允许通过这里读取。 */
-  listPublicCitySummaries(topic: string | null): Promise<PublicCityStorySummary[]> {
-    return this.stories.groupPublicByCity(topic);
+  listPublicCitySummaries(filter: {
+    topic: string | null;
+    moodTags: readonly string[] | null;
+  }): Promise<PublicCityStorySummary[]> {
+    return this.stories.groupPublicByCity(filter);
   }
 
   /** 邀请创建只读取作者与开关；不返回正文。 */

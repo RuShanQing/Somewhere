@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ProfileService } from '../../src/modules/profile/profile.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   closeTestApp,
@@ -402,5 +403,252 @@ describe('MAP · 世界记忆地图城市聚合（真实 PostgreSQL）', () => {
       .expect(200);
     expect((response.body as PublicListBody).items).toEqual([]);
     expect((response.body as PublicListBody).nextCursor).toBeNull();
+  });
+
+  it('MAP G-04 mood 过滤只返回拥有匹配公开故事的城市，大写与 kebab-case 等价', async () => {
+    const author = await register('心境');
+    const coAuthor = await register('心境二');
+    const admin = await makeAdmin();
+    const rainyCity = await cityAt(10);
+    const solitudeCity = await cityAt(11);
+    const breakfastCity = await cityAt(12);
+
+    await publishStory(author, admin, {
+      cityId: rainyCity.id,
+      title: '雨天的一段',
+      topicTags: ['雨天'],
+    });
+    await publishStory(author, admin, {
+      cityId: rainyCity.id,
+      title: '城市日常的一段',
+      topicTags: ['城市日常'],
+    });
+    await publishStory(coAuthor, admin, {
+      cityId: solitudeCity.id,
+      title: '独处的一段',
+      topicTags: ['独处'],
+    });
+    await publishStory(coAuthor, admin, {
+      cityId: breakfastCity.id,
+      title: '早餐的一段',
+      topicTags: ['早餐'],
+    });
+
+    const seasons = await discovery('?mood=SEASONS_AND_WEATHER');
+    expect(cityIds(seasons)).toEqual([rainyCity.id]);
+    expect(seasons.items[0]?.publicStoryCount).toBe(1);
+    expect(await discovery('?mood=seasons-and-weather')).toEqual(seasons);
+
+    const solitude = await discovery('?mood=SOLITUDE_AND_ALONENESS');
+    expect(cityIds(solitude)).toEqual([solitudeCity.id]);
+
+    // 城市日常 同时属于 CITY_AND_DISTANCE 与 ORDINARY_DAYS，但不属于 SEASONS_AND_WEATHER。
+    const ordinary = await discovery('?mood=ORDINARY_DAYS');
+    expect(cityIds(ordinary).sort()).toEqual([rainyCity.id, breakfastCity.id].sort());
+    for (const item of ordinary.items) {
+      expect(item.publicStoryCount).toBe(1);
+    }
+
+    // 空白 mood 等价于不筛选。
+    const unfiltered = await discovery('?mood=%20%20');
+    expect(cityIds(unfiltered).sort()).toEqual(
+      [rainyCity.id, solitudeCity.id, breakfastCity.id].sort(),
+    );
+  });
+
+  it('MAP G-04 mood 过滤后 publicStoryCount 与故事站逐项一致（含 topic 交集）', async () => {
+    const author = await register('计数一致');
+    const coAuthor = await register('计数一致二');
+    const admin = await makeAdmin();
+    const cityA = await cityAt(13);
+    const cityB = await cityAt(14);
+
+    const rain = await publishStory(author, admin, {
+      cityId: cityA.id,
+      title: '雨天一段',
+      topicTags: ['雨天'],
+    });
+    const snow = await publishStory(author, admin, {
+      cityId: cityA.id,
+      title: '雪天一段',
+      topicTags: ['雪', '冬天'],
+    });
+    const daily = await publishStory(coAuthor, admin, {
+      cityId: cityA.id,
+      title: '日常一段',
+      topicTags: ['城市日常'],
+    });
+    const quiet = await publishStory(coAuthor, admin, {
+      cityId: cityB.id,
+      title: '安静一段',
+      topicTags: ['安静'],
+    });
+
+    const seasons = await discovery('?mood=SEASONS_AND_WEATHER');
+    expect(cityIds(seasons)).toEqual([cityA.id]);
+    expect(seasons.items[0]?.publicStoryCount).toBe(2);
+
+    const station = await publicStories(`?cityId=${cityA.id}&mood=SEASONS_AND_WEATHER&limit=24`);
+    expect(station.items.map((item) => item.id).sort()).toEqual([rain.id, snow.id].sort());
+    expect(station.items).toHaveLength(seasons.items[0]?.publicStoryCount ?? -1);
+    expect(station.items.some((item) => item.id === daily.id)).toBe(false);
+
+    // topic 与 mood 必须同时生效：交集为空时城市消失。
+    expect((await discovery('?topic=%E5%9F%8E%E5%B8%82%E6%97%A5%E5%B8%B8&mood=SEASONS_AND_WEATHER')).items).toEqual([]);
+    expect(
+      (await publicStories(`?topic=${encodeURIComponent('城市日常')}&mood=SEASONS_AND_WEATHER`)).items,
+    ).toEqual([]);
+
+    const rainyIntersect = await discovery(
+      `?topic=${encodeURIComponent('雨天')}&mood=seasons-and-weather`,
+    );
+    expect(cityIds(rainyIntersect)).toEqual([cityA.id]);
+    expect(rainyIntersect.items[0]?.publicStoryCount).toBe(1);
+    const rainyStation = await publicStories(
+      `?cityId=${cityA.id}&topic=${encodeURIComponent('雨天')}&mood=seasons-and-weather&limit=24`,
+    );
+    expect(rainyStation.items.map((item) => item.id)).toEqual([rain.id]);
+
+    const solitude = await discovery('?mood=solitude-and-aloneness');
+    expect(cityIds(solitude)).toEqual([cityB.id]);
+    const solitudeStation = await publicStories(
+      `?cityId=${cityB.id}&mood=solitude-and-aloneness&limit=24`,
+    );
+    expect(solitudeStation.items.map((item) => item.id)).toEqual([quiet.id]);
+    expect(solitudeStation.items).toHaveLength(solitude.items[0]?.publicStoryCount ?? -1);
+  });
+
+  it('MAP G-04 非法 mood 在地图与故事站都返回 422 mood:invalid', async () => {
+    for (const path of ['/api/v1/discovery/cities', '/api/v1/stories']) {
+      const invalid = await server().get(`${path}?mood=NOT_A_MOOD`).expect(422);
+      const body = invalid.body as ApiErrorBody;
+      expect(body.code).toBe('VALIDATION_ERROR');
+      expect(body.details).toEqual(['mood:invalid']);
+
+      const mixedCase = await server().get(`${path}?mood=Seasons-And-Weather`).expect(422);
+      expect((mixedCase.body as ApiErrorBody).details).toEqual(['mood:invalid']);
+
+      const tooLong = await server()
+        .get(`${path}?mood=${'x'.repeat(41)}`)
+        .expect(422);
+      expect((tooLong.body as ApiErrorBody).code).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('MAP G-01 mood 过滤与已下架/未过审故事完全隔离，撤回/下架实时扣减', async () => {
+    const author = await register('心境隔离');
+    const admin = await makeAdmin();
+    const city = await cityAt(15);
+
+    // 草稿与待审核的匹配故事绝不进入 mood 过滤结果。
+    const draft = await createStory(author, { cityId: city.id, topicTags: ['雨天'] });
+    expect((await discovery('?mood=SEASONS_AND_WEATHER')).items).toEqual([]);
+    await submitStory(author, draft.id);
+    expect((await discovery('?mood=SEASONS_AND_WEATHER')).items).toEqual([]);
+    expect((await publicStories('?mood=SEASONS_AND_WEATHER')).items).toEqual([]);
+
+    const first = await publishStory(author, admin, {
+      cityId: city.id,
+      title: '公开雨天一段',
+      topicTags: ['雨天'],
+    });
+    const second = await publishStory(author, admin, {
+      cityId: city.id,
+      title: '公开雪天一段',
+      topicTags: ['雪'],
+    });
+    expect((await discovery('?mood=SEASONS_AND_WEATHER')).items[0]?.publicStoryCount).toBe(2);
+
+    await server()
+      .post(`/api/v1/stories/${first.id}/withdraw`)
+      .set('Cookie', author.cookie)
+      .expect(200);
+    const afterWithdraw = await discovery('?mood=SEASONS_AND_WEATHER');
+    expect(cityIds(afterWithdraw)).toEqual([city.id]);
+    expect(afterWithdraw.items[0]?.publicStoryCount).toBe(1);
+    const stationAfterWithdraw = await publicStories(
+      `?cityId=${city.id}&mood=SEASONS_AND_WEATHER&limit=24`,
+    );
+    expect(stationAfterWithdraw.items.map((item) => item.id)).toEqual([second.id]);
+
+    await decide(admin, second.id, 'REMOVE');
+    expect((await discovery('?mood=SEASONS_AND_WEATHER')).items).toEqual([]);
+    expect((await publicStories('?mood=SEASONS_AND_WEATHER')).items).toEqual([]);
+    // 未过滤入口同样为空：隔离来自共用公开谓词，而非 mood 特判。
+    expect((await discovery()).items).toEqual([]);
+  });
+
+  it('MAP G-04 登录态个性化（Mode C 向量段 + 无向量尾段）及 Mode A/B 的 mood 过滤一致', async () => {
+    const author = await register('语义心境甲');
+    const coAuthor = await register('语义心境乙');
+    const admin = await makeAdmin();
+    const city = await cityAt(16);
+
+    const rain = await publishStory(author, admin, {
+      cityId: city.id,
+      title: '语义雨天片段',
+      topicTags: ['雨天'],
+    });
+    const snow = await publishStory(author, admin, {
+      cityId: city.id,
+      title: '语义雪天片段',
+      topicTags: ['雪'],
+    });
+    const daily = await publishStory(coAuthor, admin, {
+      cityId: city.id,
+      title: '语义日常片段',
+      topicTags: ['城市日常'],
+    });
+
+    // 确保 rain 保留 story_embedding，snow 清空为 NULL 以同时覆盖 listPublicByVector 与 listPublicTail。
+    const rainVec = await prisma.$queryRaw<Array<{ has: boolean }>>`
+      SELECT "story_embedding" IS NOT NULL AS "has" FROM "stories" WHERE "id" = ${rain.id}::uuid`;
+    expect(rainVec[0]?.has).toBe(true);
+    await prisma.$executeRaw`UPDATE "stories" SET "story_embedding" = NULL WHERE "id" = ${snow.id}::uuid`;
+
+    const viewer = await register('登录读者');
+    await server()
+      .patch('/api/v1/profile/me')
+      .set('Cookie', viewer.cookie)
+      .send({
+        cityId: city.id,
+        bio: '喜欢在雨天散步，看城市角落的光。',
+        encounterPreferences: { participate: true },
+      })
+      .expect(200);
+    await app.get(ProfileService).waitForPendingEmbeddings();
+
+    const cityMemory = await discovery('?mood=SEASONS_AND_WEATHER');
+    expect(cityMemory.items.find((item) => item.city.id === city.id)?.publicStoryCount).toBe(2);
+
+    // Mode C：登录用户带 profile_embedding 访问同城 mood 筛选
+    const personalized = await server()
+      .get(`/api/v1/stories?cityId=${city.id}&mood=SEASONS_AND_WEATHER&limit=24`)
+      .set('Cookie', viewer.cookie)
+      .expect(200);
+    const personalizedIds = (personalized.body as PublicListBody).items.map((item) => item.id);
+    expect(personalizedIds).toEqual([rain.id, snow.id]);
+    expect(personalizedIds).not.toContain(daily.id);
+
+    // Mode A：q + mood 过滤同时命中向量段与尾段（三篇正文均含「旧书店」，daily 因不符合心境被排除）
+    const search = await publicStories(
+      `?q=${encodeURIComponent('旧书店')}&mood=SEASONS_AND_WEATHER&limit=24`,
+    );
+    expect(search.items.map((item) => item.id).sort()).toEqual([rain.id, snow.id].sort());
+    expect(search.items.some((item) => item.id === daily.id)).toBe(false);
+
+    // Mode B：similarTo + mood 过滤（排除参照本身，尾段匹配仍保留）
+    const similar = await publicStories(
+      `?similarTo=${rain.id}&mood=SEASONS_AND_WEATHER&limit=24`,
+    );
+    expect(similar.items.map((item) => item.id)).toEqual([snow.id]);
+  });
+
+  it('MAP G-04 超长 topic（>24 字符）在地图与故事站统一返回 422', async () => {
+    const tooLongTopic = encodeURIComponent('x'.repeat(25));
+    for (const path of ['/api/v1/discovery/cities', '/api/v1/stories']) {
+      const response = await server().get(`${path}?topic=${tooLongTopic}`).expect(422);
+      expect((response.body as ApiErrorBody).code).toBe('VALIDATION_ERROR');
+    }
   });
 });

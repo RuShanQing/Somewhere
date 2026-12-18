@@ -596,7 +596,7 @@ export interface paths {
         };
         /**
          * 公开城市故事列表
-         * @description 只返回审核通过、已获得公开授权、已发布且未归档的故事；支持城市、主题、自然语言语义搜索 q、相似故事 similarTo 与游标分页。匿名可访问；登录用户默认按名片向量个性化排序（无向量时按发布时间）。
+         * @description 只返回审核通过、已获得公开授权、已发布且未归档的故事；支持城市、主题、心境、自然语言语义搜索 q、相似故事 similarTo 与游标分页。匿名可访问；登录用户默认按名片向量个性化排序（无向量时按发布时间）。
          */
         get: operations["StoriesController_list"];
         put?: never;
@@ -6409,6 +6409,8 @@ export interface operations {
                 cityId?: string;
                 /** @description 按主题标签精确筛选，最多 24 字符 */
                 topic?: string;
+                /** @description 按文学心境筛选（大写机器值或小写 kebab-case）；映射为固定主题标签集合 */
+                mood?: string;
                 /** @description 自然语言语义搜索；向量化后按余弦距离排序，向量引擎不可用时降级关键词检索 */
                 q?: string;
                 /** @description 相似故事推荐：以该公开故事为参照排序（不含参照本身） */
@@ -6430,6 +6432,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicStoryListDto"];
+                };
+            };
+            /** @description 筛选或游标参数不合法 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
                 };
             };
         };
@@ -8832,6 +8843,8 @@ export interface operations {
             query?: {
                 /** @description 按主题标签精确筛选；为空时返回全部有公开故事的城市 */
                 topic?: string;
+                /** @description 按文学心境筛选（大写机器值或小写 kebab-case）；映射为固定主题标签集合 */
+                mood?: string;
             };
             header?: never;
             path?: never;
@@ -8848,7 +8861,7 @@ export interface operations {
                     "application/json": components["schemas"]["CityMemoryListDto"];
                 };
             };
-            /** @description 主题参数不合法 */
+            /** @description 主题或心境参数不合法 */
             422: {
                 headers: {
                     [name: string]: unknown;

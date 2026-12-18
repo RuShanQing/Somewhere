@@ -3,6 +3,7 @@ import type { City, Story } from '@prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import type { AuthenticatedUser } from '../../common/http/request.types';
 import type { AvatarCompositionDto } from '../../common/http/avatar-composition.dto';
+import { resolveStoryMoodTopics } from '../../common/story-mood';
 import { AccountService } from '../auth/account.service';
 import { EmbeddingService } from '../embedding/embedding.service';
 import { CityService } from '../profile/city.service';
@@ -55,9 +56,11 @@ export class StoryDiscoveryService {
     user: AuthenticatedUser | null,
   ): Promise<PublicStoryListDto> {
     const limit = query.limit ?? DEFAULT_PUBLIC_LIMIT;
+    const moodTags = resolveStoryMoodTopics(query.mood);
     const filters = {
       ...(query.cityId ? { cityId: query.cityId } : {}),
       ...(query.topic?.trim() ? { topic: query.topic.trim() } : {}),
+      ...(moodTags ? { moodTags } : {}),
     };
     const q = query.q?.trim() ?? '';
 
@@ -143,6 +146,7 @@ export class StoryDiscoveryService {
       vectorLiteral: string;
       cityId?: string;
       topic?: string;
+      moodTags?: readonly string[];
       excludeStoryId?: string;
       keyword?: string;
       tagsAny?: string[];
@@ -202,6 +206,7 @@ export class StoryDiscoveryService {
     query: {
       cityId?: string;
       topic?: string;
+      moodTags?: readonly string[];
       keyword?: string;
       tagsAny?: string[];
       excludeStoryId?: string;

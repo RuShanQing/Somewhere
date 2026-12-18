@@ -4,9 +4,9 @@
 
 **Blocked by:** 04: 世界来信离线静态相似推荐与心境/文体筛选
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] 规范依据：`docs/roles_dev_spec.md`（`G-04`、`G-01`）
-- [ ] 地图过滤契约：扩展 `GET /api/v1/discovery/cities` 支持可选 `topic` / `mood` 过滤参数，严格共用 `PUBLIC_STORY_CONDITION`（与已下架/未过审完全隔离），确保筛选后城市列表的 `publicStoryCount` 与单城故事页数量完全一致
-- [ ] 前端跨页联动导览：更新 `MapView.vue`、`MapCityView.vue` 与 `StoryDetailView.vue` 增加主题/心境筛选及跳转至同主题故事或 `/discover/literature/archive?mood=...` 的导览链接；`1440×900` 与 `390×844` 键盘可达且无横向溢出
-- [ ] OpenAPI 与客户端类型同步；`VERIFY_TASK=ROLES-P1-02 E2E_TASK=ROLES-P1-02 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内
+- [x] 规范依据：`docs/roles_dev_spec.md`（`G-04`、`G-01`）
+- [x] 地图过滤契约：扩展 `GET /api/v1/discovery/cities` 支持可选 `topic` / `mood` 过滤参数，严格共用 `PUBLIC_STORY_CONDITION`（与已下架/未过审完全隔离），确保筛选后城市列表的 `publicStoryCount` 与单城故事页数量完全一致
+- [x] 前端跨页联动导览：更新 `MapView.vue`、`MapCityView.vue` 与 `StoryDetailView.vue` 增加主题/心境筛选及跳转至同主题故事或 `/discover/literature/archive?mood=...` 的导览链接；`1440×900` 与 `390×844` 键盘可达且无横向溢出
+- [x] OpenAPI 与客户端类型同步；`VERIFY_TASK=ROLES-P1-02 E2E_TASK=ROLES-P1-02 pnpm verify` 11/11 PASS、`pnpm test:architecture` 通过且实测构建体积在预算内

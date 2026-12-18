@@ -238,6 +238,8 @@ export interface PostcardArchiveParams {
 export interface StoryListParams {
   cityId?: string;
   topic?: string;
+  /** 文学心境（大写机器值或小写 kebab-case）；服务端映射为固定主题标签集合。 */
+  mood?: string;
   /** 自然语言语义搜索；服务端向量化排序，失败降级关键词检索。 */
   q?: string;
   /** 相似故事推荐：以该公开故事为参照（不含参照本身）。 */
@@ -279,6 +281,8 @@ export interface AdminLiteratureListParams {
 
 export interface CityMemoryParams {
   topic?: string;
+  /** 文学心境（大写机器值或小写 kebab-case）；服务端映射为固定主题标签集合。 */
+  mood?: string;
 }
 
 export interface PassageListParams {

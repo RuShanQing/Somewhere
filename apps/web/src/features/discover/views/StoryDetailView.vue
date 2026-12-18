@@ -11,6 +11,7 @@ import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { toFriendlyStoryMessage } from '../../../shared/story/messages';
+import { findMoodsForTopics } from '../../../shared/story/mood-topics';
 import { useUserAuthStore } from '../../../shared/stores/user-auth';
 import StoryCard from '../components/StoryCard.vue';
 
@@ -22,6 +23,7 @@ const isLoading = ref(true);
 const notFound = ref(false);
 const loadError = ref<string | null>(null);
 const similarStories = ref<PublicStoryItem[]>([]);
+const matchedMood = computed(() => findMoodsForTopics(story.value?.topicTags ?? [])[0]);
 
 const reportOpen = ref(false);
 const reportReason = ref<'PRIVACY' | 'CONTACT_INFO' | 'HARASSMENT' | 'ILLEGAL' | 'OTHER'>(
@@ -180,8 +182,29 @@ watch(
       </p>
       <p class="story-body">{{ story.body }}</p>
       <ul v-if="story.topicTags.length > 0" class="tag-list" aria-label="主题标签">
-        <li v-for="tag in story.topicTags" :key="tag" class="tag">{{ tag }}</li>
+        <li v-for="tag in story.topicTags" :key="tag" class="tag">
+          <RouterLink :to="{ name: 'discover', query: { topic: tag } }">{{ tag }}</RouterLink>
+        </li>
       </ul>
+
+      <div class="form-actions">
+        <RouterLink
+          v-if="story.topicTags.length > 0"
+          class="button button-quiet"
+          :to="{ name: 'discover', query: { topic: story.topicTags[0] } }"
+        >
+          同主题公开故事
+        </RouterLink>
+        <RouterLink
+          class="button button-quiet"
+          :to="{
+            path: '/discover/literature/archive',
+            ...(matchedMood ? { query: { mood: matchedMood.value } } : {}),
+          }"
+        >
+          {{ matchedMood ? `同心境文学档案（${matchedMood.label}）` : '去文学档案' }}
+        </RouterLink>
+      </div>
 
       <div v-if="auth.isAuthenticated" class="report-section">
         <p v-if="reportSuccess" class="form-success" role="status">{{ reportSuccess }}</p>

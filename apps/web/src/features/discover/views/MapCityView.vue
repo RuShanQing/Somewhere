@@ -7,11 +7,20 @@ import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import DiscoverNav from '../../../shared/ui/DiscoverNav.vue';
+import { moodLabel, readValidMood } from '../../../shared/story/mood-topics';
 import StoryCard from '../components/StoryCard.vue';
 import { usePublicFeed } from '../composables/usePublicFeed';
 
 const route = useRoute();
 const cityId = computed(() => String(route.params.cityId ?? ''));
+const activeTopic = computed(() =>
+  typeof route.query.topic === 'string' ? route.query.topic.trim() : '',
+);
+const activeMood = computed(() => readValidMood(route.query.mood));
+const activeQuery = computed(() => ({
+  ...(activeTopic.value ? { topic: activeTopic.value } : {}),
+  ...(activeMood.value ? { mood: activeMood.value } : {}),
+}));
 const city = ref<CitySummary | null>(null);
 const isCityLoading = ref(true);
 const cityLookupFailed = ref(false);
@@ -24,7 +33,7 @@ const {
   loadError,
   load: loadStories,
   loadMore,
-} = usePublicFeed(() => ({ cityId: cityId.value }));
+} = usePublicFeed(() => ({ cityId: cityId.value, ...activeQuery.value }));
 
 const heading = computed(() => city.value?.name ?? '未知的城市');
 const description = computed(() =>
@@ -33,30 +42,54 @@ const description = computed(() =>
     : '这座城市不在城市目录中，或链接已经失效。',
 );
 
+let cityRequestToken = 0;
+
 async function loadCity(): Promise<void> {
+  const token = ++cityRequestToken;
   isCityLoading.value = true;
   cityLookupFailed.value = false;
   try {
     const cities = await api.cities();
+    if (token !== cityRequestToken) {
+      return;
+    }
     city.value = cities.find((item) => item.id === cityId.value) ?? null;
     cityLookupFailed.value = city.value === null;
   } catch {
+    if (token !== cityRequestToken) {
+      return;
+    }
     city.value = null;
     cityLookupFailed.value = true;
   } finally {
-    isCityLoading.value = false;
+    if (token === cityRequestToken) {
+      isCityLoading.value = false;
+    }
   }
 }
 
 async function reload(): Promise<void> {
+  const targetCityId = cityId.value;
   await loadCity();
-  if (!cityLookupFailed.value) {
+  if (targetCityId === cityId.value && !cityLookupFailed.value) {
     await loadStories();
   }
 }
 
 onMounted(reload);
-watch(cityId, reload);
+// 合并监听 cityId 与查询参数：仅城市目录校验通过时才重读故事，避免无效城市或同时切换时重发请求。
+watch([cityId, activeTopic, activeMood], ([nextCity], [prevCity]) => {
+  if (route.name !== 'map-city') {
+    return;
+  }
+  if (nextCity !== prevCity) {
+    void reload();
+    return;
+  }
+  if (!isCityLoading.value && !cityLookupFailed.value && city.value !== null) {
+    void loadStories();
+  }
+});
 </script>
 
 <template>
@@ -87,6 +120,11 @@ watch(cityId, reload);
       :title="`${heading}的故事`"
       description="与城市故事站读取同一批故事，详情使用同一个 Story ID。"
     >
+      <p v-if="activeTopic || activeMood" class="field-hint">
+        筛选：{{ [activeTopic, activeMood && moodLabel(activeMood)].filter(Boolean).join(' · ') }}
+        <RouterLink :to="{ name: 'map-city', params: { cityId } }">清除筛选</RouterLink>
+      </p>
+
       <ul v-if="items.length > 0" class="story-list">
         <StoryCard v-for="story in items" :key="story.id" :story="story" />
       </ul>
@@ -110,11 +148,21 @@ watch(cityId, reload);
       </div>
 
       <div class="post-office-actions map-city-actions">
-        <RouterLink class="button button-quiet" :to="{ name: 'map' }">
+        <RouterLink class="button button-quiet" :to="{ name: 'map', query: activeQuery }">
           回到世界记忆地图
         </RouterLink>
-        <RouterLink class="button button-quiet" :to="{ name: 'discover' }">
+        <RouterLink
+          class="button button-quiet"
+          :to="{ name: 'discover', query: { cityId, ...activeQuery } }"
+        >
           去城市故事站
+        </RouterLink>
+        <RouterLink
+          v-if="activeMood"
+          class="button button-quiet"
+          :to="{ path: '/discover/literature/archive', query: { mood: activeMood } }"
+        >
+          同心境文学档案
         </RouterLink>
       </div>
     </SectionCard>

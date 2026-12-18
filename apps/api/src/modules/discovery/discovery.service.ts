@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { resolveStoryMoodTopics } from '../../common/story-mood';
 import { CityService } from '../profile/city.service';
 import { ApprovedStoryReader } from '../story/approved-story-reader.service';
 import type { CityMemoryListDto } from './dto/city-memory-response.dto';
@@ -14,9 +15,16 @@ export class DiscoveryService {
     private readonly cities: CityService,
   ) {}
 
-  async listCityMemories(topic: string | undefined): Promise<CityMemoryListDto> {
+  async listCityMemories(
+    topic: string | undefined,
+    mood: string | undefined,
+  ): Promise<CityMemoryListDto> {
     const normalizedTopic = topic?.trim() ? topic.trim() : null;
-    const summaries = await this.publicStories.listPublicCitySummaries(normalizedTopic);
+    const moodTags = resolveStoryMoodTopics(mood);
+    const summaries = await this.publicStories.listPublicCitySummaries({
+      topic: normalizedTopic,
+      moodTags,
+    });
     if (summaries.length === 0) {
       return { items: [] };
     }
