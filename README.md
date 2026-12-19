@@ -89,6 +89,7 @@ pnpm verify:release    # L2 + 迁移演练 + 体积分片 + 媒体审计 + 泄�
 pnpm diagnostics:collect # 收集脱敏本地诊断 JSON 至 artifacts/diagnostics/
 pnpm report:web-bundle # 体积分片报告
 pnpm verify:migrations # 隔离 scratch 库全量重放 + pg_dump / pg_restore 演练
+pnpm bench:l3          # L3 大样本延迟基准（隔离测试库 150 书页 + 1000 明信片 + Worker 单轮，默认跑完清理）
 pnpm test:visual       # 视觉基线（手动，9 个用例 / 12 张图，只对生成它的机器有效）
 ```
 

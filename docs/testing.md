@@ -36,6 +36,7 @@ TDD 的 `RED → GREEN → REFACTOR` 用于写新功能；旁路回归是额外�
 | `pnpm diagnostics:collect` | 采集脱敏本地诊断 JSON 至 `artifacts/diagnostics/` | `scripts/collect-diagnostics.mjs` |
 | `pnpm report:web-bundle` | 体积分片报告；预算从 `check:web-bundle` 读取，不放宽 | `scripts/report-web-bundle.mjs` |
 | `pnpm verify:migrations` | 隔离 scratch 库全量重放迁移 + 备份恢复演练（发版/L3） | `scripts/mem212-migration-drill.mjs` |
+| `pnpm bench:l3` | L3 大样本延迟与 Worker 耗时基准（150 条富文本书页 + 1000 封明信片，仅限隔离测试库，默认结束后清空恢复，报告写 `artifacts/verification/L3-BENCH/`，不进 `verify`） | `scripts/bench-l3.mjs` |
 | `pnpm test:unit` | Vitest 纯函数 / 组件单测 | `apps/api/test/unit/`、`apps/web/tests/` |
 | `pnpm test:integration` | API + 测试 PostgreSQL，隔离数据 | `apps/api/test/integration/` |
 | `pnpm test:contract` | OpenAPI 输出、客户端生成产物一致 | `tests/contract/check-contract.ts` |
