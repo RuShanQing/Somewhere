@@ -29,7 +29,7 @@ test('ROLES-P1-09 词表新增同步引导页、软停用兼容老用户并写�
   await page.locator('#taxonomy-new-code').fill(topicCode);
   await page.locator('#taxonomy-new-label').fill(topicLabel);
   await page.getByRole('button', { name: '新增词条' }).click();
-  await expect(page.getByRole('status')).toContainText('并写入词表审计');
+  await expect(page.locator('.form-success[role="status"]')).toContainText('并写入词表审计');
   await expect(page.locator('.admin-queue-item').filter({ hasText: topicLabel })).toBeVisible();
 
   for (const viewport of [
@@ -69,7 +69,7 @@ test('ROLES-P1-09 词表新增同步引导页、软停用兼容老用户并写�
     // 管理员软停用该话题
     const row = page.locator('.admin-queue-item').filter({ hasText: topicLabel });
     await row.getByRole('button', { name: '软停用' }).click();
-    await expect(page.getByRole('status')).toContainText('已软停用');
+    await expect(page.locator('.form-success[role="status"]')).toContainText('已软停用');
 
     // 老用户设置页平滑回显「话题（已停用）」不报错
     await userPage.goto('/settings');
