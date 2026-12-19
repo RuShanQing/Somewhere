@@ -24,6 +24,7 @@ async function handleLogout(): Promise<void> {
     <header class="admin-header">
       <span class="admin-brand">Somewhere 管理台</span>
       <nav v-if="adminAuth.isAuthenticated" class="admin-nav" aria-label="管理台导航">
+        <RouterLink :to="{ name: 'admin-dashboard' }">运行看板</RouterLink>
         <RouterLink :to="{ name: 'moderation' }">故事审核</RouterLink>
         <RouterLink :to="{ name: 'moderation-reports' }">举报处理</RouterLink>
         <RouterLink :to="{ name: 'moderation-literature' }">世界来信</RouterLink>

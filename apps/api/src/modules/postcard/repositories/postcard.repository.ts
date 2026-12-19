@@ -82,6 +82,23 @@ export interface BilateralDeliveryCandidate {
   actorId: string;
 }
 
+export type OperationalDelayBucket = 'H12_24' | 'H24_48' | 'H48_72' | 'H72_96' | 'H96_120';
+
+export interface OperationalDeliverySnapshotRow {
+  inTransit: number;
+  delivered: number;
+  overdueInTransit: number;
+  cityBuckets: Array<{
+    cityId: string;
+    delayBucket: OperationalDelayBucket;
+    count: number;
+  }>;
+  lagSampleCount: number;
+  lagAvgSeconds: number | null;
+  lagP50Seconds: number | null;
+  lagP95Seconds: number | null;
+}
+
 export interface ReplyHealthRow {
   userId: string;
   receivedCount: number;
@@ -638,5 +655,84 @@ export class PostcardRepository {
       receivedCount: Number(row.received_count),
       repliedCount: Number(row.replied_count),
     }));
+  }
+
+  /**
+   * A-06 离线聚合专用：在 RepeatableRead 快照事务中统计慢邮状态、12–120h 计划时效桶与投递延迟分位数。
+   * 绝不读取 body、sender_id、receiver_id；显式排除 RESTRICTED 与 DELIVERED_SUPPRESSED，避免侧信道反推。
+   */
+  async summarizeOperationalDelivery(asOf: Date): Promise<OperationalDeliverySnapshotRow> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const [statusRow] = await tx.$queryRaw<
+          Array<{ in_transit: number; delivered: number; overdue_in_transit: number }>
+        >(Prisma.sql`
+          SELECT
+            COUNT(*) FILTER (WHERE "status" = 'IN_TRANSIT'::"PostcardStatus")::int AS in_transit,
+            COUNT(*) FILTER (WHERE "status" = 'DELIVERED'::"PostcardStatus")::int AS delivered,
+            COUNT(*) FILTER (
+              WHERE "status" = 'IN_TRANSIT'::"PostcardStatus" AND "deliver_at" < ${asOf}
+            )::int AS overdue_in_transit
+          FROM "postcards"
+        `);
+
+        const bucketRows = await tx.$queryRaw<
+          Array<{ city_id: string; delay_bucket: OperationalDelayBucket; count: number }>
+        >(Prisma.sql`
+          SELECT
+            "origin_city_id"::text AS city_id,
+            CASE
+              WHEN EXTRACT(EPOCH FROM ("deliver_at" - "sent_at")) / 60.0 <= 1440 THEN 'H12_24'
+              WHEN EXTRACT(EPOCH FROM ("deliver_at" - "sent_at")) / 60.0 <= 2880 THEN 'H24_48'
+              WHEN EXTRACT(EPOCH FROM ("deliver_at" - "sent_at")) / 60.0 <= 4320 THEN 'H48_72'
+              WHEN EXTRACT(EPOCH FROM ("deliver_at" - "sent_at")) / 60.0 <= 5760 THEN 'H72_96'
+              ELSE 'H96_120'
+            END AS delay_bucket,
+            COUNT(*)::int AS count
+          FROM "postcards"
+          WHERE "status" IN ('IN_TRANSIT'::"PostcardStatus", 'DELIVERED'::"PostcardStatus")
+          GROUP BY 1, 2
+          ORDER BY 1 ASC, 2 ASC
+        `);
+
+        const [lagRow] = await tx.$queryRaw<
+          Array<{
+            sample_count: number;
+            avg_seconds: number | null;
+            p50_seconds: number | null;
+            p95_seconds: number | null;
+          }>
+        >(Prisma.sql`
+          SELECT
+            COUNT(*)::int AS sample_count,
+            ROUND(AVG(GREATEST(0, EXTRACT(EPOCH FROM ("delivered_at" - "deliver_at")))))::int AS avg_seconds,
+            ROUND(PERCENTILE_CONT(0.5) WITHIN GROUP (
+              ORDER BY GREATEST(0, EXTRACT(EPOCH FROM ("delivered_at" - "deliver_at")))
+            ))::int AS p50_seconds,
+            ROUND(PERCENTILE_CONT(0.95) WITHIN GROUP (
+              ORDER BY GREATEST(0, EXTRACT(EPOCH FROM ("delivered_at" - "deliver_at")))
+            ))::int AS p95_seconds
+          FROM "postcards"
+          WHERE "status" = 'DELIVERED'::"PostcardStatus"
+            AND "delivered_at" IS NOT NULL
+        `);
+
+        return {
+          inTransit: Number(statusRow?.in_transit ?? 0),
+          delivered: Number(statusRow?.delivered ?? 0),
+          overdueInTransit: Number(statusRow?.overdue_in_transit ?? 0),
+          cityBuckets: bucketRows.map((row) => ({
+            cityId: row.city_id,
+            delayBucket: row.delay_bucket,
+            count: Number(row.count),
+          })),
+          lagSampleCount: Number(lagRow?.sample_count ?? 0),
+          lagAvgSeconds: lagRow?.avg_seconds === null || lagRow?.avg_seconds === undefined ? null : Number(lagRow.avg_seconds),
+          lagP50Seconds: lagRow?.p50_seconds === null || lagRow?.p50_seconds === undefined ? null : Number(lagRow.p50_seconds),
+          lagP95Seconds: lagRow?.p95_seconds === null || lagRow?.p95_seconds === undefined ? null : Number(lagRow.p95_seconds),
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
   }
 }

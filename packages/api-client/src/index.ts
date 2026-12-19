@@ -238,6 +238,19 @@ export type AdminAuditEvidenceAccessList = components['schemas']['EvidenceAccess
 export type AdminAuditLiteratureItem = components['schemas']['LiteratureAuditItemDto'];
 export type AdminAuditLiteratureList = components['schemas']['LiteratureAuditListDto'];
 export type AdminAuditTaxonomyList = components['schemas']['TaxonomyAuditListDto'];
+export type DisclosedMetricCount = components['schemas']['DisclosedCountDto'];
+export type AdminMetricsCityDistribution = components['schemas']['CityMetricDistributionDto'];
+export type AdminMetricsOverview = components['schemas']['AdminMetricsOverviewDto'];
+export type AdminMetricsDeliveryDistribution =
+  components['schemas']['AdminMetricsDeliveryDistributionDto'];
+
+export interface AdminMetricsDeliveryParams {
+  date?: string;
+}
+
+export interface AdminMetricsOverviewParams extends AdminMetricsDeliveryParams {
+  days?: number;
+}
 
 export interface PostcardListParams {
   limit?: number;
@@ -593,6 +606,12 @@ export interface ApiClient {
   adminAuditLiterature(params?: AdminAuditParams): Promise<AdminAuditLiteratureList>;
   /** A-05：词表变更审计（P1 预留只读空降级）。 */
   adminAuditTaxonomy(params?: AdminAuditParams): Promise<AdminAuditTaxonomyList>;
+  /** A-06：脱敏运行态势概览（只读离线快照）。 */
+  adminMetricsOverview(params?: AdminMetricsOverviewParams): Promise<AdminMetricsOverview>;
+  /** A-06：慢邮 12–120h 时效分布与投递延迟监控（只读离线快照）。 */
+  adminMetricsDeliveryDistribution(
+    params?: AdminMetricsDeliveryParams,
+  ): Promise<AdminMetricsDeliveryDistribution>;
 }
 
 interface RequestOptions {
@@ -1097,6 +1116,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<AdminAuditLiteratureList>(withQuery('/api/v1/admin/audit/literature', params)),
     adminAuditTaxonomy: (params) =>
       request<AdminAuditTaxonomyList>(withQuery('/api/v1/admin/audit/taxonomy', params)),
+    adminMetricsOverview: (params) =>
+      request<AdminMetricsOverview>(withQuery('/api/v1/admin/metrics/overview', params)),
+    adminMetricsDeliveryDistribution: (params) =>
+      request<AdminMetricsDeliveryDistribution>(
+        withQuery('/api/v1/admin/metrics/delivery-distribution', params),
+      ),
   };
 }
 

@@ -1128,6 +1128,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/metrics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 脱敏运行态势概览（只读离线快照）
+         * @description 只读取 DailyOperationalMetric 快照与近期日趋势；样本量 < 5 自动隐匿或归并至「其他城市」。
+         */
+        get: operations["AdminMetricsController_getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/metrics/delivery-distribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 慢邮 12–120h 时效分布与投递延迟监控（只读离线快照）
+         * @description 只读取 CityDeliveryBucketSnapshot 与 DailyOperationalMetric 快照；存在小样本防反推风险时同步隐匿总量与占比。
+         */
+        get: operations["AdminMetricsController_getDeliveryDistribution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/post-office/summary": {
         parameters: {
             query?: never;
@@ -3859,6 +3899,129 @@ export interface components {
             revokedAt?: string | null;
             /** @description 作品最后更新时间（UTC ISO 8601） */
             updatedAt: string;
+        };
+        DisclosedCountDto: {
+            /** @description 样本量达到阈值或为 0 时返回精确整数；1..4 时隐匿为 null */
+            value: number | null;
+            /** @description 是否已因小样本防差分阈值隐匿 */
+            suppressed: boolean;
+        };
+        UserReceptionMetricsDto: {
+            open: components["schemas"]["DisclosedCountDto"];
+            resting: components["schemas"]["DisclosedCountDto"];
+            closed: components["schemas"]["DisclosedCountDto"];
+        };
+        AdminUsersMetricsDto: {
+            total: components["schemas"]["DisclosedCountDto"];
+            reception: components["schemas"]["UserReceptionMetricsDto"];
+        };
+        StoryMetricRatesDto: {
+            pending: number | null;
+            approved: number | null;
+            rejected: number | null;
+            removed: number | null;
+        };
+        AdminStoriesMetricsDto: {
+            pending: components["schemas"]["DisclosedCountDto"];
+            approved: components["schemas"]["DisclosedCountDto"];
+            rejected: components["schemas"]["DisclosedCountDto"];
+            removed: components["schemas"]["DisclosedCountDto"];
+            rates: components["schemas"]["StoryMetricRatesDto"];
+        };
+        AdminPostcardsMetricsDto: {
+            inTransit: components["schemas"]["DisclosedCountDto"];
+            delivered: components["schemas"]["DisclosedCountDto"];
+            overdueInTransit: components["schemas"]["DisclosedCountDto"];
+        };
+        CityMetricItemDto: {
+            /** @description 达标城市 ID（样本量 >= 阈值） */
+            cityId: string;
+            /** @description 达标城市名 */
+            cityName: string;
+            /** @description 国家代码（两位字母） */
+            countryCode: string;
+            /** @description 聚合计数（>= 阈值） */
+            count: number;
+        };
+        MergedOtherCityDto: {
+            /** @description 统一归并展示文案 */
+            label: string;
+            /** @description 被归并的小样本城市数量 */
+            mergedCityCount: number;
+            /** @description 归并总计数达到阈值时展示；否则为 null */
+            count: number | null;
+            /** @description 归并总计数是否仍低于阈值而被隐匿 */
+            suppressed: boolean;
+        };
+        CityMetricDistributionDto: {
+            items: components["schemas"]["CityMetricItemDto"][];
+            other: components["schemas"]["MergedOtherCityDto"] | null;
+        };
+        DailyOperationalTrendItemDto: {
+            /** @description UTC 快照日期（YYYY-MM-DD） */
+            metricDate: string;
+            /** @enum {string} */
+            granularity: "HOURLY" | "T_PLUS_1";
+            totalUsers: components["schemas"]["DisclosedCountDto"];
+            storiesApproved: components["schemas"]["DisclosedCountDto"];
+            postcardsInTransit: components["schemas"]["DisclosedCountDto"];
+            postcardsDelivered: components["schemas"]["DisclosedCountDto"];
+        };
+        AdminMetricsOverviewDto: {
+            /** @description 是否存在可用离线快照 */
+            available: boolean;
+            /** @description 小样本脱敏阈值 */
+            threshold: number;
+            /** @description 当前快照 UTC 日期（YYYY-MM-DD） */
+            metricDate: string | null;
+            /** @enum {string|null} */
+            granularity: "HOURLY" | "T_PLUS_1" | null;
+            /** @description 最近一次离线聚合时间（ISO 8601 UTC） */
+            aggregatedAt: string | null;
+            users: components["schemas"]["AdminUsersMetricsDto"] | null;
+            stories: components["schemas"]["AdminStoriesMetricsDto"] | null;
+            postcards: components["schemas"]["AdminPostcardsMetricsDto"] | null;
+            cityStories: components["schemas"]["CityMetricDistributionDto"];
+            trend: components["schemas"]["DailyOperationalTrendItemDto"][];
+        };
+        DeliveryDelayBucketDto: {
+            /** @enum {string} */
+            bucket: "H12_24" | "H24_48" | "H48_72" | "H72_96" | "H96_120";
+            /** @description 区间展示名称 */
+            label: string;
+            count: number | null;
+            /** @description 存在防减法反推风险时置 null */
+            share: number | null;
+            suppressed: boolean;
+        };
+        SuppressedBucketsSummaryDto: {
+            /** @description 低于阈值而被隐匿的区间数 */
+            bucketCount: number;
+            /** @description 受抑区间合计达到阈值时展示，否则为 null */
+            count: number | null;
+            suppressed: boolean;
+        };
+        DeliveryLagMetricsDto: {
+            sampleCount: components["schemas"]["DisclosedCountDto"];
+            avgSeconds: number | null;
+            p50Seconds: number | null;
+            p95Seconds: number | null;
+        };
+        AdminMetricsDeliveryDistributionDto: {
+            /** @description 是否存在可用离线快照 */
+            available: boolean;
+            /** @description 小样本脱敏阈值 */
+            threshold: number;
+            metricDate: string | null;
+            /** @enum {string|null} */
+            granularity: "HOURLY" | "T_PLUS_1" | null;
+            aggregatedAt: string | null;
+            totalPostcards: components["schemas"]["DisclosedCountDto"] | null;
+            buckets: components["schemas"]["DeliveryDelayBucketDto"][];
+            suppressedBuckets: components["schemas"]["SuppressedBucketsSummaryDto"];
+            deliveryLag: components["schemas"]["DeliveryLagMetricsDto"] | null;
+            overdueInTransit: components["schemas"]["DisclosedCountDto"] | null;
+            cityDistribution: components["schemas"]["CityMetricDistributionDto"];
         };
         IncomingSummaryDto: {
             /** @description 明信片 ID */
@@ -8047,6 +8210,84 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminMetricsController_getOverview: {
+        parameters: {
+            query?: {
+                /** @description UTC 日期（YYYY-MM-DD）；缺省读取最新离线快照 */
+                date?: string;
+                /** @description 近期趋势天数，1–30，默认 7 */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMetricsOverviewDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminMetricsController_getDeliveryDistribution: {
+        parameters: {
+            query?: {
+                /** @description UTC 日期（YYYY-MM-DD）；缺省读取最新离线快照 */
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminMetricsDeliveryDistributionDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

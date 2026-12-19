@@ -90,6 +90,8 @@ const EXPECTED_TABLES = [
   'admins',
   'annual_volumes',
   'cities',
+  'city_delivery_bucket_snapshots',
+  'daily_operational_metrics',
   'diary_pages',
   'encounter_preferences',
   'encounter_views',

@@ -14,6 +14,14 @@ export interface StoryInvitationTarget {
   acceptsPassageInvites: boolean;
 }
 
+export interface StoryOperationalMetricsSummary {
+  pending: number;
+  approved: number;
+  rejected: number;
+  removed: number;
+  publicByCity: Array<{ cityId: string; approvedCount: number }>;
+}
+
 /**
  * 城市故事站与世界记忆地图唯一的公开读取入口。
  * 其他模块不得自行拼装 reviewStatus / publishedAt / archivedAt 条件。
@@ -51,6 +59,14 @@ export class ApprovedStoryReader {
       authorId: target.authorId,
       acceptsPassageInvites: target.inviteOptIn,
     };
+  }
+
+  /**
+   * A-06 离线聚合专用：单一 RepeatableRead 事务返回审核状态计数（排除 DRAFT）
+   * 与复用唯一公开谓词的城市分布；不返回正文、标题、作者或邮箱。
+   */
+  summarizeOperationalMetrics(): Promise<StoryOperationalMetricsSummary> {
+    return this.stories.summarizeOperationalMetrics();
   }
 
   /** 邀请列表只读取公开故事标题；撤回/下架后不返回。 */

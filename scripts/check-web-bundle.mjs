@@ -41,9 +41,11 @@ const assetsDir = resolve(root, 'apps/web/dist/assets');
 // 实测 entry 137.2 KB、总 JS 846.1 → 859.9 KB、总 CSS 118.8 KB；仅上调 JS 860 → 900 KB（余 ~40.1 KB），entry 160 与 CSS 120 保持不动。
 // ROLES-P1-01/02（慢邮试算演示 + 世界记忆地图与文学档案多维联动导览）经用户 2026-12-18 按实测批准：
 // 实测 entry 139 KB（+0.0 KB）、总 JS 898.5 → 903.3 KB、总 CSS 118.9 KB（+0.0 KB）；仅上调 JS 900 → 930 KB（余 ~26.7 KB 供后续 P1 前端联动），entry 160 与 CSS 120 保持不动。
+// ROLES-P1-08（脱敏运行态势与慢邮时效统计看板 /admin/dashboard）经用户 2026-12-19 按实测批准：
+// 新增懒加载 AdminDashboardView.vue（0 新增 CSS）及只读看板 API 客户端方法，entry 139.8 KB、CSS 119 KB（+0.0 KB）；仅上调 JS 930 → 960 KB 并为后续 ROLES-P1-09 预留余量。
 const BUDGETS = {
   entryKb: 160,
-  jsTotalKb: 930,
+  jsTotalKb: 960,
   cssTotalKb: 120,
 };
 

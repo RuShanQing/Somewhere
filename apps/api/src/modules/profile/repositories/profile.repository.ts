@@ -297,6 +297,25 @@ export class ProfileRepository {
     return rows[0]?.literal ?? null;
   }
 
+  /** A-06 离线聚合专用：按接信状态分组计数，绝不读取简介、性别、年龄段或向量。 */
+  async countByReceptionMode(): Promise<{ open: number; resting: number; closed: number }> {
+    const grouped = await this.prisma.profile.groupBy({
+      by: ['receptionMode'],
+      _count: { _all: true },
+    });
+    const counts = { open: 0, resting: 0, closed: 0 };
+    for (const row of grouped) {
+      if (row.receptionMode === 'OPEN') {
+        counts.open = row._count._all;
+      } else if (row.receptionMode === 'RESTING') {
+        counts.resting = row._count._all;
+      } else if (row.receptionMode === 'CLOSED') {
+        counts.closed = row._count._all;
+      }
+    }
+    return counts;
+  }
+
   /** 参与相遇推荐的候选（participate=true），联查昵称、内部活跃时间与资料。供 EncounterModule 只读。 */
   async findParticipatingCandidates() {
     return this.prisma.encounterPreference.findMany({

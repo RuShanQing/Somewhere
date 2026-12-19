@@ -4,7 +4,13 @@ import { AccountService } from '../auth/account.service';
 import { CityService } from '../profile/city.service';
 import { isValidDiaryPostcardPair } from './domain/diary-pair';
 import { canTreasurePostcard } from './domain/visibility';
-import { PostcardRepository } from './repositories/postcard.repository';
+import {
+  PostcardRepository,
+  type OperationalDelayBucket,
+  type OperationalDeliverySnapshotRow,
+} from './repositories/postcard.repository';
+
+export type { OperationalDelayBucket, OperationalDeliverySnapshotRow as OperationalDeliverySummary };
 
 export type DiaryPostcardStatus =
   | 'IN_TRANSIT'
@@ -92,6 +98,14 @@ export class PostcardReader {
     private readonly accounts: AccountService,
     private readonly cities: CityService,
   ) {}
+
+  /**
+   * A-06 离线聚合专用：返回慢邮状态计数、12–120h 计划时效桶与投递延迟分位数；
+   * 绝不读取正文、寄收人 ID，且不含 RESTRICTED / DELIVERED_SUPPRESSED。
+   */
+  async summarizeOperationalDelivery(asOf: Date): Promise<OperationalDeliverySnapshotRow> {
+    return this.postcards.summarizeOperationalDelivery(asOf);
+  }
 
   /**
    * OL-01：批量读取候选用户的匿名回复健康度比率（不读取任何正文、寄件人或明信片 ID）。

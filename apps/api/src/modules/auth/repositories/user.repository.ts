@@ -112,6 +112,11 @@ export class UserRepository {
     });
   }
 
+  /** A-06 离线聚合专用：仅返回用户总数，绝不读取邮箱或个人属性。 */
+  async countAll(): Promise<number> {
+    return this.prisma.user.count();
+  }
+
   async findLastActiveAt(id: string): Promise<Date | null> {
     const row = await this.prisma.user.findUnique({
       where: { id },

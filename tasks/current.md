@@ -1,8 +1,33 @@
 # 当前开发任务
 
-状态：**无进行中任务**（最近完成 ROLES-P1-07，2026-12-19）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**无进行中任务**（最近完成 ROLES-P1-08，2026-12-19）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 本轮任务：ROLES-P1-07 同目标未决举报聚合分诊与批量裁决（DONE，2026-12-19）
+## 本轮任务：ROLES-P1-08 脱敏运行态势与慢邮时效统计看板（DONE，2026-12-19）
+
+- 票据来源：`tasks/roles-p1/08-admin-operational-metrics-dashboard.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`A-06`）、`docs/proposal_roles_final.md`（`A-06`）
+- 授权范围与验收条件：
+  1. 离线聚合模型与 Worker：`schema.prisma` 新增 `DailyOperationalMetric`、`CityDeliveryBucketSnapshot` 快照表及显式迁移（`pnpm verify:migrations` 重放通过）；在 `apps/api/src/worker/main.ts` 增加小时级 / T+1 聚合任务定时刷新指标，严禁读取文本正文或按邮箱分组（不在 `run-delivery-once.ts` 触发）。
+  2. 看板接口与小样本防差分归并：新建 `AdminMetricsModule` 与 `AdminMetricsController`（`@Controller('admin/metrics')` `@UseGuards(AdminAuthGuard)`：`GET /api/v1/admin/metrics/overview`、`GET /api/v1/admin/metrics/delivery-distribution`），严格只读快照表（`RepeatableRead` 单事务读取；即时发信或下架不引起实时跳变），实现小样本 `< 5` 归并与互补抑制（防比率反推、防总用户/城市/跨端点明信片减法反推、防上下界卡死）及 `pg_advisory_xact_lock` 并发写锁。
+  3. 轻量看板视图：`apps/web/src/features/admin/views/AdminDashboardView.vue`（`/admin/dashboard`，置于 `AdminShell` 懒加载，0 新增 CSS）使用轻量纯 SVG 展示指标并按 `ov.metricDate` 锚定分布查询，严格遵守 `scripts/check-web-bundle.mjs` 体积预算（entry ≤ 160 / JS ≤ 960 / CSS ≤ 120 KB；2026-12-19 经用户批准将 JS 预算由 930 上调至 960 KB，entry 与 CSS 保持不变）。
+
+### 本轮实测（2026-12-19，Review 整改后全量 11 步门禁 + 迁移重放 PASS）
+
+- 全量门禁：`VERIFY_TASK=ROLES-P1-08 E2E_TASK=ROLES-P1-08 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` → **11/11 PASS**（5m31s，证据目录：`artifacts/verification/ROLES-P1-08/verify/2026-12-19T01-10-29-446Z`）：
+  - `lint` PASS（4.1s）、`typecheck` PASS（3.4s）、`build` PASS（8.2s）、`check:web-bundle` PASS（0.1s：`entry 139.8 KB / 160 KB；JS 933.8 KB / 960 KB；CSS 119 KB / 120 KB`，81 JS / 39 CSS）、`check:web-css` PASS（0.1s，0 泄漏）。
+  - `test:unit` PASS（8.2s：API 78 文件 / 583 用例 + Web 63 文件 / 551 用例）。
+  - `test:integration` PASS（125.5s：81 文件 / 631 用例，含 `admin-metrics.spec.ts`）。
+  - `test:contract` PASS（0.8s：121 条 OpenAPI 路径与 `packages/api-client/src/generated.ts` 一致，全部 15 个看板相关 DTO 无敏感字段）。
+  - `test:architecture` PASS（0.1s，6 项；159 Web / 376 API / 19 shared UI / 2 api-client）。
+  - `test:e2e` PASS（176.6s：99 passed，含 `tests/e2e/admin-dashboard.spec.ts`）。
+  - `test:smoke` PASS（4.1s：31 项）。
+- 迁移重放：`pnpm verify:migrations` → **PASS**（58 / 58 迁移全量重放、0 schema diff、双表与两条手写 partial unique index 完好、备份恢复 0 mismatch，证据：`artifacts/verification/MEM2-12/migration/2026-12-19T01-16-22-842Z`）。
+- 测试聚焦检查：`pnpm check:test-focus` → **PASS**（288 文件，0 `skip`/`only`/`todo`）。
+- 未执行：`pnpm test:visual`（按规范属手动视觉基线，未运行）。
+
+---
+
+## 0. 最近完成任务：ROLES-P1-07 同目标未决举报聚合分诊与批量裁决（DONE，2026-12-19）
 
 - 票据来源：`tasks/roles-p1/07-report-batch-triage.md`（`done`）
 - 规范依据：`docs/roles_dev_spec.md`（`A-03` P1 聚合分诊增强、`U-19`）
@@ -141,7 +166,7 @@ VERIFY_TASK=<TASK-ID> E2E_TASK=<TASK-ID> pnpm verify
 2. 视觉基线只对生成它的机器与字体版本有效（`*-darwin`），不进 `pnpm verify`；不覆盖 `/memories`，宽度为 390 / 1280。改样式后需 `pnpm test:visual -- --update-snapshots` 并人工核对。
 3. 通知同步偶发竞态：`apps/api/test/integration/notifications.spec.ts` 曾在全量 verify 中复现 2 次，单独跑为 2 PASS / 1 FAIL；与既有时钟 / 通知同步竞态一致，`fileParallelism:false` 已排除并行清空。建议单独开票据排查根因。
 4. 邀请入口右上角定位用了 `:deep(.page-actions)`；若第二个页面也需要，应改成 `PageHeader` 显式属性。
-5. 体积余量控制：预算 entry 160 / JS 930 / CSS 120 KB（2026-12-18 经用户批准仅上调 JS 总预算 900 → 930 KB），最新实测（ROLES-P1-07，2026-12-19）**139.4 / 926.1 / 119 KB**（JS 约 3.9 KB、CSS 约 1.0 KB 余量）。最大分片是 Tiptap 运行时（约 303 KB）；下一次前端改动需特别留意 JS 约 3.9 KB 与 CSS 约 1.0 KB 余量并先实测增量。
+5. 体积余量控制：预算 entry 160 / JS 960 / CSS 120 KB（2026-12-18 经用户批准上调 JS 900 → 930 KB；2026-12-19 经用户批准为 `/admin/dashboard` 与后续 `ROLES-P1-09` 上调 JS 930 → 960 KB，entry 与 CSS 保持不变），最新实测（ROLES-P1-08，2026-12-19）**139.8 / 933.8 / 119 KB**（JS 约 26.2 KB、CSS 约 1.0 KB 余量）。最大分片是 Tiptap 运行时（约 303 KB）；下一次前端改动需留意 CSS 约 1.0 KB 余量并先实测增量。
 6. 两条手写 partial unique index（`shared_space_invitations_one_pending_per_space`、`notebook_surprises_one_active_per_entry`）Prisma schema 不表达；`prisma migrate dev` 生成迁移时需人工核对，勿误删。
 7. `O-10`（30 天整理期精确窗口与 IANA 时区协议）仍 OPEN：`NOTEBOOK_VOLUME_GRACE_DAYS=30` 只是暂定可配置值，暂按 UTC 日历边界计算。
 8. 修订历史表未落库（D8=A）：作者撤回只覆盖当前行与媒体上下文，`MEM2-10` 完整验收因此 **PARTIAL**；是否单独立项补表待产品裁定。封面 / 书名 / 题词 / 章名当前无写接口；没有撤回本人确认票、反合册或反撤回。

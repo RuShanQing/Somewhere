@@ -110,6 +110,12 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: '', redirect: { name: 'admin-login' } },
       {
+        path: 'dashboard',
+        name: 'admin-dashboard',
+        component: () => import('../features/admin/views/AdminDashboardView.vue'),
+        meta: { title: '运行看板', requiresAdmin: true },
+      },
+      {
         path: 'login',
         name: 'admin-login',
         component: () => import('../features/admin/views/AdminLoginView.vue'),

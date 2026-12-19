@@ -345,6 +345,52 @@ export class StoryRepository {
     });
   }
 
+  /**
+   * A-06 离线聚合专用：在单一 RepeatableRead 事务内统计审核状态（排除 DRAFT）
+   * 与复用唯一公开谓词 PUBLIC_STORY_CONDITION 的城市聚合，保证 approved === sum(publicByCity)。
+   * 绝不读取标题、正文或作者信息。
+   */
+  async summarizeOperationalMetrics(): Promise<{
+    pending: number;
+    approved: number;
+    rejected: number;
+    removed: number;
+    publicByCity: Array<{ cityId: string; approvedCount: number }>;
+  }> {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const grouped = await tx.story.groupBy({
+          by: ['reviewStatus'],
+          where: { reviewStatus: { in: ['PENDING', 'REJECTED', 'REMOVED'] } },
+          _count: { _all: true },
+        });
+        const cityGrouped = await tx.story.groupBy({
+          by: ['cityId'],
+          where: PUBLIC_STORY_CONDITION,
+          _count: { _all: true },
+        });
+
+        const counts = { pending: 0, rejected: 0, removed: 0 };
+        for (const row of grouped) {
+          if (row.reviewStatus === 'PENDING') {
+            counts.pending = row._count._all;
+          } else if (row.reviewStatus === 'REJECTED') {
+            counts.rejected = row._count._all;
+          } else if (row.reviewStatus === 'REMOVED') {
+            counts.removed = row._count._all;
+          }
+        }
+        const publicByCity = cityGrouped.map((row) => ({
+          cityId: row.cityId,
+          approvedCount: row._count._all,
+        }));
+        const approved = publicByCity.reduce((sum, item) => sum + item.approvedCount, 0);
+        return { ...counts, approved, publicByCity };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
+  }
+
   async listModerationQueue(cursor: StoryCursor | null, limit: number): Promise<Story[]> {
     const where: Prisma.StoryWhereInput = {
       reviewStatus: 'PENDING',

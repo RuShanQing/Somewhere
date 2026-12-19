@@ -367,6 +367,7 @@ model City {
   postcardsOrigin      Postcard[] @relation("PostcardOrigin")
   postcardsDestination Postcard[] @relation("PostcardDestination")
   stories              Story[]
+  deliveryBucketSnapshots CityDeliveryBucketSnapshot[]
 
   @@unique([name, countryCode])
   @@index([countryCode])
@@ -1351,4 +1352,67 @@ model LiteratureAuditRecord {
   @@index([workId, createdAt(sort: Desc)])
   @@index([action, createdAt(sort: Desc)])
   @@map("literature_audit_records")
+}
+
+/// A-06 离线运行态势快照粒度：当日持续滚动刷新为 HOURLY，跨 UTC 日封口为 T_PLUS_1。
+enum OperationalMetricGranularity {
+  HOURLY
+  T_PLUS_1
+}
+
+/// A-06 慢邮 12–120 小时计划投递时效桶。
+enum DeliveryDelayBucket {
+  H12_24
+  H24_48
+  H48_72
+  H72_96
+  H96_120
+}
+
+/// A-06 离线脱敏运行态势日快照：仅存聚合计数与分位数，严禁写入正文、标题或邮箱。
+model DailyOperationalMetric {
+  id                     String                       @id @default(uuid()) @db.Uuid
+  metricDate             DateTime                     @unique @map("metric_date") @db.Date
+  granularity            OperationalMetricGranularity @default(HOURLY)
+  aggregatedAt           DateTime                     @map("aggregated_at") @db.Timestamptz(3)
+  totalUsers             Int                          @default(0) @map("total_users")
+  receptionOpenUsers     Int                          @default(0) @map("reception_open_users")
+  receptionRestingUsers  Int                          @default(0) @map("reception_resting_users")
+  receptionClosedUsers   Int                          @default(0) @map("reception_closed_users")
+  storiesPending         Int                          @default(0) @map("stories_pending")
+  storiesApproved        Int                          @default(0) @map("stories_approved")
+  storiesRejected        Int                          @default(0) @map("stories_rejected")
+  storiesRemoved         Int                          @default(0) @map("stories_removed")
+  postcardsInTransit     Int                          @default(0) @map("postcards_in_transit")
+  postcardsDelivered     Int                          @default(0) @map("postcards_delivered")
+  overdueInTransitCount  Int                          @default(0) @map("overdue_in_transit_count")
+  deliveryLagSampleCount Int                          @default(0) @map("delivery_lag_sample_count")
+  deliveryLagAvgSeconds  Int?                         @map("delivery_lag_avg_seconds")
+  deliveryLagP50Seconds  Int?                         @map("delivery_lag_p50_seconds")
+  deliveryLagP95Seconds  Int?                         @map("delivery_lag_p95_seconds")
+  cityStoryCounts        Json                         @default("[]") @map("city_story_counts")
+  createdAt              DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([metricDate(sort: Desc)])
+  @@map("daily_operational_metrics")
+}
+
+/// A-06 城际慢邮时效区间离线快照：按 (metricDate, cityId, delayBucket) 聚合，绝不含单信或用户信息。
+model CityDeliveryBucketSnapshot {
+  id            String              @id @default(uuid()) @db.Uuid
+  metricDate    DateTime            @map("metric_date") @db.Date
+  cityId        String              @map("city_id") @db.Uuid
+  delayBucket   DeliveryDelayBucket @map("delay_bucket")
+  postcardCount Int                 @default(0) @map("postcard_count")
+  aggregatedAt  DateTime            @map("aggregated_at") @db.Timestamptz(3)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  city City @relation(fields: [cityId], references: [id], onDelete: Restrict)
+
+  @@unique([metricDate, cityId, delayBucket])
+  @@index([metricDate, delayBucket])
+  @@index([metricDate, cityId])
+  @@map("city_delivery_bucket_snapshots")
 }

@@ -43,6 +43,12 @@ export interface EncounterCandidate {
   lastActiveAt: Date | null;
 }
 
+export interface ReceptionModeSummary {
+  open: number;
+  resting: number;
+  closed: number;
+}
+
 /**
  * ProfileModule 对其他模块公开的只读入口。
  * PostcardModule 通过它判断收件人是否可接信以及双方城市，不直接访问 profiles/users 表。
@@ -185,6 +191,11 @@ export class ProfileReader {
    */
   async findProfileEmbeddingLiteral(userId: string): Promise<string | null> {
     return this.profiles.findProfileEmbeddingLiteral(userId);
+  }
+
+  /** A-06 离线聚合专用：按接信状态统计用户数，不含任何个人属性。 */
+  async summarizeReceptionModes(): Promise<ReceptionModeSummary> {
+    return this.profiles.countByReceptionMode();
   }
 
   /** 单个用户的相遇视图（含偏好默认值与内部活跃时间）；账号不存在返回 null。 */

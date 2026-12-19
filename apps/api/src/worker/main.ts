@@ -5,6 +5,8 @@ import { AppModule } from '../app.module';
 import { JsonLogger } from '../common/logging/json-logger';
 import { sanitizeForLog } from '../common/logging/sanitize';
 import { APP_CONFIG, type AppConfig } from '../config/app-config';
+import { AdminMetricsAggregatorService } from '../modules/admin-metrics/admin-metrics-aggregator.service';
+import { AdminMetricsScheduler } from '../modules/admin-metrics/scheduler/admin-metrics-scheduler';
 import { LiteratureRotationService } from '../modules/literature/literature-rotation.service';
 import { LiteratureScanScheduler } from '../modules/literature/sync/literature-scan-scheduler';
 import { MediaCleanupService } from '../modules/media/media-cleanup.service';
@@ -23,6 +25,24 @@ async function bootstrap(): Promise<void> {
   const notifications = app.get(NotificationService);
   const invitations = app.get(PassageInvitationService);
   const literatureRotation = app.get(LiteratureRotationService);
+  const metricsAggregator = app.get(AdminMetricsAggregatorService);
+
+  const refreshMetrics = async (): Promise<void> => {
+    try {
+      // A-06 离线脱敏聚合：只输出日期、粒度与桶行数，绝不记录正文、标题或邮箱。
+      const refreshed = await metricsAggregator.refreshHourlySnapshot();
+      logger.record({
+        level: 'info',
+        msg: 'operational_metrics_refreshed',
+        metricDate: refreshed.metricDate,
+        granularity: refreshed.granularity,
+        cityBucketRows: refreshed.cityBucketRows,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? sanitizeForLog(error.message) : 'unknown error';
+      logger.record({ level: 'error', msg: 'operational_metrics_refresh_failed', detail: message });
+    }
+  };
 
   let running = false;
 
@@ -124,8 +144,9 @@ async function bootstrap(): Promise<void> {
   };
 
   await scan();
-  // 进程级验证 / 一次性运维模式：只执行一轮扫描后立即退出，不启动定时器或文学调度器。
+  // 进程级验证 / 一次性运维模式：只执行一轮扫描与离线快照聚合后立即退出。
   if (process.env.WORKER_RUN_ONCE === '1') {
+    await refreshMetrics();
     logger.record({ level: 'info', msg: 'worker_run_once_completed' });
     await app.close();
     return;
@@ -158,7 +179,12 @@ async function bootstrap(): Promise<void> {
   });
   await literatureScheduler.start();
 
+  // A-06 运行看板：启动立即补算当日快照，之后每 UTC 整点刷新；跨日自动封口前一日为 T_PLUS_1。
+  const metricsScheduler = new AdminMetricsScheduler(refreshMetrics);
+  await metricsScheduler.start();
+
   const shutdown = async (): Promise<void> => {
+    metricsScheduler.stop();
     literatureScheduler.stop();
     clearInterval(timer);
     await app.close();

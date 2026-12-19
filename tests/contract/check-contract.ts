@@ -184,6 +184,8 @@ try {
     '/api/v1/admin/audit/evidence-access',
     '/api/v1/admin/audit/literature',
     '/api/v1/admin/audit/taxonomy',
+    '/api/v1/admin/metrics/overview',
+    '/api/v1/admin/metrics/delivery-distribution',
     '/api/v1/media/uploads/stream',
     '/api/v1/media/quota',
     '/api/v1/media/assets/{id}/bytes',
@@ -340,6 +342,57 @@ try {
     const schema = JSON.stringify(document.components?.schemas?.[name] ?? {});
     if (/"email"|body|contentBody/i.test(schema)) {
       fail(`${name} 绝不含 email / 正文（body / contentBody）字段`);
+    }
+  }
+
+  // A-06 离线运行态势看板：只认 admin_token，仅 GET，且响应绝不含任何私人文本/标识字段。
+  for (const [path, expectedSchema] of [
+    ['/api/v1/admin/metrics/overview', 'AdminMetricsOverviewDto'],
+    ['/api/v1/admin/metrics/delivery-distribution', 'AdminMetricsDeliveryDistributionDto'],
+  ] as const) {
+    const pathItem = document.paths[path] ?? {};
+    const operations = JSON.stringify(pathItem);
+    if (!operations.includes('admin_token')) {
+      fail(`${path} 必须声明 admin_token Cookie 安全方案`);
+    }
+    if (operations.includes('user_token')) {
+      fail(`${path} 不得接受 C 端 user_token`);
+    }
+    for (const method of ['post', 'put', 'patch', 'delete']) {
+      if ((pathItem as Record<string, unknown>)[method]) {
+        fail(`${path} 严禁提供 ${method.toUpperCase()} 写接口`);
+      }
+    }
+    const responseRef = responseSchemaName(document, path, 'get', '200');
+    if (responseRef !== expectedSchema) {
+      fail(`${path} 200 响应必须使用 ${expectedSchema}，实际为 ${responseRef}`);
+    }
+  }
+  const metricsSensitivePattern =
+    /email|password|body|title|excerpt|content|sender|receiver|author|userId|postcardId|reporterId|nickname/i;
+  for (const name of [
+    'DisclosedCountDto',
+    'UserReceptionMetricsDto',
+    'AdminUsersMetricsDto',
+    'StoryMetricRatesDto',
+    'AdminStoriesMetricsDto',
+    'AdminPostcardsMetricsDto',
+    'CityMetricItemDto',
+    'MergedOtherCityDto',
+    'CityMetricDistributionDto',
+    'DailyOperationalTrendItemDto',
+    'AdminMetricsOverviewDto',
+    'DeliveryDelayBucketDto',
+    'SuppressedBucketsSummaryDto',
+    'DeliveryLagMetricsDto',
+    'AdminMetricsDeliveryDistributionDto',
+  ]) {
+    const schemaObj = document.components?.schemas?.[name];
+    if (!schemaObj) {
+      fail(`OpenAPI 缺少看板契约 schema ${name}`);
+    }
+    if (metricsSensitivePattern.test(JSON.stringify(schemaObj))) {
+      fail(`${name} 绝不含邮箱、正文、标题或个人标识字段`);
     }
   }
 
