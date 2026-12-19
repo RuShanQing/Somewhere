@@ -73,19 +73,51 @@ for (const filePath of activeDocs) {
 
 const bundleScriptPath = join(root, 'scripts/check-web-bundle.mjs');
 const bundleScript = readFileSync(bundleScriptPath, 'utf8');
+const entryBudget = Number(bundleScript.match(/entryKb:\s*(\d+)/)?.[1] ?? 0);
 const jsBudget = Number(bundleScript.match(/jsTotalKb:\s*(\d+)/)?.[1] ?? 0);
 const cssBudget = Number(bundleScript.match(/cssTotalKb:\s*(\d+)/)?.[1] ?? 0);
 
-const entryDocs = ['README.md', 'docs/testing.md', 'docs/design.md', 'docs/architecture.md'];
+const entryDocs = ['AGENTS.md', 'README.md', 'docs/testing.md', 'docs/design.md', 'docs/architecture.md'];
 for (const rel of entryDocs) {
   const full = join(root, rel);
   if (!existsSync(full)) continue;
   const content = readFileSync(full, 'utf8');
-  if (jsBudget > 720 && /\b720\s*KB\b/i.test(content)) {
-    violations.push(`STALE_JS_BUDGET :: ${rel} 仍写 720 KB，实际预算为 ${jsBudget} KB`);
+
+  if (entryBudget > 0) {
+    for (const m of content.matchAll(/entry\s*[≤<=]?\s*(\d+)\s*KB/gi)) {
+      const value = Number(m[1]);
+      if (value !== entryBudget) {
+        violations.push(`STALE_ENTRY_BUDGET :: ${rel} 写 ${m[0]}，实际预算为 ${entryBudget} KB`);
+      }
+    }
   }
-  if (cssBudget > 80 && /(?:CSS\s*[≤<=]\s*80\s*KB|\/\s*80\s*KB|160\s*\/\s*\d+\s*\/\s*80\s*KB)/i.test(content)) {
-    violations.push(`STALE_CSS_BUDGET :: ${rel} 仍写 80 KB，实际预算为 ${cssBudget} KB`);
+  if (jsBudget > 0) {
+    for (const m of content.matchAll(/JS\s*[≤<=]?\s*(\d+)\s*KB/gi)) {
+      const value = Number(m[1]);
+      if (value !== jsBudget) {
+        violations.push(`STALE_JS_BUDGET :: ${rel} 写 ${m[0]}，实际预算为 ${jsBudget} KB`);
+      }
+    }
+  }
+  if (cssBudget > 0) {
+    for (const m of content.matchAll(/CSS\s*[≤<=]?\s*(\d+)\s*KB/gi)) {
+      const value = Number(m[1]);
+      if (value !== cssBudget) {
+        violations.push(`STALE_CSS_BUDGET :: ${rel} 写 ${m[0]}，实际预算为 ${cssBudget} KB`);
+      }
+    }
+  }
+  for (const m of content.matchAll(/\b(\d+)\s*\/\s*(\d+)\s*\/\s*(\d+)\s*KB\b/gi)) {
+    const [eVal, jVal, cVal] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    if (
+      (entryBudget > 0 && eVal !== entryBudget) ||
+      (jsBudget > 0 && jVal !== jsBudget) ||
+      (cssBudget > 0 && cVal !== cssBudget)
+    ) {
+      violations.push(
+        `STALE_BUNDLE_TRIPLE :: ${rel} 写 ${m[0]}，实际预算为 ${entryBudget} / ${jsBudget} / ${cssBudget} KB`,
+      );
+    }
   }
 }
 

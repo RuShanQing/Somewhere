@@ -12,7 +12,7 @@ Web 优先的慢社交产品：按城市距离延迟抵达的明信片、已审�
 | 架构、模块、表、路由 | `docs/architecture.md` |
 | 测试分层与命令契约 | `docs/testing.md` |
 | 视觉与组件规范 | `docs/design.md`、`docs/design-post-office.md` |
-| 接口 | `apps/api/openapi.json`（91 条路径）、`packages/api-client/src/generated.ts` |
+| 接口 | `apps/api/openapi.json`（127 条路径）、`packages/api-client/src/generated.ts` |
 | 历史证据 | `tasks/archive/`、`artifacts/verification/`（不入 Git） |
 
 ## 快速开始
@@ -34,11 +34,13 @@ pnpm install --frozen-lockfile
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
 pnpm db:setup          # 创建隔离的开发 / 测试数据库（需要 psql）
-pnpm db:deploy         # 应用 apps/api/prisma/migrations（40 条）
+pnpm db:deploy         # 应用 apps/api/prisma/migrations（59 条）
 pnpm db:seed           # 49 条城市目录 + 演示账号（只用 .env 虚构配置）
 pnpm dev               # 同时启动 API 与 Web
-# 另开终端启动投递 Worker
+# 另开终端启动投递 Worker（build:swc / dev:swc 为可选 SWC 增量脚本，核验等价前保留 nest build 默认）
 pnpm --filter @somewhere/api build && pnpm --filter @somewhere/api worker
+# 启用仓库内置 Git hooks（pre-commit L0 / commit-msg / pre-push L1）
+pnpm hooks:install
 ```
 
 | 端口 | 用途 | 环境变量 |
@@ -53,23 +55,38 @@ pnpm --filter @somewhere/api build && pnpm --filter @somewhere/api worker
 
 ## 质量门禁
 
-`pnpm verify` 串行执行 11 步并把日志写入 `artifacts/verification/<TASK-ID>/verify/<时间戳>/`（任务号取 `tasks/current.md` 首个 `TASK-\d{3}`，可用 `VERIFY_TASK` 覆盖；E2E 用 `E2E_TASK`）。任一失败返回非 0。
+`pnpm verify` 串行执行 17 步并把日志写入 `artifacts/verification/<TASK-ID>/verify/<时间戳>/`（任务号取 `tasks/current.md` 首个 `TASK-\d{3}`，可用 `VERIFY_TASK` 覆盖；E2E 用 `E2E_TASK`）。任一失败返回非 0。远端 CI 配置见 `.github/workflows/ci.yml`。
 
 ```bash
+# L0（≤5s，pre-commit 自动触发） / L1（≤1min，pre-push 自动触发）
+pnpm check:l0          # 变更文件 lint + 静态护栏（--types 含受影响包 typecheck，--all 全量）
+pnpm test:l1           # L0 + 类型 + 按变更域定向单测、契约与可选集成 / --e2e
+pnpm hooks:install     # 设置 core.hooksPath=.githooks
+
+# L2 全量门禁与子命令
 pnpm lint              # ESLint（TS + Vue）
 pnpm typecheck         # api-client / api / web 严格类型检查
 pnpm build             # Nest 编译 + Vue 构建
-pnpm check:web-bundle  # 产物体积预算：entry ≤160KB、JS ≤720KB、CSS ≤80KB
+pnpm check:web-bundle  # 产物体积预算：entry ≤160KB、JS ≤960KB、CSS ≤120KB
 pnpm check:web-css     # 全局样式分层护栏（入口只 import、分片 ≤300 行、单组件 class 棘轮）
+pnpm check:test-focus  # skip / only / todo 禁用标记扫描
+pnpm check:migrations-static # 迁移链手写 partial unique index 与破坏性 SQL 守卫
+pnpm check:e2e-hygiene # E2E 静态卫生（禁绕过登录助手与长 waitForTimeout）
+pnpm check:docs        # 活跃文档断链、AGENTS.md ≤8KB 与预算一致性校验
+pnpm check:ratchets    # 源码行数、裸 throw new Error 与无注释吞错棘轮（只降不升）
 pnpm test:unit         # API + Web Vitest
 pnpm test:integration  # NestJS HTTP + 真实测试 PostgreSQL
 pnpm test:contract     # OpenAPI 与生成客户端逐字节一致
 pnpm test:architecture # 层次依赖、跨模块导入、浏览器存储禁令
-pnpm test:e2e          # Playwright 黑盒路径
+pnpm test:e2e          # Playwright 黑盒路径（复用最新 api dist，跳过重复构建）
+pnpm test:e2e:fast     # E2E_CAPTURE=0 快速黑盒回归
+pnpm test:e2e:acceptance # E2E_CAPTURE=1 多视口验收截图留证
 pnpm test:smoke        # 构建产物 + 真实 HTTP 冒烟
-pnpm verify            # 以上全部
-# 辅助命令（不在 verify 内）
-pnpm check:test-focus  # skip / only / todo 禁用标记扫描
+pnpm verify            # 以上 17 步全量门禁
+
+# L3 发版前 / 辅助命令
+pnpm verify:release    # L2 + 迁移演练 + 体积分片 + 媒体审计 + 泄漏扫描
+pnpm diagnostics:collect # 收集脱敏本地诊断 JSON 至 artifacts/diagnostics/
 pnpm report:web-bundle # 体积分片报告
 pnpm verify:migrations # 隔离 scratch 库全量重放 + pg_dump / pg_restore 演练
 pnpm test:visual       # 视觉基线（手动，9 个用例 / 12 张图，只对生成它的机器有效）
@@ -82,7 +99,7 @@ pnpm test:visual       # 视觉基线（手动，9 个用例 / 12 张图，只�
 | 关注点 | 路径 |
 |---|---|
 | Nest 模块清单 | `apps/api/src/app.module.ts`；模块在 `apps/api/src/modules/<domain>/` |
-| 数据模型、40 条迁移、seed | `apps/api/prisma/`（`schema.prisma`、`migrations/`、`data/cities.json`、`seed.ts`） |
+| 数据模型、59 条迁移、seed | `apps/api/prisma/`（`schema.prisma`、`migrations/`、`data/cities.json`、`seed.ts`） |
 | 投递策略、Worker、一次性工具 | `apps/api/src/modules/delivery/`、`apps/api/src/worker/`、`apps/api/src/tools/` |
 | API 契约与生成客户端 | `apps/api/openapi.json`、`packages/api-client/src/generated.ts`、`scripts/generate-api-client.mjs` |
 | 路由、导航、守卫、失败恢复 | `apps/web/src/app/`（`router.ts`、`navigation.ts`、`chunk-recovery.ts`、`components/`） |

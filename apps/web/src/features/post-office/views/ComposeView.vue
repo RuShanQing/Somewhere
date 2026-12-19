@@ -129,6 +129,7 @@ async function findDefaultReplyTarget(pid: string, peerId: string): Promise<Post
   for (let i = 0, cursor: string | null = null; i < 20; i += 1) {
     const page: JourneyTimeline | null = await api
       .passageTimeline?.(pid, { cursor, limit: 50 })
+      // 可选默认回信候选探测失败时不阻断写信页，用户仍可手动选择。
       .catch(() => null);
     if (!page) return null;
     for (const ev of page.items) {
@@ -140,6 +141,7 @@ async function findDefaultReplyTarget(pid: string, peerId: string): Promise<Post
     cursor = page.nextCursor;
   }
   for (const id of ids.reverse()) {
+    // 单张候选详情拉取失败时跳过并继续尝试更早的已抵达来信。
     const d = await api.postcardDetail(id).catch(() => null);
     if (d?.status === 'DELIVERED' && d.passageId === pid && d.sender.id === peerId && d.canReply) {
       return d;

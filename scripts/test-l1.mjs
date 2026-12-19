@@ -13,6 +13,7 @@ let checkBundle = false;
 let e2eMode = '';
 let skipDbPrepare = false;
 let dryRun = false;
+let checkMaps = false;
 
 for (let i = 0; i < rawArgs.length; i += 1) {
   const arg = rawArgs[i];
@@ -44,6 +45,8 @@ for (let i = 0; i < rawArgs.length; i += 1) {
     skipDbPrepare = true;
   } else if (arg === '--dry-run') {
     dryRun = true;
+  } else if (arg === '--check-maps') {
+    checkMaps = true;
   } else if (arg === '--e2e') {
     const next = rawArgs[i + 1];
     if (next && !next.startsWith('-')) {
@@ -174,6 +177,31 @@ const API_DOMAIN_MAP = {
     integration: ['security.spec.ts'],
     e2e: ['navigation.spec.ts'],
   },
+  admin: {
+    unit: ['admin-account', 'role-'],
+    integration: ['admin-accounts.spec.ts', 'admin-auth.spec.ts', 'admin-users.spec.ts', 'roles-p0-02.spec.ts', 'roles.spec.ts'],
+    e2e: ['admin-users.spec.ts', 'roles.spec.ts'],
+  },
+  'admin-audit': {
+    unit: ['admin-audit-query'],
+    integration: ['admin-audit.spec.ts'],
+    e2e: ['admin-audit.spec.ts'],
+  },
+  'admin-metrics': {
+    unit: ['admin-metrics'],
+    integration: ['admin-metrics.spec.ts'],
+    e2e: ['admin-dashboard.spec.ts'],
+  },
+  embedding: {
+    unit: ['embedding'],
+    integration: ['encounters-semantic.spec.ts', 'literature-similar.spec.ts'],
+    e2e: ['encounters.spec.ts', 'literature.spec.ts'],
+  },
+  taxonomy: {
+    unit: ['taxonomy'],
+    integration: ['taxonomy.spec.ts'],
+    e2e: ['admin-taxonomy.spec.ts'],
+  },
 };
 
 const WEB_FEATURE_MAP = {
@@ -214,8 +242,8 @@ const WEB_FEATURE_MAP = {
     e2e: ['notifications.spec.ts'],
   },
   admin: {
-    unit: ['roles', 'reports'],
-    e2e: ['roles.spec.ts', 'admin-users.spec.ts', 'reports.spec.ts'],
+    unit: ['admin-', 'roles', 'reports'],
+    e2e: ['roles.spec.ts', 'admin-users.spec.ts', 'admin-audit.spec.ts', 'admin-dashboard.spec.ts', 'admin-taxonomy.spec.ts', 'reports.spec.ts'],
   },
   moderation: {
     unit: ['roles', 'reports'],
@@ -259,6 +287,37 @@ function detectChangedFiles() {
   if (!u.ok) return { ok: false, files: [], source: u.error };
   for (const f of u.files) set.add(f);
   return { ok: true, files: [...set], source: baseRef ? `git diff ${baseRef}` : 'git working tree' };
+}
+
+function listDirs(relDir) {
+  const dir = join(root, relDir);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+}
+
+if (checkMaps) {
+  const actualApi = listDirs('apps/api/src/modules');
+  const actualWeb = listDirs('apps/web/src/features');
+  const missingApi = actualApi.filter((name) => !(name in API_DOMAIN_MAP));
+  const extraApi = Object.keys(API_DOMAIN_MAP).filter((name) => !actualApi.includes(name));
+  const missingWeb = actualWeb.filter((name) => !(name in WEB_FEATURE_MAP));
+  const extraWeb = Object.keys(WEB_FEATURE_MAP).filter((name) => !actualWeb.includes(name));
+  const problems = [];
+  if (missingApi.length > 0) problems.push(`API_DOMAIN_MAP 缺少模块: ${missingApi.join(', ')}`);
+  if (extraApi.length > 0) problems.push(`API_DOMAIN_MAP 含不存在模块: ${extraApi.join(', ')}`);
+  if (missingWeb.length > 0) problems.push(`WEB_FEATURE_MAP 缺少 feature: ${missingWeb.join(', ')}`);
+  if (extraWeb.length > 0) problems.push(`WEB_FEATURE_MAP 含不存在 feature: ${extraWeb.join(', ')}`);
+  if (problems.length > 0) {
+    process.stderr.write(`[l1-maps] FAIL: ${problems.join('；')}\n`);
+    process.exit(1);
+  }
+  process.stdout.write(
+    `[l1-maps] PASS: 覆盖 ${actualApi.length} 个 API 模块与 ${actualWeb.length} 个 Web feature\n`,
+  );
+  process.exit(0);
 }
 
 const detected = detectChangedFiles();

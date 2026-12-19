@@ -16,6 +16,12 @@ const REQUIRED_PARTIAL_INDEXES = [
   'notebook_surprises_one_active_per_entry',
 ];
 
+// 已应用且入库的历史破坏性迁移白名单（禁止改写已应用迁移 SQL，以免破坏 Prisma checksum）：
+// 键为迁移目录名，值为已获批准的 DROP TABLE 目标表名清单。
+const HISTORICAL_ALLOWED_DROP_TABLES = new Map([
+  ['20261204150000_roles_p0_02_dual_auth_domains', new Set(['role_changes'])],
+]);
+
 if (!existsSync(migrationsDir)) {
   process.stderr.write(`[migrations-guard] FAIL: 找不到迁移目录 ${migrationsDir}\n`);
   process.exit(1);
@@ -56,7 +62,14 @@ for (const dir of migrations) {
 
   const allowDestructive = /--\s*allow-destructive-migration\s*:/i.test(sql);
   if (!allowDestructive) {
-    if (/\bDROP\s+TABLE\b/i.test(sql)) {
+    const allowedTables = HISTORICAL_ALLOWED_DROP_TABLES.get(dir) ?? new Set();
+    for (const match of sql.matchAll(/\bDROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:"[^"]+"\.)?"([^"]+)"/gi)) {
+      const tableName = match[1];
+      if (!allowedTables.has(tableName)) {
+        violations.push(`DESTRUCTIVE_DROP_TABLE :: ${dir}/migration.sql 包含未批准的 DROP TABLE "${tableName}"`);
+      }
+    }
+    if (/\bDROP\s+TABLE\b/i.test(sql) && !/\bDROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:"[^"]+"\.)?"[^"]+"/i.test(sql)) {
       violations.push(`DESTRUCTIVE_DROP_TABLE :: ${dir}/migration.sql 包含未批准的 DROP TABLE`);
     }
     if (/\bTRUNCATE\b/i.test(sql)) {

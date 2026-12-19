@@ -22,11 +22,17 @@ const steps = [
   { name: 'build', command: 'pnpm', args: ['build'] },
   { name: 'check:web-bundle', command: 'pnpm', args: ['check:web-bundle'] },
   { name: 'check:web-css', command: 'pnpm', args: ['check:web-css'] },
+  { name: 'check:test-focus', command: 'pnpm', args: ['check:test-focus'] },
+  { name: 'check:migrations-static', command: 'pnpm', args: ['check:migrations-static'] },
+  { name: 'check:e2e-hygiene', command: 'pnpm', args: ['check:e2e-hygiene'] },
+  { name: 'check:docs', command: 'pnpm', args: ['check:docs'] },
+  { name: 'check:l1-maps', command: 'node', args: ['scripts/test-l1.mjs', '--check-maps'] },
+  { name: 'check:ratchets', command: 'pnpm', args: ['check:ratchets'] },
   { name: 'test:unit', command: 'pnpm', args: ['test:unit'] },
   { name: 'test:integration', command: 'pnpm', args: ['test:integration'] },
   { name: 'test:contract', command: 'pnpm', args: ['test:contract'] },
   { name: 'test:architecture', command: 'pnpm', args: ['test:architecture'] },
-  { name: 'test:e2e', command: 'pnpm', args: ['test:e2e'] },
+  { name: 'test:e2e', command: 'pnpm', args: ['test:e2e'], env: { SKIP_API_BUILD: '1' } },
   { name: 'test:smoke', command: 'pnpm', args: ['test:smoke'] },
 ];
 
@@ -35,7 +41,10 @@ function runStep(step, index) {
     const logPath = join(runDir, `${String(index + 1).padStart(2, '0')}-${step.name.replace(/:/g, '-')}.log`);
     const logStream = createWriteStream(logPath);
     const started = Date.now();
-    const child = spawn(step.command, step.args, { cwd: root, env: process.env });
+    const child = spawn(step.command, step.args, {
+      cwd: root,
+      env: step.env ? { ...process.env, ...step.env } : process.env,
+    });
 
     child.stdout.on('data', (chunk) => {
       process.stdout.write(chunk);

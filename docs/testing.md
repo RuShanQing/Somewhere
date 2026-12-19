@@ -23,18 +23,29 @@ TDD 的 `RED → GREEN → REFACTOR` 用于写新功能；旁路回归是额外�
 | `pnpm lint` | 全仓库 ESLint（TS + Vue） | `eslint.config.mjs` |
 | `pnpm typecheck` | 前后端 + api-client 严格类型检查 | 各包 `tsconfig*.json` |
 | `pnpm build` | Nest 编译 + Vite 构建 | `apps/api/nest-cli.json`、`apps/web/vite.config.ts` |
-| `pnpm check:web-bundle` | 产物体积预算（忽略 sourcemap）：entry 160 / JS 820 / CSS 120 KB（NOTEBOOK-CRAFT-W2 经用户按实测批准上调） | `scripts/check-web-bundle.mjs` |
+| `pnpm check:l0` | L0 静态检查（≤5s，`pre-commit`）：变更文件 ESLint、聚焦标记、CSS、迁移静态守卫、文档一致性、E2E 卫生、L1 映射与架构边界（`--types` 含 typecheck，`--all` 全量） | `scripts/check-l0.mjs` |
+| `pnpm test:l1` | L1 局部快测（≤1min，`pre-push`）：L0 + 类型 + 按变更域定向单测、契约与可选集成 / `--e2e` | `scripts/test-l1.mjs` |
+| `pnpm hooks:install` | 启用 `.githooks/{pre-commit,commit-msg,pre-push}`（`core.hooksPath`） | `package.json` |
+| `pnpm check:web-bundle` | 产物体积预算（忽略 sourcemap）：entry 160 / JS 960 / CSS 120 KB（单一来源：`scripts/check-web-bundle.mjs`） | `scripts/check-web-bundle.mjs` |
 | `pnpm check:web-css` | 全局样式分层护栏 | `scripts/check-web-css.mjs`、`scripts/web-css-allowlist.json` |
-| `pnpm check:test-focus` | `skip` / `only` / `todo` 禁用标记扫描，命中非 0（不在 verify 内） | `scripts/check-test-focus.mjs` |
+| `pnpm check:test-focus` | `skip` / `only` / `todo` 禁用标记扫描，命中非 0（已进 verify） | `scripts/check-test-focus.mjs` |
+| `pnpm check:migrations-static` | 手写 partial unique index 与破坏性 SQL 静态守卫（已进 verify） | `scripts/check-prisma-migrations.mjs` |
+| `pnpm check:e2e-hygiene` | E2E 静态卫生（禁绕过登录助手与长 `waitForTimeout`，已进 verify） | `scripts/check-e2e-hygiene.mjs` |
+| `pnpm check:docs` | 活跃文档断链、`AGENTS.md` ≤8 KB 与预算一致性校验（已进 verify） | `scripts/check-docs-integrity.mjs` |
+| `pnpm check:ratchets` | 源码文件行数、裸 `throw new Error` 与无注释吞错棘轮检查（已进 verify） | `scripts/check-ratchets.mjs`、`scripts/ratchet-baseline.json` |
+| `pnpm diagnostics:collect` | 采集脱敏本地诊断 JSON 至 `artifacts/diagnostics/` | `scripts/collect-diagnostics.mjs` |
 | `pnpm report:web-bundle` | 体积分片报告；预算从 `check:web-bundle` 读取，不放宽 | `scripts/report-web-bundle.mjs` |
-| `pnpm verify:migrations` | 隔离 scratch 库全量重放迁移 + 备份恢复演练（不在 verify 内） | `scripts/mem212-migration-drill.mjs` |
+| `pnpm verify:migrations` | 隔离 scratch 库全量重放迁移 + 备份恢复演练（发版/L3） | `scripts/mem212-migration-drill.mjs` |
 | `pnpm test:unit` | Vitest 纯函数 / 组件单测 | `apps/api/test/unit/`、`apps/web/tests/` |
 | `pnpm test:integration` | API + 测试 PostgreSQL，隔离数据 | `apps/api/test/integration/` |
 | `pnpm test:contract` | OpenAPI 输出、客户端生成产物一致 | `tests/contract/check-contract.ts` |
 | `pnpm test:architecture` | 层次依赖、禁止深层跨模块导入 | `tests/architecture/check-boundaries.mjs` |
-| `pnpm test:e2e` | Playwright 黑盒路径 | `tests/e2e/` |
+| `pnpm test:e2e` | Playwright 黑盒路径（复用最新 api dist） | `tests/e2e/` |
+| `pnpm test:e2e:fast` | `E2E_CAPTURE=0` 快速黑盒回归（CI 与日常复用） | `tests/e2e/` |
+| `pnpm test:e2e:acceptance` | `E2E_CAPTURE=1` 多视口验收截图留证 | `tests/e2e/` |
 | `pnpm test:smoke` | 构建产物 + 真实 HTTP 冒烟 | `tests/smoke/smoke.mjs` |
-| `pnpm verify` | 串行执行 11 步：lint → typecheck → build → check:web-bundle → check:web-css → test:unit → test:integration → test:contract → test:architecture → test:e2e → test:smoke；任一失败非 0 | `scripts/verify.mjs` |
+| `pnpm verify` | 串行执行 17 步 L2 全量门禁（含 6 项新增静态/棘轮护栏，`test:e2e` 复用构建产物）；任一失败非 0；CI 见 `.github/workflows/ci.yml` | `scripts/verify.mjs` |
+| `pnpm verify:release` | L3 发版前门禁：L2 + 迁移演练 + 体积分片 + 媒体审计 + 泄漏扫描 | `scripts/verify-release.mjs` |
 | `pnpm test:visual` | 视觉基线，只在改样式时手动运行，不进 verify | `tests/e2e/visual.spec.ts`、`passages-visual.spec.ts` |
 
 `pnpm verify` 不是只打印成功的空壳；测试不得依赖外部付费 API 或真实用户账号。证据目录跟随 `tasks/current.md` 的任务编号，带后缀的任务用 `VERIFY_TASK` / `E2E_TASK` 指定。
@@ -117,7 +128,7 @@ Notes: ...
 
 ## 9. 每个编码任务的最低门槛
 
-真实执行 `pnpm verify`（已串联 lint / typecheck / build / 体积 / CSS / 单元 / 集成 / 契约 / 架构 / E2E / smoke 共 11 步），并在需要时补 `pnpm check:test-focus`、`pnpm verify:migrations`、`pnpm report:web-bundle`。环境缺 PostgreSQL / 浏览器时标记 `BLOCKED` / `PARTIAL` 并列出缺失条件，禁止编造通过记录。新增业务功能时重复运行稳定基线，旧功能不因「新版 AI 更擅长」而减少验证。
+真实执行 `pnpm verify`（已串联 17 步 L2 全量检查），并在日常迭代用 `pnpm check:l0` / `pnpm test:l1`，在发版或迁移变更时补 `pnpm verify:release` / `pnpm verify:migrations`。环境缺 PostgreSQL / 浏览器时标记 `BLOCKED` / `PARTIAL` 并列出缺失条件，禁止编造通过记录。新增业务功能时重复运行稳定基线，旧功能不因「新版 AI 更擅长」而减少验证。
 
 ## 10. 历史实测与视觉基线
 

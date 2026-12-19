@@ -5,6 +5,7 @@ import {
   capture,
   chooseFirstCityAndSave,
   E2E_DEMO_RECIPIENT_EMAIL,
+  loginViaUi,
   registerViaUi,
   uniqueEmail,
 } from './support';
@@ -67,10 +68,7 @@ test('POSTCARD AC-03～06 草稿、寄出、在途保密与送达后阅读', asy
   await capture(page, 'postcard-in-transit');
 
   await page.getByRole('button', { name: '退出' }).click();
-  await page.goto('/auth/login');
-  await page.getByLabel('邮箱').fill(E2E_DEMO_RECIPIENT_EMAIL);
-  await page.getByLabel('密码').fill('fictional-e2e-passphrase-01');
-  await page.getByRole('button', { name: '登录' }).click();
+  await loginViaUi(page, E2E_DEMO_RECIPIENT_EMAIL);
   await expect(page).toHaveURL(/\/post-office$/);
 
   await page.goto(`/postcards/${postcardId}`);

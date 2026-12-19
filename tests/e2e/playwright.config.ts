@@ -41,7 +41,10 @@ export default defineConfig({
   ],
   use: {
     baseURL: webUrl,
-    channel: 'chrome',
+    // 默认本机 Chrome；Linux CI 可设 PLAYWRIGHT_CHANNEL=none 使用 Playwright 自带 Chromium。
+    ...(process.env.PLAYWRIGHT_CHANNEL === 'none'
+      ? {}
+      : { channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' }),
     locale: 'zh-CN',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

@@ -1,0 +1,18 @@
+#!/bin/sh
+# 校验提交说明首行符合 Conventional Commits 前缀，方便自动汇总变更记录。
+set -eu
+
+MSG_FILE="${1:?commit message file required}"
+SUBJECT="$(head -n 1 "$MSG_FILE" | tr -d '\r')"
+
+case "$SUBJECT" in
+  Merge\ *|Revert\ *|fixup!\ *|squash!\ *)
+    exit 0
+    ;;
+esac
+
+if ! printf '%s\n' "$SUBJECT" | grep -Eq '^(feat|fix|chore|refactor|docs|test|style|perf|build|ci|revert)(\([a-z0-9._/-]+\))?!?: .+'; then
+  printf '[commit-msg] FAIL: 提交标题需符合 Conventional Commits，例如 "fix(postcard): ..." 或 "chore(scripts): ..."\n' >&2
+  printf '  当前标题: %s\n' "$SUBJECT" >&2
+  exit 1
+fi

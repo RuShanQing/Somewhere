@@ -1,0 +1,5 @@
+#!/bin/sh
+# L0 静态检查（目标 ≤5s）：lint（仅变更文件）、聚焦禁用标记、CSS 分层、迁移静态守卫、文档一致性、E2E 卫生、L1 映射完整性、架构边界。
+set -eu
+
+exec node scripts/check-l0.mjs

@@ -31,6 +31,7 @@ export class AdminMetricsScheduler {
   constructor(
     private readonly run: () => Promise<void>,
     private readonly timers: MetricsSchedulerTimers = REAL_TIMERS,
+    private readonly onError?: (error: unknown) => void,
   ) {}
 
   async start(): Promise<void> {
@@ -75,7 +76,10 @@ export class AdminMetricsScheduler {
       return;
     }
     this.handle = this.timers.setTimer(() => {
-      void this.tick().catch(() => undefined);
+      void this.tick().catch((error: unknown) => {
+        // 调度器兜底：调用方未传 onError 时保留未抛出契约（避免 timer 触发未捕获异常）。
+        this.onError?.(error);
+      });
     }, delayUntilNextUtcHour(this.timers.now()));
   }
 }

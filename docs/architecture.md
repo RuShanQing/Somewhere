@@ -82,7 +82,7 @@ artifacts/verification/ 忽略 Git 的检查证据
 
 ## 5. 数据模型
 
-权威定义：`apps/api/prisma/schema.prisma`（44 个 model）；**40 条显式业务迁移**在 `apps/api/prisma/migrations/`。按域分组：
+权威定义：`apps/api/prisma/schema.prisma`（51 个 model）；**59 条显式业务迁移**在 `apps/api/prisma/migrations/`。按域分组：
 
 | 域 | 表 |
 |---|---|
@@ -128,7 +128,7 @@ artifacts/verification/ 忽略 Git 的检查证据
 
 ## 7. API 通用契约
 
-基准地址 `/api/v1`，JSON，时间字段为 ISO 8601 UTC。写请求需要会话 Cookie 与 Origin 防护、服务端校验；GET 不修改状态。**唯一契约源是 NestJS DTO + `apps/api/openapi.json`（91 条路径）与 `packages/api-client/src/generated.ts`**；端点清单不在文档里另抄一份。
+基准地址 `/api/v1`，JSON，时间字段为 ISO 8601 UTC。写请求需要会话 Cookie 与 Origin 防护、服务端校验；GET 不修改状态。**唯一契约源是 NestJS DTO + `apps/api/openapi.json`（127 条路径）与 `packages/api-client/src/generated.ts`**；端点清单不在文档里另抄一份。
 
 错误统一为：
 
@@ -170,7 +170,7 @@ artifacts/verification/ 忽略 Git 的检查证据
 
 **失败可恢复**：`app.config.errorHandler` 捕获渲染异常，界面切全页错误态并可重载，只显示通用文案；发版后旧 chunk 404 由 `router.onError` 整页重载一次，一次性标记放 URL 参数 `sw-chunk-retry`，**不使用浏览器存储**；未处理 Promise rejection 只记日志。
 
-**样式分层**（`apps/web/src/shared/styles/`）：`index.css` 是唯一入口，只允许 `@import`；分片为 `tokens.css`、`layout.css`、`components/`、`features/`、`responsive.css`，单片 ≤300 行；全局层只放被两个以上组件使用的选择器，单组件样式写进 SFC `<style scoped>`；禁止 `#id`，`!important` 只允许 `responsive.css` 的 reduced-motion 块。护栏由 `pnpm check:web-css`、`pnpm check:web-bundle`（CSS ≤80 KB）执行。视觉规范见 `docs/design.md` 与 `docs/design-post-office.md`。
+**样式分层**（`apps/web/src/shared/styles/`）：`index.css` 是唯一入口，只允许 `@import`；分片为 `tokens.css`、`layout.css`、`components/`、`features/`、`responsive.css`，单片 ≤300 行；全局层只放被两个以上组件使用的选择器，单组件样式写进 SFC `<style scoped>`；禁止 `#id`，`!important` 只允许 `responsive.css` 的 reduced-motion 块。护栏由 `pnpm check:web-css`、`pnpm check:web-bundle`（CSS ≤120 KB，单一来源为 `scripts/check-web-bundle.mjs`）执行。视觉规范见 `docs/design.md` 与 `docs/design-post-office.md`。
 
 ## 10. 版本范围
 

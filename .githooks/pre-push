@@ -1,0 +1,24 @@
+#!/bin/sh
+# 推送前执行 L1 局部快测（静态 + 类型 + 受影响域单测；若命中 DTO/契约也会检查 OpenAPI 契约）。
+# 若工作区干净且已提交新 commit，优先对比 upstream 或 origin/main。
+set -eu
+
+if [ -n "$(git status --porcelain)" ]; then
+  exec node scripts/test-l1.mjs
+fi
+
+if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
+  BASE="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}')"
+  exec node scripts/test-l1.mjs --base "$BASE"
+fi
+
+if git rev-parse --verify origin/main >/dev/null 2>&1; then
+  BASE="$(git merge-base HEAD origin/main)"
+  exec node scripts/test-l1.mjs --base "$BASE"
+fi
+
+if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+  exec node scripts/test-l1.mjs --base HEAD~1
+fi
+
+exec node scripts/test-l1.mjs

@@ -162,6 +162,8 @@ const tasks = [
   { name: 'check:migrations-static', command: 'node', args: ['scripts/check-prisma-migrations.mjs'] },
   { name: 'check:docs', command: 'node', args: ['scripts/check-docs-integrity.mjs'] },
   { name: 'check:e2e-hygiene', command: 'node', args: ['scripts/check-e2e-hygiene.mjs'] },
+  { name: 'check:l1-maps', command: 'node', args: ['scripts/test-l1.mjs', '--check-maps'] },
+  { name: 'check:ratchets', command: 'node', args: ['scripts/check-ratchets.mjs'] },
   { name: 'test:architecture', command: 'node', args: ['tests/architecture/check-boundaries.mjs'] },
 ];
 

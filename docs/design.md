@@ -114,7 +114,7 @@
 |---|---|---|
 | 入口只 `@import`，分片 ≤300 行；Tailwind 入口由 main.ts 引入并单独受控 | `scripts/check-web-css.mjs` | 通过 |
 | 单组件 class 不留全局层 | 同上 | 通过（allowlist 已归零） |
-| CSS 总量 ≤120 KB、JS ≤820 KB、entry ≤160 KB（UI-TW-01、NOTEBOOK-HOME-REDESIGN 与 NOTEBOOK-CRAFT-W1/W2 经用户按实测批准上调） | `scripts/check-web-bundle.mjs` | 实测见 `tasks/current.md` |
+| CSS 总量 ≤120 KB、JS ≤960 KB、entry ≤160 KB（单一来源：`scripts/check-web-bundle.mjs`） | `scripts/check-web-bundle.mjs` | 实测见 `tasks/current.md` |
 | 禁止 `localStorage` / `sessionStorage` | `tests/architecture/check-boundaries.mjs` | 通过 |
 | 视觉基线 | `tests/e2e/visual.spec.ts`、`passages-visual.spec.ts` | `pnpm test:visual` 9 个用例 / 12 张图，手动运行、不进 verify |
 
