@@ -3,9 +3,23 @@ import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TOPIC_OPTIONS } from '../src/shared/profile/topics';
+
+const DEFAULT_TAXONOMY = {
+  topics: TOPIC_OPTIONS.map((code, index) => ({
+    id: `topic-${index}`,
+    kind: 'TOPIC' as const,
+    code,
+    label: code,
+    sortOrder: index + 1,
+  })),
+  languages: [{ id: 'lang-0', kind: 'LANGUAGE' as const, code: 'zh', label: '中文 (zh)', sortOrder: 1 }],
+};
+
 const apiMocks = vi.hoisted(() => ({
   profileMe: vi.fn(),
   cities: vi.fn(),
+  taxonomy: vi.fn(),
   updateProfile: vi.fn(),
   blockedUsers: vi.fn(),
   myReports: vi.fn(),
@@ -44,6 +58,7 @@ function makeProfile(overrides = {}) {
       genderRange: [],
       ageBandRange: [],
     },
+    deprecatedTaxonomy: { topics: [], languages: [] },
     ...overrides,
   };
 }
@@ -71,6 +86,7 @@ beforeEach(() => {
     { id: 'city-1', name: '里斯本', countryCode: 'PT' },
     { id: 'city-2', name: '京都', countryCode: 'JP' },
   ]);
+  apiMocks.taxonomy.mockResolvedValue(DEFAULT_TAXONOMY);
   apiMocks.blockedUsers.mockResolvedValue({ items: [] });
   apiMocks.myReports.mockResolvedValue({ items: [] });
   apiMocks.updateProfile.mockResolvedValue(makeProfile());
@@ -152,6 +168,39 @@ describe('OL-01 冷启动引导与资料扩展', () => {
 
     expect(apiMocks.updateProfile).not.toHaveBeenCalled();
     expect(router.currentRoute.value.path).toBe('/memories');
+  });
+
+  it('A-07 OnboardingView 动态展示新增词条并平滑回显已停用历史话题', async () => {
+    apiMocks.taxonomy.mockResolvedValue({
+      topics: [
+        { id: 't1', kind: 'TOPIC', code: '胶片', label: '胶片摄影', sortOrder: 1 },
+      ],
+      languages: [],
+    });
+    apiMocks.profileMe.mockResolvedValue(
+      makeProfile({
+        topicTags: ['魔术'],
+        deprecatedTaxonomy: { topics: [{ code: '魔术', label: '魔术' }], languages: [] },
+      }),
+    );
+    const router = makeRouter();
+    await router.push('/onboarding');
+    await router.isReady();
+
+    const wrapper = mount(OnboardingView, { global: { plugins: [router, createPinia()] } });
+    await flushPromises();
+
+    const pills = wrapper.findAll('.topic-pill');
+    expect(pills.map((p) => p.text())).toEqual(['胶片摄影', '魔术（已停用）']);
+    expect(pills[1]!.classes()).toContain('is-selected');
+    await pills[0]!.trigger('click');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(apiMocks.updateProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topicTags: ['魔术', '胶片'],
+      }),
+    );
   });
 
   it('SettingsView 支持加载、编辑与校验 0–300 字个人简介', async () => {

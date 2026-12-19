@@ -19,6 +19,8 @@ export type HealthStatus = components['schemas']['HealthResponseDto'];
 export type CitySummary = components['schemas']['CitySummaryDto'];
 export type DeliveryPreview = components['schemas']['DeliveryPreviewResponseDto'];
 export type Profile = components['schemas']['ProfileResponseDto'];
+export type DeprecatedTaxonomy = components['schemas']['DeprecatedTaxonomyDto'];
+export type DeprecatedTaxonomyItem = components['schemas']['DeprecatedTaxonomyItemDto'];
 export type UpdateProfileInput = components['schemas']['UpdateProfileDto'];
 export type AvatarComposition = components['schemas']['AvatarCompositionDto'];
 export type AvatarCatalog = components['schemas']['AvatarCatalogDto'];
@@ -237,7 +239,21 @@ export type AdminAuditEvidenceAccessItem = components['schemas']['EvidenceAccess
 export type AdminAuditEvidenceAccessList = components['schemas']['EvidenceAccessAuditListDto'];
 export type AdminAuditLiteratureItem = components['schemas']['LiteratureAuditItemDto'];
 export type AdminAuditLiteratureList = components['schemas']['LiteratureAuditListDto'];
+export type TaxonomyAuditSnapshot = components['schemas']['TaxonomyAuditSnapshotDto'];
+export type AdminAuditTaxonomyItem = components['schemas']['TaxonomyAuditItemDto'];
 export type AdminAuditTaxonomyList = components['schemas']['TaxonomyAuditListDto'];
+/** A-07 兴趣话题与语言动态词表。 */
+export type PublicTaxonomyItem = components['schemas']['PublicTaxonomyItemDto'];
+export type PublicTaxonomy = components['schemas']['PublicTaxonomyResponseDto'];
+export type TaxonomyKind = PublicTaxonomyItem['kind'];
+export type AdminTaxonomyItem = components['schemas']['AdminTaxonomyItemDto'];
+export type AdminTaxonomyList = components['schemas']['AdminTaxonomyListDto'];
+export type CreateTaxonomyInput = components['schemas']['CreateTaxonomyItemDto'];
+export type UpdateTaxonomyInput = components['schemas']['UpdateTaxonomyItemDto'];
+export interface AdminTaxonomyListParams {
+  kind?: TaxonomyKind;
+  isActive?: boolean;
+}
 export type DisclosedMetricCount = components['schemas']['DisclosedCountDto'];
 export type AdminMetricsCityDistribution = components['schemas']['CityMetricDistributionDto'];
 export type AdminMetricsOverview = components['schemas']['AdminMetricsOverviewDto'];
@@ -604,8 +620,16 @@ export interface ApiClient {
   adminAuditEvidenceAccess(params?: AdminAuditParams): Promise<AdminAuditEvidenceAccessList>;
   /** A-05：世界来信上下架审计（只读）。 */
   adminAuditLiterature(params?: AdminAuditParams): Promise<AdminAuditLiteratureList>;
-  /** A-05：词表变更审计（P1 预留只读空降级）。 */
+  /** A-05：词表变更审计（只读）。 */
   adminAuditTaxonomy(params?: AdminAuditParams): Promise<AdminAuditTaxonomyList>;
+  /** A-07：公开只读启用词表（兴趣话题与语言）。 */
+  taxonomy(): Promise<PublicTaxonomy>;
+  /** A-07：管理台查询平台词表（含已停用项）。 */
+  adminTaxonomy(params?: AdminTaxonomyListParams): Promise<AdminTaxonomyList>;
+  /** A-07：管理台新增兴趣话题或语言词条（同事务写审计）。 */
+  createAdminTaxonomy(input: CreateTaxonomyInput): Promise<AdminTaxonomyItem>;
+  /** A-07：管理台修改词条标签/排序或软停用/重新启用（同事务写审计）。 */
+  updateAdminTaxonomy(id: string, input: UpdateTaxonomyInput): Promise<AdminTaxonomyItem>;
   /** A-06：脱敏运行态势概览（只读离线快照）。 */
   adminMetricsOverview(params?: AdminMetricsOverviewParams): Promise<AdminMetricsOverview>;
   /** A-06：慢邮 12–120h 时效分布与投递延迟监控（只读离线快照）。 */
@@ -1116,6 +1140,16 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request<AdminAuditLiteratureList>(withQuery('/api/v1/admin/audit/literature', params)),
     adminAuditTaxonomy: (params) =>
       request<AdminAuditTaxonomyList>(withQuery('/api/v1/admin/audit/taxonomy', params)),
+    taxonomy: () => request<PublicTaxonomy>('/api/v1/taxonomy'),
+    adminTaxonomy: (params) =>
+      request<AdminTaxonomyList>(withQuery('/api/v1/admin/taxonomy', params)),
+    createAdminTaxonomy: (input) =>
+      request<AdminTaxonomyItem>('/api/v1/admin/taxonomy', { method: 'POST', body: input }),
+    updateAdminTaxonomy: (id, input) =>
+      request<AdminTaxonomyItem>(`/api/v1/admin/taxonomy/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: input,
+      }),
     adminMetricsOverview: (params) =>
       request<AdminMetricsOverview>(withQuery('/api/v1/admin/metrics/overview', params)),
     adminMetricsDeliveryDistribution: (params) =>

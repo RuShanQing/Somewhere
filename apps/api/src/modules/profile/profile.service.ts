@@ -2,6 +2,7 @@ import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import type { EncounterPreference, ReceptionMode } from '@prisma/client';
 import { AccountService } from '../auth/account.service';
 import { EmbeddingService } from '../embedding/embedding.service';
+import { TaxonomyReader } from '../taxonomy/taxonomy-reader.service';
 import { AppError } from '../../common/errors/app-error';
 import { JsonLogger } from '../../common/logging/json-logger';
 import { APP_CONFIG, type AppConfig } from '../../config/app-config';
@@ -14,6 +15,7 @@ import {
 import { CityService } from './city.service';
 import { validateAvatarComposition, type AvatarComposition } from './domain/avatar';
 import {
+  buildEffectiveAllowedCodes,
   validateAgeBandRange,
   validateBio,
   validateExcludedCityIds,
@@ -61,6 +63,7 @@ export class ProfileService implements OnModuleDestroy {
     private readonly cities: CityService,
     private readonly accounts: AccountService,
     private readonly embeddings: EmbeddingService,
+    private readonly taxonomy: TaxonomyReader,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -80,7 +83,7 @@ export class ProfileService implements OnModuleDestroy {
       this.profiles.findByUserId(user.id),
       this.profiles.findPreferences(user.id),
     ]);
-    return this.toView(user.id, user.nickname, profile, preferences);
+    return this.buildView(user.id, user.nickname, profile, preferences);
   }
 
   async updateForUser(
@@ -135,24 +138,7 @@ export class ProfileService implements OnModuleDestroy {
         bio = result.value;
       }
     }
-    let languages: string[] | undefined;
-    let topicTags: string[] | undefined;
-    if (hasLanguages) {
-      const result = validateLanguages(input.languages);
-      if (!result.ok) {
-        errors.push(...result.errors);
-      } else {
-        languages = result.value;
-      }
-    }
-    if (hasTopics) {
-      const result = validateTopics(input.topicTags);
-      if (!result.ok) {
-        errors.push(...result.errors);
-      } else {
-        topicTags = result.value;
-      }
-    }
+    const needsTaxonomy = hasLanguages || hasTopics || prefs?.excludedTopicTags !== undefined;
 
     let preferenceChanges: PreferenceChanges | undefined;
     if (hasPreferences && prefs) {
@@ -166,14 +152,6 @@ export class ProfileService implements OnModuleDestroy {
           errors.push(...result.errors);
         } else {
           changes.excludedCityIds = result.value;
-        }
-      }
-      if (prefs.excludedTopicTags !== undefined) {
-        const result = validateExcludedTopics(prefs.excludedTopicTags);
-        if (!result.ok) {
-          errors.push(...result.errors);
-        } else {
-          changes.excludedTopicTags = result.value;
         }
       }
       if (prefs.genderRange !== undefined) {
@@ -207,7 +185,7 @@ export class ProfileService implements OnModuleDestroy {
       }
     }
 
-    // U-07：名片字段与偏好配额同事务落库（users 行锁串行化），超限 429 时不留半更新。
+    // U-07 / A-07：名片字段、词表校验与偏好配额同事务落库（users FOR UPDATE + 词表 FOR SHARE 串行化）。
     const hasProfileFields =
       hasCity ||
       hasReceptionMode ||
@@ -221,22 +199,82 @@ export class ProfileService implements OnModuleDestroy {
       hasProfileFields || (hasPreferences && preferenceChanges)
         ? await this.profiles.updateProfileWithPreferences(
             user.id,
-            {
-              ...(hasProfileFields
-                ? {
-                    profile: {
-                      cityId: input.cityId,
-                      receptionMode: input.receptionMode,
-                      avatar: input.avatar,
-                      bio,
-                      languages,
-                      topicTags,
-                      gender: input.gender,
-                      ageBand: input.ageBand,
-                    },
+            async ({ tx, existingProfile, existingPreferences }) => {
+              let languages: string[] | undefined;
+              let topicTags: string[] | undefined;
+              let resolvedPreferences = preferenceChanges;
+
+              if (needsTaxonomy) {
+                const taxonomySnapshot = await this.taxonomy.getValidationSnapshot(tx);
+                const txErrors: string[] = [];
+
+                if (hasLanguages) {
+                  const allowedLanguages = buildEffectiveAllowedCodes(
+                    taxonomySnapshot.activeLanguages,
+                    taxonomySnapshot.knownLanguages,
+                    existingProfile?.languages ?? [],
+                  );
+                  const result = validateLanguages(input.languages, allowedLanguages);
+                  if (!result.ok) {
+                    txErrors.push(...result.errors);
+                  } else {
+                    languages = result.value;
                   }
-                : {}),
-              ...(hasPreferences && preferenceChanges ? { preferences: preferenceChanges } : {}),
+                }
+                if (hasTopics) {
+                  const allowedTopics = buildEffectiveAllowedCodes(
+                    taxonomySnapshot.activeTopics,
+                    taxonomySnapshot.knownTopics,
+                    existingProfile?.topicTags ?? [],
+                  );
+                  const result = validateTopics(input.topicTags, allowedTopics);
+                  if (!result.ok) {
+                    txErrors.push(...result.errors);
+                  } else {
+                    topicTags = result.value;
+                  }
+                }
+                if (prefs?.excludedTopicTags !== undefined) {
+                  const allowedExcludedTopics = buildEffectiveAllowedCodes(
+                    taxonomySnapshot.activeTopics,
+                    taxonomySnapshot.knownTopics,
+                    existingPreferences?.excludedTopicTags ?? [],
+                  );
+                  const result = validateExcludedTopics(prefs.excludedTopicTags, allowedExcludedTopics);
+                  if (!result.ok) {
+                    txErrors.push(...result.errors);
+                  } else {
+                    resolvedPreferences = {
+                      ...(resolvedPreferences ?? {}),
+                      excludedTopicTags: result.value,
+                    };
+                  }
+                }
+
+                if (txErrors.length > 0) {
+                  throw AppError.validation(txErrors);
+                }
+              }
+
+              return {
+                ...(hasProfileFields
+                  ? {
+                      profile: {
+                        cityId: input.cityId,
+                        receptionMode: input.receptionMode,
+                        avatar: input.avatar,
+                        bio,
+                        languages,
+                        topicTags,
+                        gender: input.gender,
+                        ageBand: input.ageBand,
+                      },
+                    }
+                  : {}),
+                ...(hasPreferences && resolvedPreferences
+                  ? { preferences: resolvedPreferences }
+                  : {}),
+              };
             },
             {
               maxChangesPerDay: this.config.encounterPreferenceMaxChangesPerDay,
@@ -263,7 +301,7 @@ export class ProfileService implements OnModuleDestroy {
       }
     }
 
-    return this.toView(user.id, nickname, profile, preferences);
+    return this.buildView(user.id, nickname, profile, preferences);
   }
 
   /**
@@ -329,12 +367,16 @@ export class ProfileService implements OnModuleDestroy {
     });
   }
 
-  private toView(
+  private async buildView(
     userId: string,
     nickname: string,
     profile: ProfileWithCity | null,
     preferences: EncounterPreference | null,
-  ): ProfileView {
+  ): Promise<ProfileView> {
+    const deprecatedTaxonomy = await this.taxonomy.findInactiveByCodes({
+      topicCodes: [...(profile?.topicTags ?? []), ...(preferences?.excludedTopicTags ?? [])],
+      languageCodes: profile?.languages ?? [],
+    });
     return {
       userId,
       nickname,
@@ -353,6 +395,7 @@ export class ProfileService implements OnModuleDestroy {
         genderRange: preferences?.genderRange ?? [],
         ageBandRange: preferences?.ageBandRange ?? [],
       },
+      deprecatedTaxonomy,
     };
   }
 }

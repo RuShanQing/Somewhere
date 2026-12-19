@@ -1,10 +1,42 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import EncounterPreferencesForm from '../src/features/settings/components/EncounterPreferencesForm.vue';
+import { TOPIC_OPTIONS } from '../src/shared/profile/topics';
+
+const DEFAULT_TAXONOMY = {
+  topics: TOPIC_OPTIONS.map((code, index) => ({
+    id: `topic-${index}`,
+    kind: 'TOPIC' as const,
+    code,
+    label: code,
+    sortOrder: index + 1,
+  })),
+  languages: [
+    ['zh', '中文 (zh)'],
+    ['en', '英语 (en)'],
+    ['ja', '日语 (ja)'],
+    ['ko', '韩语 (ko)'],
+    ['es', '西班牙语 (es)'],
+    ['fr', '法语 (fr)'],
+    ['de', '德语 (de)'],
+    ['pt', '葡萄牙语 (pt)'],
+    ['ru', '俄语 (ru)'],
+    ['ar', '阿拉伯语 (ar)'],
+    ['hi', '印地语 (hi)'],
+    ['it', '意大利语 (it)'],
+  ].map(([code, label], index) => ({
+    id: `lang-${index}`,
+    kind: 'LANGUAGE' as const,
+    code: code!,
+    label: label!,
+    sortOrder: index + 1,
+  })),
+};
 
 const mocks = vi.hoisted(() => ({
   profileMe: vi.fn(),
   cities: vi.fn(),
+  taxonomy: vi.fn(),
   updateProfile: vi.fn(),
 }));
 
@@ -15,6 +47,7 @@ vi.mock('../src/shared/api/client', async () => {
     api: {
       profileMe: mocks.profileMe,
       cities: mocks.cities,
+      taxonomy: mocks.taxonomy,
       updateProfile: mocks.updateProfile,
     },
   };
@@ -37,6 +70,7 @@ function profile() {
       excludedCityIds: [],
       excludedTopicTags: [],
     },
+    deprecatedTaxonomy: { topics: [], languages: [] },
   };
 }
 
@@ -51,6 +85,7 @@ describe('相遇偏好表单', () => {
     vi.clearAllMocks();
     mocks.profileMe.mockResolvedValue(profile());
     mocks.cities.mockResolvedValue([]);
+    mocks.taxonomy.mockResolvedValue(DEFAULT_TAXONOMY);
     mocks.updateProfile.mockResolvedValue(profile());
   });
 
@@ -184,5 +219,72 @@ describe('相遇偏好表单', () => {
         }),
       }),
     );
+  });
+
+  it('A-07 动态词表：新增词条可选，已软停用历史词条平滑回显并可保留或移除', async () => {
+    mocks.taxonomy.mockResolvedValue({
+      topics: [
+        { id: 't1', kind: 'TOPIC', code: '写作', label: '写作', sortOrder: 1 },
+        { id: 't2', kind: 'TOPIC', code: '胶片', label: '胶片摄影', sortOrder: 2 },
+      ],
+      languages: [{ id: 'l1', kind: 'LANGUAGE', code: 'zh', label: '中文 (zh)', sortOrder: 1 }],
+    });
+    mocks.profileMe.mockResolvedValue({
+      ...profile(),
+      languages: ['sv', 'zh'],
+      topicTags: ['魔术', '写作'],
+      encounterPreferences: {
+        ...profile().encounterPreferences,
+        excludedTopicTags: ['魔术'],
+      },
+      deprecatedTaxonomy: {
+        topics: [{ code: '魔术', label: '魔术' }],
+        languages: [{ code: 'sv', label: '瑞典语 (sv)' }],
+      },
+    });
+    const wrapper = await mountForm();
+
+    expect(wrapper.findAll('.topic-pill').map((p) => p.text())).toEqual([
+      '写作',
+      '胶片摄影',
+      '魔术（已停用）',
+    ]);
+    expect(wrapper.get('[aria-label="已选语言"]').text()).toContain('瑞典语 (sv)（已停用）');
+    expect(wrapper.get('[aria-label="已排除话题"]').text()).toContain('魔术（已停用）');
+
+    await wrapper.findAll('.topic-pill')[1]!.trigger('click');
+    mocks.updateProfile.mockResolvedValueOnce({
+      ...profile(),
+      languages: ['sv', 'zh'],
+      topicTags: ['魔术', '写作', '胶片'],
+      encounterPreferences: {
+        ...profile().encounterPreferences,
+        excludedTopicTags: ['魔术'],
+      },
+      deprecatedTaxonomy: {
+        topics: [{ code: '魔术', label: '魔术' }],
+        languages: [{ code: 'sv', label: '瑞典语 (sv)' }],
+      },
+    });
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(mocks.updateProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        languages: ['sv', 'zh'],
+        topicTags: ['魔术', '写作', '胶片'],
+        encounterPreferences: expect.objectContaining({
+          excludedTopicTags: ['魔术'],
+        }),
+      }),
+    );
+
+    await wrapper.get('[aria-label="移除瑞典语 (sv)（已停用）"]').trigger('click');
+    expect(wrapper.get('[aria-label="已选语言"]').text()).not.toContain('瑞典语');
+    expect(
+      wrapper
+        .get('#enc-language')
+        .findAll('option')
+        .map((opt) => opt.attributes('value')),
+    ).not.toContain('sv');
   });
 });

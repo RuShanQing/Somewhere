@@ -24,6 +24,7 @@ const apiMocks = vi.hoisted(() => ({
   continuePassage: vi.fn(),
   createEncounterInvitation: vi.fn(),
   encountersDaily: vi.fn(),
+  taxonomy: vi.fn(),
   storyDetail: vi.fn(),
   profileMe: vi.fn(),
   blockedUsers: vi.fn(),
@@ -127,6 +128,7 @@ beforeEach(() => {
   apiMocks.blockedUsers.mockResolvedValue({ items: [] });
   apiMocks.penpals.mockResolvedValue({ active: [], incoming: [], outgoing: [] });
   apiMocks.invitations.mockResolvedValue({ incoming: [], outgoing: [] });
+  apiMocks.taxonomy.mockResolvedValue({ topics: [], languages: [] });
   apiMocks.passageJourneys.mockResolvedValue({ items: [] });
   apiMocks.passageJourney.mockResolvedValue({
     passageId: 'p-1',

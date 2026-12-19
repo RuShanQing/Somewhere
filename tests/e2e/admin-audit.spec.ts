@@ -63,8 +63,10 @@ test('ROLES-P0-12 管理台审计中心六选项卡、键盘切换、筛选检�
   await page.keyboard.press('End');
   await expect(tabs.nth(5)).toHaveAttribute('aria-selected', 'true');
   await expect(tabs.nth(5)).toBeFocused();
-  await expect(page.getByText('词表审计尚未开放')).toBeVisible();
+  await expect(page.getByText('词表审计尚未开放')).toHaveCount(0);
   await expect(page.locator('#audit-action option', { hasText: '新增词条' })).toHaveCount(1);
+  await expect(page.getByText('正在读取审计记录')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
 
   await page.keyboard.press('Home');
   await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');

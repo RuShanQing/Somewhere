@@ -106,9 +106,9 @@ export class AdminAuditController {
 
   @Get('taxonomy')
   @ApiOperation({
-    summary: '词表变更审计检索（P1 预留只读空降级）',
+    summary: '词表变更审计检索',
     description:
-      'PlatformTaxonomyAudit 属 ROLES-P1-09；参数校验后返回 { items: [], nextCursor: null, available: false }。',
+      'PlatformTaxonomyAudit：CREATE / UPDATE / DISABLE / DELETE；targetId 匹配词条 UUID；只追加不可篡改。',
   })
   @ApiOkResponse({ type: TaxonomyAuditListDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })

@@ -140,6 +140,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '审计中心', requiresAdmin: true },
       },
       {
+        path: 'taxonomy',
+        name: 'admin-taxonomy',
+        component: () => import('../features/admin/views/AdminTaxonomyView.vue'),
+        meta: { title: '词表配置', requiresAdmin: true },
+      },
+      {
         path: 'moderation/reports',
         name: 'moderation-reports',
         component: () => import('../features/moderation/views/ReportsView.vue'),

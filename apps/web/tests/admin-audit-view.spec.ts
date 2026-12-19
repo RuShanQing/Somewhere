@@ -337,7 +337,37 @@ describe('管理台审计检索中心（ROLES-P0-12）', () => {
     wrapper.unmount();
   });
 
-  it('taxonomy available: true 时不渲染空降级说明', async () => {
+  it('taxonomy available: true 且返回真实审计项时展示目标与快照变化摘要', async () => {
+    apiMocks.adminAuditTaxonomy.mockResolvedValue({
+      items: [
+        {
+          id: 'tx-audit-1',
+          taxonomyId: '11111111-1111-4111-8111-111111111111',
+          kind: 'TOPIC',
+          code: '胶片',
+          label: '胶片与暗房',
+          actorAdminId: ACCOUNT_ITEM.actorAdminId,
+          actorDisplayName: '词表治理员',
+          action: 'UPDATE',
+          before: { kind: 'TOPIC', code: '胶片', label: '胶片', isActive: true, sortOrder: 28 },
+          after: { kind: 'TOPIC', code: '胶片', label: '胶片与暗房', isActive: true, sortOrder: 9 },
+          createdAt: '2026-12-19T08:00:00.000Z',
+        },
+      ],
+      nextCursor: null,
+      available: true,
+    });
+    const wrapper = await mountView();
+    await wrapper.findAll('[role="tab"]')[5]!.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('词表审计尚未开放');
+    expect(wrapper.text()).toContain('话题 胶片与暗房');
+    expect(wrapper.text()).toContain('标签 胶片 → 胶片与暗房');
+    expect(wrapper.text()).toContain('排序 28 → 9');
+    wrapper.unmount();
+  });
+
+  it('taxonomy available: true 且无数据时展示空态', async () => {
     apiMocks.adminAuditTaxonomy.mockResolvedValue({ items: [], nextCursor: null, available: true });
     const wrapper = await mountView();
     await wrapper.findAll('[role="tab"]')[5]!.trigger('click');

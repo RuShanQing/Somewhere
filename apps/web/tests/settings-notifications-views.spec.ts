@@ -26,6 +26,7 @@ vi.mock('../src/shared/api/client', () => {
       dismissNotification: vi.fn(),
       profileMe: vi.fn(),
       cities: vi.fn(),
+      taxonomy: vi.fn(),
       blockedUsers: vi.fn(),
       updateProfile: vi.fn(),
       unblockUser: vi.fn(),
@@ -94,8 +95,10 @@ beforeEach(() => {
       genderRange: [],
       ageBandRange: [],
     },
+    deprecatedTaxonomy: { topics: [], languages: [] },
   });
   vi.mocked(api.cities).mockResolvedValue([]);
+  vi.mocked(api.taxonomy).mockResolvedValue({ topics: [], languages: [] });
   vi.mocked(api.me).mockResolvedValue({
     id: 'user_1',
     email: 'traveler@example.test',

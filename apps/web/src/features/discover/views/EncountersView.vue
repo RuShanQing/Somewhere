@@ -32,6 +32,22 @@ const firstLetterBody = ref('');
 const submitError = ref<string | null>(null);
 const notice = ref<string | null>(null);
 const isSubmitting = ref(false);
+const topicLabels = ref<Record<string, string>>({});
+const languageLabels = ref<Record<string, string>>({});
+
+function formatLabels(codes: readonly string[], map: Record<string, string>): string {
+  return codes.map((code) => map[code] ?? code).join(' / ');
+}
+
+async function loadTaxonomy(): Promise<void> {
+  try {
+    const result = await api.taxonomy();
+    topicLabels.value = Object.fromEntries(result.topics.map((item) => [item.code, item.label]));
+    languageLabels.value = Object.fromEntries(result.languages.map((item) => [item.code, item.label]));
+  } catch {
+    // 词表加载失败时回退展示原始 code，不阻塞相遇卡片浏览。
+  }
+}
 
 const DORMANT_TEXT: Record<string, string> = {
   NOT_PARTICIPATING: '你还没有开启相遇推荐。到设置里打开「参与相遇推荐」，就能每天认识几个远方的人。',
@@ -134,7 +150,10 @@ async function submitInvite(userId: string): Promise<void> {
   }
 }
 
-onMounted(load);
+onMounted(() => {
+  void load();
+  void loadTaxonomy();
+});
 </script>
 
 <template>
@@ -174,8 +193,12 @@ onMounted(load);
               <p class="field-hint">
                 {{ card.city ? `${card.city.name} · ${card.city.countryCode}` : '城市未公开' }}
               </p>
-              <p v-if="card.languages.length" class="field-hint">语言：{{ card.languages.join(' / ') }}</p>
-              <p v-if="card.topicTags.length" class="field-hint">话题：{{ card.topicTags.join(' / ') }}</p>
+              <p v-if="card.languages.length" class="field-hint">
+                语言：{{ formatLabels(card.languages, languageLabels) }}
+              </p>
+              <p v-if="card.topicTags.length" class="field-hint">
+                话题：{{ formatLabels(card.topicTags, topicLabels) }}
+              </p>
             </div>
           </div>
 

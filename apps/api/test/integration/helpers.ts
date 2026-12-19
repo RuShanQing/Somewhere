@@ -15,6 +15,23 @@ interface CitySeed {
   lon: number;
 }
 
+interface TaxonomySeed {
+  kind: 'TOPIC' | 'LANGUAGE';
+  code: string;
+  label: string;
+  sortOrder: number;
+}
+
+let cachedTaxonomySeed: TaxonomySeed[] | null = null;
+function loadTaxonomySeed(): TaxonomySeed[] {
+  if (!cachedTaxonomySeed) {
+    cachedTaxonomySeed = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'prisma/data/taxonomy.json'), 'utf8'),
+    ) as TaxonomySeed[];
+  }
+  return cachedTaxonomySeed;
+}
+
 export const SESSION_COOKIE_NAME = 'user_token';
 export const ADMIN_COOKIE_NAME = 'admin_token';
 
@@ -83,10 +100,20 @@ export async function resetDatabase(app: INestApplication): Promise<void> {
   const prisma = app.get(PrismaService);
   // 等待在途名片向量异步任务，避免 TRUNCATE 与异步写回竞态
   await app.get(ProfileService).waitForPendingEmbeddings();
-  // cities 是静态目录，跨测试保留；只清空用户、故事、邮局、共途、信友与书房相关数据
+  // cities 是静态目录，跨测试保留；清空业务表后幂等重插预置词表，防止用例间污染
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "city_delivery_bucket_snapshots", "daily_operational_metrics", "literature_audit_records", "literature_sync_records", "literary_daily_issue_revisions", "literary_daily_issues", "literary_public_grants", "literary_approvals", "literary_versions", "literary_works", "account_restriction_orders", "admin_account_audit_logs", "admins", "notifications", "reports", "diary_pages", "passage_invitations", "personal_memories", "penpal_consents", "user_blocks", "passage_events", "passage_participants", "passages", "story_review_actions", "stories", "postcard_drafts", "postcards", "media_contexts", "media_reservations", "media_usage", "media_assets", "postcard_references", "notebook_surprises", "notebook_entries", "volume_seal_confirmations", "volume_chapters", "annual_volumes", "shared_space_invitations", "shared_space_memberships", "shared_spaces", "profiles", "account_tokens", "sessions", "users" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "platform_taxonomy_audits", "platform_taxonomies", "city_delivery_bucket_snapshots", "daily_operational_metrics", "literature_audit_records", "literature_sync_records", "literary_daily_issue_revisions", "literary_daily_issues", "literary_public_grants", "literary_approvals", "literary_versions", "literary_works", "account_restriction_orders", "admin_account_audit_logs", "admins", "notifications", "reports", "diary_pages", "passage_invitations", "personal_memories", "penpal_consents", "user_blocks", "passage_events", "passage_participants", "passages", "story_review_actions", "stories", "postcard_drafts", "postcards", "media_contexts", "media_reservations", "media_usage", "media_assets", "postcard_references", "notebook_surprises", "notebook_entries", "volume_seal_confirmations", "volume_chapters", "annual_volumes", "shared_space_invitations", "shared_space_memberships", "shared_spaces", "profiles", "account_tokens", "sessions", "users" RESTART IDENTITY CASCADE',
   );
+  await prisma.platformTaxonomy.createMany({
+    data: loadTaxonomySeed().map((item) => ({
+      kind: item.kind,
+      code: item.code,
+      label: item.label,
+      sortOrder: item.sortOrder,
+      isActive: true,
+    })),
+    skipDuplicates: true,
+  });
 }
 
 export interface AdminFixture {

@@ -11,6 +11,7 @@ const apiMocks = vi.hoisted(() => ({
   storyDetail: vi.fn(),
   stories: vi.fn(),
   cities: vi.fn(),
+  taxonomy: vi.fn(),
   literatureDetail: vi.fn(),
   profileMe: vi.fn(),
   updateProfile: vi.fn(),
@@ -119,6 +120,7 @@ beforeEach(() => {
   apiMocks.storyDetail.mockResolvedValue(makeStory());
   apiMocks.stories.mockResolvedValue({ items: [], nextCursor: null });
   apiMocks.cities.mockResolvedValue([]);
+  apiMocks.taxonomy.mockResolvedValue({ topics: [], languages: [] });
   apiMocks.profileMe.mockResolvedValue(makeProfile());
   apiMocks.updateProfile.mockResolvedValue(makeProfile());
 });

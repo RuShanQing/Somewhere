@@ -221,8 +221,34 @@ async function fetchTab(
       const result = await api.adminAuditTaxonomy(params);
       return {
         nextCursor: result.nextCursor ?? null,
-        rows: [],
         available: result.available ?? true,
+        rows: result.items.map((row) => {
+          const diffs: string[] = [];
+          if (row.before && row.after) {
+            if (row.before.label !== row.after.label) {
+              diffs.push(`标签 ${row.before.label} → ${row.after.label}`);
+            }
+            if (row.before.isActive !== row.after.isActive) {
+              diffs.push(
+                `状态 ${row.before.isActive ? '启用' : '停用'} → ${row.after.isActive ? '启用' : '停用'}`,
+              );
+            }
+            if (row.before.sortOrder !== row.after.sortOrder) {
+              diffs.push(`排序 ${row.before.sortOrder} → ${row.after.sortOrder}`);
+            }
+          } else if (row.after) {
+            diffs.push(`初始标签 ${row.after.label} · 排序 ${row.after.sortOrder}`);
+          }
+          const kindName = row.kind === 'LANGUAGE' ? '语言' : '话题';
+          return {
+            id: row.id,
+            action: row.action,
+            actor: row.actorDisplayName ?? row.actorAdminId,
+            target: `${kindName} ${row.label}（${row.code} · ${row.taxonomyId}）`,
+            detail: diffs.length > 0 ? diffs.join(' · ') : null,
+            createdAt: row.createdAt,
+          };
+        }),
       };
     }
   }

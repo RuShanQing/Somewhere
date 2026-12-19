@@ -141,10 +141,10 @@ function upsertProfileTx(tx: TxClient, userId: string, changes: ProfileChanges):
 async function applyPreferencesWithQuotaTx(
   tx: TxClient,
   userId: string,
+  current: EncounterPreference | null,
   changes: PreferenceChanges,
   quota: { maxChangesPerDay: number; today: Date },
 ): Promise<EncounterPreference> {
-  const current = await tx.encounterPreference.findUnique({ where: { userId } });
   const create = {
     userId,
     participate: changes.participate ?? false,
@@ -221,17 +221,27 @@ export class ProfileRepository {
    */
   async updateProfileWithPreferences(
     userId: string,
-    bundle: { profile?: ProfileChanges; preferences?: PreferenceChanges },
+    resolveBundle: (ctx: {
+      tx: Prisma.TransactionClient;
+      existingProfile: ProfileWithCity | null;
+      existingPreferences: EncounterPreference | null;
+    }) => Promise<{ profile?: ProfileChanges; preferences?: PreferenceChanges }>,
     quota: { maxChangesPerDay: number; today: Date },
   ): Promise<{ profile: ProfileWithCity | null; preferences: EncounterPreference | null }> {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw(Prisma.sql`SELECT 1 FROM "users" WHERE "id" = ${userId}::uuid FOR UPDATE`);
+      const existingProfile = await tx.profile.findUnique({
+        where: { userId },
+        include: { city: true },
+      });
+      const existingPreferences = await tx.encounterPreference.findUnique({ where: { userId } });
+      const bundle = await resolveBundle({ tx, existingProfile, existingPreferences });
       const profile = bundle.profile
         ? await upsertProfileTx(tx, userId, bundle.profile)
-        : await tx.profile.findUnique({ where: { userId }, include: { city: true } });
+        : existingProfile;
       const preferences = bundle.preferences
-        ? await applyPreferencesWithQuotaTx(tx, userId, bundle.preferences, quota)
-        : await tx.encounterPreference.findUnique({ where: { userId } });
+        ? await applyPreferencesWithQuotaTx(tx, userId, existingPreferences, bundle.preferences, quota)
+        : existingPreferences;
       return { profile, preferences };
     });
   }

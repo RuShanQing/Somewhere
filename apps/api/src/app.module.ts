@@ -23,6 +23,7 @@ import { PostcardModule } from './modules/postcard/postcard.module';
 import { ProfileModule } from './modules/profile/profile.module';
 import { SafetyModule } from './modules/safety/safety.module';
 import { StoryModule } from './modules/story/story.module';
+import { TaxonomyModule } from './modules/taxonomy/taxonomy.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -33,6 +34,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AdminModule,
     AdminAuditModule,
     AdminMetricsModule,
+    TaxonomyModule,
     ProfileModule,
     DeliveryModule,
     PostcardModule,

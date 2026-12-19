@@ -14,7 +14,7 @@ export class EncounterPreferencesInputDto {
   @IsString({ each: true, message: 'excludedCityIds 元素必须是字符串' })
   excludedCityIds?: string[];
 
-  @ApiPropertyOptional({ description: '排除的话题标签（固定词表，上限 10）', type: [String] })
+  @ApiPropertyOptional({ description: '排除的话题标签（动态词表，上限 10）', type: [String] })
   @IsOptional()
   @IsArray({ message: 'excludedTopicTags 必须是数组' })
   @IsString({ each: true, message: 'excludedTopicTags 元素必须是字符串' })

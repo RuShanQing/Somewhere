@@ -56,16 +56,46 @@ function validateArray(
   return { ok: errors.length === 0, value, errors };
 }
 
-export function validateLanguages(input: unknown): FieldValidation {
-  return validateArray(input, LANGUAGE_OPTIONS, MAX_LANGUAGES, 'languages');
+/**
+ * A-07 软停用兼容：允许集合 = 当前启用词表 ∪ (用户既有选择 ∩ 平台已知词表)。
+ * - 新增启用项立刻允许；
+ * - 历史已选的软停用词条允许保留，移除后不再存在于 existingSelection，不可再重新添加；
+ * - 未在平台词表内的脏词始终拒绝 422。
+ */
+export function buildEffectiveAllowedCodes(
+  activeCodes: readonly string[],
+  knownCodes: readonly string[],
+  existingSelection: readonly string[],
+): string[] {
+  const known = new Set(knownCodes);
+  const allowed = new Set(activeCodes);
+  for (const code of existingSelection) {
+    if (known.has(code)) {
+      allowed.add(code);
+    }
+  }
+  return Array.from(allowed);
 }
 
-export function validateTopics(input: unknown): FieldValidation {
-  return validateArray(input, TOPIC_VOCAB, MAX_TOPICS, 'topicTags');
+export function validateLanguages(
+  input: unknown,
+  allowed: readonly string[] = LANGUAGE_OPTIONS,
+): FieldValidation {
+  return validateArray(input, allowed, MAX_LANGUAGES, 'languages');
 }
 
-export function validateExcludedTopics(input: unknown): FieldValidation {
-  return validateArray(input, TOPIC_VOCAB, MAX_EXCLUDED_TOPICS, 'excludedTopicTags');
+export function validateTopics(
+  input: unknown,
+  allowed: readonly string[] = TOPIC_VOCAB,
+): FieldValidation {
+  return validateArray(input, allowed, MAX_TOPICS, 'topicTags');
+}
+
+export function validateExcludedTopics(
+  input: unknown,
+  allowed: readonly string[] = TOPIC_VOCAB,
+): FieldValidation {
+  return validateArray(input, allowed, MAX_EXCLUDED_TOPICS, 'excludedTopicTags');
 }
 
 export function validateBio(input: unknown): BioValidation {

@@ -50,6 +50,8 @@ const PUBLIC_MODULE_API = [
   /\/story-audit-reader\.service$/,
   /\/report-evidence-audit-reader\.service$/,
   /\/literature-audit-reader\.service$/,
+  /\/taxonomy-reader\.service$/,
+  /\/taxonomy-audit-reader\.service$/,
   /\/embedding\.service$/,
 ];
 

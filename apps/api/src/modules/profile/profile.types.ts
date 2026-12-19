@@ -16,6 +16,16 @@ export interface EncounterPreferencesView {
   ageBandRange: string[];
 }
 
+export interface DeprecatedTaxonomyItem {
+  code: string;
+  label: string;
+}
+
+export interface DeprecatedTaxonomy {
+  topics: DeprecatedTaxonomyItem[];
+  languages: DeprecatedTaxonomyItem[];
+}
+
 export interface ProfileView {
   userId: string;
   nickname: string;
@@ -28,4 +38,5 @@ export interface ProfileView {
   gender: GenderValue | null;
   ageBand: AgeBandValue | null;
   encounterPreferences: EncounterPreferencesView;
+  deprecatedTaxonomy: DeprecatedTaxonomy;
 }

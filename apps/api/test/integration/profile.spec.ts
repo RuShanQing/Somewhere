@@ -53,6 +53,7 @@ const PROFILE_KEYS = [
   'avatar',
   'bio',
   'city',
+  'deprecatedTaxonomy',
   'encounterPreferences',
   'gender',
   'languages',

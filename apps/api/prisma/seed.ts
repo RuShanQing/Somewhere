@@ -18,6 +18,23 @@ interface CitySeed {
   lon: number;
 }
 
+interface TaxonomySeed {
+  kind: 'TOPIC' | 'LANGUAGE';
+  code: string;
+  label: string;
+  sortOrder: number;
+}
+
+function readTaxonomySeed(): TaxonomySeed[] {
+  const items = JSON.parse(
+    readFileSync(resolve(process.cwd(), 'prisma/data/taxonomy.json'), 'utf8'),
+  ) as TaxonomySeed[];
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error('词表种子不能为空');
+  }
+  return items;
+}
+
 function readCitySeed(): CitySeed[] {
   const cities = JSON.parse(
     readFileSync(resolve(process.cwd(), 'prisma/data/cities.json'), 'utf8'),
@@ -80,6 +97,18 @@ async function main(): Promise<void> {
       });
     }
 
+    const taxonomy = readTaxonomySeed();
+    await prisma.platformTaxonomy.createMany({
+      data: taxonomy.map((item) => ({
+        kind: item.kind,
+        code: item.code,
+        label: item.label,
+        sortOrder: item.sortOrder,
+        isActive: true,
+      })),
+      skipDuplicates: true,
+    });
+
     const passwordHash = await hashPassword(password);
     const now = new Date();
     const user = await prisma.user.upsert({
@@ -94,7 +123,7 @@ async function main(): Promise<void> {
       },
     });
     process.stdout.write(
-      `seed: 城市 ${cities.length} 条；演示账号 ${user.emailNormalized} 已就绪（id=${user.id}），密码不落日志\n`,
+      `seed: 城市 ${cities.length} 条；词表 ${taxonomy.length} 条（幂等）；演示账号 ${user.emailNormalized} 已就绪（id=${user.id}），密码不落日志\n`,
     );
   } finally {
     await prisma.$disconnect();

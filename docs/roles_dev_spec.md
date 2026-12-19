@@ -38,9 +38,9 @@
 | `A-02` | 管理员 | 故事审核队列与已发布故事巡检下架 | 🚧 部分实现待对齐 | P0 核心必补 |
 | `A-03` | 管理员 | 举报处理与同目标聚合分诊 | ✅ 已实现（P0 ROLES-P0-10；P1 ROLES-P1-07） | P0 核心必补（聚合分诊为 P1） |
 | `A-04` | 管理员 | 世界来信公有领域声明式种子库与上下架管控 | ✅ 已实现（ROLES-P0-11） | P0 核心必补 |
-| `A-05` | 管理员 | 多维度只读审计日志检索中心 | ✅ 已实现（ROLES-P0-12；词表审计 P1 预留空降级） | P0 核心必补 |
+| `A-05` | 管理员 | 多维度只读审计日志检索中心 | ✅ 已实现（ROLES-P0-12；词表审计已随 ROLES-P1-09 接入） | P0 核心必补 |
 | `A-06` | 管理员 | 脱敏运行态势与慢邮时效统计看板 | ✅ 已实现（ROLES-P1-08） | P1 答辩加分 |
-| `A-07` | 管理员 | 兴趣话题与语言词表动态配置 | ⬜ 未实现 | P1 答辩加分 |
+| `A-07` | 管理员 | 兴趣话题与语言词表动态配置 | ✅ 已实现（ROLES-P1-09） | P1 答辩加分 |
 
 ---
 
@@ -467,7 +467,7 @@
       3. `GET /api/v1/admin/audit/story-reviews`（`StoryReviewAction`：城市故事审核与巡检下架）
       4. `GET /api/v1/admin/audit/evidence-access`（`ReportEvidenceAccess`：仅返回脱敏 `reportId`、查阅管理员与查阅时间，不返回 `postcardId`、`reporterId` 或摘要正文）
       5. `GET /api/v1/admin/audit/literature`（`LiteratureAuditRecord`：世界来信作品下架与恢复上线）
-      6. `GET /api/v1/admin/audit/taxonomy`（`PlatformTaxonomyAudit` 属 ROLES-P1-09；当前参数校验后返回只读空降级 `{ items: [], nextCursor: null, available: false }`）
+      6. `GET /api/v1/admin/audit/taxonomy`（已随 `ROLES-P1-09` 接入 `PlatformTaxonomyAudit` 只读检索，返回 `available: true`）
     - 前端：`AdminAuditView.vue`（路由 `/admin/audit`，置于 `AdminShell` 懒加载）提供六大类审计选项卡与时间范围/操作人/操作类型/目标对象检索条。
 - **最小验收标准（DoD）**：
   1. 管理员执行后台账号维护、能力限制单签发/解除、故事审核下架、私人证据查阅、世界来信上下架及词表配置后，六类日志均可按操作人与时间窗口在审计中心精准检出。
@@ -484,7 +484,7 @@
   1. 看板接口不直接查询 `postcards`/`stories` 实时行，即时发信或下架不会引起看板计数毫秒级跳变；某城市或时效区间样本量 `< 5` 时自动归并或隐匿精确值。
   2. 前端打包体积继续严格满足 `pnpm check:web-bundle` 门禁预算。
 
-#### `A-07` 兴趣话题与语言词表动态配置（⬜ 未实现 · P1 答辩加分）
+#### `A-07` 兴趣话题与语言词表动态配置（✅ 已实现 · ROLES-P1-09）
 - **权限与安全约束**：
   - 强制 `@UseGuards(AdminAuthGuard)` 修改；公开读取启用词表接口对访客/C 端开放；停用旧词条实行软停用（`isActive = false`），保证已有用户偏好中的历史词条平滑兼容不报错；**所有词表增删改停用操作必须同步写入不可篡改审计日志（接入 `A-05` 第 6 类审计）**。
 - **代码锚点与改动范围**：

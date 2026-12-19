@@ -117,6 +117,8 @@ const EXPECTED_TABLES = [
   'passages',
   'penpal_consents',
   'personal_memories',
+  'platform_taxonomies',
+  'platform_taxonomy_audits',
   'postcard_drafts',
   'postcard_references',
   'postcards',

@@ -4,7 +4,12 @@ import { useRoute, useRouter } from 'vue-router';
 import { resolvePostAuthTarget, safeAuthQuery } from '../../../app/redirect';
 import { api, ApiError, type CitySummary, type Profile } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
-import { filterValidTopics, MAX_BIO_LENGTH, MAX_TOPIC_TAGS } from '../../../shared/profile/topics';
+import {
+  filterKnownTaxonomyCodes,
+  MAX_BIO_LENGTH,
+  MAX_TOPIC_TAGS,
+  type TaxonomyChoice,
+} from '../../../shared/profile/topics';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { Button } from '../../../shared/ui/button';
@@ -15,6 +20,8 @@ const router = useRouter();
 
 const profile = ref<Profile | null>(null);
 const cities = ref<CitySummary[]>([]);
+const topicOptions = ref<TaxonomyChoice[]>([]);
+const deprecatedTopics = ref<TaxonomyChoice[]>([]);
 const isLoading = ref(true);
 const loadError = ref<string | null>(null);
 const isSaving = ref(false);
@@ -35,12 +42,22 @@ async function load(): Promise<void> {
   isLoading.value = true;
   loadError.value = null;
   try {
-    const [current, cityList] = await Promise.all([api.profileMe(), api.cities()]);
+    const [current, cityList, taxonomy] = await Promise.all([
+      api.profileMe(),
+      api.cities(),
+      api.taxonomy(),
+    ]);
     profile.value = current;
     cities.value = cityList;
+    topicOptions.value = taxonomy.topics.map((item) => ({ code: item.code, label: item.label }));
+    deprecatedTopics.value = current.deprecatedTaxonomy?.topics ?? [];
     form.cityId = current.city?.id ?? '';
     form.bio = current.bio ?? '';
-    form.topicTags = filterValidTopics(current.topicTags);
+    form.topicTags = filterKnownTaxonomyCodes(
+      current.topicTags,
+      topicOptions.value,
+      deprecatedTopics.value,
+    );
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       const q = authQuery.value;
@@ -154,6 +171,8 @@ onMounted(load);
 
       <TopicTagPicker
         v-model="form.topicTags"
+        :options="topicOptions"
+        :deprecated-options="deprecatedTopics"
         :max="MAX_TOPIC_TAGS"
         legend="挑选你的兴趣标签（建议 3–8 个）"
         :hint="`已选 ${form.topicTags.length} / ${MAX_TOPIC_TAGS} 个，用于发现页匹配同频的信件与旅人。`"

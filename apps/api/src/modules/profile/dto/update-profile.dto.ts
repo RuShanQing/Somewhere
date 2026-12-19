@@ -65,7 +65,7 @@ export class UpdateProfileDto {
   @IsString({ each: true, message: 'languages 元素必须是字符串' })
   languages?: string[];
 
-  @ApiPropertyOptional({ description: '感兴趣话题（固定词表，上限 8，空 = 不限）', type: [String] })
+  @ApiPropertyOptional({ description: '感兴趣话题（动态词表，上限 8，空 = 不限）', type: [String] })
   @IsOptional()
   @IsArray({ message: 'topicTags 必须是数组' })
   @IsString({ each: true, message: 'topicTags 元素必须是字符串' })

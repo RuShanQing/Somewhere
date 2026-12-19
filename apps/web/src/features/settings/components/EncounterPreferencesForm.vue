@@ -3,10 +3,11 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { api, ApiError, type AgeBandValue, type CitySummary, type GenderValue } from '../../../shared/api/client';
 import { toFriendlyAuthMessage } from '../../../shared/api/error-message';
 import {
-  filterValidTopics,
+  filterKnownTaxonomyCodes,
   MAX_EXCLUDED_TOPIC_TAGS,
+  MAX_LANGUAGES,
   MAX_TOPIC_TAGS,
-  TOPIC_OPTIONS,
+  type TaxonomyChoice,
 } from '../../../shared/profile/topics';
 import TopicTagPicker from './TopicTagPicker.vue';
 
@@ -28,22 +29,6 @@ const AGE_OPTIONS: SelectOption[] = [
   { value: 'AGE_45_54', label: '45–54' },
   { value: 'AGE_55_PLUS', label: '55+' },
 ];
-const LANGUAGE_OPTIONS: SelectOption[] = [
-  'zh',
-  'en',
-  'ja',
-  'ko',
-  'es',
-  'fr',
-  'de',
-  'pt',
-  'ru',
-  'ar',
-  'hi',
-  'it',
-].map((value) => ({ value, label: value }));
-const TOPIC_SELECT_OPTIONS: SelectOption[] = TOPIC_OPTIONS.map((value) => ({ value, label: value }));
-const MAX_LANGUAGES = 5;
 
 const form = reactive({
   participate: false,
@@ -57,6 +42,10 @@ const form = reactive({
   excludedTopicTags: [] as string[],
 });
 const cities = ref<CitySummary[]>([]);
+const topicOptions = ref<TaxonomyChoice[]>([]);
+const languageOptions = ref<TaxonomyChoice[]>([]);
+const deprecatedTopics = ref<TaxonomyChoice[]>([]);
+const deprecatedLanguages = ref<TaxonomyChoice[]>([]);
 const isLoading = ref(true);
 const isSaving = ref(false);
 const loadError = ref<string | null>(null);
@@ -72,10 +61,11 @@ interface MultiFieldConfig {
   placeholder: string;
   listLabel: string;
   options: SelectOption[];
+  deprecatedOptions?: SelectOption[];
   max?: number;
 }
 
-const MULTI_FIELDS: MultiFieldConfig[] = [
+const multiFields = computed<MultiFieldConfig[]>(() => [
   {
     key: 'genderRange',
     id: 'enc-gender-range',
@@ -98,7 +88,11 @@ const MULTI_FIELDS: MultiFieldConfig[] = [
     label: `语言（不选 = 不限，最多 ${MAX_LANGUAGES} 项）`,
     placeholder: '不限 / 添加一种语言…',
     listLabel: '已选语言',
-    options: LANGUAGE_OPTIONS,
+    options: languageOptions.value.map((item) => ({ value: item.code, label: item.label })),
+    deprecatedOptions: deprecatedLanguages.value.map((item) => ({
+      value: item.code,
+      label: item.label,
+    })),
     max: MAX_LANGUAGES,
   },
   {
@@ -107,17 +101,35 @@ const MULTI_FIELDS: MultiFieldConfig[] = [
     label: `排除的话题（不选 = 不限，最多 ${MAX_EXCLUDED_TOPIC_TAGS} 项）`,
     placeholder: '不限 / 添加排除话题…',
     listLabel: '已排除话题',
-    options: TOPIC_SELECT_OPTIONS,
+    options: topicOptions.value.map((item) => ({ value: item.code, label: item.label })),
+    deprecatedOptions: deprecatedTopics.value.map((item) => ({
+      value: item.code,
+      label: item.label,
+    })),
     max: MAX_EXCLUDED_TOPIC_TAGS,
   },
-];
+]);
 
 const multiFieldViews = computed(() =>
-  MULTI_FIELDS.map((field) => {
+  multiFields.value.map((field) => {
     const selectedValues = form[field.key];
+    const activeMap = new Map(field.options.map((opt) => [opt.value, opt]));
+    const deprecatedMap = new Map((field.deprecatedOptions ?? []).map((opt) => [opt.value, opt]));
+    const selected: SelectOption[] = [];
+    for (const value of selectedValues) {
+      const activeOpt = activeMap.get(value);
+      if (activeOpt) {
+        selected.push(activeOpt);
+        continue;
+      }
+      const deprecatedOpt = deprecatedMap.get(value);
+      if (deprecatedOpt) {
+        selected.push({ value, label: `${deprecatedOpt.label}（已停用）` });
+      }
+    }
     return {
       ...field,
-      selected: field.options.filter((opt) => selectedValues.includes(opt.value)),
+      selected,
       choices: field.options.filter((opt) => !selectedValues.includes(opt.value)),
       full: field.max !== undefined && selectedValues.length >= field.max,
     };
@@ -155,17 +167,40 @@ async function load(): Promise<void> {
   isLoading.value = true;
   loadError.value = null;
   try {
-    const [profile, cityList] = await Promise.all([api.profileMe(), api.cities()]);
+    const [profile, cityList, taxonomy] = await Promise.all([
+      api.profileMe(),
+      api.cities(),
+      api.taxonomy(),
+    ]);
     cities.value = cityList;
+    topicOptions.value = taxonomy.topics.map((item) => ({ code: item.code, label: item.label }));
+    languageOptions.value = taxonomy.languages.map((item) => ({
+      code: item.code,
+      label: item.label,
+    }));
+    deprecatedTopics.value = profile.deprecatedTaxonomy?.topics ?? [];
+    deprecatedLanguages.value = profile.deprecatedTaxonomy?.languages ?? [];
     form.participate = profile.encounterPreferences.participate;
     form.gender = profile.gender ?? '';
     form.ageBand = profile.ageBand ?? '';
     form.genderRange = [...profile.encounterPreferences.genderRange];
     form.ageBandRange = [...profile.encounterPreferences.ageBandRange];
-    form.languages = [...profile.languages];
-    form.topicTags = filterValidTopics(profile.topicTags);
+    form.languages = filterKnownTaxonomyCodes(
+      profile.languages,
+      languageOptions.value,
+      deprecatedLanguages.value,
+    );
+    form.topicTags = filterKnownTaxonomyCodes(
+      profile.topicTags,
+      topicOptions.value,
+      deprecatedTopics.value,
+    );
     form.excludedCityIds = [...profile.encounterPreferences.excludedCityIds];
-    form.excludedTopicTags = filterValidTopics(profile.encounterPreferences.excludedTopicTags ?? []);
+    form.excludedTopicTags = filterKnownTaxonomyCodes(
+      profile.encounterPreferences.excludedTopicTags ?? [],
+      topicOptions.value,
+      deprecatedTopics.value,
+    );
   } catch (error) {
     loadError.value = toFriendlyAuthMessage(error);
   } finally {
@@ -181,7 +216,7 @@ async function save(): Promise<void> {
   saveError.value = null;
   savedMessage.value = null;
   try {
-    await api.updateProfile({
+    const updated = await api.updateProfile({
       gender: form.gender === '' ? null : (form.gender as GenderValue),
       ageBand: form.ageBand === '' ? null : (form.ageBand as AgeBandValue),
       languages: form.languages,
@@ -194,6 +229,8 @@ async function save(): Promise<void> {
         ageBandRange: form.ageBandRange,
       },
     });
+    deprecatedTopics.value = updated?.deprecatedTaxonomy?.topics ?? [];
+    deprecatedLanguages.value = updated?.deprecatedTaxonomy?.languages ?? [];
     savedMessage.value = '相遇偏好已保存。';
   } catch (error) {
     if (error instanceof ApiError && error.status === 422) {
@@ -276,6 +313,8 @@ onMounted(load);
 
       <TopicTagPicker
         v-model="form.topicTags"
+        :options="topicOptions"
+        :deprecated-options="deprecatedTopics"
         :max="MAX_TOPIC_TAGS"
         :legend="`感兴趣的话题（不选 = 不限，最多 ${MAX_TOPIC_TAGS} 项）`"
       />

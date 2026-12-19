@@ -7,6 +7,7 @@ import { ApiError } from '../src/shared/api/client';
 const apiMocks = vi.hoisted(() => ({
   profileMe: vi.fn(),
   cities: vi.fn(),
+  taxonomy: vi.fn(),
   blockedUsers: vi.fn(),
   me: vi.fn(),
   login: vi.fn(),
@@ -79,6 +80,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   apiMocks.profileMe.mockResolvedValue(makeProfile());
   apiMocks.cities.mockResolvedValue([]);
+  apiMocks.taxonomy.mockResolvedValue({ topics: [], languages: [] });
   apiMocks.blockedUsers.mockResolvedValue({ items: [] });
   apiMocks.me.mockResolvedValue({
     id: 'user-1',

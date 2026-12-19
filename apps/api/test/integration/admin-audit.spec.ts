@@ -505,19 +505,55 @@ describe('ROLES-P0-12 · 多维度只读审计检索中心（真实 PostgreSQL�
     expect((tooLong.body as ApiErrorBody).code).toBe('VALIDATION_ERROR');
   });
 
-  it('taxonomy：参数校验后只读空降级 { items: [], nextCursor: null, available: false }', async () => {
-    const { cookie } = await seedAdminSession(app);
-    const response = await server()
+  it('taxonomy：真实词表审计检索（CREATE / UPDATE / DISABLE、筛选与分页）及参数 422 校验', async () => {
+    const { admin, cookie } = await seedAdminSession(app, { displayName: '词表审计官' });
+    const created = await server()
+      .post('/api/v1/admin/taxonomy')
+      .set('Cookie', cookie)
+      .send({ kind: 'TOPIC', code: '星象', label: '星象' })
+      .expect(201);
+    const taxonomyId = (created.body as { id: string }).id;
+    await server()
+      .patch(`/api/v1/admin/taxonomy/${taxonomyId}`)
+      .set('Cookie', cookie)
+      .send({ label: '天文与星象' })
+      .expect(200);
+    await server()
+      .patch(`/api/v1/admin/taxonomy/${taxonomyId}`)
+      .set('Cookie', cookie)
+      .send({ isActive: false })
+      .expect(200);
+
+    const all = await server()
       .get('/api/v1/admin/audit/taxonomy')
       .set('Cookie', cookie)
       .expect(200);
-    expect(response.body).toEqual({ items: [], nextCursor: null, available: false });
+    const allBody = all.body as ListBody & { available: boolean };
+    expect(allBody.available).toBe(true);
+    expect(allBody.items).toHaveLength(3);
+    expect(allBody.items.map((item) => item.action)).toEqual(['DISABLE', 'UPDATE', 'CREATE']);
+    expect(allBody.items[0]!.actorDisplayName).toBe('词表审计官');
 
-    const validated = await server()
-      .get('/api/v1/admin/audit/taxonomy?action=CREATE&limit=10')
+    const creates = await server()
+      .get('/api/v1/admin/audit/taxonomy')
+      .set('Cookie', cookie)
+      .query({ action: 'CREATE', targetId: taxonomyId, actorAdminId: admin.id })
+      .expect(200);
+    expect((creates.body as ListBody).items).toHaveLength(1);
+
+    const page1 = await server()
+      .get('/api/v1/admin/audit/taxonomy?limit=2')
       .set('Cookie', cookie)
       .expect(200);
-    expect(validated.body).toEqual({ items: [], nextCursor: null, available: false });
+    expect((page1.body as ListBody).items).toHaveLength(2);
+    expect((page1.body as ListBody).nextCursor).toBeTruthy();
+    const page2 = await server()
+      .get('/api/v1/admin/audit/taxonomy')
+      .set('Cookie', cookie)
+      .query({ limit: '2', cursor: (page1.body as ListBody).nextCursor! })
+      .expect(200);
+    expect((page2.body as ListBody).items).toHaveLength(1);
+    expect((page2.body as ListBody).nextCursor).toBeNull();
 
     for (const query of [
       'limit=51',

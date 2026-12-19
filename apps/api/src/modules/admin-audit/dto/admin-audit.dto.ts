@@ -22,8 +22,8 @@ export const RESTRICTION_AUDIT_ACTIONS = [
 export const STORY_REVIEW_AUDIT_ACTIONS = ['APPROVE', 'REJECT', 'REMOVE'] as const;
 export const EVIDENCE_ACCESS_AUDIT_ACTIONS = ['VIEW'] as const;
 export const LITERATURE_AUDIT_ACTIONS = ['APPROVE', 'WITHDRAW', 'TAKEDOWN', 'RESTORE'] as const;
-/** ROLES-P1-09 词表审计预留动作枚举；P1 落地前接口只读空降级。 */
 export const TAXONOMY_AUDIT_ACTIONS = ['CREATE', 'UPDATE', 'DELETE', 'DISABLE'] as const;
+export const TAXONOMY_AUDIT_KINDS = ['TOPIC', 'LANGUAGE'] as const;
 
 export class AdminAuditWindowQueryDto {
   @ApiPropertyOptional({ description: '时间下界（含），ISO 8601' })
@@ -133,12 +133,12 @@ export class LiteratureAuditQueryDto extends AdminAuditWindowQueryDto {
 }
 
 export class TaxonomyAuditQueryDto extends AdminAuditActorQueryDto {
-  @ApiPropertyOptional({ enum: TAXONOMY_AUDIT_ACTIONS, description: '词表变更动作（P1 预留）' })
+  @ApiPropertyOptional({ enum: TAXONOMY_AUDIT_ACTIONS, description: '词表变更动作' })
   @IsOptional()
   @IsIn(TAXONOMY_AUDIT_ACTIONS, { message: 'action:invalid' })
   action?: (typeof TAXONOMY_AUDIT_ACTIONS)[number];
 
-  @ApiPropertyOptional({ description: '目标词条 ID（UUID，P1 预留）' })
+  @ApiPropertyOptional({ description: '目标词条 ID（UUID）' })
   @IsOptional()
   @IsUUID('4', { message: 'targetId:format' })
   targetId?: string;
@@ -330,17 +330,73 @@ export class LiteratureAuditListDto {
   nextCursor!: string | null;
 }
 
-export class TaxonomyAuditListDto {
-  @ApiProperty({
-    description: 'P1（ROLES-P1-09）落地前恒为空数组',
-    type: 'array',
-    items: { type: 'object' },
-  })
-  items!: Array<Record<string, never>>;
+export class TaxonomyAuditSnapshotDto {
+  @ApiProperty({ enum: TAXONOMY_AUDIT_KINDS, description: '词条类别' })
+  kind!: (typeof TAXONOMY_AUDIT_KINDS)[number];
 
-  @ApiPropertyOptional({ type: String, nullable: true, description: 'P1 落地前恒为 null' })
+  @ApiProperty({ description: '词条代码' })
+  code!: string;
+
+  @ApiProperty({ description: '展示标签' })
+  label!: string;
+
+  @ApiProperty({ description: '是否启用' })
+  isActive!: boolean;
+
+  @ApiProperty({ description: '排序权重' })
+  sortOrder!: number;
+}
+
+export class TaxonomyAuditItemDto {
+  @ApiProperty({ description: '审计行 ID（UUID）' })
+  id!: string;
+
+  @ApiProperty({ description: '目标词条 ID（UUID）' })
+  taxonomyId!: string;
+
+  @ApiProperty({ enum: TAXONOMY_AUDIT_KINDS, description: '词条类别' })
+  kind!: (typeof TAXONOMY_AUDIT_KINDS)[number];
+
+  @ApiProperty({ description: '词条代码' })
+  code!: string;
+
+  @ApiProperty({ description: '当前展示标签' })
+  label!: string;
+
+  @ApiProperty({ description: '操作管理员 ID' })
+  actorAdminId!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: '操作管理员显示名' })
+  actorDisplayName!: string | null;
+
+  @ApiProperty({ enum: TAXONOMY_AUDIT_ACTIONS, description: '词表变更动作' })
+  action!: (typeof TAXONOMY_AUDIT_ACTIONS)[number];
+
+  @ApiPropertyOptional({
+    type: () => TaxonomyAuditSnapshotDto,
+    nullable: true,
+    description: '变更前快照；CREATE 为 null',
+  })
+  before!: TaxonomyAuditSnapshotDto | null;
+
+  @ApiPropertyOptional({
+    type: () => TaxonomyAuditSnapshotDto,
+    nullable: true,
+    description: '变更后快照',
+  })
+  after!: TaxonomyAuditSnapshotDto | null;
+
+  @ApiProperty({ description: '记录时间（UTC ISO 8601）' })
+  createdAt!: string;
+}
+
+export class TaxonomyAuditListDto {
+  @ApiProperty({ type: () => [TaxonomyAuditItemDto] })
+  items!: TaxonomyAuditItemDto[];
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: '下一页游标' })
   nextCursor!: string | null;
 
-  @ApiProperty({ description: '词表审计数据源是否可用；P1 落地前恒为 false' })
+  @ApiProperty({ description: '词表审计数据源是否可用' })
   available!: boolean;
 }

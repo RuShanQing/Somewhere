@@ -16,6 +16,8 @@ export function toFriendlyAdminMessage(error: unknown): string {
         return '这个邮箱已有管理员账号。';
       case 'ROLE_CHANGE_CONFLICT':
         return '不能降级最后一名活跃的超级管理员。';
+      case 'TAXONOMY_CODE_CONFLICT':
+        return '同类别下已存在相同代码的词条。';
       case 'ACCOUNT_RESTRICTED':
         return '该账号当前处于受限状态。';
       case 'RESTRICTION_STATE_CONFLICT':

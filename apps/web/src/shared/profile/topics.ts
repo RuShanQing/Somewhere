@@ -29,11 +29,34 @@ export const TOPIC_OPTIONS = [
   '设计',
 ] as const;
 
+export interface TaxonomyChoice {
+  code: string;
+  label: string;
+}
+
+export const MAX_LANGUAGES = 5;
 export const MAX_TOPIC_TAGS = 8;
 export const MAX_EXCLUDED_TOPIC_TAGS = 10;
 export const MAX_BIO_LENGTH = 300;
 
-export function filterValidTopics(tags: readonly string[]): string[] {
-  const allowed = new Set<string>(TOPIC_OPTIONS);
-  return tags.filter((tag) => allowed.has(tag));
+/** 保留处于启用词表或本人历史已停用回显集合内的词条，过滤彻底未知的旧词。 */
+export function filterKnownTaxonomyCodes(
+  selected: readonly string[],
+  active: readonly TaxonomyChoice[],
+  deprecated: readonly TaxonomyChoice[] = [],
+): string[] {
+  const allowed = new Set<string>();
+  for (const item of active) {
+    allowed.add(item.code);
+  }
+  for (const item of deprecated) {
+    allowed.add(item.code);
+  }
+  const result: string[] = [];
+  for (const code of selected) {
+    if (allowed.has(code) && !result.includes(code)) {
+      result.push(code);
+    }
+  }
+  return result;
 }

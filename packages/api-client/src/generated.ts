@@ -541,8 +541,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 词表变更审计检索（P1 预留只读空降级）
-         * @description PlatformTaxonomyAudit 属 ROLES-P1-09；参数校验后返回 { items: [], nextCursor: null, available: false }。
+         * 词表变更审计检索
+         * @description PlatformTaxonomyAudit：CREATE / UPDATE / DISABLE / DELETE；targetId 匹配词条 UUID；只追加不可篡改。
          */
         get: operations["AdminAuditController_listTaxonomy"];
         put?: never;
@@ -1126,6 +1126,70 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/taxonomy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 读取已启用的兴趣话题与语言词表
+         * @description 公开只读接口，仅返回 isActive = true 的词条；按 sortOrder 与 code 排序。
+         */
+        get: operations["TaxonomyPublicController_listActive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/taxonomy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 管理台查询平台词表（含已停用项）
+         * @description 支持按 kind 与 isActive 筛选；返回全部匹配词条。
+         */
+        get: operations["AdminTaxonomyController_list"];
+        put?: never;
+        /**
+         * 新增兴趣话题或语言词条
+         * @description 同类别下 code 唯一；创建与 CREATE 审计同事务写入。
+         */
+        post: operations["AdminTaxonomyController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/taxonomy/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 修改词条标签/排序或软停用/重新启用
+         * @description 禁止修改 kind 或 code；无实际变更时不写审计；停用记 DISABLE、其他修改记 UPDATE，同事务写审计。
+         */
+        patch: operations["AdminTaxonomyController_update"];
         trace?: never;
     };
     "/api/v1/admin/metrics/overview": {
@@ -2929,6 +2993,18 @@ export interface components {
             /** @description 年龄段范围 */
             ageBandRange: string[];
         };
+        DeprecatedTaxonomyItemDto: {
+            /** @description 已停用词条代码 */
+            code: string;
+            /** @description 已停用词条历史展示标签 */
+            label: string;
+        };
+        DeprecatedTaxonomyDto: {
+            /** @description 本人已选中但平台已软停用的话题词条 */
+            topics: components["schemas"]["DeprecatedTaxonomyItemDto"][];
+            /** @description 本人已选中但平台已软停用的语言词条 */
+            languages: components["schemas"]["DeprecatedTaxonomyItemDto"][];
+        };
         ProfileResponseDto: {
             /**
              * @description 用户 ID（UUID）
@@ -2968,6 +3044,8 @@ export interface components {
             ageBand: "AGE_18_24" | "AGE_25_34" | "AGE_35_44" | "AGE_45_54" | "AGE_55_PLUS" | null;
             /** @description 相遇偏好 */
             encounterPreferences: components["schemas"]["EncounterPreferencesDto"];
+            /** @description 本人已选历史词条中已软停用的标签回显（不泄露其他已停用词条） */
+            deprecatedTaxonomy: components["schemas"]["DeprecatedTaxonomyDto"];
         };
         EncounterPreferencesInputDto: {
             /**
@@ -2977,7 +3055,7 @@ export interface components {
             participate?: boolean;
             /** @description 排除的城市 ID（城市级，上限 10） */
             excludedCityIds?: string[];
-            /** @description 排除的话题标签（固定词表，上限 10） */
+            /** @description 排除的话题标签（动态词表，上限 10） */
             excludedTopicTags?: string[];
             /** @description 性别范围（多选档位，空 = 不限） */
             genderRange?: string[];
@@ -3007,7 +3085,7 @@ export interface components {
             bio?: string | null;
             /** @description 语言（BCP 47，上限 5，空 = 不限） */
             languages?: string[];
-            /** @description 感兴趣话题（固定词表，上限 8，空 = 不限） */
+            /** @description 感兴趣话题（动态词表，上限 8，空 = 不限） */
             topicTags?: string[];
             /**
              * @description 性别（可选，只进不出）
@@ -3194,12 +3272,56 @@ export interface components {
             /** @description 下一页游标 */
             nextCursor?: string | null;
         };
+        TaxonomyAuditSnapshotDto: {
+            /**
+             * @description 词条类别
+             * @enum {string}
+             */
+            kind: "TOPIC" | "LANGUAGE";
+            /** @description 词条代码 */
+            code: string;
+            /** @description 展示标签 */
+            label: string;
+            /** @description 是否启用 */
+            isActive: boolean;
+            /** @description 排序权重 */
+            sortOrder: number;
+        };
+        TaxonomyAuditItemDto: {
+            /** @description 审计行 ID（UUID） */
+            id: string;
+            /** @description 目标词条 ID（UUID） */
+            taxonomyId: string;
+            /**
+             * @description 词条类别
+             * @enum {string}
+             */
+            kind: "TOPIC" | "LANGUAGE";
+            /** @description 词条代码 */
+            code: string;
+            /** @description 当前展示标签 */
+            label: string;
+            /** @description 操作管理员 ID */
+            actorAdminId: string;
+            /** @description 操作管理员显示名 */
+            actorDisplayName?: string | null;
+            /**
+             * @description 词表变更动作
+             * @enum {string}
+             */
+            action: "CREATE" | "UPDATE" | "DELETE" | "DISABLE";
+            /** @description 变更前快照；CREATE 为 null */
+            before?: components["schemas"]["TaxonomyAuditSnapshotDto"] | null;
+            /** @description 变更后快照 */
+            after?: components["schemas"]["TaxonomyAuditSnapshotDto"] | null;
+            /** @description 记录时间（UTC ISO 8601） */
+            createdAt: string;
+        };
         TaxonomyAuditListDto: {
-            /** @description P1（ROLES-P1-09）落地前恒为空数组 */
-            items: Record<string, never>[];
-            /** @description P1 落地前恒为 null */
+            items: components["schemas"]["TaxonomyAuditItemDto"][];
+            /** @description 下一页游标 */
             nextCursor?: string | null;
-            /** @description 词表审计数据源是否可用；P1 落地前恒为 false */
+            /** @description 词表审计数据源是否可用 */
             available: boolean;
         };
         StoryCityDto: {
@@ -3899,6 +4021,72 @@ export interface components {
             revokedAt?: string | null;
             /** @description 作品最后更新时间（UTC ISO 8601） */
             updatedAt: string;
+        };
+        PublicTaxonomyItemDto: {
+            /** @description 词条 ID（UUID） */
+            id: string;
+            /**
+             * @description 词条类别：TOPIC | LANGUAGE
+             * @enum {string}
+             */
+            kind: "TOPIC" | "LANGUAGE";
+            /** @description 词条稳定代码 */
+            code: string;
+            /** @description 展示标签 */
+            label: string;
+            /** @description 展示排序权重 */
+            sortOrder: number;
+        };
+        PublicTaxonomyResponseDto: {
+            /** @description 已启用的兴趣话题词表 */
+            topics: components["schemas"]["PublicTaxonomyItemDto"][];
+            /** @description 已启用的语言词表 */
+            languages: components["schemas"]["PublicTaxonomyItemDto"][];
+        };
+        AdminTaxonomyItemDto: {
+            /** @description 词条 ID（UUID） */
+            id: string;
+            /**
+             * @description 词条类别：TOPIC | LANGUAGE
+             * @enum {string}
+             */
+            kind: "TOPIC" | "LANGUAGE";
+            /** @description 词条稳定代码（创建后不可改） */
+            code: string;
+            /** @description 展示标签 */
+            label: string;
+            /** @description 是否启用；false 为软停用 */
+            isActive: boolean;
+            /** @description 展示排序权重 */
+            sortOrder: number;
+            /** @description 创建时间（UTC ISO 8601） */
+            createdAt: string;
+            /** @description 更新时间（UTC ISO 8601） */
+            updatedAt: string;
+        };
+        AdminTaxonomyListDto: {
+            items: components["schemas"]["AdminTaxonomyItemDto"][];
+        };
+        CreateTaxonomyItemDto: {
+            /**
+             * @description 词条类别：TOPIC | LANGUAGE
+             * @enum {string}
+             */
+            kind: "TOPIC" | "LANGUAGE";
+            /** @description 词条稳定代码（TOPIC 1–32 字符；LANGUAGE BCP 47 小写代码） */
+            code: string;
+            /** @description 展示标签，1–40 字符 */
+            label: string;
+            /** @description 展示排序权重，0–10000；缺省追加到同类别末尾 */
+            sortOrder?: number;
+        };
+        UpdateTaxonomyItemDto: {
+            /** @description 展示标签，1–40 字符 */
+            label?: string;
+            /** @description 启用状态；传 false 执行软停用 */
+            isActive?: boolean;
+            /** @description 展示排序权重，0–10000 */
+            sortOrder?: number;
         };
         DisclosedCountDto: {
             /** @description 样本量达到阈值或为 0 时返回精确整数；1..4 时隐匿为 null */
@@ -6853,9 +7041,9 @@ export interface operations {
                 limit?: number;
                 /** @description 操作管理员 ID（UUID） */
                 actorAdminId?: string;
-                /** @description 词表变更动作（P1 预留） */
+                /** @description 词表变更动作 */
                 action?: "CREATE" | "UPDATE" | "DELETE" | "DISABLE";
-                /** @description 目标词条 ID（UUID，P1 预留） */
+                /** @description 目标词条 ID（UUID） */
                 targetId?: string;
             };
             header?: never;
@@ -8210,6 +8398,162 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    TaxonomyPublicController_listActive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTaxonomyResponseDto"];
+                };
+            };
+        };
+    };
+    AdminTaxonomyController_list: {
+        parameters: {
+            query?: {
+                /** @description 按类别筛选 */
+                kind?: "TOPIC" | "LANGUAGE";
+                /** @description 按启用状态筛选（true / false） */
+                isActive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTaxonomyListDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminTaxonomyController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTaxonomyItemDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTaxonomyItemDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            /** @description 同类别下 code 已存在 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+        };
+    };
+    AdminTaxonomyController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTaxonomyItemDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTaxonomyItemDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponseDto"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,16 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { MAX_TOPIC_TAGS, TOPIC_OPTIONS } from '../../../shared/profile/topics';
+import { MAX_TOPIC_TAGS, type TaxonomyChoice } from '../../../shared/profile/topics';
 
 const props = withDefaults(
   defineProps<{
     modelValue: string[];
+    options: TaxonomyChoice[];
+    deprecatedOptions?: TaxonomyChoice[];
     max?: number;
     legend?: string;
     hint?: string;
     disabled?: boolean;
   }>(),
-  { max: MAX_TOPIC_TAGS, legend: '感兴趣的话题', hint: '', disabled: false },
+  {
+    deprecatedOptions: () => [],
+    max: MAX_TOPIC_TAGS,
+    legend: '感兴趣的话题',
+    hint: '',
+    disabled: false,
+  },
 );
 
 const emit = defineEmits<{
@@ -18,6 +26,23 @@ const emit = defineEmits<{
 }>();
 
 const isFull = computed(() => props.modelValue.length >= props.max);
+
+const displayOptions = computed(() => {
+  const activeCodes = new Set(props.options.map((opt) => opt.code));
+  const deprecatedMap = new Map(props.deprecatedOptions.map((opt) => [opt.code, opt.label]));
+  const items = props.options.map((opt) => ({
+    code: opt.code,
+    label: opt.label,
+  }));
+  const seen = new Set(activeCodes);
+  for (const code of props.modelValue) {
+    if (!seen.has(code) && deprecatedMap.has(code)) {
+      seen.add(code);
+      items.push({ code, label: `${deprecatedMap.get(code)}（已停用）` });
+    }
+  }
+  return items;
+});
 
 function toggle(topic: string): void {
   if (props.modelValue.includes(topic)) {
@@ -39,16 +64,16 @@ function toggle(topic: string): void {
     <p v-if="hint" class="field-hint">{{ hint }}</p>
     <div class="topic-pills">
       <button
-        v-for="topic in TOPIC_OPTIONS"
-        :key="topic"
+        v-for="item in displayOptions"
+        :key="item.code"
         type="button"
         class="topic-pill"
-        :class="{ 'is-selected': modelValue.includes(topic) }"
-        :aria-pressed="modelValue.includes(topic) ? 'true' : 'false'"
-        :disabled="disabled || (!modelValue.includes(topic) && isFull)"
-        @click="toggle(topic)"
+        :class="{ 'is-selected': modelValue.includes(item.code) }"
+        :aria-pressed="modelValue.includes(item.code) ? 'true' : 'false'"
+        :disabled="disabled || (!modelValue.includes(item.code) && isFull)"
+        @click="toggle(item.code)"
       >
-        {{ topic }}
+        {{ item.label }}
       </button>
     </div>
     <p v-if="isFull" class="field-hint">已选满 {{ max }} 项，取消一个再添加。</p>

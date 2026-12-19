@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  buildEffectiveAllowedCodes,
   validateAgeBandRange,
   validateBio,
   validateExcludedCityIds,
@@ -40,6 +41,29 @@ describe('语言/话题词表校验', () => {
   it('空数组合法（不限）', () => {
     expect(validateLanguages([])).toMatchObject({ ok: true, value: [] });
     expect(validateTopics([])).toMatchObject({ ok: true, value: [] });
+  });
+
+  it('A-07 动态词表与软停用兼容：保留本人已选历史停用项，拒绝未选停用项与未知脏词', () => {
+    const active = ['写作', '胶片'];
+    const known = ['写作', '胶片', '魔术'];
+    const allowedForOldUser = buildEffectiveAllowedCodes(active, known, ['魔术', '未知旧词']);
+    expect(allowedForOldUser.sort()).toEqual(['写作', '胶片', '魔术'].sort());
+    expect(validateTopics(['魔术', '胶片'], allowedForOldUser)).toMatchObject({
+      ok: true,
+      value: ['魔术', '胶片'],
+    });
+    expect(validateTopics(['未知旧词'], allowedForOldUser).ok).toBe(false);
+
+    const allowedForNewUser = buildEffectiveAllowedCodes(active, known, []);
+    expect(validateTopics(['胶片'], allowedForNewUser)).toMatchObject({ ok: true, value: ['胶片'] });
+    expect(validateTopics(['魔术'], allowedForNewUser).ok).toBe(false);
+    expect(validateExcludedTopics(['魔术'], allowedForNewUser).ok).toBe(false);
+    expect(
+      validateLanguages(
+        ['sv'],
+        buildEffectiveAllowedCodes(['zh', 'sv'], ['zh', 'sv', 'it'], []),
+      ),
+    ).toMatchObject({ ok: true, value: ['sv'] });
   });
 });
 

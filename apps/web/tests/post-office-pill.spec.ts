@@ -75,6 +75,7 @@ beforeEach(() => {
       genderRange: [],
       ageBandRange: [],
     },
+    deprecatedTaxonomy: { topics: [], languages: [] },
   });
   vi.mocked(api.notificationUnreadCount).mockResolvedValue({ unreadCount: 0 });
   vi.mocked(api.notifications).mockResolvedValue({

@@ -5,6 +5,28 @@ import { AvatarCompositionDto } from './avatar-composition.dto';
 import { CitySummaryDto } from './city-summary.dto';
 import { EncounterPreferencesDto } from './encounter-preferences.dto';
 
+export class DeprecatedTaxonomyItemDto {
+  @ApiProperty({ description: '已停用词条代码' })
+  code!: string;
+
+  @ApiProperty({ description: '已停用词条历史展示标签' })
+  label!: string;
+}
+
+export class DeprecatedTaxonomyDto {
+  @ApiProperty({
+    type: () => [DeprecatedTaxonomyItemDto],
+    description: '本人已选中但平台已软停用的话题词条',
+  })
+  topics!: DeprecatedTaxonomyItemDto[];
+
+  @ApiProperty({
+    type: () => [DeprecatedTaxonomyItemDto],
+    description: '本人已选中但平台已软停用的语言词条',
+  })
+  languages!: DeprecatedTaxonomyItemDto[];
+}
+
 export class ProfileResponseDto {
   @ApiProperty({ description: '用户 ID（UUID）', example: '0b6a3b1e-2bd4-4a5f-9a2c-2a3f4c5d6e7f' })
   userId!: string;
@@ -54,4 +76,10 @@ export class ProfileResponseDto {
 
   @ApiProperty({ description: '相遇偏好', type: () => EncounterPreferencesDto })
   encounterPreferences!: EncounterPreferencesDto;
+
+  @ApiProperty({
+    description: '本人已选历史词条中已软停用的标签回显（不泄露其他已停用词条）',
+    type: () => DeprecatedTaxonomyDto,
+  })
+  deprecatedTaxonomy!: DeprecatedTaxonomyDto;
 }

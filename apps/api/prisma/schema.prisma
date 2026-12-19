@@ -306,6 +306,7 @@ model Admin {
   auditLogsTarget  AdminAccountAuditLog[] @relation("AdminAccountAuditTarget")
   restrictionsIssued AccountRestrictionOrder[] @relation("AccountRestrictionActor")
   restrictionsLifted AccountRestrictionOrder[] @relation("AccountRestrictionLifter")
+  taxonomyAuditsMade PlatformTaxonomyAudit[] @relation("TaxonomyAuditActor")
 
   @@map("admins")
 }
@@ -1415,4 +1416,55 @@ model CityDeliveryBucketSnapshot {
   @@index([metricDate, delayBucket])
   @@index([metricDate, cityId])
   @@map("city_delivery_bucket_snapshots")
+}
+
+/// A-07 平台词表类别：兴趣话题或语言。
+enum TaxonomyKind {
+  TOPIC
+  LANGUAGE
+}
+
+/// A-07 词表审计动作（与 A-05 TAXONOMY_AUDIT_ACTIONS 对齐；停用统一记 DISABLE，不提供物理删除端点）。
+enum TaxonomyAuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  DISABLE
+}
+
+/// A-07 平台动态词表：支持新增、改名/排序与软停用（isActive = false），保留历史引用兼容。
+model PlatformTaxonomy {
+  id        String       @id @default(uuid()) @db.Uuid
+  kind      TaxonomyKind
+  code      String       @db.VarChar(64)
+  label     String       @db.VarChar(64)
+  isActive  Boolean      @default(true) @map("is_active")
+  sortOrder Int          @default(0) @map("sort_order")
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  audits PlatformTaxonomyAudit[]
+
+  @@unique([kind, code])
+  @@index([kind, isActive, sortOrder, code])
+  @@map("platform_taxonomies")
+}
+
+/// A-07 / A-05 词表变更只追加审计：数据库触发器禁止 UPDATE / DELETE。
+model PlatformTaxonomyAudit {
+  id           String              @id @default(uuid()) @db.Uuid
+  taxonomyId   String              @map("taxonomy_id") @db.Uuid
+  action       TaxonomyAuditAction
+  actorAdminId String              @map("actor_admin_id") @db.Uuid
+  beforeJson   Json?               @map("before_json")
+  afterJson    Json?               @map("after_json")
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  taxonomy PlatformTaxonomy @relation(fields: [taxonomyId], references: [id], onDelete: Restrict)
+  actor    Admin            @relation("TaxonomyAuditActor", fields: [actorAdminId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([taxonomyId, createdAt(sort: Desc)])
+  @@index([actorAdminId, createdAt(sort: Desc)])
+  @@map("platform_taxonomy_audits")
 }

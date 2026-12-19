@@ -1,8 +1,33 @@
 # 当前开发任务
 
-状态：**无进行中任务**（最近完成 ROLES-P1-08，2026-12-19）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
+状态：**已完成**（`ROLES-P1-09`，2026-12-19）。产品发布的既有 Blocker 见 `tasks/release-gate/`。**不要 commit / stash / reset / 清理工作区**，除非用户明确下令。
 
-## 本轮任务：ROLES-P1-08 脱敏运行态势与慢邮时效统计看板（DONE，2026-12-19）
+## 本轮任务：ROLES-P1-09 兴趣话题与语言词表动态配置（DONE，2026-12-19）
+
+- 票据来源：`tasks/roles-p1/09-dynamic-taxonomy-config.md`（`done`）
+- 规范依据：`docs/roles_dev_spec.md`（`A-07`、`A-05`、`U-03`）
+- 授权范围与验收条件：
+  1. 数据模型与预置迁移：新增 `PlatformTaxonomy` 与 `PlatformTaxonomyAudit` 表（显式迁移含只追加触发器与幂等预置既有 27 个话题、12 种语言）；`pnpm verify:migrations` 重放通过。
+  2. 词表服务与软停用兼容：新建 `TaxonomyModule`（公开只读 `GET /api/v1/taxonomy`；管理台 `@UseGuards(AdminAuthGuard)` `GET/POST /api/v1/admin/taxonomy`、`PATCH /api/v1/admin/taxonomy/:id`，同事务写不可篡改 `PlatformTaxonomyAudit` 并打通 `A-05` `GET /api/v1/admin/audit/taxonomy` 检索）；`ProfileService` 改读动态有效词表校验新增选择（事务内 `users FOR UPDATE` + 词表 `FOR SHARE` 串行化防并发回写），同时兼容老用户已选软停用词条的回显与保留；C 端调用写接口被拒绝。
+  3. 前端管理面板与动态加载：在 `AdminShell` 下新增词表配置面板（`/admin/taxonomy`，0 新增 CSS）；更新 `OnboardingView.vue`、`EncounterPreferencesForm.vue`、`TopicTagPicker.vue` 与 `EncountersView.vue`（标签显示与原值回退）从 `/api/v1/taxonomy` 动态加载启用项并平滑回显历史已停用词条；更新 `AdminAuditView.vue` 渲染真实词表审计记录；严格遵守 `scripts/check-web-bundle.mjs` 体积预算（entry ≤ 160 / JS ≤ 960 / CSS ≤ 120 KB，CSS 余量 1.0 KB）。
+
+### 本轮实测（2026-12-19，Review 整改后全量 11 步门禁 + 迁移重放 PASS）
+
+- 全量门禁：`VERIFY_TASK=ROLES-P1-09 E2E_TASK=ROLES-P1-09 E2E_API_PORT=4321 E2E_WEB_PORT=5293 pnpm verify` → **11/11 PASS**（5m46s，证据目录：`artifacts/verification/ROLES-P1-09/verify/2026-12-19T02-28-09-978Z`）：
+  - `lint` PASS（4.1s）、`typecheck` PASS（3.4s）、`build` PASS（8.3s）、`check:web-bundle` PASS（0.1s：`entry 140.3 KB / 160 KB；JS 945.6 KB / 960 KB；CSS 119 KB / 120 KB`，82 个 JS / 39 个 CSS，CSS 净增 `0.0 KB`）、`check:web-css` PASS（0.1s，0 泄漏）。
+  - `test:unit` PASS（8.4s：API 79 文件 / 589 用例 + Web 64 文件 / 563 用例）。
+  - `test:integration` PASS（130.1s：82 文件 / 634 用例，含 `taxonomy.spec.ts` JSON DTO 负例、末尾排序钳位与并发 `PATCH /api/v1/profile/me` 串行化用例）。
+  - `test:contract` PASS（0.8s：124 条 OpenAPI 路径与 `packages/api-client/src/generated.ts` 一致，含 `TaxonomyAuditSnapshotDto` / `AdminTaxonomyItemDto` / `DeprecatedTaxonomyDto` 及管理端 3 个端点精确响应 schema 断言）。
+  - `test:architecture` PASS（0.1s，6 项；160 Web / 386 API / 19 shared UI / 2 api-client）。
+  - `test:e2e` PASS（186.5s：100 passed，含去顺序依赖与唯一后缀改造后的 `tests/e2e/admin-taxonomy.spec.ts` 与 `tests/e2e/admin-audit.spec.ts`）。
+  - `test:smoke` PASS（4.2s：31 项）。
+- 迁移重放：`pnpm verify:migrations` → **PASS**（59 / 59 迁移全量重放、0 schema diff、双条手写 partial unique index 与 CHECK 约束完好、备份恢复 0 mismatch，证据：`artifacts/verification/MEM2-12/migration/2026-12-19T02-34-23-235Z`）。
+- 测试聚焦检查：`pnpm check:test-focus` → **PASS**（292 文件，0 `skip`/`only`/`todo`）。
+- 未执行：`pnpm test:visual`（按规范属手动视觉基线，未运行）。
+
+---
+
+## 最近完成任务：ROLES-P1-08 脱敏运行态势与慢邮时效统计看板（DONE，2026-12-19）
 
 - 票据来源：`tasks/roles-p1/08-admin-operational-metrics-dashboard.md`（`done`）
 - 规范依据：`docs/roles_dev_spec.md`（`A-06`）、`docs/proposal_roles_final.md`（`A-06`）

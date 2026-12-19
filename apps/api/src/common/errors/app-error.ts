@@ -35,6 +35,7 @@ export type ErrorCode =
   | 'EVIDENCE_EXPIRED'
   | 'POSTCARD_STATE_CONFLICT'
   | 'ROLE_CHANGE_CONFLICT'
+  | 'TAXONOMY_CODE_CONFLICT'
   | 'ACCOUNT_RESTRICTED'
   | 'RESTRICTION_STATE_CONFLICT'
   | 'CONTACT_BLOCKED'
@@ -237,6 +238,11 @@ export class AppError extends Error {
 
   static roleChangeConflict(message = '不能降级最后一名管理员'): AppError {
     return new AppError('ROLE_CHANGE_CONFLICT', 409, message);
+  }
+
+  /** A-07 平台动态词表：同类别下 code 唯一约束冲突。 */
+  static taxonomyCodeConflict(message = '同类别下已存在相同代码的词条'): AppError {
+    return new AppError('TAXONOMY_CODE_CONFLICT', 409, message);
   }
 
   /** 能力限制单实时拦截（A-01）：只说明受限状态，不泄露原因码或内部备注。 */

@@ -4,6 +4,7 @@ import { AdminAuditReader } from '../admin/admin-audit-reader.service';
 import { LiteratureAuditReader } from '../literature/literature-audit-reader.service';
 import { ReportEvidenceAuditReader } from '../safety/report-evidence-audit-reader.service';
 import { StoryAuditReader } from '../story/story-audit-reader.service';
+import { TaxonomyAuditReader } from '../taxonomy/taxonomy-audit-reader.service';
 import {
   AUDIT_CURSOR_ERROR,
   AUDIT_PAGE_DEFAULT,
@@ -39,6 +40,7 @@ export class AdminAuditService {
     private readonly storyAudit: StoryAuditReader,
     private readonly evidenceAudit: ReportEvidenceAuditReader,
     private readonly literatureAudit: LiteratureAuditReader,
+    private readonly taxonomyAudit: TaxonomyAuditReader,
   ) {}
 
   async listAdminAccounts(query: AdminAccountAuditQueryDto): Promise<AdminAccountAuditListDto> {
@@ -187,10 +189,36 @@ export class AdminAuditService {
     };
   }
 
-  /** P1（ROLES-P1-09）词表审计预留：参数校验后只读空降级。 */
   async listTaxonomy(query: TaxonomyAuditQueryDto): Promise<TaxonomyAuditListDto> {
-    this.prepare(query);
-    return { items: [], nextCursor: null, available: false };
+    const { from, to, cursor, limit } = this.prepare(query);
+    const rows = await this.taxonomyAudit.listAuditLogs({
+      from,
+      to,
+      cursor,
+      actorAdminId: query.actorAdminId,
+      action: query.action,
+      targetId: query.targetId,
+      take: limit + 1,
+    });
+    const { visible, nextCursor } = this.paginate(rows, limit);
+    const names = await this.displayNames(visible.map((row) => row.actorAdminId));
+    return {
+      items: visible.map((row) => ({
+        id: row.id,
+        taxonomyId: row.taxonomyId,
+        kind: row.kind,
+        code: row.code,
+        label: row.label,
+        actorAdminId: row.actorAdminId,
+        actorDisplayName: names.get(row.actorAdminId) ?? null,
+        action: row.action,
+        before: row.before,
+        after: row.after,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      nextCursor,
+      available: true,
+    };
   }
 
   private prepare(query: AdminAuditWindowQueryDto): {

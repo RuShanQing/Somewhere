@@ -79,6 +79,7 @@ try {
     '/api/v1/auth/email/verification/send',
     '/api/v1/auth/email/verification/confirm',
     '/api/v1/cities',
+    '/api/v1/taxonomy',
     '/api/v1/delivery/preview',
     '/api/v1/profile/me',
     '/api/v1/avatar/catalog',
@@ -184,6 +185,8 @@ try {
     '/api/v1/admin/audit/evidence-access',
     '/api/v1/admin/audit/literature',
     '/api/v1/admin/audit/taxonomy',
+    '/api/v1/admin/taxonomy',
+    '/api/v1/admin/taxonomy/{id}',
     '/api/v1/admin/metrics/overview',
     '/api/v1/admin/metrics/delivery-distribution',
     '/api/v1/media/uploads/stream',
@@ -343,6 +346,91 @@ try {
     if (/"email"|body|contentBody/i.test(schema)) {
       fail(`${name} 绝不含 email / 正文（body / contentBody）字段`);
     }
+  }
+  const taxonomyAuditItemSchema = JSON.stringify(
+    document.components?.schemas?.TaxonomyAuditItemDto ?? {},
+  );
+  for (const field of ['id', 'taxonomyId', 'kind', 'code', 'label', 'actorAdminId', 'action', 'createdAt']) {
+    if (!taxonomyAuditItemSchema.includes(`"${field}"`)) {
+      fail(`TaxonomyAuditItemDto 缺少字段 ${field}`);
+    }
+  }
+  if (/"email"|body|contentBody|password/i.test(taxonomyAuditItemSchema)) {
+    fail('TaxonomyAuditItemDto 绝不含 email / 正文 / 密码字段');
+  }
+  const taxonomyAuditSnapshotSchema = JSON.stringify(
+    document.components?.schemas?.TaxonomyAuditSnapshotDto ?? {},
+  );
+  for (const field of ['kind', 'code', 'label', 'isActive', 'sortOrder']) {
+    if (!taxonomyAuditSnapshotSchema.includes(`"${field}"`)) {
+      fail(`TaxonomyAuditSnapshotDto 缺少字段 ${field}`);
+    }
+  }
+  if (/"email"|body|contentBody|password/i.test(taxonomyAuditSnapshotSchema)) {
+    fail('TaxonomyAuditSnapshotDto 绝不含 email / 正文 / 密码字段');
+  }
+  const adminTaxonomyItemSchema = JSON.stringify(
+    document.components?.schemas?.AdminTaxonomyItemDto ?? {},
+  );
+  for (const field of ['id', 'kind', 'code', 'label', 'isActive', 'sortOrder', 'createdAt', 'updatedAt']) {
+    if (!adminTaxonomyItemSchema.includes(`"${field}"`)) {
+      fail(`AdminTaxonomyItemDto 缺少字段 ${field}`);
+    }
+  }
+  if (/"email"|body|contentBody|password/i.test(adminTaxonomyItemSchema)) {
+    fail('AdminTaxonomyItemDto 绝不含 email / 正文 / 密码字段');
+  }
+  if (!document.components?.schemas?.DeprecatedTaxonomyDto) {
+    fail('缺少 DeprecatedTaxonomyDto schema');
+  }
+  const profileResponseSchema = JSON.stringify(
+    document.components?.schemas?.ProfileResponseDto ?? {},
+  );
+  if (!profileResponseSchema.includes('DeprecatedTaxonomyDto')) {
+    fail('ProfileResponseDto 必须引用 DeprecatedTaxonomyDto');
+  }
+
+  // A-07 平台动态词表：公开端点匿名只读，管理端点仅认 admin_token 且严禁 DELETE。
+  const publicTaxonomyPath = document.paths['/api/v1/taxonomy'] ?? {};
+  for (const method of ['post', 'put', 'patch', 'delete']) {
+    if (publicTaxonomyPath[method]) {
+      fail(`/api/v1/taxonomy 必须只读，禁止 ${method.toUpperCase()} 方法`);
+    }
+  }
+  const publicTaxonomyJson = JSON.stringify(publicTaxonomyPath);
+  if (publicTaxonomyJson.includes('user_token') || publicTaxonomyJson.includes('admin_token')) {
+    fail('/api/v1/taxonomy 必须公开可访问，不得要求 Cookie 鉴权');
+  }
+  if (responseSchemaName(document, '/api/v1/taxonomy', 'get', '200') !== 'PublicTaxonomyResponseDto') {
+    fail('/api/v1/taxonomy GET 200 必须使用 PublicTaxonomyResponseDto');
+  }
+  const publicTaxonomyItemSchema = JSON.stringify(
+    document.components?.schemas?.PublicTaxonomyItemDto ?? {},
+  );
+  if (/isActive|actorAdminId|email|password/i.test(publicTaxonomyItemSchema)) {
+    fail('PublicTaxonomyItemDto 不得暴露 isActive 或后台字段');
+  }
+  for (const path of ['/api/v1/admin/taxonomy', '/api/v1/admin/taxonomy/{id}']) {
+    const pathItem = document.paths[path] ?? {};
+    const ops = JSON.stringify(pathItem);
+    if (!ops.includes('admin_token')) {
+      fail(`${path} 必须声明 admin_token Cookie 安全方案`);
+    }
+    if (ops.includes('user_token')) {
+      fail(`${path} 不得接受 C 端 user_token`);
+    }
+    if ((pathItem as Record<string, unknown>).delete) {
+      fail(`${path} 严禁提供 DELETE 物理删除接口`);
+    }
+  }
+  if (responseSchemaName(document, '/api/v1/admin/taxonomy', 'get', '200') !== 'AdminTaxonomyListDto') {
+    fail('/api/v1/admin/taxonomy GET 200 必须使用 AdminTaxonomyListDto');
+  }
+  if (responseSchemaName(document, '/api/v1/admin/taxonomy', 'post', '201') !== 'AdminTaxonomyItemDto') {
+    fail('/api/v1/admin/taxonomy POST 201 必须使用 AdminTaxonomyItemDto');
+  }
+  if (responseSchemaName(document, '/api/v1/admin/taxonomy/{id}', 'patch', '200') !== 'AdminTaxonomyItemDto') {
+    fail('/api/v1/admin/taxonomy/{id} PATCH 200 必须使用 AdminTaxonomyItemDto');
   }
 
   // A-06 离线运行态势看板：只认 admin_token，仅 GET，且响应绝不含任何私人文本/标识字段。
@@ -515,6 +603,9 @@ try {
   }
   if (!profileSchema.includes('"avatar"') || !profileSchema.includes('"bio"')) {
     fail('ProfileResponseDto 缺少定制头像 avatar 或个人简介 bio 字段');
+  }
+  if (!profileSchema.includes('"deprecatedTaxonomy"')) {
+    fail('ProfileResponseDto 缺少 deprecatedTaxonomy 字段');
   }
   if (/"email"\s*:/.test(profileSchema)) {
     fail('ProfileResponseDto 不能包含 email');

@@ -16,7 +16,7 @@ vi.mock('../src/shared/api/client', () => {
 
   return {
     ApiError,
-    api: { encountersDaily: vi.fn(), createEncounterInvitation: vi.fn() },
+    api: { encountersDaily: vi.fn(), createEncounterInvitation: vi.fn(), taxonomy: vi.fn() },
     mediaAssetUrl: (path: string) => path,
   };
 });
@@ -66,6 +66,8 @@ async function mountView() {
 describe('EncountersView · U-07 分页浏览当日推荐', () => {
   beforeEach(() => {
     vi.mocked(api.encountersDaily).mockReset();
+    vi.mocked(api.taxonomy).mockReset();
+    vi.mocked(api.taxonomy).mockResolvedValue({ topics: [], languages: [] });
   });
 
   it('页头不再宣称「最多三张」，改为当日固定可加载更多', async () => {
@@ -194,5 +196,33 @@ describe('EncountersView · U-07 分页浏览当日推荐', () => {
     expect(wrapper.text()).toContain('相遇推荐暂时休眠');
     expect(wrapper.text()).not.toContain('甲旅人');
     expect(wrapper.findAll('button').some((b) => b.text() === '加载更多')).toBe(false);
+  });
+
+  it('渲染动态词表 label，未知词条或词表请求失败时回退原始 code', async () => {
+    vi.mocked(api.taxonomy).mockResolvedValueOnce({
+      topics: [{ id: 't-1', kind: 'TOPIC', code: '写作', label: '书信与写作', sortOrder: 1 }],
+      languages: [{ id: 'l-1', kind: 'LANGUAGE', code: 'zh', label: '中文 (zh)', sortOrder: 1 }],
+    });
+    vi.mocked(api.encountersDaily).mockResolvedValueOnce(
+      page(
+        [
+          {
+            ...card('u1', '甲旅人'),
+            languages: ['zh', 'sv'],
+            topicTags: ['写作', '胶片'],
+          },
+        ],
+        null,
+      ),
+    );
+    const wrapper = await mountView();
+    expect(wrapper.text()).toContain('语言：中文 (zh) / sv');
+    expect(wrapper.text()).toContain('话题：书信与写作 / 胶片');
+
+    vi.mocked(api.taxonomy).mockRejectedValueOnce(new Error('network error'));
+    vi.mocked(api.encountersDaily).mockResolvedValueOnce(page([card('u2', '乙旅人')], null));
+    const fallbackWrapper = await mountView();
+    expect(fallbackWrapper.text()).toContain('语言：zh');
+    expect(fallbackWrapper.text()).toContain('话题：写作');
   });
 });
