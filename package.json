@@ -50,6 +50,7 @@
     "audit:media": "tsx apps/api/scripts/media-readiness-audit.ts && tsx apps/api/scripts/media-orphan-audit.ts",
     "report:web-bundle": "node scripts/report-web-bundle.mjs",
     "verify:migrations": "node scripts/mem212-migration-drill.mjs",
+    "bench:l3": "node scripts/bench-l3.mjs",
     "test:visual": "pnpm --filter @somewhere/api build && playwright test --config tests/e2e/playwright.config.ts --project=visual",
     "exp:abc:setup": "node scripts/exp-abc-setup.mjs",
     "exp:abc:pack": "node scripts/exp-abc-blind-pack.mjs"
