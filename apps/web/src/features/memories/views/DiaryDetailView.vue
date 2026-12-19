@@ -61,18 +61,24 @@ onMounted(() => {
         <p>{{ loadError }}</p>
         <div class="form-actions">
           <button class="button" type="button" @click="load">重新读取</button>
-          <RouterLink class="button button-quiet" :to="{ name: 'memories' }">
-            返回纪念册
+          <RouterLink class="button button-quiet" :to="{ name: 'diaries' }">
+            返回双城日记
           </RouterLink>
         </div>
       </div>
 
-      <EmptyState
-        v-else-if="notFound"
-        title="这一页暂时不可访问"
-        description="它可能不属于当前账号，或者其中一封信已经受限。"
-        hint="不会展示任何不属于你的内容。"
-      />
+      <template v-else-if="notFound">
+        <EmptyState
+          title="这一页暂时不可访问"
+          description="它可能不属于当前账号，或者其中一封信已经受限。"
+          hint="不会展示任何不属于你的内容。"
+        />
+        <div class="form-actions">
+          <RouterLink class="button button-quiet" :to="{ name: 'diaries' }">
+            返回双城日记
+          </RouterLink>
+        </div>
+      </template>
 
       <template v-else-if="detail">
         <p class="field-hint">
@@ -92,8 +98,8 @@ onMounted(() => {
         </div>
 
         <div class="form-actions">
-          <RouterLink class="button button-quiet" :to="{ name: 'memories' }">
-            返回纪念册
+          <RouterLink class="button button-quiet" :to="{ name: 'diaries' }">
+            返回双城日记
           </RouterLink>
         </div>
       </template>

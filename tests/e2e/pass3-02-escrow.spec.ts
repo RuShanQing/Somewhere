@@ -249,6 +249,8 @@ test('PASS3-02 首封明信片随邀请托管锁定/退回/接受即寄出、默
     await expect(pageA.locator('.passage-status-badge', { hasText: '已完成' }).first()).toBeVisible();
 
     await pageA.goto('/memories');
+    await pageA.getByRole('link', { name: '双城日记', exact: true }).click();
+    await expect(pageA).toHaveURL(/\/memories\/diaries$/);
     await pageA.locator('li', { hasText: '春夜托管共途' }).getByRole('link', { name: '打开这一页' }).first().click();
     await expect(pageA).toHaveURL(/\/memories\/diaries\//);
     const diaryText = await pageA.locator('main').innerText();

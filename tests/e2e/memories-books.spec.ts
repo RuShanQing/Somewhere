@@ -34,6 +34,18 @@ test('MEM2-01 三书封面在 1440/390 可键盘进入，第二本为私人手�
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth + 1);
   await capture(page, 'memories-three-books-390');
   await captureViewport(page, 'memories-three-books-390-viewport');
+  await covers.nth(0).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/memories\/diaries$/);
+  await expect(page.getByText('还没有双城日记')).toBeVisible();
+  const diariesLayout = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(diariesLayout.scrollWidth).toBeLessThanOrEqual(diariesLayout.innerWidth + 1);
+  await page.getByRole('link', { name: '返回纪念册' }).click();
+  await expect(page).toHaveURL(/\/memories$/);
+
   await covers.nth(1).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/memories\/notes$/);

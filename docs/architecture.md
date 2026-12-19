@@ -159,7 +159,7 @@ artifacts/verification/ 忽略 Git 的检查证据
 | 邮局 | `/post-office`、`/post-office/archive`、`/post-office/compose/:id?`、`/postcards/:id` |
 | 发现 | `/discover`、`/discover/stories/:id`、`/discover/write/:id?`、`/discover/mine`、`/discover/map`、`/discover/map/:cityId`、`/discover/literature[/archive /:workId]`、`/discover/encounters` |
 | 共途 | `/passages`、`/passages/:id[/continue]`、`/passages/invite/:storyId`、`/penpals`、`/penpals/:counterpartId/passage` |
-| 纪念册 | `/memories`、`/memories/notes`、`/memories/diaries/:id`、`/memories/notebooks/:id` |
+| 纪念册 | `/memories`、`/memories/diaries`、`/memories/diaries/:id`、`/memories/notes`、`/memories/notebooks/:id` |
 | 非主导航 | `/auth/*`、`/settings[/avatar]`、`/notifications`、`/forbidden`、`/admin/moderation[/reports]`、`/admin/users`、`/admin/audit`、`/:pathMatch(.*)*` |
 
 年册章节与书页以稳定 ID 通过书房页的 `?chapter=<uuid>` / `?entry=<uuid>` 定位，不新增路由；带锚点的导航不强制回顶。书册阅读器按容器可用宽度并排双页或单页，章节内容仍由后端每次读取重新鉴权。

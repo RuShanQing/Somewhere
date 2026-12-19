@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { api, type DiarySummary } from '../../../shared/api/client';
+import { onMounted } from 'vue';
 import { formatDateTime } from '../../../shared/format/postcard';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
@@ -9,7 +8,6 @@ import UserAvatar from '../../../shared/ui/UserAvatar.vue';
 import { Badge } from '../../../shared/ui/badge';
 import { Button } from '../../../shared/ui/button';
 import { useSharedSpaces } from '../composables/useSharedSpaces';
-import { toFriendlyDiaryMessage } from '../messages';
 
 const {
   isLoading: notebookLoading,
@@ -36,25 +34,7 @@ const CANDIDATE_RELATION_LABELS: Record<string, string> = {
   COMPLETED_PASSAGE: '已完成共途',
 };
 
-const diaries = ref<DiarySummary[]>([]);
-const diariesLoading = ref(true);
-const diariesError = ref<string | null>(null);
-
-async function loadDiaries(): Promise<void> {
-  diariesLoading.value = true;
-  diariesError.value = null;
-  try {
-    const result = await api.diaries({ limit: 20 });
-    diaries.value = result.items;
-  } catch (error) {
-    diariesError.value = toFriendlyDiaryMessage(error);
-  } finally {
-    diariesLoading.value = false;
-  }
-}
-
 onMounted(() => {
-  void loadDiaries();
   void loadNotebook();
 });
 </script>
@@ -69,16 +49,16 @@ onMounted(() => {
     />
 
     <nav class="book-shelf" aria-label="纪念册三本书">
-      <a
+      <RouterLink
         class="book-cover book-cover-diary"
         data-book="diaries"
         data-book-theme="sage"
         aria-label="双城日记"
-        href="#book-diaries"
+        :to="{ name: 'diaries' }"
       >
         <span class="book-cover-title">双城日记</span>
         <span class="book-cover-hint">两封信都已抵达，才成为一页</span>
-      </a>
+      </RouterLink>
       <RouterLink
         class="book-cover book-cover-notes"
         data-book="notes"
@@ -127,48 +107,6 @@ onMounted(() => {
     </nav>
 
     <div class="section-stack">
-      <SectionCard
-        id="book-diaries"
-        title="双城日记"
-        description="只由双方真实交换并且已经抵达的内容形成。"
-      >
-        <p v-if="diariesLoading" class="form-status" role="status">正在读取双城日记…</p>
-
-        <div v-else-if="diariesError" class="form-alert" role="alert">
-          <p>{{ diariesError }}</p>
-          <button class="button button-quiet" type="button" @click="loadDiaries">
-            重新读取
-          </button>
-        </div>
-
-        <EmptyState
-          v-else-if="diaries.length === 0"
-          title="还没有双城日记"
-          description="当你们之间出现一次完整的双向交换，并且两封信都已抵达，这里才会出现第一页。"
-          hint="没有内容时不会生成示例日记。"
-        />
-
-        <ul v-else class="passage-grid diary-list">
-          <li v-for="diary in diaries" :key="diary.id" class="passage-card">
-            <span class="passage-topic">{{ diary.topic }}</span>
-            <p class="field-hint">
-              {{ diary.leftCity.name }} → {{ diary.rightCity.name }}
-            </p>
-            <span class="passage-hint">
-              {{ formatDateTime(diary.leftSentAt) }} / {{ formatDateTime(diary.rightSentAt) }}
-            </span>
-            <div class="penpal-actions">
-              <RouterLink
-                class="button button-quiet"
-                :to="{ name: 'diary-detail', params: { id: diary.id } }"
-              >
-                打开这一页
-              </RouterLink>
-            </div>
-          </li>
-        </ul>
-      </SectionCard>
-
       <SectionCard
         id="book-shared"
         title="共同手帐"

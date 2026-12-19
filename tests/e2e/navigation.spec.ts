@@ -13,7 +13,7 @@ test('SMOKE-02 四个主导航的空态与标题真实可信', async ({ page, br
     { label: '邮局', path: '/post-office', heading: '邮局', empty: '还没有新来信' },
     { label: '发现', path: '/discover', heading: '看看别人生活的城市', empty: '还没有符合条件的故事' },
     { label: '共途', path: '/passages', heading: '那些一起走过的路', empty: '还没有正在进行的共途' },
-    { label: '纪念册', path: '/memories', heading: '把共同的时间收好', empty: '还没有双城日记' },
+    { label: '纪念册', path: '/memories', heading: '把共同的时间收好', empty: '还没有书房' },
   ] as const;
 
   const mobilePage = await mobile.newPage();

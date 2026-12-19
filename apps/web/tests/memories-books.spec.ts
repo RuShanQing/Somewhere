@@ -1,5 +1,5 @@
-import { flushPromises, mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/shared/api/client', () => {
   class ApiError extends Error {}
@@ -19,13 +19,18 @@ vi.mock('../src/shared/api/client', () => {
 });
 
 import { api } from '../src/shared/api/client';
+import { router } from '../src/app/router';
 import MemoriesView from '../src/features/memories/views/MemoriesView.vue';
 
 function mountView() {
   return mount(MemoriesView, {
-    global: { stubs: { RouterLink: true } },
+    global: { stubs: { RouterLink: RouterLinkStub } },
   });
 }
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 function space(overrides: Record<string, unknown>) {
   return {
@@ -138,5 +143,26 @@ describe('MEM2-01 · 纪念册三书首页', () => {
     const ended = mountView();
     await flushPromises();
     expect(ended.find('[data-book="shared-ended"]').attributes('data-book-theme')).toBe('violet');
+  });
+
+  it('双城日记封面与私人手记一致通过路由进入独立页，不在首页内联渲染日记区', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const links = wrapper.findAllComponents(RouterLinkStub);
+    const diaryLink = links.find((item) => item.attributes('data-book') === 'diaries');
+    const notesLink = links.find((item) => item.attributes('data-book') === 'notes');
+
+    expect(diaryLink?.props('to')).toEqual({ name: 'diaries' });
+    expect(notesLink?.props('to')).toEqual({ name: 'personal-notes' });
+    expect(wrapper.find('#book-diaries').exists()).toBe(false);
+    expect(api.diaries).not.toHaveBeenCalled();
+
+    const diariesRoute = router.resolve('/memories/diaries');
+    expect(diariesRoute.name).toBe('diaries');
+    expect(diariesRoute.meta.requiresAuth).toBe(true);
+    expect(router.resolve('/memories/diaries/11111111-1111-4111-8111-111111111111').name).toBe(
+      'diary-detail',
+    );
   });
 });

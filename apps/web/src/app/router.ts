@@ -220,6 +220,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '私人手记', requiresAuth: true, mainNav: true },
   },
   {
+    path: '/memories/diaries',
+    name: 'diaries',
+    component: () => import('../features/memories/views/DiariesView.vue'),
+    meta: { title: '双城日记', requiresAuth: true, mainNav: true },
+  },
+  {
     path: '/memories/diaries/:id',
     name: 'diary-detail',
     component: () => import('../features/memories/views/DiaryDetailView.vue'),

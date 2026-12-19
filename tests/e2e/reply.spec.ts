@@ -111,6 +111,8 @@ test('REPLY AC-06 收件人回信、送达对方并在移动端可读', async ({
 
   await page.goto('/memories');
   await expect(page).toHaveURL(/\/memories$/);
+  await page.getByRole('link', { name: '双城日记', exact: true }).click();
+  await expect(page).toHaveURL(/\/memories\/diaries$/);
   await expect(page.getByText('回信测试共途')).toBeVisible();
   await expect(page.getByText('这是慢慢抵达的回信。')).toHaveCount(0);
 
@@ -119,6 +121,7 @@ test('REPLY AC-06 收件人回信、送达对方并在移动端可读', async ({
   await expect(page.getByText('这是回信流程里的原信。')).toBeVisible();
   await expect(page.getByText('这是慢慢抵达的回信。')).toBeVisible();
   await expect(page.getByRole('link', { name: /分享|导出/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '返回双城日记' })).toBeVisible();
 
   const diaryLayout = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
