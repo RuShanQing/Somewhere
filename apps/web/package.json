@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -p tsconfig.app.json --noEmit && vite build",
+    "build:only": "vite build",
+    "build:release": "BUILD_SOURCEMAP=1 vite build",
     "preview": "vite preview",
     "typecheck": "vue-tsc -p tsconfig.app.json --noEmit",
     "test:unit": "vitest run --config vitest.config.ts"
