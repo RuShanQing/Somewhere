@@ -37,7 +37,7 @@ pnpm db:setup          # 创建隔离的开发 / 测试数据库（需要 psql�
 pnpm db:deploy         # 应用 apps/api/prisma/migrations（59 条）
 pnpm db:seed           # 49 条城市目录 + 演示账号（只用 .env 虚构配置）
 pnpm dev               # 同时启动 API 与 Web
-# 另开终端启动投递 Worker（build:swc / dev:swc 为可选 SWC 增量脚本，核验等价前保留 nest build 默认）
+# 另开终端启动投递 Worker（API dev 默认走 SWC 增量监听，dev:nest 为 Nest CLI 回退，build 保留 nest build）
 pnpm --filter @somewhere/api build && pnpm --filter @somewhere/api worker
 # 启用仓库内置 Git hooks（pre-commit L0 / commit-msg / pre-push L1）
 pnpm hooks:install
