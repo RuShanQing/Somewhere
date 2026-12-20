@@ -253,9 +253,10 @@ test('PASS3-02 首封明信片随邀请托管锁定/退回/接受即寄出、默
     await expect(pageA).toHaveURL(/\/memories\/diaries$/);
     await pageA.locator('li', { hasText: '春夜托管共途' }).getByRole('link', { name: '打开这一页' }).first().click();
     await expect(pageA).toHaveURL(/\/memories\/diaries\//);
-    const diaryText = await pageA.locator('main').innerText();
-    expect(diaryText).toContain(letterA01);
-    expect(diaryText).toContain(letterB01);
+    const diaryMain = pageA.locator('main');
+    await expect(diaryMain).toContainText(letterA01);
+    await expect(diaryMain).toContainText(letterB01);
+    const diaryText = await diaryMain.innerText();
     expect(diaryText.indexOf(letterA01)).toBeLessThan(diaryText.indexOf(letterB01));
     await assertNoHorizontalOverflow(pageA, 1440, 900);
     await assertNoHorizontalOverflow(pageA, 390, 844);
