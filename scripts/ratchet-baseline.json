@@ -1,13 +1,13 @@
 {
   "apiFileLines": {
     "over400": 20,
-    "over600": 6,
-    "over800": 1
+    "over600": 5,
+    "over800": 0
   },
   "webFileLines": {
     "over400": 20,
     "over600": 9,
-    "over800": 1
+    "over800": 0
   },
   "apiBareServiceErrorThrows": 5,
   "uncommentedSilentCatches": 0

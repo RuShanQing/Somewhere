@@ -7,7 +7,9 @@ import { PenpalModule } from '../penpal/penpal.module';
 import { ProfileModule } from '../profile/profile.module';
 import { SafetyModule } from '../safety/safety.module';
 import { PostOfficeController } from './post-office.controller';
+import { PostcardContactService } from './postcard-contact.service';
 import { PostcardDeliveryService } from './postcard-delivery.service';
+import { PostcardQueryService } from './postcard-query.service';
 import { PostcardReader } from './postcard-reader.service';
 import { PostcardService } from './postcard.service';
 import { PostcardsController } from './postcards.controller';
@@ -19,6 +21,8 @@ import { PostcardRepository } from './repositories/postcard.repository';
   controllers: [PostOfficeController, PostcardsController],
   providers: [
     PostcardService,
+    PostcardContactService,
+    PostcardQueryService,
     PostcardDeliveryService,
     PostcardReader,
     DraftRepository,
