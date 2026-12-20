@@ -128,12 +128,14 @@ try {
     '/api/v1/invitations/{id}/cancel',
     '/api/v1/stories/{id}/invite-opt-in',
     '/api/v1/moderation/queue',
+    '/api/v1/moderation/stories/published',
     '/api/v1/moderation/stories/{id}/decision',
     '/api/v1/moderation/reports',
     '/api/v1/moderation/reports/{id}/evidence',
     '/api/v1/moderation/reports/{id}/decision',
     '/api/v1/moderation/reports/batch-decision',
     '/api/v1/safety/reports',
+    '/api/v1/safety/reports/mine',
     '/api/v1/safety/blocks',
     '/api/v1/safety/blocks/{userId}',
     '/api/v1/penpals',
@@ -146,6 +148,7 @@ try {
     '/api/v1/memories/diaries',
     '/api/v1/memories/diaries/{id}',
     '/api/v1/memories/notebooks/spaces',
+    '/api/v1/memories/notebooks/candidates',
     '/api/v1/memories/notebooks/spaces/{id}',
     '/api/v1/memories/notebooks/spaces/{id}/end',
     '/api/v1/memories/notebooks/invitations',
@@ -198,6 +201,11 @@ try {
     if (!document.paths[path]) {
       fail(`OpenAPI 缺少路径 ${path}`);
     }
+  }
+  const expectedPathSet = new Set(expectedPaths);
+  const unexpectedPaths = Object.keys(document.paths).filter((path) => !expectedPathSet.has(path));
+  if (unexpectedPaths.length > 0) {
+    fail(`OpenAPI 含未登记路径，请同步 check-contract.ts expectedPaths：${unexpectedPaths.join(', ')}`);
   }
 
   const registerSchema = responseSchemaName(document, '/api/v1/auth/register', 'post', '201');
