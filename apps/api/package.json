@@ -5,8 +5,9 @@
   "scripts": {
     "build": "nest build",
     "build:swc": "node scripts/build-swc.mjs",
-    "dev": "nest start --watch",
+    "dev": "node scripts/build-swc.mjs --watch",
     "dev:swc": "node scripts/build-swc.mjs --watch",
+    "dev:nest": "nest start --watch",
     "start": "node dist/main.js",
     "worker": "node dist/worker/main.js",
     "delivery:run-once": "node dist/tools/run-delivery-once.js",

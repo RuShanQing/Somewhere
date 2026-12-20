@@ -69,18 +69,29 @@ export class EmbeddingService implements OnModuleInit {
     let sumSquares = 0;
     for (const value of vector) {
       if (!Number.isFinite(value)) {
-        throw new Error(`向量必须是 ${EMBEDDING_VECTOR_DIM} 维有限数值`);
+        throw new AppError('INTERNAL_ERROR', 500, `向量必须是 ${EMBEDDING_VECTOR_DIM} 维有限数值`);
       }
       sumSquares += value * value;
     }
     if (vector.length !== EMBEDDING_VECTOR_DIM || sumSquares <= 0) {
-      throw new Error(`向量必须是 ${EMBEDDING_VECTOR_DIM} 维非零有限数值`);
+      throw new AppError('INTERNAL_ERROR', 500, `向量必须是 ${EMBEDDING_VECTOR_DIM} 维非零有限数值`);
     }
     return `[${vector.join(',')}]`;
   }
 
+  private failOpenAiRequest(reason: string): never {
+    this.logger.record({
+      level: 'error',
+      msg: 'embedding_request_failed',
+      provider: 'openai',
+      reason,
+    });
+    throw AppError.serviceUnavailable();
+  }
+
   private async requestOpenAiEmbedding(text: string): Promise<number[]> {
     const baseUrl = this.config.embeddingApiBaseUrl!.replace(/\/+$/, '');
+    let payload: { data?: Array<{ embedding?: number[] }> };
     try {
       const response = await fetch(`${baseUrl}/embeddings`, {
         method: 'POST',
@@ -92,33 +103,33 @@ export class EmbeddingService implements OnModuleInit {
         signal: AbortSignal.timeout(this.config.embeddingTimeoutMs),
       });
       if (!response.ok) {
-        throw new Error(`embedding http ${response.status}`);
+        this.failOpenAiRequest(`embedding http ${response.status}`);
       }
-      const payload = (await response.json()) as { data?: Array<{ embedding?: number[] }> };
-      const vector = payload.data?.[0]?.embedding;
-      if (
-        !Array.isArray(vector) ||
-        vector.length !== EMBEDDING_VECTOR_DIM ||
-        vector.some((value) => typeof value !== 'number' || !Number.isFinite(value))
-      ) {
-        throw new Error(`embedding dim mismatch: ${Array.isArray(vector) ? vector.length : 'missing'}`);
-      }
-      let sumSquares = 0;
-      for (const value of vector) {
-        sumSquares += value * value;
-      }
-      if (sumSquares <= 0) {
-        throw new Error('embedding zero norm');
-      }
-      return vector;
+      payload = (await response.json()) as { data?: Array<{ embedding?: number[] }> };
     } catch (error) {
-      this.logger.record({
-        level: 'error',
-        msg: 'embedding_request_failed',
-        provider: 'openai',
-        reason: error instanceof Error ? error.message : String(error),
-      });
-      throw AppError.serviceUnavailable();
+      if (error instanceof AppError) {
+        throw error;
+      }
+      this.failOpenAiRequest(error instanceof Error ? error.message : String(error));
     }
+
+    const vector = payload.data?.[0]?.embedding;
+    if (
+      !Array.isArray(vector) ||
+      vector.length !== EMBEDDING_VECTOR_DIM ||
+      vector.some((value) => typeof value !== 'number' || !Number.isFinite(value))
+    ) {
+      this.failOpenAiRequest(
+        `embedding dim mismatch: ${Array.isArray(vector) ? vector.length : 'missing'}`,
+      );
+    }
+    let sumSquares = 0;
+    for (const value of vector) {
+      sumSquares += value * value;
+    }
+    if (sumSquares <= 0) {
+      this.failOpenAiRequest('embedding zero norm');
+    }
+    return vector;
   }
 }

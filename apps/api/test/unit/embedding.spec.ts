@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig, type AppConfig } from '../../src/config/app-config';
+import { AppError } from '../../src/common/errors/app-error';
 import { EmbeddingService } from '../../src/modules/embedding/embedding.service';
 import {
   EMBEDDING_VECTOR_DIM,
@@ -143,9 +144,12 @@ describe('EMBEDDING · EmbeddingService（provider=mock 零外网）', () => {
     expect(literal.startsWith('[')).toBe(true);
     expect(literal.endsWith(']')).toBe(true);
     expect(literal.split(',')).toHaveLength(EMBEDDING_VECTOR_DIM);
-    expect(() => service.formatVectorLiteral([1, 2, 3])).toThrow();
-    expect(() => service.formatVectorLiteral([...vector.slice(0, -1), Number.NaN])).toThrow();
-    expect(() => service.formatVectorLiteral(new Array(EMBEDDING_VECTOR_DIM).fill(0))).toThrow();
+    expect(() => service.formatVectorLiteral([1, 2, 3])).toThrow(AppError);
+    expect(() => service.formatVectorLiteral([...vector.slice(0, -1), Number.NaN])).toThrow(AppError);
+    expect(() => service.formatVectorLiteral(new Array(EMBEDDING_VECTOR_DIM).fill(0))).toThrow(AppError);
+    expect(() => service.formatVectorLiteral([1, 2, 3])).toThrow(
+      expect.objectContaining({ code: 'INTERNAL_ERROR', status: 500 }),
+    );
   });
 });
 
