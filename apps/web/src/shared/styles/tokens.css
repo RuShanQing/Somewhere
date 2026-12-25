@@ -50,7 +50,13 @@
   --post-lavender: #ebdce8;
   --post-violet: #654967;
   --post-apricot: #edc28d;
-  --post-serif: 'Songti SC', 'Noto Serif CJK SC', 'SimSun', Georgia, serif;
+  --post-serif: 'Cormorant Garamond', 'Noto Serif SC', 'Songti SC', 'Noto Serif CJK SC', 'SimSun', Georgia, serif;
+
+  /* 画册风落地页与浅色认证壳语义令牌（LANDING-P1-01） */
+  --landing-parchment: #f7f1e3;
+  --landing-gold-ink: #826736;
+  --landing-wax: #9e4b3a;
+  --landing-violet-soft: rgba(122, 99, 124, 0.12);
 
   /* 版式 */
   --gutter: clamp(20px, 4vw, 60px);
