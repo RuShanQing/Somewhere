@@ -66,11 +66,37 @@ test('SMOKE-02 主导航可键盘访问且顺序稳定', async ({ page }) => {
 
 test('SMOKE-02 匿名可以浏览发现，但私人页面要求登录', async ({ page }) => {
   await page.goto('/discover');
-  await expect(page.locator('.app-shell')).not.toHaveAttribute('data-theme', 'vintage');
+  await expect(page.locator('.app-shell')).toHaveAttribute('data-theme', 'vintage');
+  await expect(page.locator('.page-header')).toHaveCSS('background-image', /paris/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('看看别人生活的城市');
   await expect(page.getByText('还没有符合条件的故事')).toBeVisible();
 
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: /邮局/ }).click();
   await expect(page).toHaveURL(/\/auth\/login\?redirect=(%2F|\/)post-office/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('欢迎回来');
+});
+
+test('LANDING-P1-01 访客 / 展示官网且移动端无溢出，已登录 / 进邮局、/welcome 可回看', async ({ page, browser }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('有些话');
+  await expect(page.getByTestId('delivery-preview-calculator')).toBeVisible();
+  await expect(page.getByText('示例来信')).toHaveCount(0);
+
+  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const mobilePage = await mobile.newPage();
+  await mobilePage.goto(new URL('/', page.url()).href);
+  await expect(mobilePage.getByRole('heading', { level: 1 })).toContainText('有些话');
+  expect(await mobilePage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await mobile.close();
+
+  await page.getByRole('navigation', { name: '官网导航' }).getByRole('link', { name: '发现' }).click();
+  await expect(page).toHaveURL(/\/discover$/);
+
+  await registerViaUi(page, { email: uniqueEmail('landing'), nickname: '官网旅人' });
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/post-office$/);
+
+  await page.goto('/welcome');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('有些话');
+  await expect(page.getByRole('link', { name: '进入我的邮局' }).first()).toBeVisible();
 });

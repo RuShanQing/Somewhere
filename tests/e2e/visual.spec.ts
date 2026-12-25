@@ -11,6 +11,7 @@ import { expect, test } from '@playwright/test';
 test.use({ reducedMotion: 'reduce' });
 
 const PAGES = [
+  { name: 'landing', path: '/', ready: '有些话' },
   { name: 'discover', path: '/discover', ready: '还没有符合条件的故事' },
   { name: 'map', path: '/discover/map', ready: '世界记忆地图', role: 'heading' },
   { name: 'login', path: '/auth/login', ready: '欢迎回来' },

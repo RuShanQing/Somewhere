@@ -82,8 +82,8 @@ test('PASS2-08 长列表、无续程关联、键盘与减少动画', async ({ pa
   // 键盘可达与焦点管理：Enter 打开抽屉，焦点进入面板，Esc 关闭并归还焦点。
   await page.goto('/passages');
   const inviteEntry = page.getByRole('button', { name: /^邀请/ });
-  await expect(inviteEntry).toHaveCSS('background-color', 'rgb(237, 194, 141)');
-  await expect(inviteEntry).toHaveCSS('color', 'rgb(25, 42, 57)');
+  await expect(inviteEntry).toHaveCSS('background-color', 'rgb(25, 42, 57)');
+  await expect(inviteEntry).toHaveCSS('color', 'rgb(255, 244, 223)');
   await captureViewport(page, 'passages-invite-cover-588');
   await inviteEntry.focus();
   await expect(inviteEntry).toBeFocused();

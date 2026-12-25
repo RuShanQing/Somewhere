@@ -166,8 +166,8 @@ test('LIT-06 桌面与手机布局、截图与无横向溢出', async ({ page })
     await expect(page.locator('.cover')).toBeVisible();
     await expect(page.locator('.date-button')).toHaveCount(7);
     await expect(archiveEntry).toBeVisible();
-    await expect(archiveEntry).toHaveCSS('background-color', 'rgb(237, 194, 141)');
-    await expect(archiveEntry).toHaveCSS('color', 'rgb(25, 42, 57)');
+    await expect(archiveEntry).toHaveCSS('background-color', 'rgb(25, 42, 57)');
+    await expect(archiveEntry).toHaveCSS('color', 'rgb(255, 244, 223)');
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
