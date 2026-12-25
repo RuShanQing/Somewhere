@@ -7,7 +7,7 @@ defineProps<{
 
 <template>
   <section class="auth-panel">
-    <RouterLink class="auth-brand" to="/discover">Somewhere</RouterLink>
+    <RouterLink class="auth-brand" to="/">Somewhere</RouterLink>
     <p class="auth-eyebrow">慢一点，也能抵达</p>
     <h1>{{ title }}</h1>
     <p class="auth-subtitle">{{ subtitle }}</p>
@@ -20,10 +20,16 @@ defineProps<{
 
 <style scoped>
 .auth-brand {
-  display: inline-block;
+  display: none;
   font-family: var(--font-kai);
   font-size: 22px;
   letter-spacing: 0.08em;
+}
+
+@media (max-width: 900px) {
+  .auth-brand {
+    display: inline-block;
+  }
 }
 
 .auth-footer {

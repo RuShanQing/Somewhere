@@ -1,23 +1,29 @@
 /* ---------- 认证页 ---------- */
 
-/* 一条顶线代替卡片盒子：登录页也像一页纸 */
+/* 奶油羊皮纸卡片与香槟金顶线：衔接画册风官网 */
 .auth-panel {
   width: 100%;
-  padding-top: 18px;
-  border-top: 1px solid var(--line-strong);
+  padding: 28px 28px 26px;
+  background: rgba(252, 248, 239, 0.96);
+  border: 1px solid rgba(185, 154, 97, 0.45);
+  border-top: 2px solid var(--post-gold);
+  border-radius: 3px;
+  box-shadow: 0 16px 36px -26px rgba(25, 42, 57, 0.22);
 }
 
 .auth-eyebrow {
-  margin-top: 2px;
-  color: var(--muted);
+  margin-top: 4px;
+  color: var(--landing-gold-ink);
   font-size: 11px;
-  letter-spacing: 0.28em;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
 }
 
 .auth-panel h1 {
   margin-top: 14px;
-  font-size: clamp(24px, 3.4vw, 32px);
+  font-family: var(--post-serif);
+  font-size: clamp(26px, 3.4vw, 34px);
+  color: var(--post-navy);
 }
 
 .auth-subtitle {

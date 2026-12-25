@@ -213,6 +213,10 @@ const WEB_FEATURE_MAP = {
     unit: ['public-feed', 'story-status', 'encounter-preferences-form'],
     e2e: ['stories.spec.ts', 'map.spec.ts', 'encounters.spec.ts'],
   },
+  landing: {
+    unit: ['landing', 'redirect'],
+    e2e: ['navigation.spec.ts'],
+  },
   literature: {
     unit: ['literature'],
     e2e: ['literature.spec.ts', 'rotation.spec.ts'],

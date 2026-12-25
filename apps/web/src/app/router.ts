@@ -14,11 +14,24 @@ declare module 'vue-router' {
     shell?: boolean;
     /** 管理台外壳：/admin/* 独立布局与独立认证域（admin_token）。 */
     adminShell?: boolean;
+    /** 画册风官网全幅外壳（/ 与 /welcome）。 */
+    landingShell?: boolean;
   }
 }
 
 const routes: RouteRecordRaw[] = [
-  { path: '/', redirect: '/post-office' },
+  {
+    path: '/',
+    name: 'landing',
+    component: () => import('../features/landing/views/LandingView.vue'),
+    meta: { title: '慢一点，也能抵达', landingShell: true },
+  },
+  {
+    path: '/welcome',
+    name: 'welcome',
+    component: () => import('../features/landing/views/LandingView.vue'),
+    meta: { title: '慢一点，也能抵达', landingShell: true },
+  },
   {
     path: '/post-office',
     name: 'post-office',
@@ -333,6 +346,10 @@ export async function authGuard(
 
   const auth = useUserAuthStore();
   await auth.ensureLoaded();
+
+  if (to.name === 'landing' && auth.isAuthenticated) {
+    return { name: 'post-office' };
+  }
 
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return {
