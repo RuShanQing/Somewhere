@@ -13,11 +13,11 @@
 3. 邮局的鼠尾草绿由 `apps/web/src/shared/ui/PostageStamp.vue`、`apps/web/src/shared/ui/DeliveryRoute.vue`、`apps/web/src/shared/ui/LetterStatusLabel.vue`、`apps/web/src/features/post-office/components/ReceptionStatus.vue`、`apps/web/src/features/post-office/views/ComposeView.vue` 的 scoped 样式**直接引用 `--sage*`**；新样式沿用这一方式，不要假设根节点属性已存在；
 4. 新样式只允许出现在 SFC `<style scoped>`；全局层只加 token，不加 class。未采用邮局视觉层的页面取值不变。
 
-### 复古邮局首页
+### 画册风邮局首页（LANDING-P2-01 更新）
 
-邮局首页用深海蓝导航和金框威尼斯画作为页首。羊皮纸底衬托紫罗兰火漆信封与手绘邮路，鼠尾草绿标注在途与选中状态，日光杏留给写信入口。颜色来自 `apps/web/src/shared/styles/tokens.css` 的 `--post-*` 和 `--sage*`，正文与交互沿用全站令牌。
+邮局首页与全站 C 端统一使用通透奶油羊皮纸浅色顶栏（古典深蓝墨字 + 香槟金细线），页首 `post-office/venezia.webp` 为以一期 Hero 为星型参考重绘的美好年代水彩与铜版威尼斯运河晨雾底图（左 55% 与上 45% 干净留白，零 `--veil` 渐变遮罩）。羊皮纸底衬托紫罗兰火漆信封与手绘邮路，鼠尾草绿标注在途与选中状态；颜色来自 `apps/web/src/shared/styles/tokens.css` 的 `--post-*`、`--landing-*` 与 `--sage*`，正文与阅读页接入自托管 `--post-serif`。
 
-画作取景自 Richard Parkes Bonington 的《The Grand Canal》，信封邮票取景自 Joris Hoefnagel 的《Plate 80: Purple and Yellow Viola》。两项均为美国国家美术馆公共领域素材。[运河画作](https://www.nga.gov/artworks/119184-grand-canal) · [紫罗兰画作](https://www.nga.gov/artworks/69748-plate-80-purple-and-yellow-viola)
+信封紫罗兰贴花素材沿用既有 `sealed-envelope.webp`（美国国家美术馆公共领域参考 Joris Hoefnagel《Plate 80: Purple and Yellow Viola》）。
 
 ## 2. 色板
 
@@ -64,7 +64,7 @@
 
 ## 3. 字体层级
 
-只使用三个系统字体栈，不引入 webfont：`--font-sans`（黑体）、`--font-kai`（楷体）、`--font-mono`（等宽，数字与编号一律 `tabular-nums`）。
+正文与界面控件使用三个系统字体栈：`--font-sans`（黑体）、`--font-kai`（楷体）、`--font-mono`（等宽，数字与编号一律 `tabular-nums`）；章题与衬线阅读层 `--post-serif` 自 `LANDING-P1-01` 起启用自托管零外链 OFL 衬线分片（`Cormorant Garamond` 与 `Noto Serif SC` 400/600，存放于 `apps/web/public/fonts/`），并保留 `Songti SC` 系统回退。
 
 | 角色 | 字体 | 字号 / 行高 | 字距 | 颜色 |
 |---|---|---|---|---|

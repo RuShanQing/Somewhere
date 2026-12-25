@@ -45,11 +45,15 @@ const assetsDir = resolve(root, 'apps/web/dist/assets');
 // 新增懒加载 AdminDashboardView.vue（0 新增 CSS）及只读看板 API 客户端方法，entry 139.8 KB、CSS 119 KB（+0.0 KB）；仅上调 JS 930 → 960 KB 并为后续 ROLES-P1-09 预留余量。
 // GOV-P2-01（双口径 CSS 门禁 + 像素等价瘦身）经用户 2026-12-24 批准：
 // 新增首屏 CSS 入口预算（36 KB，严控 index-*.css 体积），总 CSS 维持 120 KB 不上调。
+// LANDING-P1-01（画册风 5 屏官网落地页 + 自托管衬线字体分片 + /auth/* 衔接）经用户 2026-12-26 按实测批准：
+// 实测 entry 141.1 KB（+0.6 KB，≤160 KB）、CSS 入口 27.5 KB（+0.8 KB，≤36 KB）、
+// JS 总量 953.4 → 975.6 KB（新增懒加载 LandingView 分片 21.98 KB）、CSS 总量 108.3 → 124.4 KB；
+// 首屏预算保持不动，仅上调 jsTotalKb 960 → 990 KB（余 14.4 KB）、cssTotalKb 120 → 130 KB（余 5.6 KB）供二期预留余量。
 const BUDGETS = {
   entryKb: 160,
-  jsTotalKb: 960,
+  jsTotalKb: 990,
   cssEntryKb: 36,
-  cssTotalKb: 120,
+  cssTotalKb: 130,
 };
 
 function toKb(bytes) {

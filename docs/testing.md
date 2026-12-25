@@ -26,7 +26,7 @@ TDD 的 `RED → GREEN → REFACTOR` 用于写新功能；旁路回归是额外�
 | `pnpm check:l0` | L0 静态检查（≤5s，`pre-commit`）：变更文件 ESLint、聚焦标记、CSS、迁移静态守卫、文档一致性、E2E 卫生、L1 映射与架构边界（`--types` 含 typecheck，`--all` 全量） | `scripts/check-l0.mjs` |
 | `pnpm test:l1` | L1 局部快测（≤1min，`pre-push`）：L0 + 类型 + 按变更域定向单测、契约与可选集成 / `--e2e` | `scripts/test-l1.mjs` |
 | `pnpm hooks:install` | 启用 `.githooks/{pre-commit,commit-msg,pre-push}`（`core.hooksPath`） | `package.json` |
-| `pnpm check:web-bundle` | 产物体积预算（忽略 sourcemap）：entry ≤160 KB、JS ≤960 KB、CSS 入口 ≤36 KB、CSS 总量 ≤120 KB（单一来源：`scripts/check-web-bundle.mjs`） | `scripts/check-web-bundle.mjs` |
+| `pnpm check:web-bundle` | 产物体积预算（忽略 sourcemap）：entry ≤160 KB、JS ≤990 KB、CSS 入口 ≤36 KB、CSS 总量 ≤130 KB（单一来源：`scripts/check-web-bundle.mjs`） | `scripts/check-web-bundle.mjs` |
 | `pnpm check:web-css` | 全局样式分层护栏 | `scripts/check-web-css.mjs`、`scripts/web-css-allowlist.json` |
 | `pnpm check:test-focus` | `skip` / `only` / `todo` 禁用标记扫描，命中非 0（已进 verify） | `scripts/check-test-focus.mjs` |
 | `pnpm check:migrations-static` | 手写 partial unique index 与破坏性 SQL 静态守卫（已进 verify） | `scripts/check-prisma-migrations.mjs` |
