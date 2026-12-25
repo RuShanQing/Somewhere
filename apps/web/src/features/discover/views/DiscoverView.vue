@@ -146,7 +146,7 @@ onMounted(async () => {
 <template>
   <div class="page">
     <PageHeader
-      :cover="auth.isAuthenticated ? 'discover' : undefined"
+      cover="discover"
       eyebrow="发现"
       title="看看别人生活的城市"
       description="这里只展示作者主动公开、并通过管理员审核的城市生活片段。没有热度榜，也不会催你回应。"

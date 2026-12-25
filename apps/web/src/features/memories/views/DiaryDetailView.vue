@@ -116,7 +116,9 @@ onMounted(() => {
 
 .diary-page-body {
   margin: 0;
-  line-height: 1.8;
+  font-family: var(--post-serif);
+  font-size: 16.5px;
+  line-height: 1.85;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

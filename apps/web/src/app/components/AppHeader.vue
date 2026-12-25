@@ -56,7 +56,7 @@ async function handleLogout(): Promise<void> {
 
 <template>
   <header class="app-header">
-    <RouterLink class="brand" to="/discover">
+    <RouterLink class="brand" :to="auth.isAuthenticated ? '/discover' : '/'">
       <BrandMark />
       <span class="brand-word">Somewhere</span>
     </RouterLink>
@@ -126,17 +126,22 @@ async function handleLogout(): Promise<void> {
 }
 
 .app-header[data-postal] {
-  --ink: var(--post-cream);
-  --muted: var(--post-cream);
-  --line: var(--post-gold);
-  --ochre: var(--post-apricot);
-  --indigo: var(--post-apricot);
-  background: var(--post-navy);
+  --ink: var(--post-navy);
+  --muted: var(--ink-soft);
+  --line: rgba(185, 154, 97, 0.45);
+  --ochre: var(--post-gold);
+  --indigo: var(--post-navy);
+  background: rgba(247, 241, 227, 0.92);
+  border-bottom: 1px solid rgba(185, 154, 97, 0.56);
 }
 
-[data-postal] .brand-word { font: 600 17px Baskerville, Georgia, serif; letter-spacing: .17em; }
+[data-postal] .brand-word {
+  font: 600 19px var(--post-serif);
+  letter-spacing: 0.16em;
+  color: var(--post-navy);
+}
 [data-postal] .main-nav { justify-self: center; }
-[data-postal] .nav-link[aria-current='page'] { color: var(--post-apricot); }
+[data-postal] .nav-link[aria-current='page'] { color: var(--post-navy); font-weight: 600; }
 
 .brand {
   display: inline-flex;

@@ -2,6 +2,7 @@
 .story-body {
   margin-top: 18px;
   max-width: 62ch;
+  font-family: var(--post-serif);
   font-size: 16.5px;
   line-height: 1.95;
   white-space: pre-wrap;

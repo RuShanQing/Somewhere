@@ -209,7 +209,13 @@ onMounted(async () => {
 
 <style scoped>
 .postal-title h2 { font-family: var(--post-serif); font-weight: 700; color: var(--post-navy); font-size: clamp(24px, 3vw, 27px); }
-.hero-city { font-family: Baskerville, Georgia, serif; }
+.hero-city {
+  font-family: Baskerville, Georgia, serif;
+  color: var(--post-navy);
+  background: rgba(247, 241, 227, 0.84);
+  padding: 4px 10px;
+  border-radius: 2px;
+}
 .postal-list { display: grid; gap: 8px; }
 .postal-drafts, .postal-links { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--line); }
 .route-board { padding: 13px 17px; border: 1px solid var(--line-strong); background: var(--post-grain) var(--post-parchment); }

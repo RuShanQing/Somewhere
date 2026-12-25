@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
+import m2PostOffice from '../../assets/landing/m2-post-office.webp';
 import AppHeader from './AppHeader.vue';
 import BrandMark from './BrandMark.vue';
-import { useUserAuthStore } from '../../shared/stores/user-auth';
 import { hasFatalError, resetFatalError } from '../../shared/state/app-health';
 
 const route = useRoute();
-const auth = useUserAuthStore();
-const vintage = computed(() => auth.isAuthenticated && route.name !== 'forbidden');
+const vintage = computed(() => route.name !== 'forbidden');
 const showShell = computed(() => route.meta.mainNav === true || route.meta.shell === true);
+const isLanding = computed(() => route.meta.landingShell === true);
 
 function reload(): void {
   resetFatalError();
@@ -44,14 +44,39 @@ function reload(): void {
     <footer class="app-footer">Somewhere —— 慢一点，也能抵达。</footer>
   </div>
 
-  <div v-else class="auth-shell">
-    <RouterLink class="auth-brand" to="/discover">
-      <BrandMark />
-      <span>Somewhere</span>
-    </RouterLink>
-    <main id="main-content" class="auth-main" tabindex="-1">
+  <div v-else-if="isLanding" class="landing-shell">
+    <main id="main-content" class="landing-main" tabindex="-1">
       <RouterView />
     </main>
+  </div>
+
+  <div v-else class="auth-shell">
+    <img class="auth-plate" :src="m2PostOffice" alt="" aria-hidden="true" decoding="async" />
+    <div class="auth-grid">
+      <aside class="auth-editorial">
+        <RouterLink class="auth-brand" to="/">
+          <BrandMark />
+          <span>Somewhere</span>
+        </RouterLink>
+        <p class="auth-tagline">慢一点，也能抵达</p>
+        <p class="auth-intro">
+          按城市级距离延迟送达的明信片空间。不设在线状态、已读回执与热度催促，把时间留给值得认真写下的话。
+        </p>
+        <ul class="auth-index">
+          <li><span>01</span>邮局 · 城市距离决定送达时长</li>
+          <li><span>02</span>发现 · 已审核故事与世界来信</li>
+          <li><span>03</span>纪念册 · 私人手记与双人书房</li>
+        </ul>
+        <div class="auth-nav-links">
+          <RouterLink to="/">返回官网</RouterLink>
+          <span aria-hidden="true">·</span>
+          <RouterLink to="/discover">先逛发现页</RouterLink>
+        </div>
+      </aside>
+      <main id="main-content" class="auth-main" tabindex="-1">
+        <RouterView />
+      </main>
+    </div>
   </div>
 </template>
 
@@ -84,12 +109,12 @@ function reload(): void {
   --ink: var(--post-navy);
   --indigo: var(--post-navy);
   --indigo-deep: var(--post-violet);
-  --surface: var(--post-cream);
-  --line: #cabcaa;
+  --surface: #fcf8ef;
+  --line: rgba(25, 42, 57, 0.14);
   --line-strong: #8e795f;
   --main-left: var(--gutter);
   --post-grain: url('../../assets/post-office/paper-grain.png');
-  background: var(--post-grain) var(--post-paper);
+  background: var(--post-grain) var(--landing-parchment);
 }
 
 .app-main {
@@ -160,27 +185,134 @@ function reload(): void {
   margin-top: 24px;
 }
 
-/* ---------- 认证页：与内页同一条左锚线 ---------- */
-.auth-shell {
+/* ---------- 全幅官网外壳 ---------- */
+.landing-shell {
   min-height: 100vh;
-  padding: 84px var(--gutter) 64px;
+  background: var(--landing-parchment);
+  color: var(--post-navy);
+}
+
+.landing-main:focus {
+  outline: none;
+}
+
+/* ---------- 认证页：双栏画册均衡布局，底部露出书桌火漆信封插画 ---------- */
+.auth-shell {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  padding: clamp(56px, 8vh, 88px) var(--gutter) clamp(220px, 24vh, 280px);
+  background: var(--landing-parchment);
+  color: var(--post-navy);
+}
+
+.auth-plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.auth-shell::before {
+  content: '';
+  position: fixed;
+  inset: 12px;
+  border: 1px solid rgba(185, 154, 97, 0.34);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.auth-grid {
+  position: relative;
+  z-index: 2;
+  max-width: 1040px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 440px);
+  gap: clamp(32px, 5vw, 72px);
+  align-items: start;
+}
+
+.auth-editorial {
+  padding-top: 20px;
 }
 
 .auth-brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  margin-left: calc(var(--main-left) - var(--gutter));
-  color: var(--ink);
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.28em;
+  color: var(--post-navy);
+  font-family: var(--post-serif);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
 }
 
+.auth-tagline {
+  margin-top: 28px;
+  font-family: var(--post-serif);
+  font-size: clamp(30px, 3.6vw, 44px);
+  font-weight: 600;
+  line-height: 1.24;
+  color: var(--post-navy);
+}
+
+.auth-intro {
+  margin-top: 18px;
+  max-width: 38ch;
+  color: var(--ink-soft);
+  font-size: 14.5px;
+  line-height: 1.9;
+}
+
+.auth-index {
+  margin-top: 32px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(185, 154, 97, 0.42);
+  display: grid;
+  gap: 12px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.auth-index li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.auth-index span {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--landing-gold-ink);
+  letter-spacing: 0.1em;
+}
+
+.auth-nav-links {
+  margin-top: 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.auth-nav-links a {
+  border-bottom: 1px solid rgba(25, 42, 57, 0.28);
+}
+
+.auth-nav-links a:hover {
+  color: var(--post-navy);
+  border-bottom-color: var(--post-navy);
+}
+
 .auth-main {
-  width: min(100%, 460px);
-  margin: 26px 0 0 calc(var(--main-left) - var(--gutter));
+  width: 100%;
 }
 
 .auth-main:focus {
@@ -197,16 +329,16 @@ function reload(): void {
   }
 
   .auth-shell {
-    padding: 40px var(--gutter) 48px;
+    padding: 36px var(--gutter) 180px;
   }
 
-  .auth-brand,
-  .auth-main {
-    margin-left: 0;
+  .auth-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
   }
 
-  .auth-brand {
-    font-size: 10px;
+  .auth-editorial {
+    display: none;
   }
 }
 </style>

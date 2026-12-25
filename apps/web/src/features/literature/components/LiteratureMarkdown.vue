@@ -23,7 +23,7 @@ defineProps<{ blocks: LiteratureBlock[] }>();
   max-width: 34rem;
   margin: 0 auto;
   color: var(--ink-soft);
-  font-family: var(--font-kai);
+  font-family: var(--post-serif);
   font-size: 17px;
   line-height: 2.05;
   overflow-wrap: anywhere;
@@ -32,7 +32,7 @@ defineProps<{ blocks: LiteratureBlock[] }>();
 .prose-heading {
   margin: 2.2em 0 0.8em;
   color: var(--ink);
-  font-family: var(--font-kai);
+  font-family: var(--post-serif);
   font-size: 20px;
   font-weight: 500;
   line-height: 1.5;

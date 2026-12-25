@@ -480,7 +480,7 @@ onMounted(() => {
 .letter-stamp { position: absolute; top: 0; right: 0; width: 46px; }
 .letter-postmark { position: absolute; top: 8px; right: 36px; width: 76px; }
 .letter-visibility { margin-bottom: 14px; }
-.letter-body { max-width: 62ch; font-size: 17px; line-height: 1.95; white-space: pre-wrap; }
+.letter-body { max-width: 62ch; font-family: var(--post-serif); font-size: 17px; line-height: 1.95; white-space: pre-wrap; }
 .letter-sign { margin-top: 26px; font-size: 13.5px; }
 .letter-afterword, .detail-actions { margin-top: 22px; }
 @media (max-width: 640px) {

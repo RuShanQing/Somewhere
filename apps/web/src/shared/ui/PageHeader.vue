@@ -97,17 +97,16 @@ h1::after {
 [data-cover='map'] { --art: url('../../assets/editorial/rhine.webp'); }
 
 [data-cover] {
-  --veil: 90deg, var(--post-navy) 26%, var(--post-shade) 43%, transparent 89%;
   padding: clamp(32px, 4.5vw, 62px) clamp(23px, 6vw, 90px);
-  --indigo: var(--post-apricot);
+  --indigo: var(--post-navy);
   --heading-font: var(--post-serif);
-  background: linear-gradient(var(--veil)), var(--post-navy) var(--art) var(--crop, right 62% / 76% auto) no-repeat;
-  color: var(--post-cream);
+  background: var(--landing-parchment) var(--art) var(--crop, right center / cover) no-repeat;
+  color: var(--post-navy);
 }
 [data-cover]::after {
   position: absolute;
   inset: clamp(7px, 1vw, 11px);
-  border: 1px solid var(--post-gold);
+  border: 1px solid rgba(185, 154, 97, 0.65);
   content: '';
   pointer-events: none;
 }
@@ -119,17 +118,33 @@ h1::after {
 }
 [data-cover='post'] h1 { font-size: clamp(56px, 6.1vw, 92px); }
 [data-cover] h1::after { display: none; }
-[data-cover] .page-eyebrow { color: var(--post-apricot); }
+[data-cover] .page-eyebrow {
+  color: var(--landing-gold-ink);
+  font-family: var(--post-serif);
+  font-weight: 600;
+}
 [data-cover] .eyebrow-rule { background: var(--post-gold); }
-[data-cover] .page-description { max-width: 36em; color: var(--post-cream); }
-[data-cover] :slotted([data-slot='button']) { background: var(--post-apricot); color: var(--post-navy); }
-[data-cover] :slotted([data-slot='button']):hover { background: var(--post-cream); border-color: var(--post-cream); }
+[data-cover] .page-description { max-width: 36em; color: var(--ink-soft); }
+[data-cover] :slotted([data-slot='button']) {
+  background: var(--post-navy);
+  border-color: var(--post-navy);
+  color: var(--post-cream);
+}
+[data-cover] :slotted([data-slot='button']):hover {
+  background: var(--post-violet);
+  border-color: var(--post-violet);
+  color: var(--post-cream);
+}
 
 @media (max-width: 700px) {
   [data-cover] {
-    --veil: 0deg, var(--post-navy) 5%, var(--post-shade) 49%, var(--post-haze) 95%;
-    --crop: center 65% / cover;
-    padding-top: 55px;
+    --crop: right bottom / 110% auto;
+    padding: 30px 20px 186px;
+  }
+
+  [data-cover='discover'] {
+    --crop: right bottom / 100% auto;
+    padding-bottom: 214px;
   }
 }
 </style>
