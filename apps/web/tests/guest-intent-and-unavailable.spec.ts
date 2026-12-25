@@ -443,7 +443,6 @@ describe('导航简介不再包含无效引导字样', () => {
     const discover = NAV_ITEMS.find((item) => item.key === 'discover');
     expect(discover?.description).toBe('城市故事、世界记忆地图、世界来信、相遇推荐');
     for (const item of NAV_ITEMS) {
-      expect(item.description).not.toContain('善意接力');
       expect(item.description).not.toContain('公开信');
     }
   });

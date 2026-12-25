@@ -1,8 +1,8 @@
 # ROLE · 账号角色与后台权限
 
-**状态：roles-p0 目标基线——单仓双壳 + 前后台认证域四重物理隔离。** 业务口径基准为 `docs/proposal_roles_final.md`，技术落地对照为 `docs/roles_dev_spec.md`（首部规范同步提示与第三章 §1–§2）；架构决策见 [ADR-0015](../docs/adr/0015-dual-shell-and-auth-domain-isolation.md)（四重物理隔离）与 [ADR-0016](../docs/adr/0016-unified-pgvector-and-privacy-boundary.md)（统一 `pgvector` 与公私域隔离）。
+**状态：已落地基线（2026-12-24）——单仓双壳 + 前后台认证域四重物理隔离。** 业务口径基准为 `docs/proposal_roles_final.md`，技术落地对照为 `docs/roles_dev_spec.md`；架构决策见 [ADR-0015](../docs/adr/0015-dual-shell-and-auth-domain-isolation.md)（四重物理隔离）与 [ADR-0016](../docs/adr/0016-unified-pgvector-and-privacy-boundary.md)（统一 `pgvector` 与公私域隔离）。
 
-**ROLES-P0-02 已落地核心底座（2026-12-04）：** `admins` 分表（`SUPER_ADMIN | CONTENT_MODERATOR`）、`admin_account_audit_logs` 审计、`USER_JWT_SECRET` / `ADMIN_JWT_SECRET` 双 Secret、`user_token` / `admin_token` 双 Cookie、`UserAuthGuard` / `AdminAuthGuard` + `AdminRolesGuard` 互斥守卫、独立管理台认证（`/api/v1/admin/auth/*`）与仅 `SUPER_ADMIN` 可维护的账号池（`/api/v1/admin/accounts`）、前端双壳双 Store；旧单表遗留（`users.role`、`SessionGuard` / `RolesGuard`、`PATCH /admin/users/:id/role`、`role_changes`、`grant-role.mjs`）已清理。能力限制单已随 `roles-p0/03` 落地（2026-12-04）；六类审计检索中心等其余目标能力仍待后续票据落地，不代表已具备。
+**已落地范围（`ROLES-P0-01`～`12`、`ROLES-P1-07`～`09`）：** `admins` 分表（`SUPER_ADMIN | CONTENT_MODERATOR`）、`admin_account_audit_logs` 审计、`USER_JWT_SECRET` / `ADMIN_JWT_SECRET` 双 Secret、`user_token` / `admin_token` 双 Cookie、`UserAuthGuard` / `AdminAuthGuard` + `AdminRolesGuard` 互斥守卫、独立管理台认证（`/api/v1/admin/auth/*`）与仅 `SUPER_ADMIN` 可维护的账号池（`/api/v1/admin/accounts`）、前端双壳双 Store、能力限制单（`ROLES-P0-03`）、六类审计检索中心（`ROLES-P0-12` + `ROLES-P1-09` 词表审计）、同目标举报聚合分诊（`ROLES-P1-07`）、离线脱敏运行看板（`ROLES-P1-08`）与动态词表配置（`ROLES-P1-09`）均已落地；旧单表遗留（`users.role`、`SessionGuard` / `RolesGuard`、`PATCH /admin/users/:id/role`、`role_changes`、`grant-role.mjs`）已清理。
 
 **关联规范：**
 - [02-auth.md](02-auth.md)（C 端认证；目标口径另见 `docs/roles_dev_spec.md` `U-01` / `U-02`）
@@ -121,7 +121,7 @@
 
 ## ROLE-05 数据模型
 
-### ROLE-05.1 目标模型（roles-p0，待迁移落地）
+### ROLE-05.1 现行模型（已随 `roles-p0/02`、`03` 落地）
 
 - `users`：移除旧 `role` 字段与 `RoleChange` 联动关系；C 端账号不再携带任何后台角色。
 - `admins`（新增，`@@map("admins")`）：`id`、`emailNormalized`、`displayName`、`passwordHash`、`role: SUPER_ADMIN | CONTENT_MODERATOR`、`isActive`、`createdAt`、`updatedAt`。
@@ -140,7 +140,7 @@
 - 不为后台用户列表开放 email；
 - 不恢复前台 `MODERATOR` / `CURATOR` 角色（`CONTENT_MODERATOR` 是 `admins` 池内的后台细分角色，与旧前台 `MODERATOR` 无关）。
 
-## ROLE-06 API（目标口径）
+## ROLE-06 API（现行口径）
 
 后台端点统一挂载 `AdminAuthGuard`；标注「仅 `SUPER_ADMIN`」的端点另挂 `@AdminRoles('SUPER_ADMIN')`。完整端点与 DoD 见 `docs/roles_dev_spec.md` `A-01`～`A-07`。
 
@@ -158,7 +158,7 @@
 
 **移除**：`PATCH /api/v1/admin/users/:id/role`（前后台角色互转）；旧 `GET /api/v1/admin/role-changes` 由 `/api/v1/admin/audit/admin-accounts` 取代。
 
-**当前代码事实（ROLES-P0-02 后）**：`/api/v1/admin/users` 为脱敏检索（`id/nickname/createdAt`，两种管理员可读）；`/api/v1/admin/role-changes` 已移除；后台鉴权为 `AdminAuthGuard + AdminRolesGuard`。六类审计检索端点（`/api/v1/admin/audit/*`）尚未实现。
+**当前代码事实（ROLES-P0-12 / ROLES-P1-09 后）**：`/api/v1/admin/users` 为脱敏检索（`id/nickname/createdAt`，两种管理员可读）；`/api/v1/admin/role-changes` 已移除；后台鉴权为 `AdminAuthGuard + AdminRolesGuard`；六类审计检索端点（`/api/v1/admin/audit/*`，含词表审计）与能力限制单、运行看板、动态词表配置均已实现。
 
 ### ROLE-06.1 前台用户检索与查找
 
@@ -183,9 +183,9 @@
 
 - 起点 `USER | ADMIN`；TASK-020 曾引入 `MODERATOR`（2026-11-01），`CURATOR` 于 2026-11-05 移除，`MODERATOR` 于 2026-12-02 移除，角色集收敛回 `USER | ADMIN`。
 - TASK-021 实现用户查找、角色互转与 `role_changes` 审计；TASK-025 实现私人明信片举报证据（300 字 / 30 天 / 只追加审计）与 `RESTRICT_POSTCARD`。
-- 实测证据见 `tasks/archive/TASK-020.md`、`tasks/archive/TASK-021.md` 等归档；上述实现是当前代码事实，但**作为目标架构均属待迁移遗留**。
+- 实测证据见 `tasks/archive/TASK-020.md`、`tasks/archive/TASK-021.md` 等归档；上述旧单表遗留已于 2026-12-04 随 `roles-p0/02` 清理替换。
 
-### roles-p0 迁移（目标，本文基线）
+### roles-p0 / roles-p1 迁移（已全部落地）
 
 - 规范与 ADR 先行同步（本票）；代码迁移自 `tasks/roles-p0/02` 起按 `docs/roles_dev_spec.md` 分步落地：`admins` 分表与独立认证域 → 双壳与双 Store → 互斥守卫切换 → 能力限制单与账号池维护 → 审计中心 → 清理旧 `role` 字段与遗留代码。
 - 每步必须有独立任务卡、RED 测试与验收证据；角色迁移不得与信友、纪念册、举报功能混在同一任务中。
@@ -265,14 +265,14 @@
   → roles-p0 规范同步（AGENTS.md §4.11 / architecture.md / 本文 / ADR-0015 / ADR-0016）
   → roles-p0/02 已落地（2026-12-04）：admins 分表 + 独立认证域 + 双壳双 Store + 互斥守卫 + 账号池维护 + 清理 users.role 与旧角色代码
   → roles-p0/03 已落地（2026-12-04）：AccountRestrictionOrder 能力限制单 + 五处实时拦截 + 同事务邀请清退 + 治理抽屉
-  → 后续票据：审计中心（六类只读检索）
-目标：users / admins 四重物理隔离（SUPER_ADMIN | CONTENT_MODERATOR）
+  → roles-p0/12 与 roles-p1/07～09 已落地（2026-12）：六类只读审计检索中心（含词表审计）、举报聚合分诊、离线脱敏运行看板与动态词表配置
+现行：users / admins 四重物理隔离（SUPER_ADMIN | CONTENT_MODERATOR）
 ```
 
 角色扩展不得与信友、纪念册、举报功能混在同一个任务中；每个阶段必须有独立的任务卡、RED 测试和验收证据。
 
-## 当前边界（ROLES-P0-03 实测口径）
+## 当前边界（2026-12-24 现行口径）
 
 - 管理台 JWT 为无状态设计：`POST /admin/auth/logout` 只清理 `admin_token` Cookie，不做服务端 jti 吊销；已签发 Token 的强制失效路径是停用账号（`AdminAuthGuard` 每请求回查 `admins.isActive` 与实时角色）。C 端单活动会话顶替吊销不受影响。
 - 账号池 `LAST_SUPER_ADMIN` 保护在事务内对活跃 `SUPER_ADMIN` 行锁定计数；单请求下自改先命中 SELF 403，409 `ROLE_CHANGE_CONFLICT` 只在并发竞态触达。
-- 能力限制单已落地：三类正交叠加、到期自动失效（实时判定，无后台任务）、留痕提前解除（只写 `lifted*` 字段）；拦截点为登录 / 双守卫 / 寄信 / 故事投稿 / 相遇推荐与候选过滤 / 共途四类发起入口（含信友直开）。限制单签发 / 解除本身不落 `admin_account_audit_logs`（该表只记账号池变更），留痕由限制单不可变行自身承担；六类审计检索端点、管理员前台访客态只读广场的专项 UI 尚未实现，属后续票据。
+- 能力限制单已落地：三类正交叠加、到期自动失效（实时判定，无后台任务）、留痕提前解除（只写 `lifted*` 字段）；拦截点为登录 / 双守卫 / 寄信 / 故事投稿 / 相遇推荐与候选过滤 / 共途四类发起入口（含信友直开）。限制单签发 / 解除本身不落 `admin_account_audit_logs`（该表只记账号池变更），留痕由限制单不可变行自身承担并接入 `/api/v1/admin/audit/restrictions`；六类审计检索端点均已上线。

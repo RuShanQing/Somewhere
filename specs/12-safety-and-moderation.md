@@ -3,13 +3,13 @@
 **优先级：P0** · 跨模块约束 · 归属：SafetyModule  
 这是所有开发任务的安全基线，不可因“先实现效果”而跳过。
 
-> 实现状态（2026-12-02）：`user_blocks` 封锁（邮局收件人 / 草稿 / 发送、共途 `canSend`、信友聚合均生效）、公开故事审核与举报队列 / 下架裁决、私人明信片举报（收件人发起、300 字证据快照 30 天、读取只追加审计、`RESTRICT_POSTCARD` 与发件人通知）、`ADMIN` 用户与角色管理及 `role_changes` 审计均已实现；角色集固定 `USER | ADMIN`（`CURATOR` 于 2026-11-05 移除，`MODERATOR` 于 2026-12-02 移除）。**roles-p0 目标角色基线为 `users` / `admins` 四重物理隔离（`SUPER_ADMIN | CONTENT_MODERATOR`），代码迁移自 `roles-p0/02` 起分步落地，见 [15-roles-and-permissions.md](15-roles-and-permissions.md) 与 `docs/adr/0015`；本文其余 `ADMIN` 表述为当前代码事实。**代码见 `apps/api/src/modules/{safety,story,auth,notification}/`。
+> 实现状态（2026-12-24）：`user_blocks` 封锁全链路编排（邮局写寄抗探测与在途 `DELIVERED_SUPPRESSED` 抑止、共途伪装停泊、邀约隐匿/即撤、信友拦截、书房 `CLOSED_UNSEALED` 与单方确认票清理）、公开故事审核与巡检下架（含本地隐私风险预检与同事务清空向量）、公开故事与私人明信片举报（收件人发起、300 字证据快照 30 天、读取只追加审计、`RESTRICT_POSTCARD` 全视图联动与随机延迟脱敏通知、本人举报状态追踪 `GET /api/v1/safety/reports/mine`、同目标聚合分诊与批量裁决）、前后台四重物理隔离（`users` / `admins`：`SUPER_ADMIN | CONTENT_MODERATOR`，`ROLES-P0-02`）与能力限制单管控（`account_restriction_orders`：`POSTING_RESTRICTED / INVITE_RESTRICTED / LOGIN_SUSPENDED`，`ROLES-P0-03`）均已实现。详见 [15-roles-and-permissions.md](15-roles-and-permissions.md) 与 `docs/adr/0015`。代码见 `apps/api/src/modules/{safety,story,admin,admin-audit,auth,notification}/`。
 >
-> **未实现**：双城日记 / 共途 / 个人记忆举报 target、用户级 `RESTRICT` 与通用安全处置、举报申诉与附件、封锁后隐藏已送达历史。当前封锁只阻止新的通信行为，不删除历史；`PenpalPolicy` 消费 `BlockPolicy`，任一方向封锁时信友不进入 `ACTIVE`，解除后按双方原 `ALLOW` 恢复。不得在界面或文档中宣称未实现能力已具备。
+> **未实现**：双城日记 / 共途 / 私人手记与书册举报 target、用户级通用安全处置、举报申诉与附件、封锁后隐藏已送达历史。当前封锁只阻止新的通信行为，不删除历史；`PenpalPolicy` 消费 `BlockPolicy`，任一方向封锁时信友不进入 `ACTIVE`，解除后按双方原 `ALLOW` 恢复。不得在界面或文档中宣称未实现能力已具备。
 
 ## SAFETY-01 风险边界
 
-Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥用通信权限、公开个人信息、私人记忆泄露、违规内容、冒用身份和通过接力绕过封锁。
+Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥用通信权限、公开个人信息、私人记忆泄露、违规内容与冒用身份。
 
 任何可能对外展示的信息，后端必须能回答：谁创作、谁允许公开、是否审核、谁可以现在访问、如何撤回。
 
@@ -21,21 +21,20 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 | 私人明信片 | 默认私人、收件前隔离正文；举报后可进入安全处理流程 |
 | 个人记忆 | 只属于作者，不自动提交公开审核 |
 | 双城日记 | 私有衍生记录；安全下架源内容时同步受限 |
-| 善意接力 | P1，上线前必须有审核及滥用防护 |
 | 共同手帐 | P1，成员控制共享；公开传播需另行审核与授权 |
 
 审核可以由人工、可审计规则或辅助工具完成；AI 审核不是自动信任来源。审核日志记录动作与原因，不在普通用户接口暴露审核员内部备注。
 
 ## SAFETY-03 封锁与报告
 
-- 任意用户可针对另一个用户执行封锁，**立即禁止新的通信、持续联系及接力触达**。
+- 任意用户可针对另一个用户执行封锁，**立即禁止新的通信与持续联系**。
 - TASK-009 的最小封锁已覆盖邮局收件人、草稿、发送和共途 `canSend`；TASK-010 起同时覆盖信友列表、信友请求与 `PenpalPolicy.canContinueContact`。封锁是单向记录，但拦截对双方生效。
 - 封锁既不要求说明理由，也不向被封锁者发送特殊羞辱性提示。TASK-009 不改变已送达信件的读取权；历史数据保留，解除封锁后恢复新的通信。
 - **封锁全链路编排（ROLES-P0-10 已实现）**：`SafetyService.block` 在封锁写入的同一事务内联动两个无环叶子模块——`PassageInvitationInvalidator.cancelPendingForBlockInTx`（取消发起方 `PENDING` 邀请并退回托管草稿，PASS3-03B）与 `NotebookSealInvalidator.clearUnsealedConfirmationsForBlockInTx`（按 id 升序锁 `shared_spaces` 后清理双方未合册年册的单方确认票，已 `SEALED` 年册不动，ROLES-P0-09/10）。清理不产生任何通知；被封锁方在写寄（中性 409）、在途（`DELIVERED_SUPPRESSED`）、邀约（隐匿/即撤/新邀中性拒收）、共途（伪装停泊）与书房（`CLOSED_UNSEALED`）上均呈中性防探测降级态。
 - 举报支持 `targetType`, `targetId`, `reason`, `details?`，用户只能提交自己有权限触达的对象；速率限制与滥用防控。
 - 被举报对象在调查期间的可见性由审核策略决定，不能自动作为公开定罪。
-- 管理员（`ADMIN`，由后端授权）可在公开内容范围内查看必要证据并执行 `APPROVE/REJECT/REMOVE`；私人明信片可通过举报裁决执行 `RESTRICT_POSTCARD`，用户级 `RESTRICT` 仍无写入口。
-- 封锁或举报不能通过重新建立共途、信友身份、善意接力或更换公开入口绕过。
+- 管理员（`admins`：`SUPER_ADMIN | CONTENT_MODERATOR`，经 `AdminAuthGuard` 鉴权）可在公开内容范围内查看必要证据并执行 `APPROVE/REJECT/REMOVE`；私人明信片可通过举报裁决执行 `RESTRICT_POSTCARD`；前台用户能力限制经 `account_restriction_orders`（`POSTING_RESTRICTED / INVITE_RESTRICTED / LOGIN_SUSPENDED`）签发与解除。
+- 封锁或举报不能通过重新建立共途、信友身份或更换公开入口绕过。
 
 ## SAFETY-04 接口
 
@@ -47,15 +46,16 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - `GET /api/v1/moderation/reports?status=OPEN|ALL&grouped=true|false`：仅管理员查看举报队列（STORY 与 POSTCARD）；TASK-018 已实现，roles-p0 起由 `AdminAuthGuard + AdminRolesGuard` 强制鉴权，`ROLES-P1-07` 扩展 `grouped=true` 按 `(targetType, targetId)` 聚合分诊。
 - `POST /api/v1/moderation/reports/batch-decision`：仅管理员对同目标全部 `OPEN` 举报在单一事务内原子裁决并逐条推送 `REPORT_RESOLVED` 通知（`ROLES-P1-07`）。
 - `POST /api/v1/moderation/reports/:id/decision`：仅管理员裁决 `DISMISS / REMOVE_STORY / RESTRICT_POSTCARD`；TASK-018 已实现，roles-p0 起由 `AdminAuthGuard + AdminRolesGuard` 强制鉴权；裁决后向举报人写 `REPORT_RESOLVED` 通知（PASS3-04A）。
-- `GET /api/v1/moderation/queue`：仅 `ADMIN` 访问；匿名 401，普通用户 403。
-- `POST /api/v1/moderation/stories/:id/decision`：仅 `ADMIN` 执行故事审核；匿名 401，普通用户 403。
-- `POST /api/v1/moderation/targets/:id/restrict`：安全操作必须审计；仅 `ADMIN`（未实现）。
+- `GET /api/v1/moderation/queue`：仅管理员（`AdminAuthGuard`）访问；匿名与 C 端凭据 401。
+- `POST /api/v1/moderation/stories/:id/decision`：仅管理员执行故事审核；匿名与 C 端凭据 401。
+- `GET /api/v1/moderation/stories/published`：仅管理员按城市 / 时间巡检已发布故事（`ROLES-P0-08`）。
+- `POST /api/v1/moderation/targets/:id/restrict`：通用跨类型目标限制端点（未实现；前台账号能力限制单改由 `POST /api/v1/admin/users/:id/restrictions` 承载）。
 
-角色定义、授予方式和会话解析见 [02-auth.md](02-auth.md) 的 AUTH-08 / AUTH-09；完整角色设计见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。前端隐藏入口不构成权限控制。
+角色定义、授予方式和会话解析见 [02-auth.md](02-auth.md) 的 AUTH-08；完整角色设计见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。前端隐藏入口不构成权限控制。
 
-后台管理员不得审核自己创作的故事：即使拥有 `ADMIN`，对本人故事执行 `APPROVE/REJECT/REMOVE` 返回 403 `FORBIDDEN`，且不写入审核动作。该限制用于最小化利益冲突，演示和 E2E 使用两个账号。
+前后台账号池物理隔离后，管理员无前台投稿能力，从结构上杜绝自审自处。
 
-已实现：城市故事审核闭环（队列、通过 / 驳回 / 下架、自审拒绝、`story_review_actions` 审计）、封锁与邮局 / 共途 / 信友拦截、公开故事举报与私人明信片举报（证据快照 + 读取审计 + `RESTRICT_POSTCARD`）、`ADMIN` 后台权限控制（4 个审核与举报端点）。仍未实现：日记 / 共途 / 个人记忆举报、用户级 `RESTRICT` 与通用安全处置、申诉与附件；不得在界面或文档中宣称已具备。
+已实现：城市故事审核与巡检下架闭环（队列、通过 / 驳回 / 下架、本地隐私预检、`story_review_actions` 审计）、封锁全链路编排、公开故事与私人明信片举报（证据快照 + 读取审计 + `RESTRICT_POSTCARD` + 本人举报状态追踪 + 同目标聚合分诊与批量裁决）、能力限制单与四重物理隔离管理台。仍未实现：日记 / 共途 / 私人手记与书册举报、通用跨目标限制、申诉与附件；不得在界面或文档中宣称已具备。
 
 请求拒绝需要稳定错误码，不在 API 错误中透露举报人或内部证据。
 
@@ -155,16 +155,9 @@ Somewhere 面向成年人的陌生人异步交流；主要风险是骚扰、滥�
 - 数据库拒绝空白 details、重复 open key、非法状态/处理组合。
 - 既有封锁、故事审核、邮局、共途、信友、记忆与认证回归通过。
 
-## SAFETY-09 角色模型收敛（2026-12-02 移除 MODERATOR）
+## SAFETY-09 角色模型演进记录（历史快照，现行见 [15-roles-and-permissions.md](15-roles-and-permissions.md)）
 
-> 2026-11-01 TASK-020 曾引入 `MODERATOR`；2026-11-05 移除 `CURATOR`；2026-12-02 移除 `MODERATOR`，平台账号角色收敛为 `USER | ADMIN`。完整设计见 [15-roles-and-permissions.md](15-roles-and-permissions.md)。
-
-- 后台角色固定为 `USER | ADMIN`，不再保留 `MODERATOR` 与 `CURATOR`。
-- 故事审核与举报处理的全部后台端点（队列、证据读取、裁决）统一要求 `ADMIN`；普通用户 403、匿名 401。
-- `ADMIN` 不能查看其他用户的邮箱；后台用户列表只使用 `id/nickname/role/createdAt`。`ADMIN` 也不能读取私人信件或私人记忆。
-- 举报证据读取必须是独立、最小、受审计的流程；不得为后台角色增加私人内容的批量查询或导出。TASK-025 以「举报时冻结 300 字 + 单条读取 + 30 天时效 + 每次审计」实现该要求。
-- 角色授予/撤销只能由 `ADMIN` 执行，必须写审计；不能授予 `GUEST`，不能降级最后一个 `ADMIN`。
-- 前端隐藏后台入口不构成权限控制；所有后台接口继续由 `SessionGuard + RolesGuard` 强制鉴权。
+> 历史：2026-11-01 TASK-020 曾引入 `MODERATOR`；2026-11-05 移除 `CURATOR`；2026-12-02 曾收敛为单表 `USER | ADMIN`；**2026-12-04 随 `ROLES-P0-02` 全面升级为前后台四重物理隔离**（`users` / `admins` 分表，`SUPER_ADMIN | CONTENT_MODERATOR`，双 Secret、双 Cookie、互斥守卫 `UserAuthGuard` / `AdminAuthGuard + AdminRolesGuard`），以下历史规则已被 [15-roles-and-permissions.md](15-roles-and-permissions.md) 与 `docs/adr/0015` 取代。
 ## SAFETY-11 私人明信片举报、证据与受限处置（TASK-025 实现）
 
 > 2026-11-05 实现并验收。只处理收件人对已送达明信片的举报；不覆盖双城日记、共途与个人记忆。

@@ -599,7 +599,8 @@ watch(
 
 <style scoped>
 .reading-shell { --rb: rgba(185, 154, 97, .42); border-top: 1px solid rgba(185, 154, 97, .35); }
-.entry-index-link, .filter-pill { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--rb); background: rgba(255, 253, 247, .84); }
+.entry-index-link, .filter-pill, .entry-kind, .echo-source-link { border-radius: 999px; }
+.entry-index-link, .filter-pill { padding: 4px 12px; border: 1px solid var(--rb); background: rgba(255, 253, 247, .84); }
 .entry-index-link:hover, .entry-index-link.is-selected { border-color: var(--post-navy); background: rgba(237, 194, 141, .32); color: var(--post-navy); }
 .filter-pill { color: var(--ink-soft); cursor: pointer; }
 .filter-pill:hover, .filter-pill.is-active { border-color: var(--post-navy); background: var(--post-navy); color: var(--post-cream); }
@@ -624,11 +625,13 @@ watch(
 .page-echo { background: linear-gradient(90deg, rgba(235, 220, 232, .36), var(--surface) 28%); border-left: 2px solid var(--post-violet); }
 .page-ref { background: linear-gradient(90deg, rgba(255, 244, 223, .58), var(--surface) 30%); border-left: 2px solid var(--post-gold); }
 .entry-selected { background: rgba(255, 244, 223, .62); box-shadow: inset 0 0 0 2px rgba(185, 154, 97, .65); }
-.entry-kind { padding: 2px 9px; border-radius: 999px; letter-spacing: .08em; }
+.entry-kind, .exhibit-date { padding: 2px 9px; }
+.entry-kind { letter-spacing: .08em; }
 .kind-diary { background: rgba(241, 228, 201, .58); color: var(--post-navy); border: 1px solid var(--rb); }
 .kind-note { background: var(--sage-soft); color: var(--sage-ink); border: 1px solid rgba(111, 127, 95, .3); }
-.kind-echo { background: rgba(235, 220, 232, .62); color: var(--post-violet); border: 1px solid rgba(101, 73, 103, .28); }
-.exhibit-date { padding: 2px 9px; border-radius: 3px; border: 1px solid var(--rb); background: rgba(255, 244, 223, .52); letter-spacing: .04em; font-variant-numeric: tabular-nums; }
-.echo-source-link { padding: 4px 11px; border-radius: 999px; border: 1px solid rgba(101, 73, 103, .34); background: rgba(235, 220, 232, .45); color: var(--post-violet); }
+.kind-echo, .echo-source-link { color: var(--post-violet); }
+.kind-echo { background: rgba(235, 220, 232, .62); border: 1px solid rgba(101, 73, 103, .28); }
+.exhibit-date { border-radius: 3px; border: 1px solid var(--rb); background: rgba(255, 244, 223, .52); letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.echo-source-link { padding: 4px 11px; border: 1px solid rgba(101, 73, 103, .34); background: rgba(235, 220, 232, .45); }
 .echo-source-link:hover { border-color: var(--post-violet); background: rgba(235, 220, 232, .78); }
 </style>

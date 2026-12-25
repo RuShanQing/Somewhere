@@ -2,7 +2,7 @@
 
 > 本文档与 `docs/proposal_roles_final.md`（最新唯一业务口径基准）保持严格一致的**角色分类**与**功能编号**（`G-01`～`G-04`、`U-01`～`U-20`、`A-01`～`A-07`），对照当前仓库真实架构（Vue 3 + TypeScript + NestJS 11 + PostgreSQL 17 + Prisma 6）盘点现状与增量改造点。
 > 遵循 `AGENTS.md` 模块化边界规范：`Controller → Service → Domain → Repository`，跨模块仅调用对方导出的 Reader / Policy / Service，全局接口前缀为 `/api/v1`。
-> **架构规范同步提示**：最新业务口径确立“单仓双壳 + 认证域与数据表物理隔离”（C 端 `users` 与后台 `admins` 分表、独立 JWT Secret、独立 Cookie `user_token` / `admin_token`、互斥守卫 `UserAuthGuard` / `AdminAuthGuard`，管理员分设 `SUPER_ADMIN | CONTENT_MODERATOR` 且禁止参与前台社交）。该基线取代 `AGENTS.md` §4.11、`docs/architecture.md` 及 `specs/15-roles-and-permissions.md` 中的旧版单表 `User.role = USER | ADMIN` 约定；编码落地前须按批准流程同步修订上述规范与 ADR。
+> **架构规范同步状态（2026-12-24 已全部落地）**：最新业务口径确立的“单仓双壳 + 认证域与数据表物理隔离”（C 端 `users` 与后台 `admins` 分表、独立 JWT Secret、独立 Cookie `user_token` / `admin_token`、互斥守卫 `UserAuthGuard` / `AdminAuthGuard`，管理员分设 `SUPER_ADMIN | CONTENT_MODERATOR` 且禁止参与前台社交）及下表全部 31 项功能（`G-01`～`G-04`、`U-01`～`U-20`、`A-01`～`A-07`）均已随 `PASS3-01`～`04b`、`ROLES-P0-01`～`12` 与 `ROLES-P1-01`～`09` 落地；旧单表遗留已清理，对应规范（`AGENTS.md`、`docs/architecture.md`、`specs/15-roles-and-permissions.md`、`docs/adr/0015`、`docs/adr/0016`）已同步。下文各功能卡保留原始改造锚点与最小验收标准作为回归参考。
 
 ---
 
@@ -11,34 +11,34 @@
 | 功能编号 | 所属角色 | 功能名称 | 当前状态 | 优先级 |
 | :--- | :--- | :--- | :--- | :--- |
 | `G-01` | 未登录访客 | 公共广场内容匿名浏览 | ✅ 已实现 | 核心已落地 |
-| `G-02` | 未登录访客 | 受限交互登录引导回跳与内容失效统一降级 | 🚧 部分实现待对齐 | P0 核心必补 |
+| `G-02` | 未登录访客 | 受限交互登录引导回跳与内容失效统一降级 | ✅ 已实现（ROLES-P0-05） | P0 核心必补 |
 | `G-03` | 未登录访客 | 慢邮距离时效交互试算演示 | ✅ 已实现（ROLES-P1-01） | P1 答辩加分 |
 | `G-04` | 未登录访客 | 世界记忆地图与文学档案多维联动导览 | ✅ 已实现（ROLES-P1-02） | P1 答辩加分 |
-| `U-01` | 普通用户 | 账号注册、成年确认与单会话登录认证 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `U-02` | 普通用户 | 自助密码安全管理与邮箱归属核验 | ⬜ 未实现 | P0 核心必补 |
+| `U-01` | 普通用户 | 账号注册、成年确认与单会话登录认证 | ✅ 已实现（ROLES-P0-02） | P0 核心必补 |
+| `U-02` | 普通用户 | 自助密码安全管理与邮箱归属核验 | ✅ 已实现（ROLES-P0-04，内存发信替身） | P0 核心必补 |
 | `U-03` | 普通用户 | 名片冷启动引导、接信状态控制与几何头像定制 | ✅ 已实现 | 核心已落地 |
-| `U-04` | 普通用户 | 邮局概览、草稿自动保存与定向写寄 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `U-05` | 普通用户 | 城市距离延迟投递、在途状态隔离与共途回信 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `U-06` | 普通用户 | 邮局按月通信档案 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `U-07` | 普通用户 | 基于统一 pgvector 向量引擎的每日相遇语义推荐 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `U-08` | 普通用户 | 城市故事创作、驳回原因反馈与个性化语义推荐 | 🚧 部分实现待对齐 | P0 核心必补 |
+| `U-04` | 普通用户 | 邮局概览、草稿自动保存与定向写寄 | ✅ 已实现（ROLES-P0-06） | P0 核心必补 |
+| `U-05` | 普通用户 | 城市距离延迟投递、在途状态隔离与共途回信 | ✅ 已实现（PASS3-04B / ROLES-P0-06） | P0 核心必补 |
+| `U-06` | 普通用户 | 邮局按月通信档案 | ✅ 已实现（ROLES-P0-06） | P0 核心必补 |
+| `U-07` | 普通用户 | 基于统一 pgvector 向量引擎的每日相遇语义推荐 | ✅ 已实现（ROLES-P0-07） | P0 核心必补 |
+| `U-08` | 普通用户 | 城市故事创作、驳回原因反馈与个性化语义推荐 | ✅ 已实现（ROLES-P0-08） | P0 核心必补 |
 | `U-09` | 普通用户 | 城市故事投稿前本地隐私风险预检 | ✅ 已实现（ROLES-P1-03） | P1 答辩加分 |
 | `U-10` | 普通用户 | 世界来信文学阅读与离线静态相似推荐 | ✅ 已实现（ROLES-P1-04） | P1 答辩加分 |
-| `U-11` | 普通用户 | 多源共途邀请与首封明信片托管 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `U-12` | 普通用户 | 共途生命周期控制、旅程时间轴与完成纪念票根 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `U-13` | 普通用户 | 双向信友关系管理 | ✅ 已实现 | 核心已落地 |
-| `U-14` | 普通用户 | 双城日记自动错身配对与只读浏览 | ✅ 已实现 | 核心已落地 |
+| `U-11` | 普通用户 | 多源共途邀请与首封明信片托管 | ✅ 已实现（PASS3-02 / 03A / 03B） | P0 核心必补 |
+| `U-12` | 普通用户 | 共途生命周期控制、旅程时间轴与完成纪念票根 | ✅ 已实现（PASS3-01 / 04B） | P0 核心必补 |
+| `U-13` | 普通用户 | 双向信友关系管理 | ✅ 已实现（含 PASS3-03A 直开新程） | 核心已落地 |
+| `U-14` | 普通用户 | 双城日记自动错身配对与只读浏览 | ✅ 已实现（含 PASS3-02 / ROLES-P0-06） | 核心已落地 |
 | `U-15` | 普通用户 | 私人手记与多媒体记录 | ✅ 已实现 | 核心已落地 |
-| `U-16` | 普通用户 | 双人书房（共同手帐）定向发起与协作合册 | ✅ 已实现 | P0 核心必补（ROLES-P0-09 落地） |
-| `U-17` | 普通用户 | 隐藏附页到期中性唤醒与合册确认核对清单 | ✅ 已实现（ROLES-P1-05，2026-12-18） | P1 答辩加分 |
-| `U-18` | 普通用户 | 私人手记与年度书册脱敏静态归档导出 | ✅ 已实现（ROLES-P1-06，2026-12-19） | P1 答辩加分 |
-| `U-19` | 普通用户 | 异步协作全事件站内通知中心 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `U-20` | 普通用户 | 安全举报、举报状态追踪与双向封锁管理 | ✅ 已实现（ROLES-P0-10，2026-12-07） | P0 核心必补 |
-| `A-01` | 管理员 | 前台用户脱敏治理、能力限制单管控与独立管理员账号维护 | 🚧 部分实现待对齐 | P0 核心必补 |
-| `A-02` | 管理员 | 故事审核队列与已发布故事巡检下架 | 🚧 部分实现待对齐 | P0 核心必补 |
+| `U-16` | 普通用户 | 双人书房（共同手帐）定向发起与协作合册 | ✅ 已实现（ROLES-P0-09） | P0 核心必补 |
+| `U-17` | 普通用户 | 隐藏附页到期中性唤醒与合册确认核对清单 | ✅ 已实现（ROLES-P1-05） | P1 答辩加分 |
+| `U-18` | 普通用户 | 私人手记与年度书册脱敏静态归档导出 | ✅ 已实现（ROLES-P1-06） | P1 答辩加分 |
+| `U-19` | 普通用户 | 异步协作全事件站内通知中心 | ✅ 已实现（PASS3-04A / ROLES-P1-05） | P0 核心必补 |
+| `U-20` | 普通用户 | 安全举报、举报状态追踪与双向封锁管理 | ✅ 已实现（ROLES-P0-10） | P0 核心必补 |
+| `A-01` | 管理员 | 前台用户脱敏治理、能力限制单管控与独立管理员账号维护 | ✅ 已实现（ROLES-P0-02 / 03） | P0 核心必补 |
+| `A-02` | 管理员 | 故事审核队列与已发布故事巡检下架 | ✅ 已实现（ROLES-P0-08） | P0 核心必补 |
 | `A-03` | 管理员 | 举报处理与同目标聚合分诊 | ✅ 已实现（P0 ROLES-P0-10；P1 ROLES-P1-07） | P0 核心必补（聚合分诊为 P1） |
 | `A-04` | 管理员 | 世界来信公有领域声明式种子库与上下架管控 | ✅ 已实现（ROLES-P0-11） | P0 核心必补 |
-| `A-05` | 管理员 | 多维度只读审计日志检索中心 | ✅ 已实现（ROLES-P0-12；词表审计已随 ROLES-P1-09 接入） | P0 核心必补 |
+| `A-05` | 管理员 | 多维度只读审计日志检索中心 | ✅ 已实现（ROLES-P0-12；词表审计随 ROLES-P1-09 接入） | P0 核心必补 |
 | `A-06` | 管理员 | 脱敏运行态势与慢邮时效统计看板 | ✅ 已实现（ROLES-P1-08） | P1 答辩加分 |
 | `A-07` | 管理员 | 兴趣话题与语言词表动态配置 | ✅ 已实现（ROLES-P1-09） | P1 答辩加分 |
 
@@ -61,17 +61,17 @@
   1. 未携带会话 Cookie 请求公开故事、城市记忆与已上线世界来信端点均返回 `200`，响应不含 `email`、`centroidLat`/`centroidLon` 或作者 UUID。
   2. 访问 `DRAFT` / `PENDING` / `REJECTED` / `REMOVED` 故事或已下架文学作品时，统一返回 `404`（不区分不存在与无权），且地图对应城市的 `publicStoryCount` 实时同步减少。
 
-#### `G-02` 受限交互登录引导回跳与内容失效统一降级（🚧 部分实现待对齐）
+#### `G-02` 受限交互登录引导回跳与内容失效统一降级（✅ 已实现 · ROLES-P0-05）
 - **权限与安全约束**：
   - 登录跳转参数必须经过 `safeRedirectTarget`（`apps/web/src/app/redirect.ts`）白名单校验，防止开放重定向漏洞。
   - **抗探测强制约束**：不存在、未过审、已撤回与已下架的故事/文学作品，接口必须返回完全一致的 HTTP 状态码（`404`）与响应结构；前端统一降级页必须固定引导返回公共发现首页（`/discover`）或文学档案根目录（`/discover/literature/archive`），严禁依据失效资源的历史城市属性动态生成 `/discover/map/:cityId` 回跳链接，也不得泄露撤回原因、审核状态或作者身份。
 - **代码锚点与改动范围**：
-  - 现有锚点：`apps/web/src/app/router.ts`（`beforeEach` 重定向至 `/auth/login?redirect=...`）、`apps/web/src/shared/views/NotFoundView.vue`、`StoryDetailView.vue`、`MapCityView.vue`、`LiteratureDetailView.vue`、`apps/web/src/app/navigation.ts`（第 24 行简介含“善意接力”）、`apps/web/src/features/post-office/views/ComposeView.vue`（第 431～435 行含“公开信与主动探索”）。
-  - 待改动范围：清理 `navigation.ts` 与 `ComposeView.vue` 残留旧文案；为 C 端 `LoginView.vue` 与 `OnboardingView.vue` 增加操作上下文（如 `intent=invite|report`）以便认证后回跳原页面展开面板；抽取公共失效降级组件供故事、文学、地图城市页复用，并锁定固定根路径回跳锚点。
+  - 锚点：`apps/web/src/app/router.ts`（`beforeEach` 重定向至 `/auth/login?redirect=...`）、`apps/web/src/shared/views/NotFoundView.vue`、`StoryDetailView.vue`、`MapCityView.vue`、`LiteratureDetailView.vue`、`apps/web/src/app/navigation.ts`、`apps/web/src/features/post-office/views/ComposeView.vue`。
+  - 已落地（ROLES-P0-05）：已清理 `navigation.ts` 与 `ComposeView.vue` 残留旧文案；`LoginView.vue` 与 `OnboardingView.vue` 支持操作上下文（`intent=invite|report`）回跳；已抽取统一失效降级组件并锁定固定根路径回跳锚点。
 - **最小验收标准（DoD）**：
   1. 访客点击公开故事页“登录后邀请”并完成注册 + 名片引导后，自动跳转回原故事详情或直接进入共途邀请页，且不会跳转到外部域名。
   2. 访问已撤回、已下架与随机伪造 UUID 的故事详情接口时，响应状态码与 JSON 结构完全一致；降级页仅提供返回 `/discover` 或 `/discover/literature/archive` 的固定入口。
-  3. 全站前端页面与导航文案中不再出现“善意接力”“公开信池”无效引导字样。
+  3. 全站前端页面与导航文案中不再出现已取消模块或废弃“公开信池”的无效引导字样。
 
 #### `G-03` 慢邮距离时效交互试算演示（✅ 已实现 · ROLES-P1-01）
 - **权限与安全约束**：
@@ -98,7 +98,7 @@
 
 ### （二）普通用户（`U-01` ～ `U-20`）
 
-#### `U-01` 账号注册、成年确认与单会话登录认证（🚧 部分实现待对齐）
+#### `U-01` 账号注册、成年确认与单会话登录认证（✅ 已实现 · ROLES-P0-02）
 - **权限与安全约束**：
   - 注册/登录由 `AuthRateLimitGuard` 按 IP（注册、登录）与规范化邮箱哈希（登录）限流；全局 `OriginGuard` 校验写请求来源；密码使用 Argon2id 哈希且长度限定 12～256 字符；`adultConfirmed` 必须为 `true`。
   - **C 端认证域物理隔离**：普通用户运行于独立 C 端布局壳与 `users` 账号池，登录成功后签发独立 JWT Secret（`USER_JWT_SECRET`）与独立 HttpOnly Cookie（`user_token`），并在事务内吊销同账号旧会话记录以维持单会话顶替失效（撤销旧会话数量 `> 0` 时写入 `ACCOUNT_SECURITY` 通知）；`/api/v1/auth/me` 仅接受 `user_token` 且是唯一返回本人 `email` 的认证接口，任何管理员 `admin_token` 凭证不得通过 C 端鉴权。
@@ -113,9 +113,9 @@
   2. 同一用户第二次登录成功后，首次登录的 `user_token` Cookie 立即失效（返回 `401`），且账号收到一条 `ACCOUNT_SECURITY` 通知。
   3. 携带管理台 `admin_token` 访问 `/api/v1/auth/me` 或任何 C 端写接口时，被 `UserAuthGuard` 拒绝（`401`/`403`）。
 
-#### `U-02` 自助密码安全管理与邮箱归属核验（⬜ 未实现 · P0 核心必补）
+#### `U-02` 自助密码安全管理与邮箱归属核验（✅ 已实现 · ROLES-P0-04，本地内存发信替身）
 - **权限与安全约束**：
-  - 修改密码接口必须挂载 `UserAuthGuard`（当前占位原型中为 `SessionGuard`）且验证当前原密码（防定时侧信道比对），成功后立即吊销该用户所有其他活动会话并轮换当前会话。
+  - 修改密码接口必须挂载 `UserAuthGuard` 且验证当前原密码（防定时侧信道比对），成功后立即吊销该用户所有其他活动会话并轮换当前会话。
   - 密码重置令牌与邮箱验证令牌必须在服务端仅保存单向哈希（如 SHA-256），具备短有效期（如 30 分钟）与单次消费属性；申请重置时无论邮箱是否存在均返回脱敏一致响应（防止账号枚举）。
 - **代码锚点与改动范围**：
   - 建议前端：修改 `SettingsView.vue` 增加“修改密码”与“邮箱验证状态/重发验证”区块；在 `LoginView.vue` 增加“忘记密码”链接并新增 `/auth/forgot-password`、`/auth/reset-password`、`/auth/verify-email` 路由及对应视图组件。
@@ -127,7 +127,7 @@
 
 #### `U-03` 名片冷启动引导、接信状态控制与几何头像定制（✅ 已实现）
 - **权限与安全约束**：
-  - 由 C 端认证守卫鉴权（现行 `SessionGuard`，随 `U-01` 迁移至 `UserAuthGuard`）；所有读写仅限 `CurrentUser.id`。
+  - 由 C 端认证守卫 `UserAuthGuard` 鉴权；所有读写仅限 `CurrentUser.id`。
   - `ProfileService.updateForUser` 校验 `cityId` 存在性、`receptionMode`（`OPEN | RESTING | CLOSED`）、`bio`（≤300 字符）、`languages`（≤5，白名单）、`topicTags`（≤8，词表）、`avatar` 部件与点缀色板白名单。
 - **代码锚点与改动范围**：
   - 前端：`OnboardingView.vue`（`/onboarding`）、`SettingsView.vue`（`/settings`）、`AvatarCustomizerView.vue`（`/settings/avatar`）、`EncounterPreferencesForm.vue`。
@@ -137,9 +137,9 @@
   1. 新用户注册成功后引导进入 `/onboarding`，保存城市与兴趣标签后可在 `/settings` 正确回显。
   2. 提交不在服务端白名单内的头像部件、语言或话题标签时返回 `422`。
 
-#### `U-04` 邮局概览、草稿自动保存与定向写寄（🚧 部分实现待对齐）
+#### `U-04` 邮局概览、草稿自动保存与定向写寄（✅ 已实现 · ROLES-P0-06）
 - **权限与安全约束**：
-  - 全程由 C 端 `UserAuthGuard` 鉴权（现为 `SessionGuard`），禁止管理台账号凭证调用。
+  - 全程由 C 端 `UserAuthGuard` 鉴权，禁止管理台账号凭证调用。
   - 草稿创建、编辑、删除与发送均校验 `draft.ownerId === user.id`；若草稿处于邀约托管锁定态（`escrowedInvitationId !== null` 且邀请尚未过期/结束），拒绝编辑、删除或手动发送（返回 `409 DRAFT_ESCROWED`）。
   - 非共途寄信仅允许向有效 `PenpalConsent`（双方 `ALLOW`）或 `postcardDemoRecipientEmails` 白名单账号寄出；共途寄信必须满足双方非封锁、共途 `ACTIVE` 且双方 `consentState === 'ALLOW'`；发送前必校验双方城市已设、收件人 `receptionMode === 'OPEN'`、发件人未处于 `LOGIN_SUSPENDED` 限制单、每日发送上限及 `Idempotency-Key` 幂等键。
   - **抗探测中性报错强制约束**：当无法寄出是因为“对方 `receptionMode` 为 `RESTING`/`CLOSED`”或“存在单向封锁”时，服务端必须返回**完全一致的 HTTP 状态码、错误码与中性不可达文案**，禁止再通过 `contactBlocked` 与 `recipient:notReceiving` 暴露封锁状态。
@@ -153,7 +153,7 @@
   1. 使用同一 `Idempotency-Key` 并发调用两次发送草稿接口，数据库仅生成 1 条 `Postcard` 且草稿绑定唯一 `sentPostcardId`。
   2. 分别尝试向“关闭接信的信友”与“已将自己单向封锁的信友”建草稿或寄信，两者返回的 HTTP 状态码、错误码与前端提示文案完全一致，无法区分拒收原因。
 
-#### `U-05` 城市距离延迟投递、在途状态隔离与共途回信（🚧 部分实现待对齐）
+#### `U-05` 城市距离延迟投递、在途状态隔离与共途回信（✅ 已实现 · PASS3-04B / ROLES-P0-06）
 - **权限与安全约束**：
   - 投递时间仅由服务端 `DeliveryPolicy.plan`（`MIN_DELAY_MINUTES = 720`，`MINUTES_PER_KM = 0.4`，`MAX_DELAY_MINUTES = 7200`）根据起止城市质心计算并写入 `deliverAt`。
   - **全链路在途绝对隔离**：送达前（含受邀方接受共途邀请后自动触发的托管首封明信片），收件人在邮局（`listTransit`、`getPostcard` 统一返回 `404`）、共途详情、旅程双邮戳、时间轴与接口响应中均严禁获知或查看在途信封、寄出事件及预计到达时间，仅寄件人可追踪己方寄出进度；`RESTRICTED` 与 `DELIVERED_SUPPRESSED` 均严禁向收件人返回正文。
@@ -170,9 +170,9 @@
   2. 明信片在途期间任一方封锁对方，到期时 Worker 将其置为 `DELIVERED_SUPPRESSED`：收件人收件箱/通知/双城日记/一次性共途完成状态均无变化，后续解除封锁也不补发。
   3. 同一张已送达共途明信片并发触发两次回信建草稿/寄出，只允许成功一次。
 
-#### `U-06` 邮局按月通信档案（🚧 部分实现待对齐）
+#### `U-06` 邮局按月通信档案（✅ 已实现 · ROLES-P0-06）
 - **权限与安全约束**：
-  - `UserAuthGuard` 鉴权（现为 `SessionGuard`）；严格排除 `IN_TRANSIT`、`DELIVERED_SUPPRESSED` 与草稿，查询本人作为 `senderId`（`direction=sent`）或 `receiverId`（`direction=received`）的 `status IN ('DELIVERED', 'RESTRICTED')` 历史送达信件；时间区间校验 `[from, to)` 最长 32 天；游标绑定查询方向，不返回正文列表。
+  - `UserAuthGuard` 鉴权；严格排除 `IN_TRANSIT`、`DELIVERED_SUPPRESSED` 与草稿，查询本人作为 `senderId`（`direction=sent`）或 `receiverId`（`direction=received`）的 `status IN ('DELIVERED', 'RESTRICTED')` 历史送达信件；时间区间校验 `[from, to)` 最长 32 天；游标绑定查询方向，不返回正文列表。
   - **受限记录降级**：因举报被管理员裁决为 `RESTRICTED` 的原已送达明信片，在按月档案与详情入口统一降级展示为“该记录因安全规范限制不可查看”占位提示，绝不展示正文、摘要或举报方信息。
 - **代码锚点与改动范围**：
   - 现有锚点：`ArchiveView.vue`（`/post-office/archive`）、`ArchiveCard.vue`、`archive-month.ts`、`PostcardsController`（`GET /api/v1/postcards/archive`）、`PostcardService.listArchive`、`PostcardRepository.listArchivePage`。
@@ -185,9 +185,9 @@
   2. 已送达信件被 `A-03` 置为 `RESTRICTED` 后，双方在邮局按月档案及详情页均见统一合规占位提示且无法读取任何正文。
   3. 将 `received` 方向的游标传给 `sent` 查询时返回 `422` 校验错误。
 
-#### `U-07` 基于统一 pgvector 向量引擎的每日相遇语义推荐（🚧 部分实现待对齐）
+#### `U-07` 基于统一 pgvector 向量引擎的每日相遇语义推荐（✅ 已实现 · ROLES-P0-07）
 - **权限与安全约束**：
-  - `UserAuthGuard` 鉴权（现为 `SessionGuard`）；必须满足自身 `participate === true`、`receptionMode === 'OPEN'`、已设置 `cityId` 且未处于 `INVITE_RESTRICTED` / `LOGIN_SUSPENDED` 限制单下，否则返回 `active: false` 及状态提示。
+  - `UserAuthGuard` 鉴权；必须满足自身 `participate === true`、`receptionMode === 'OPEN'`、已设置 `cityId` 且未处于 `INVITE_RESTRICTED` / `LOGIN_SUSPENDED` 限制单下，否则返回 `active: false` 及状态提示。
   - **防二分枚举探测约束**：限制用户修改 `EncounterPreference`（期望性别/年龄段范围、排除城市/话题等筛选条件）的**每日修改次数上限**，并按自然日为用户生成相遇推荐候选池快照（避免当日内高频微调筛选区间反推他人隐藏性别/年龄段属性）。
   - 硬过滤边界绝不因引入向量相似性而放松：14 天活跃窗口（`lastActiveAt`）、双向 `genderRange` / `ageBandRange`、语言交集、排除话题与排除城市、封锁、未归档共途、待回应/曾拒绝邀请、账号能力限制单及 30 天内已展示冷却仍为前置硬过滤条件。
   - **公私域嵌入边界**：仅允许将用户在个人名片中公开/半公开授权匹配的字段（`Profile.bio` + `Profile.topicTags` + `Profile.languages` 拼接的脱敏匹配文本）送入统一 `EmbeddingService`；严禁将私人明信片、私人手记或共同手帐正文用于用户向量生成；推荐卡返回值绝不暴露向量距离分值、对方 `gender`、`ageBand` 或回复率。
@@ -200,9 +200,9 @@
   1. 同一自然日内修改 `EncounterPreference` 超过每日配额后接口拒绝修改（返回 `429`）；当日推荐快照支持分页浏览全部高匹配候选卡片且突破 3 张硬限制。
   2. 两人 `topicTags` 不完全字面重合但 `bio` 语义相近时，开启向量匹配后在推荐列表中排序显著靠前；硬过滤规则仍严格生效，且用户处于 `INVITE_RESTRICTED` 或关闭 `participate` 时不返回推荐。
 
-#### `U-08` 城市故事创作、驳回原因反馈与个性化语义推荐（🚧 部分实现待对齐）
+#### `U-08` 城市故事创作、驳回原因反馈与个性化语义推荐（✅ 已实现 · ROLES-P0-08）
 - **权限与安全约束**：
-  - 创建/编辑/提交/撤回/删除/切换邀请开关均挂载 `UserAuthGuard`（现为 `SessionGuard`）且严格校验 `story.authorId === user.id`；提交审核保留滚动 7 天至多 3 次配额且校验发件人未处于 `POSTING_RESTRICTED` / `LOGIN_SUSPENDED` 限制单；仅 `DRAFT` 与 `REJECTED` 可编辑与提交，仅 `DRAFT` 可删除。
+  - 创建/编辑/提交/撤回/删除/切换邀请开关均挂载 `UserAuthGuard` 且严格校验 `story.authorId === user.id`；提交审核保留滚动 7 天至多 3 次配额且校验发件人未处于 `POSTING_RESTRICTED` / `LOGIN_SUSPENDED` 限制单；仅 `DRAFT` 与 `REJECTED` 可编辑与提交，仅 `DRAFT` 可删除。
   - **取消同城候补**：移除 `storyMaxActivePerCity` 同城上限判断，审核通过即直接写入 `publishedAt = now`。
   - **零延迟索引与关联入口事务一致性**：作者撤回或管理员下架故事时，必须在**同一数据库事务内**同步撤销其公开检索资格并将 `Story.storyEmbedding` 置为 `NULL`（消除“幽灵召回”），同时自动作废源自该故事的所有 `PENDING` 共途邀请并解锁退回托管草稿；仅关闭 `inviteOptIn` 只拦截此后新发起的邀请，不影响此前已发出的待回应邀请。
   - 公开列表/详情与语义搜索必须严格叠加 `PUBLIC_STORY_CONDITION`；**仅已通过审核且公开的故事**才会触发统一 `EmbeddingService` 向量化入库；驳回/下架 `reasonCode` 仅允许在 `GET /api/v1/stories/mine` 及 `GET /api/v1/stories/mine/:id` 向作者本人返回。
@@ -219,7 +219,7 @@
 
 #### `U-09` 城市故事投稿前本地隐私风险预检（✅ 已实现 · ROLES-P1-03，2026-12-18）
 - **权限与安全约束**：
-  - `UserAuthGuard` 鉴权（现占位结构中参考 `SessionGuard`）且仅作者本人草稿可触发；**严格纯本地检测**，严禁把未公开的故事草稿发送给任何外部云端 LLM 或外部 Embedding 接口；仅返回脱敏风险类型与字符区间位置提示（不阻断保存或提交）。
+  - `UserAuthGuard` 鉴权且仅作者本人草稿可触发；**严格纯本地检测**，严禁把未公开的故事草稿发送给任何外部云端 LLM 或外部 Embedding 接口；仅返回脱敏风险类型与字符区间位置提示（不阻断保存或提交）。
 - **代码锚点与改动范围**：
   - 建议后端：在 `apps/api/src/modules/story/domain/` 新增纯领域规则 `privacy-precheck.ts`（结合正则表达式与本地词典/上下文规则识别手机号、固话、微信号/QQ、邮箱、身份证号、门牌号/小区楼栋等细粒度地址，排除纯城市名与普通年份/数字），并在 `StoryActionsController` 新增 `POST /api/v1/stories/:id/privacy-check`（同时在 `submit` 阶段自动生成风险标签快照存入 `Story.privacyFlags` 供管理员分诊，详见 `A-02`）。
   - 建议前端：更新 `StoryWriteView.vue` 在“提交审核”前触发预检并展示非阻断风险提示卡片（标注风险类型与建议修改提示，提供“返回修改”与“确认无误并提交”两个操作）。
@@ -241,9 +241,9 @@
   1. 在文学详情页请求相似推荐时不触发任何外部 Embedding API 请求即可返回同心境或静态向量相似的公开作品。
   2. 一旦某作品被管理员在 `A-04` 下架，该作品立即从相似推荐与公开档案列表/详情中消失（返回 `404`）；每日世界协调时期刊不受影响。
 
-#### `U-11` 多源共途邀请与首封明信片托管（🚧 部分实现待对齐）
+#### `U-11` 多源共途邀请与首封明信片托管（✅ 已实现 · PASS3-02 / 03A / 03B）
 - **权限与安全约束**：
-  - `UserAuthGuard` 鉴权（现为 `SessionGuard`）；四来源均强制校验双方未封锁、无并发 `ACTIVE` 共途、无重复 `PENDING` 邀请（`pendingPairKey` 唯一键）、发起方未处于 `INVITE_RESTRICTED` / `LOGIN_SUSPENDED` 限制单及每日发起限额；故事来源另校验 `storyPublic && acceptsPassageInvites && receiverOpen`；相遇来源校验目标必须为当日推荐卡快照内对象且 `participate && receiverOpen`。
+  - `UserAuthGuard` 鉴权；四来源均强制校验双方未封锁、无并发 `ACTIVE` 共途、无重复 `PENDING` 邀请（`pendingPairKey` 唯一键）、发起方未处于 `INVITE_RESTRICTED` / `LOGIN_SUSPENDED` 限制单及每日发起限额；故事来源另校验 `storyPublic && acceptsPassageInvites && receiverOpen`；相遇来源校验目标必须为当日推荐卡快照内对象且 `participate && receiverOpen`。
   - **在途隔离与抗探测强制约束**：托管首信草稿由 `PostcardEscrowService` 锁定，受邀方接受后在单一事务内同步创建共途并寄出托管首信（豁免当日普通寄出配额），但**受邀方的邀请列表/详情响应及 `accept` 返回结果均不得暴露是否附带托管首信、首信寄出状态或信件标识**，严格遵循 `U-05` 在途隔离直到到期送达；发起邀请因对方接信状态受限或存在单向封锁被拒时，必须返回完全一致的中性不可达提示。
   - **三类异步边界收敛**：① **遭遇单向封锁**：受邀方封锁发起方时，邀请对受邀方立即隐匿且服务端禁止接受，对发起方不即时推送拒收提示，待自然到期后自动转为 `EXPIRED` 并释放托管草稿；发起方封锁受邀方时，立即自动取消己方发出的 `PENDING` 邀请并退回托管草稿；② **遭遇管理员限制单**：发起方被签发 `INVITE_RESTRICTED` 或 `LOGIN_SUSPENDED` 时，同一事务内作废其所有待回应发出邀请并退回托管草稿，受邀方尝试操作仅获中性失效提示；③ **遭遇来源故事失效**：源自公开故事的待回应邀请在故事撤回或下架时自动作废并退回托管草稿，向发起方发送不区分撤回与下架原因的中性通知，且列表不再回显失效故事标题与摘要。
 - **代码锚点与改动范围**：
@@ -256,7 +256,7 @@
   1. 带托管首信发出邀请后，受邀方在待回应列表与接受响应中均无法提前获知存在托管信件；接受后托管信进入在途且对受邀方保持 `U-05` 全链路不可见直至到期送达。
   2. 受邀方封锁发起方后该邀请对受邀方不可见、对发起方保持等待至自然过期后自动解锁草稿；发起方封锁受邀方、发起方被签发 `INVITE_RESTRICTED` 或来源故事下架时，待回应邀请立即作废且托管草稿秒级退回写信草稿箱。
 
-#### `U-12` 共途生命周期控制、旅程时间轴与完成纪念票根（🚧 部分实现待对齐）
+#### `U-12` 共途生命周期控制、旅程时间轴与完成纪念票根（✅ 已实现 · PASS3-01 / 04B）
 - **权限与安全约束**：
   - 仅当前共途参与者可读取与操作，非参与者统一返回 `404`；`pause`/`resume` 只改本人 `PassageParticipant.consentState` 且双方互不阻断；`complete` 仅限 `ONGOING` 且 `ACTIVE` 且 `bilateralDeliveredAt !== null` 触发；`end` 仅限 `ACTIVE` 触发且不可逆转为 `ENDED`（不取消已在途信件）；`archive`/`unarchive` 仅改写本人 `archivedAt`。
   - **时间轴与邮戳防泄密约束**：`timeline` 与 `deliveryProgress` 必须按 `viewerId` 严格过滤——对方寄出但尚未送达（`IN_TRANSIT`）或处于 `DELIVERED_SUPPRESSED` 的明信片，在送达前绝不向收件方生成任何 `SENT` 时间轴节点或 `IN_TRANSIT` 邮戳状态。
@@ -274,7 +274,7 @@
 
 #### `U-13` 双向信友关系管理（✅ 已实现）
 - **权限与安全约束**：
-  - 由 C 端认证守卫鉴权（现 `SessionGuard`，随 `U-01` 迁移至 `UserAuthGuard`）；发起 `consent` 前校验两人至少有一段 `COMPLETED` 共途且未互相封锁；必须双方各存在一条 `consentState = 'ALLOW'` 记录才认定为有效信友；任一方调用撤销仅修改本人记录为 `REVOKED`，不删除历史信件或共途记录。
+  - 由 C 端认证守卫 `UserAuthGuard` 鉴权；发起 `consent` 前校验两人至少有一段 `COMPLETED` 共途且未互相封锁；必须双方各存在一条 `consentState = 'ALLOW'` 记录才认定为有效信友；任一方调用撤销仅修改本人记录为 `REVOKED`，不删除历史信件或共途记录。
 - **代码锚点与改动范围**：
   - 前端：`PenpalsView.vue`（`/penpals`）、`StartPassageView.vue`（`/penpals/:counterpartId/passage`）、`PassageDetailView.vue`（信友授权面板）。
   - 后端：`PenpalsController`（`GET /api/v1/penpals`、`POST /api/v1/penpals/consent`、`POST /api/v1/penpals/:counterpartId/passage-invitations`、`DELETE /api/v1/penpals/:counterpartId/consent`）、`PenpalService`。
@@ -285,7 +285,7 @@
 
 #### `U-14` 双城日记自动错身配对与只读浏览（✅ 已实现）
 - **权限与安全约束**：
-  - 由 C 端认证守卫鉴权（现 `SessionGuard`，随 `U-01` 迁移至 `UserAuthGuard`）；仅两封明信片的参与者可读，且任一封明信片状态为 `RESTRICTED` 时整页日记在列表与详情中自动隐藏（`HIDDEN_BY_RESTRICTION`，返回 `404`）；无写/删/分享入口。
+  - 由 C 端认证守卫 `UserAuthGuard` 鉴权；仅两封明信片的参与者可读，且任一封明信片状态为 `RESTRICTED` 时整页日记在列表与详情中自动隐藏（`HIDDEN_BY_RESTRICTION`，返回 `404`）；无写/删/分享入口。
   - **防级联重配约束**：双城日记一旦成页即固化双信引用，即使其中一封后续变为 `RESTRICTED`，`DiaryPage` 配对记录绝不物理删除，另一封未受限明信片**不得退回重配队列**（用户仍可在 `U-06` 邮局按月档案中独立查阅该未受限信件）；`DELIVERED_SUPPRESSED` 信件绝不参与配对。
 - **代码锚点与改动范围**：
   - 前端：`MemoriesView.vue`（`/memories` 双城日记区）、`DiaryDetailView.vue`（`/memories/diaries/:id`）。
@@ -298,7 +298,7 @@
 
 #### `U-15` 私人手记与多媒体记录（✅ 已实现）
 - **权限与安全约束**：
-  - 由 C 端认证守卫鉴权（现 `SessionGuard`，随 `U-01` 迁移至 `UserAuthGuard`）；查询、新建、编辑、删除严格校验 `ownerId === user.id`；拒绝插入 `surpriseRef` 节点；插入图片/音频前通过 `MediaReaderService.assertInsertable` 校验归属、`READY`/`CLEAN` 状态及非附页专属媒体；上传接口受 `MediaUploadGuard`（`MEDIA_UPLOAD_ENABLED`）控制，服务端强制 MIME 嗅探与图片 EXIF 元数据剥离。
+  - 由 C 端认证守卫 `UserAuthGuard` 鉴权；查询、新建、编辑、删除严格校验 `ownerId === user.id`；拒绝插入 `surpriseRef` 节点；插入图片/音频前通过 `MediaReaderService.assertInsertable` 校验归属、`READY`/`CLEAN` 状态及非附页专属媒体；上传接口受 `MediaUploadGuard`（`MEDIA_UPLOAD_ENABLED`）控制，服务端强制 MIME 嗅探与图片 EXIF 元数据剥离。
 - **代码锚点与改动范围**：
   - 前端：`PersonalNotesView.vue`（`/memories/notes`）、`MemoryEditor.vue`、`MediaRecorderControls.vue`、`NotebookEntryBody.vue`、`NotebookContentNode.vue`。
   - 后端：`MemoriesController`（`GET/POST /api/v1/memories/personal`、`PATCH/DELETE /api/v1/memories/personal/:id`）、`MediaController`（`POST /api/v1/media/uploads/stream`、`GET /api/v1/media/quota`、`GET /api/v1/media/assets/:id/bytes`）、`MemoryService`、`MediaService`。
@@ -309,7 +309,7 @@
 
 #### `U-16` 双人书房（共同手帐）定向发起与协作合册（✅ 已实现 · ROLES-P0-09，2026-12-06）
 - **权限与安全约束**：
-  - 全链路强制 `UserAuthGuard`（现为 `SessionGuard`）+ 对象级 ACL（`SharedSpaceAccess`：必须是 `SharedSpaceMembership` 成员，管理员越权读取统一 `404`）。
+  - 全链路强制 `UserAuthGuard` + 对象级 ACL（`SharedSpaceAccess`：必须是 `SharedSpaceMembership` 成员，管理员越权读取统一 `404`）。
   - 草稿 `DRAFT` 仅作者可读；作者撤回 `withdrawnAt` 不受 `LOCKED`/`SEALED`/`ENDED` 限制，撤回后作者仍可读原文、对方仅见安全占位；`NotebookSurprise` 接收人由服务端推导，到期前仅作者可读，且**未到期的隐藏附页严禁纳入合册内容清单与 `manifestHash` 计算**。
   - **合册并发、期满、封锁与事后受限收敛约束**：
     1. 整理期（`GRACE`）内采用乐观版本哈希校验；任一方确认后、另一方尚未确认前，任何书页发布/编辑/撤回、装帧修订、珍藏变更，或有定时隐藏附页到点解锁纳入可封存集合，均自动使旧单方确认失效；最终双人提交合册须在行锁内按实时服务端时间 `NOW()` 复算 `manifestHash`，不一致则返回 `409`。
@@ -351,9 +351,9 @@
   1. 书册处于 `SEALED`、`FROZEN_UNSEALED` 或因封锁导致的 `CLOSED_UNSEALED` 均可正常导出；存在对方未发布草稿、撤回页、未到期/越截止点附页或事后被置为 `RESTRICTED` 的珍藏明信片时，导出文件实时将其正文剥离为占位文本。
   2. 非书房成员访问导出接口统一返回 `404`，匿名与后台管理员凭据统一返回 `401`。
 
-#### `U-19` 异步协作全事件站内通知中心（🚧 部分实现待对齐）
+#### `U-19` 异步协作全事件站内通知中心（✅ 已实现 · PASS3-04A / ROLES-P1-05）
 - **权限与安全约束**：
-  - `UserAuthGuard` 鉴权（现为 `SessionGuard`）；仅读写 `userId === user.id` 的通知记录；通知表始终不保存寄件人昵称、城市或正文摘要，仅存枚举事件类型与最小关联资源索引，由渲染层做中性跳转。
+  - `UserAuthGuard` 鉴权；仅读写 `userId === user.id` 的通知记录；通知表始终不保存寄件人昵称、城市或正文摘要，仅存枚举事件类型与最小关联资源索引，由渲染层做中性跳转。
   - **举报匿名性防侧信道约束**：`POSTCARD_RESTRICTED`（发出明信片受限通知）必须经服务端**随机延迟窗口**异步派发（如写入 `deliverAfter` 由 Worker 延迟释放），且仅作脱敏合规提示，**严禁附带具体 `postcardId`、送达时间或收件人标识**，防止发件人结合 `U-14` 双城日记隐藏时间精确反推举报人。
 - **代码锚点与改动范围**：
   - 现有锚点：`NotificationsView.vue`（`/notifications`）、`notifications.ts` store、`NotificationsController`（`GET /api/v1/notifications`、`GET /api/v1/notifications/unread-count`、`POST /api/v1/notifications/:id/dismiss`）、`NotificationService`、`NotificationWriter`。
@@ -383,7 +383,7 @@
 
 ### （三）管理员（`A-01` ～ `A-07`）
 
-#### `A-01` 前台用户脱敏治理、能力限制单管控与独立管理员账号维护（🚧 部分实现待对齐）
+#### `A-01` 前台用户脱敏治理、能力限制单管控与独立管理员账号维护（✅ 已实现 · ROLES-P0-02 / 03）
 - **权限与安全约束**：
   - **单仓双壳 + 四重物理隔离**：
     1. **前端布局与状态隔离**：同一 Vue 3 工程内以 `ClientShell`（`/*`）与 `AdminShell`（`/admin/*`，路由懒加载分包）物理隔离；状态层彻底拆分为 `useUserAuthStore` 与 `useAdminAuthStore`；管理台通过独立登录页 `/admin/login` 认证且跳过 C 端 `/onboarding`。
@@ -405,7 +405,7 @@
   2. 为存在待回应发出共途邀请的用户签发 `INVITE_RESTRICTED` 限制单后，其待回应邀请同事务作废且托管草稿退回草稿箱，限制期满后无需人工干预自动恢复发邀能力；普通在途信件不受 `LOGIN_SUSPENDED` 中断。
   3. 管理员尝试停用/降级自己或最后一名活跃 `SUPER_ADMIN` 被服务端硬拒绝。
 
-#### `A-02` 故事审核队列与已发布故事巡检下架（🚧 部分实现待对齐）
+#### `A-02` 故事审核队列与已发布故事巡检下架（✅ 已实现 · ROLES-P0-08）
 - **权限与安全约束**：
   - 强制 `@UseGuards(AdminAuthGuard)`（允许 `SUPER_ADMIN` 与 `CONTENT_MODERATOR`）；因前后台账号池物理隔离，管理员无法在前台投稿，从结构上彻底杜绝自审自处与前台社交利益冲突；下架操作复用事务并写入 `StoryReviewAction` 审计且异步推送通知。
   - **取消同城候补**：移除 `maxActivePerCity` 校验与队列占位逻辑；审核通过直接设置 `publishedAt = now` 并调用统一 `EmbeddingService` 生成 `Story.storyEmbedding` 索引。
@@ -459,7 +459,7 @@
   - 强制 `@UseGuards(AdminAuthGuard)`；仅提供只读分页与过滤查询，严禁提供任何更新、删除或包含私人正文、邮箱的导出接口。
   - **隐私反推防护约束**：第 4 类“私人明信片举报冻结证据查阅留痕”**仅记录脱敏举报案件编号与查阅管理员 ID，严禁存储或展示原明信片 ID、举报人 ID 或摘要正文**，防止通过审计日志反推举报关系链。
 - **代码锚点与改动范围**：
-  - 现有锚点：旧 `RoleChangesView.vue` 与 `GET /api/v1/admin/role-changes` 已随 roles-p0 早期票据清理，仓内无残留；本能力由 `AdminAuditModule`（`apps/api/src/modules/admin-audit/`）与 `AdminAuditView.vue`（`/admin/audit`）落地，词表审计端点为 P1 预留只读空降级。
+  - 现有锚点：旧 `RoleChangesView.vue` 与 `GET /api/v1/admin/role-changes` 已随 roles-p0 早期票据清理，仓内无残留；本能力由 `AdminAuditModule`（`apps/api/src/modules/admin-audit/`）与 `AdminAuditView.vue`（`/admin/audit`）落地，六类审计检索（含随 `ROLES-P1-09` 接入的词表审计）均已可用。
   - 实现范围（已在目标环境经全量 verify 验收）：
     - 后端：`AdminAuditModule`（`apps/api/src/modules/admin-audit/`）提供 `AdminAuditController`（`@Controller('admin/audit')` `@UseGuards(AdminAuthGuard)`），替代旧版单表角色变更接口，统一开放**六类只追加只读检索端点**：
       1. `GET /api/v1/admin/audit/admin-accounts`（`AdminAccountAuditLog`：后台管理员账号启停与角色权限变更）
@@ -504,7 +504,7 @@
 ### 1. 单仓双壳 + 四重物理隔离基线
 - **前端双壳与双 Store**：在 `apps/web/src/App.vue` 拆出独立 `ClientShell`（`/*`）与 `AdminShell`（`/admin/*` 路由懒加载分包）；将 `apps/web/src/shared/stores/auth.ts` 拆分为 `useUserAuthStore` 与 `useAdminAuthStore`，消除前后台状态串用与管理员进入 C 端导航问题。
 - **后端分表、双秘钥与互斥守卫**：`schema.prisma` 中以 `users` 与 `admins`（`SUPER_ADMIN | CONTENT_MODERATOR`）物理分表；环境变量拆分 `USER_JWT_SECRET` 与 `ADMIN_JWT_SECRET`；Cookie 拆分 `user_token` 与 `admin_token`；守卫拆分互斥的 `UserAuthGuard`（及建议新增 `OptionalUserAuthGuard`）与 `AdminAuthGuard` + `AdminRolesGuard`。
-- **规范同步前置提醒**：上述四重物理隔离架构替代了既有 `AGENTS.md` §4.11、`docs/architecture.md` 与 `specs/15-roles-and-permissions.md` 中的单表 `User.role` 模型；开启改造编码前须同步刷新规范文件，并清理旧 `RoleService`/`RoleRepository`/`RoleChange`/`grant-role.mjs`。
+- **规范同步状态**：上述四重物理隔离架构已替代 `AGENTS.md`、`docs/architecture.md` 与 `specs/15-roles-and-permissions.md` 中的旧单表 `User.role` 模型，规范文件与代码清理（旧 `RoleService`/`RoleRepository`/`RoleChange`/`grant-role.mjs`）均已完成。
 
 ### 2. 统一 `pgvector` 向量引擎分层落位与隐私隔离底线
 1. **PostgreSQL `pgvector` 扩展与迁移策略**：

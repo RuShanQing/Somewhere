@@ -1,10 +1,6 @@
 # Somewhere · 全仓架构与业务流程全景（architecture-flow）
 
-> 梳理基线：基于仓库当前源码只读分析生成（未修改业务代码）。
->
-> **状态说明**：
-> - 工作区已包含纪念册 2.0（`MEM2-01`～`12`）、年册装帧定制（`O-06` 迁移与 `PATCH .../binding` 接口）以及 Tailwind v4 + `shadcn-vue` 基础层（`UI-TW-01`～`03`），当前 OpenAPI 含 **92 条路径 / 108 个操作**，Prisma 含 **44 个模型 / 41 条迁移**。
-> - **共途模块正处于 3.0 升级过渡态**：需求事实源（`specs/05,09,10,11,13,19`）、决策记录（`docs/adr/0013-passage-escrow-and-lifecycle-split.md`）与 4 张实施票据（`tasks/passages-3/01~04`）已落盘，而后端与前端业务代码仍为共途 1.0/2.0 实现。下文涉及共途、信友、首信托管、双城日记错身配对与站内通知处，均明确区分**当前源码实现**与**共途 3.0 升级目标（按实施计划 `PASS3-01`～`PASS3-04`）**。
+> **文档性质（2026-12-24 校准说明）**：本文主体成文于共途 3.0 实施前（44 模型 / 41 迁移 / 92 OpenAPI 路径阶段），用作流程与架构图解参考。此后 `PASS3-01`～`04b`、`ROLES-P0-01`～`12`、`ROLES-P1-01`～`09` 与 `GOV-P2-01` 已全部落地：仓库最新基线为 **51 个 Prisma 模型 / 59 条迁移 / 127 条 OpenAPI 路径（147 操作）/ 22 个顶层后端模块 / 17 步 `pnpm verify` 门禁 / 产物体积预算 `entry ≤160 KB、JS ≤960 KB、CSS 入口 ≤36 KB、CSS 总量 ≤120 KB`**，且已移除旧 `content/literature/` 目录并统一切换为 `A-04` 36 篇声明式公有领域种子库（`apps/api/prisma/seeds/world-letters/`）。权威架构约束与最新实测以 `docs/architecture.md`、`README.md` 与 `tasks/current.md` 为准。
 
 ---
 
@@ -49,10 +45,9 @@ Somewhere/
 │   ├── contract/                   # OpenAPI 与 api-client 逐字节契约校验
 │   ├── e2e/                        # Playwright 黑盒 E2E 与 visual 基线测试
 │   └── smoke/                      # 进程级烟雾测试
-├── scripts/                        # verify.mjs（11 步全量门禁）、CSS/Bundle 体积检查、迁移演练与客户端生成
+├── scripts/                        # verify.mjs（17 步全量门禁）、CSS/Bundle 体积检查、迁移演练与客户端生成
 ├── infra/postgres/                 # 本地 PostgreSQL 初始化脚本
-├── content/literature/             # 世界来信本地内容目录（当前仅虚构示例，无人工批准记录）
-├── docs/                           # architecture.md、testing.md、design*.md、adr/0001~0013
+├── docs/                           # architecture.md、testing.md、design*.md、adr/0001~0016
 ├── specs/                          # 00-index.md 与 01~20 功能规范（需求事实源）
 └── tasks/                          # current.md、passages-3/（PASS3-01~04）、release-gate/、archive/
 ```
@@ -64,13 +59,13 @@ Somewhere/
 | **运行时与包管理** | Node `>= 22.12.0`、`pnpm@12.15.0`、TypeScript `5.9.3`（strict） | Monorepo workspace，lockfile 锁定；ESLint 9 + Prettier 3 |
 | **前端框架与路由** | Vue `3.5.22`（Composition API / `<script setup>`）、Vite `7.1.9`、Vue Router `4.5.1` | 全量视图路由懒加载；`router.onError` 基于 URL 参数 `sw-chunk-retry` 恢复发版后旧 chunk 404，不使用浏览器存储 |
 | **前端状态管理** | Pinia `3.0.3` + 域内 Composables（`use*`） | 仅 2 个全局 store：`useAuthStore`（内存态会话）与 `useNotificationStore`（未读数）；服务端业务数据均由视图/composable 按需拉取；静态门禁禁止 `localStorage` / `sessionStorage` |
-| **UI 库与样式系统** | 自有 CSS Token + Tailwind CSS `4.3.5`（`@tailwindcss/vite`）+ `shadcn-vue` / `reka-ui` `2.11.0` + `cva` + `tailwind-merge` + `@lucide/vue` `1.77.0` + 自绘 SVG | `tailwind.css` 仅引入 `theme` + `utilities`（无 preflight），以 `@theme inline` 桥接 `tokens.css` 六色体系；`shared/styles/index.css` 控制全局层叠；构建体积门禁 `entry ≤ 160 KB` / `JS ≤ 820 KB` / `CSS ≤ 120 KB`（当前实测 `133.9 / 811.0 / 116.4 KB`） |
+| **UI 库与样式系统** | 自有 CSS Token + Tailwind CSS `4.3.5`（`@tailwindcss/vite`）+ `shadcn-vue` / `reka-ui` `2.11.0` + `cva` + `tailwind-merge` + `@lucide/vue` `1.77.0` + 自绘 SVG | `tailwind.css` 仅引入 `theme` + `utilities`（无 preflight），以 `@theme inline` 桥接 `tokens.css` 六色体系；`shared/styles/index.css` 控制全局层叠；构建体积门禁以 `scripts/check-web-bundle.mjs` 为单一来源（最新 `entry ≤160 KB` / `JS ≤960 KB` / `CSS 入口 ≤36 KB` / `CSS 总量 ≤120 KB`） |
 | **富文本与媒体前端** | Tiptap `2.27.3`（`@tiptap/vue-3` + 12 个受控扩展）+ 浏览器 `MediaRecorder` | 落在 `/memories` 懒加载分片内（ProseMirror/Tiptap 约 290–311 KB）；输出受控 JSON 文档协议（`common/memory-content.ts` 前后端同构校验） |
 | **契约与请求层** | `@nestjs/swagger` `11.2.0` → `openapi-typescript` `7.10.1` → `@somewhere/api-client` | 同源 `fetch`（`credentials: 'include'`），开发态 Vite 代理 `/api`；`pnpm test:contract` 校验生成产物一致性 |
-| **后端 API 框架** | NestJS `11.1.6`（Express 适配器，模块化单体） | REST `/api/v1`；全局 `ValidationPipe(whitelist, forbidNonWhitelisted, transform)`、`OriginGuard`、`AllExceptionsFilter`、`JsonLogger`；密码采用 `argon2` `0.44.0`；会话为 `HttpOnly / SameSite=Lax` 随机令牌（DB 仅存 SHA-256 哈希） |
-| **数据库与 ORM** | PostgreSQL 17 + Prisma `6.16.2` | 44 个 Model、41 条显式 SQL 迁移；Prisma 仅允许在 `src/prisma/` 与 `*.repository.ts` 使用；单库事务 + `FOR UPDATE` / `FOR UPDATE SKIP LOCKED` 并发控制 |
-| **异步与媒体处理** | 同仓独立 Worker 进程（`apps/api/src/worker/main.ts`）+ 本机 `ffmpeg` / `ffprobe` | 无 Redis / 消息队列 / 对象存储；Worker 以 `setInterval`（默认 60s）驱动到期投递与派生扫描，另含 UTC 00/30 文学同步轮换调度器；媒体上传默认 fail-closed（`MEDIA_UPLOAD_ENABLED=false`） |
-| **测试与工程门禁** | Vitest `3.2.4`、Supertest `7.1.4`、Playwright `1.56.1`、Node smoke | `pnpm verify` 11 步门禁；`tests/architecture/check-boundaries.mjs` 强制 6 项前后端模块依赖边界 |
+| **后端 API 框架** | NestJS `11.1.6`（Express 适配器，模块化单体） | REST `/api/v1`；全局 `ValidationPipe(whitelist, forbidNonWhitelisted, transform)`、`OriginGuard`、`AllExceptionsFilter`、`JsonLogger`；密码采用 `argon2` `0.44.0`；前后台独立 JWT 认证域（`user_token` / `admin_token` Cookie，C 端 `sessions` 存 `jti` 每请求校验吊销，管理台回查 `admins.isActive`） |
+| **数据库与 ORM** | PostgreSQL 17 + Prisma `6.16.2` | 51 个 Model、59 条显式 SQL 迁移（含 `pgvector` 扩展）；Prisma 仅允许在 `src/prisma/` 与 `*.repository.ts` 使用；单库事务 + `FOR UPDATE` / `FOR UPDATE SKIP LOCKED` 并发控制 |
+| **异步与媒体处理** | 同仓独立 Worker 进程（`apps/api/src/worker/main.ts`）+ 本机 `ffmpeg` / `ffprobe` | 无 Redis / 消息队列 / 对象存储；Worker 以 `setInterval`（默认 60s）驱动到期投递、派生扫描与离线看板聚合，另含 UTC 00/30 世界来信期刊轮换调度器（`ensureCurrentIssue`）；媒体上传默认 fail-closed（`MEDIA_UPLOAD_ENABLED=false`） |
+| **测试与工程门禁** | Vitest `3.2.4`、Supertest `7.1.4`、Playwright `1.56.1`、Node smoke | `pnpm verify` 17 步门禁；`tests/architecture/check-boundaries.mjs` 强制前后端模块依赖边界 |
 
 ---
 
@@ -588,10 +583,10 @@ flowchart LR
      - [ComposeView.vue](../apps/web/src/features/post-office/views/ComposeView.vue#L131-L158)：`draft → replyTarget → passage → recipients` 4 步串行；`passageDetail` 与 `postcardRecipients(boundPassageId)` 可并行。
      - [StoryWindow.vue](../apps/web/src/features/literature/components/StoryWindow.vue#L92-L109) & [L241-L249](../apps/web/src/features/literature/components/StoryWindow.vue#L241-L249)：按多 topic 扇出请求后再逐条 `storyDetail` 验活，且每次浏览器 `focus` / `visibilitychange` 均触发重验（缺少冷却节流）。
 
-6. **前端产物体积余量极紧，直接制约共途 3.0 交付空间**
-   - **代码位置**：[check-web-bundle.mjs](../scripts/check-web-bundle.mjs#L32-L36)、[shared/styles/index.css](../apps/web/src/shared/styles/index.css)
-   - **现状与风险**：当前预算 `entry 160 / JS 820 / CSS 120 KB`，工作区实测已达 `133.9 / 811.0 / 116.4 KB`（JS 余 **9.0 KB**、CSS 余 **3.6 KB**）。除 Tiptap 分片外，6 个业务域全局样式文件（`shared/styles/features/*.css`，共 410 行）均随主入口全量加载，且大量新老组件同时混用全局类与冗长 scoped CSS。
-   - **改进方向**：在推进 `PASS3-01`～`04` 期间严格复用现有 Tailwind 工具类与全局类，避免新增大段 scoped CSS；评估将仅在单页或双页使用的 `features/*.css` 收敛或随 Tailwind 迁移消解，同时为 Tiptap 编辑器抽离独立动态分片（仅打开编辑器时加载，而非进入书房即加载）。
+6. **前端产物体积余量持续治理（最新预算见 `scripts/check-web-bundle.mjs`）**
+   - **代码位置**：[check-web-bundle.mjs](../scripts/check-web-bundle.mjs)、[shared/styles/index.css](../apps/web/src/shared/styles/index.css)
+   - **历史快照与演进**：成文时实测曾逼近 820 / 120 KB；经 `ROLES-P0/P1` 预算校准与 `GOV-P2-01` CSS 像素等价瘦身及双口径门禁（`entry ≤160 KB`、`JS ≤960 KB`、`CSS 入口 ≤36 KB`、`CSS 总量 ≤120 KB`），最新实测余量见 `tasks/current.md`。
+   - **后续改进方向**：继续复用现有 Tailwind 工具类与全局类，避免新增大段 scoped CSS；评估将仅在单页或双页使用的 `features/*.css` 收敛，同时将 Tiptap 编辑器与 `archive-export` 分片解耦以释放 JS 余量。
 
 ---
 

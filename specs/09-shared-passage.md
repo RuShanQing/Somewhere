@@ -2,9 +2,7 @@
 
 **优先级：P0** · 主导航：共途 · 归属：PassageModule
 
-> 实现状态（2026-11-30）：共途 1.0/2.0 基础状态机、参与者许可、停泊 / 恢复 / 归档、故事与相遇与续程邀请、信友续程、`canSend` 与发送链路、回信、`ONE_OFF` 自动完成均已实现；只读旅程视图见 [19-passages-2.md](19-passages-2.md)。代码见 `apps/api/src/modules/{passage,journey}/` 与 `apps/web/src/features/passages/`。
->
-> **共途 3.0 规范已批准待实施（`tasks/passages-3/`，PASS3-01～04）**：包含类型收敛（开放 `ONE_OFF / ONGOING`、移除 `SEASONAL`）、`ONGOING` 手动完成（`bilateral_delivered_at` 硬校验）、经历级提前结束（`ENDED`）与参与者级个人收纳分离、可选首封明信片托管（`PostcardEscrowModule`，见 `docs/adr/0013`）、仅计 `ACTIVE` 并发上限（非信友 1 / 信友 3）、全来源 30 天拒绝冷却、有效信友免邀请直开新程，以及 4 类正向中性站内通知。未实现：共途举报。共同手帐书房仍是独立授权（`modules/notebook/`），不由共途完成自动产生。邀请专项压力矩阵不展开。
+> 实现状态（2026-12-24）：共途 1.0/2.0/3.0 全部能力均已实现并验收（`PASS3-01`～`04b`）——含类型收敛（开放 `ONE_OFF / ONGOING`、移除 `SEASONAL`）、`ONGOING` 手动完成（`POST /api/v1/passages/:id/complete`，`bilateral_delivered_at` 硬校验）、经历级提前结束（`POST /api/v1/passages/:id/end`）与参与者级个人收纳（`POST/DELETE /api/v1/passages/:id/archive`）分离、可选首封明信片托管（`PostcardEscrowModule`，见 `docs/adr/0013`）、仅计 `ACTIVE` 并发上限（非信友 1 / 信友 3）、全来源 30 天拒绝冷却、有效信友免邀请直开新程、邀请异步收口（封锁 / 限制单 / 来源故事失效联动）、旅程时间轴与双邮戳在途防泄密，以及相关站内通知。只读旅程视图见 [19-passages-2.md](19-passages-2.md)。代码见 `apps/api/src/modules/{passage,journey}/` 与 `apps/web/src/features/passages/`。未实现：共途举报。共同手帐书房仍是独立授权（`modules/notebook/`），不由共途完成自动产生。邀请专项压力矩阵不展开。
 
 ## PASSAGE-01 目标
 
@@ -344,7 +342,7 @@ A 寄出原信（DELIVERED）
 - 接受后新 Passage ID 与旧 ID 不同；`previousPassage` 正确、ACTIVE、两名参与者、`canSend=true`。
 - 旧共途的主题、进度、完成/归档时间、信件与日记不变；不自动归档旧共途。
 - 不新增迁移；数据库来源检查、自指检查与 `pending_pair_key` 唯一约束仍有效。
-## PASSAGE-14 共途 3.0 业务流程与规则演进（已批准待实施，PASS3-01～04）
+## PASSAGE-14 共途 3.0 业务流程与规则演进（已实施，PASS3-01～04b）
 
 > 2026-11-30 经产品与架构评审批准，按 `tasks/passages-3/` 分四张票据实施；架构决策见 [ADR-0013](../docs/adr/0013-passage-escrow-and-lifecycle-split.md)。本节与前文历史条目冲突之处，以本节及对应票据实施后的新口径为准。
 

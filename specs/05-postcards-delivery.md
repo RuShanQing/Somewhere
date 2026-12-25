@@ -3,9 +3,9 @@
 **优先级：P0** · 归属：PostcardModule + DeliveryModule  
 本规范是时间、权限、状态的**核心事实源**。
 
-> 实现状态（2026-11-13）：文字草稿 CRUD、发送事务、Haversine 距离延迟、城市快照、`IN_TRANSIT → DELIVERED` Worker、幂等键防重复、每日 10 张上限、在途正文保密均已实现；`postcard_drafts` 与 `postcards` 都带可空 `passage_id` / `reply_to_postcard_id`，共途内回信与引用、封锁拦截、送达通知、双城日记生成、`RESTRICT_POSTCARD` 受限写入也都已接入投递链路。
+> 实现状态（2026-12-24）：文字草稿 CRUD、发送事务与抗探测收敛、Haversine 距离延迟、城市快照、`IN_TRANSIT → DELIVERED / DELIVERED_SUPPRESSED` Worker（到期复检双向封锁，命中封锁静默转为 `DELIVERED_SUPPRESSED` 不通知/不入日记/解封不补发，随 `ROLES-P0-06` 落地）、幂等键防重复、每日 10 张上限、在途正文保密、首封信托管（`PostcardEscrowModule`，`PASS3-02`）均已实现；`postcard_drafts` 与 `postcards` 都带可空 `passage_id` / `reply_to_postcard_id`，共途内回信与引用、封锁拦截、送达通知、双城日记生成、`RESTRICT_POSTCARD` 受限写入也都已接入投递链路。
 >
-> 收件人来源 = 「`POSTCARD_DEMO_RECIPIENT_EMAILS` 演示白名单 ∪ 当前 `ACTIVE` 信友」，带 `passageId` 时由服务端解析为共途对方；不开放用户搜索。发送前先判封锁（403 `CONTACT_BLOCKED`）再判 `canSend`（409），失败不写 `postcards`、不消耗草稿与每日额度。Worker 投递后派生通知与共途完成对账，重复扫描只投递一次。代码见 `apps/api/src/modules/{postcard,delivery}/`、`apps/api/src/worker/`、`apps/api/src/modules/postcard/domain/visibility.ts`。未实现：模板、通用审核处置。
+> 收件人来源 = 「`POSTCARD_DEMO_RECIPIENT_EMAILS` 演示白名单 ∪ 当前 `ACTIVE` 信友」，带 `passageId` 时由服务端解析为共途对方；不开放用户搜索。非共途写寄校验对单向封锁与对方不接信统一返回中性错误（409 `RECIPIENT_UNAVAILABLE`，抗存在性探测，`ROLES-P0-06`），共途写寄受 `canSend`（409）约束；失败不写 `postcards`、不消耗草稿与每日额度。Worker 投递后派生通知与共途完成对账，重复扫描只投递一次。代码见 `apps/api/src/modules/{postcard,delivery}/`、`apps/api/src/worker/`、`apps/api/src/modules/postcard/domain/visibility.ts`。未实现：模板、通用审核处置。
 
 ## POSTCARD-01 用例
 
@@ -180,7 +180,7 @@ TASK-010 的信友来源：无 `passageId` 时，允许收件人集合为「演�
 - 回信仍按城市距离延迟；送达前收件人不能读取正文。
 - `GET /postcards/:id` 不因新增字段泄露 email、坐标、`receptionMode` 或角色。
 
-## POSTCARD-10 首封信托管与共途默认回信（已批准待实施，PASS3-02）
+## POSTCARD-10 首封信托管与共途默认回信（已实施，PASS3-02）
 
 > 2026-11-30 批准，归属 `PASS3-02` 与 `PostcardEscrowModule`（见 [ADR-0013](../docs/adr/0013-passage-escrow-and-lifecycle-split.md)）。
 

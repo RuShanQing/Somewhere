@@ -15,8 +15,13 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const assetsDir = resolve(root, 'apps/web/dist/assets');
 const checkScript = readFileSync(resolve(root, 'scripts/check-web-bundle.mjs'), 'utf8');
 
+const budgetsBlock = checkScript.match(/const\s+BUDGETS\s*=\s*\{([\s\S]*?)\};/)?.[1];
+if (!budgetsBlock) {
+  throw new Error('无法从 check-web-bundle.mjs 解析 BUDGETS 块');
+}
+
 function readBudget(key) {
-  const match = checkScript.match(new RegExp(`${key}:\\s*(\\d+)`));
+  const match = budgetsBlock.match(new RegExp(`\\b${key}:\\s*(\\d+)`));
   if (!match) {
     throw new Error(`无法从 check-web-bundle.mjs 读取预算 ${key}`);
   }
@@ -26,6 +31,7 @@ function readBudget(key) {
 const budgets = {
   entryKb: readBudget('entryKb'),
   jsTotalKb: readBudget('jsTotalKb'),
+  cssEntryKb: readBudget('cssEntryKb'),
   cssTotalKb: readBudget('cssTotalKb'),
 };
 
@@ -45,24 +51,27 @@ const files = readdirSync(assetsDir)
 const jsFiles = files.filter((file) => file.name.endsWith('.js')).sort((a, b) => b.size - a.size);
 const cssFiles = files.filter((file) => file.name.endsWith('.css')).sort((a, b) => b.size - a.size);
 const entryFiles = jsFiles.filter((file) => /^index-.*\.js$/.test(file.name));
+const cssEntryFiles = cssFiles.filter((file) => /^index-.*\.css$/.test(file.name));
 
 const sum = (items) => items.reduce((total, item) => total + item.size, 0);
 const totals = {
   entryKb: toKb(sum(entryFiles)),
   jsTotalKb: toKb(sum(jsFiles)),
+  cssEntryKb: toKb(sum(cssEntryFiles)),
   cssTotalKb: toKb(sum(cssFiles)),
   jsFileCount: jsFiles.length,
   cssFileCount: cssFiles.length,
 };
 
 const report = {
-  task: 'MEM2-12',
+  task: process.env.VERIFY_TASK ?? 'GOV-P2-01',
   generatedAt: new Date().toISOString(),
   budgets,
   totals,
   headroomKb: {
     entry: Number((budgets.entryKb - totals.entryKb).toFixed(1)),
     js: Number((budgets.jsTotalKb - totals.jsTotalKb).toFixed(1)),
+    cssEntry: Number((budgets.cssEntryKb - totals.cssEntryKb).toFixed(1)),
     css: Number((budgets.cssTotalKb - totals.cssTotalKb).toFixed(1)),
   },
   jsChunks: jsFiles.map((file) => ({ name: file.name, kb: toKb(file.size) })),
@@ -82,6 +91,9 @@ if (baselineIndex !== -1) {
     baseline: baselinePath,
     jsTotalKb: Number((totals.jsTotalKb - (baseline.totals?.jsTotalKb ?? 0)).toFixed(1)),
     entryKb: Number((totals.entryKb - (baseline.totals?.entryKb ?? 0)).toFixed(1)),
+    ...(typeof baseline.totals?.cssEntryKb === 'number'
+      ? { cssEntryKb: Number((totals.cssEntryKb - baseline.totals.cssEntryKb).toFixed(1)) }
+      : {}),
     cssTotalKb: Number((totals.cssTotalKb - (baseline.totals?.cssTotalKb ?? 0)).toFixed(1)),
   };
   const comparable = [...previous.keys()].filter((name) => files.some((file) => file.name === name));
@@ -100,8 +112,11 @@ if (outIndex !== -1) {
 }
 
 process.stdout.write(
-  `[bundle-report] entry ${totals.entryKb}/${budgets.entryKb} KB（余 ${report.headroomKb.entry}） | JS ${totals.jsTotalKb}/${budgets.jsTotalKb} KB（余 ${report.headroomKb.js}，${totals.jsFileCount} 分片） | CSS ${totals.cssTotalKb}/${budgets.cssTotalKb} KB（余 ${report.headroomKb.css}）\n`,
+  `[bundle-report] entry ${totals.entryKb}/${budgets.entryKb} KB（余 ${report.headroomKb.entry}） | JS ${totals.jsTotalKb}/${budgets.jsTotalKb} KB（余 ${report.headroomKb.js}，${totals.jsFileCount} 分片） | CSS 入口 ${totals.cssEntryKb}/${budgets.cssEntryKb} KB（余 ${report.headroomKb.cssEntry}） | CSS 总量 ${totals.cssTotalKb}/${budgets.cssTotalKb} KB（余 ${report.headroomKb.css}）\n`,
 );
 for (const chunk of jsFiles.slice(0, 8)) {
   process.stdout.write(`[bundle-report]   JS ${String(chunk.size).padStart(7, ' ')} B  ${toKb(chunk.size).toFixed(1).padStart(6, ' ')} KB  ${chunk.name}\n`);
+}
+for (const chunk of cssFiles.slice(0, 6)) {
+  process.stdout.write(`[bundle-report]  CSS ${String(chunk.size).padStart(7, ' ')} B  ${toKb(chunk.size).toFixed(1).padStart(6, ' ')} KB  ${chunk.name}\n`);
 }

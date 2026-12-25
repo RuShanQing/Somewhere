@@ -312,32 +312,32 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="story-window" aria-labelledby="story-window-heading">
-    <header class="window-head">
+  <section class="story-window text-muted" aria-labelledby="story-window-heading">
+    <header class="window-head grid gap-1.5">
       <div>
-        <p class="window-kicker">A window, far away</p>
+        <p class="window-kicker font-num">A window, far away</p>
         <h2 id="story-window-heading">远方的一扇窗</h2>
       </div>
-      <p class="window-note">{{ note || '从公开城市故事里，看看与这段文字相近的生活。' }}</p>
+      <p class="text-[11.5px] leading-[1.8]">{{ note || '从公开城市故事里，看看与这段文字相近的生活。' }}</p>
     </header>
 
     <button
       v-if="!open"
-      class="button button-quiet window-open"
+      class="button button-quiet mt-3.5"
       type="button"
       :disabled="!supported"
       @click="openWindow"
     >
       去城市里看看
     </button>
-    <p v-else-if="error === 'UNSUPPORTED'" class="window-empty" role="status">
+    <p v-else-if="error === 'UNSUPPORTED'" class="window-empty mt-[18px]" role="status">
       {{ errorMessage }}
     </p>
 
-    <div v-else class="window-panel" aria-live="polite">
-      <div class="window-toolbar">
-        <p class="window-hint">一次只推开一扇窗，不会自动连续加载。</p>
-        <div class="window-actions">
+    <div v-else class="window-panel border-t border-line" aria-live="polite">
+      <div class="flex flex-wrap items-baseline justify-between gap-2.5">
+        <p class="text-[10.5px]">一次只推开一扇窗，不会自动连续加载。</p>
+        <div class="flex gap-3.5">
           <button
             class="window-action"
             type="button"
@@ -350,16 +350,16 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <p v-if="loading" class="window-empty" role="status">正在推开一扇窗…</p>
+      <p v-if="loading" class="window-empty mt-[18px]" role="status">正在推开一扇窗…</p>
 
       <template v-else-if="story">
-        <article class="preview">
-          <p class="preview-city mono">
+        <article class="preview mt-[18px]">
+          <p class="preview-city mono text-ochre-ink">
             {{ story.city.name }} · {{ story.city.countryCode }}
           </p>
-          <h3 class="preview-title">{{ story.title }}</h3>
-          <p class="preview-note">{{ note }}</p>
-          <p class="preview-excerpt">{{ story.excerpt }}</p>
+          <h3 class="preview-title mt-[5px] text-ink wrap-anywhere">{{ story.title }}</h3>
+          <p class="mt-1.5 text-ochre-ink font-note text-[11.5px]">{{ note }}</p>
+          <p class="preview-excerpt text-ink-soft text-[12.5px]">{{ story.excerpt }}</p>
           <RouterLink
             class="button button-quiet preview-link"
             :to="{ name: 'story-detail', params: { id: story.id } }"
@@ -370,7 +370,7 @@ onBeforeUnmount(() => {
         </article>
       </template>
 
-      <div v-else-if="error !== 'NONE'" class="window-error" role="status">
+      <div v-else-if="error !== 'NONE'" class="window-error mt-[18px] text-muted font-note text-[13px]" role="status">
         <p>{{ errorMessage }}</p>
         <button
           v-if="error === 'NETWORK' || error === 'EMPTY'"
@@ -386,165 +386,20 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.story-window {
-  max-width: 34rem;
-  margin: 34px auto 0;
-  padding: 20px 22px;
-  border: 1px dashed var(--line-strong);
-  color: var(--muted);
-}
-
-.window-head {
-  display: grid;
-  gap: 6px;
-}
-
-.window-kicker {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
-.window-head h2 {
-  color: var(--ink-soft);
-  font-family: var(--font-kai);
-  font-size: 19px;
-  font-weight: 500;
-}
-
-.window-note {
-  font-size: 11.5px;
-  line-height: 1.8;
-}
-
-.window-open {
-  margin-top: 14px;
-}
-
-.window-panel {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  animation: window-in 220ms var(--ease-out);
-}
-
-.window-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.window-hint {
-  font-size: 10.5px;
-}
-
-.window-actions {
-  display: flex;
-  gap: 14px;
-}
-
-.window-action {
-  padding: 2px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line-strong);
-  background: transparent;
-  color: var(--ink-soft);
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-}
-
-.window-action:hover:not(:disabled) {
-  border-color: var(--ink);
-}
-
-.window-action:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.window-empty {
-  margin-top: 18px;
-  font-family: var(--font-kai);
-  font-size: 14px;
-  line-height: 1.9;
-}
-
-.preview {
-  margin-top: 18px;
-}
-
-.preview-city {
-  color: var(--ochre-ink);
-  font-size: 9.5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.preview-title {
-  margin-top: 5px;
-  color: var(--ink);
-  font-family: var(--font-kai);
-  font-size: 22px;
-  font-weight: 500;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.preview-note {
-  margin-top: 6px;
-  color: var(--ochre-ink);
-  font-family: var(--font-kai);
-  font-size: 11.5px;
-}
-
-.preview-excerpt {
-  margin-top: 10px;
-  color: var(--ink-soft);
-  font-size: 12.5px;
-  line-height: 1.9;
-  white-space: pre-wrap;
-}
-
-.preview-link {
-  margin-top: 16px;
-}
-
-.window-error {
-  margin-top: 18px;
-  color: var(--muted);
-  font-family: var(--font-kai);
-  font-size: 13px;
-  line-height: 1.9;
-}
-
-.window-error .window-action {
-  margin-top: 10px;
-}
-
-@keyframes window-in {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (max-width: 640px) {
-  .story-window {
-    padding: 16px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .window-panel {
-    animation: none;
-  }
-}
+.story-window { max-width: 34rem; margin: 34px auto 0; padding: 20px 22px; border: 1px dashed var(--line-strong); }
+.window-kicker { font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; }
+.window-head h2 { color: var(--ink-soft); font: 500 19px/1.3 var(--font-kai); }
+.window-panel { margin-top: 16px; padding-top: 14px; animation: window-in 220ms var(--ease-out); }
+.window-action { padding: 2px 0; border: 0; border-bottom: 1px solid var(--line-strong); background: transparent; color: var(--ink-soft); font-size: 10.5px; letter-spacing: 0.06em; cursor: pointer; }
+.window-action:hover:not(:disabled) { border-color: var(--ink); }
+.window-action:disabled { cursor: not-allowed; opacity: 0.45; }
+.window-empty { font: 14px/1.9 var(--font-kai); }
+.preview-city { font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; }
+.preview-title { font: 500 22px/1.4 var(--font-kai); }
+.preview-excerpt { margin-top: 10px; line-height: 1.9; white-space: pre-wrap; }
+.preview-link { margin-top: 16px; }
+.window-error { line-height: 1.9; }
+.window-error .window-action { margin-top: 10px; }
+@keyframes window-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (max-width: 640px) { .story-window { padding: 16px; } }
 </style>

@@ -148,11 +148,11 @@ onMounted(loadInitial);
           :loading="loading || previewLoading"
         />
 
-        <p v-if="previewError" class="form-alert state-inline" role="alert">
+        <p v-if="previewError" class="form-alert mt-3" role="alert">
           {{ previewError }}
         </p>
 
-        <div class="date-row">
+        <div class="date-row grid gap-4 mt-1">
           <LiteratureDateStrip
             :days="stripDays"
             :selected="selectedDate"
@@ -186,17 +186,17 @@ onMounted(loadInitial);
         />
       </div>
 
-      <section class="recent-section" aria-labelledby="recent-heading">
-        <div class="section-row">
+      <section class="recent-section border-t border-line-strong" aria-labelledby="recent-heading">
+        <div class="section-row flex flex-wrap justify-between gap-3">
           <h2 id="recent-heading">最近几页</h2>
-          <RouterLink class="text-link" :to="{ name: 'literature-archive' }">
+          <RouterLink class="text-link text-muted text-[11.5px] tracking-[0.06em]" :to="{ name: 'literature-archive' }">
             全部档案
           </RouterLink>
         </div>
 
-        <ul v-if="publishedRecent.length > 0" class="recent-list">
+        <ul v-if="publishedRecent.length > 0" class="recent-list grid mt-3">
           <li v-for="item in publishedRecent" :key="item.issueDate">
-            <p class="recent-date mono">{{ item.issueDate }}</p>
+            <p class="recent-date mono text-muted tracking-[0.08em]">{{ item.issueDate }}</p>
             <LiteratureCard
               v-if="item.version"
               :item="item.version"
@@ -217,105 +217,21 @@ onMounted(loadInitial);
 </template>
 
 <style scoped>
-.issue-folio {
-  padding: 12px;
-  border: 1px solid var(--post-gold);
-  background: var(--post-parchment);
-}
-
-.date-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
-  align-items: end;
-  margin-top: 4px;
-}
-
-.calendar-toggle {
-  padding: 8px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line-strong);
-  background: transparent;
-  color: var(--ink-soft);
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.calendar-toggle:hover {
-  border-color: var(--ink);
-}
-
-.state-block {
-  padding: 24px 0;
-}
-
-.state-inline {
-  margin-top: 12px;
-}
-
-.recent-section {
-  margin-top: 54px;
-  padding-top: 26px;
-  border-top: 1px solid var(--line-strong);
-}
-
-.section-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-}
-
+.issue-folio { padding: 12px; border: 1px solid var(--post-gold); background: var(--post-parchment); }
+.date-row { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.calendar-toggle { padding: 8px 0; border: 0; border-bottom: 1px solid var(--line-strong); background: transparent; color: var(--ink-soft); font-size: 11.5px; letter-spacing: 0.08em; cursor: pointer; white-space: nowrap; }
+.calendar-toggle:hover { border-color: var(--ink); }
+.state-block { padding: 24px 0; }
+.recent-section { margin-top: 54px; padding-top: 26px; }
+.section-row { align-items: flex-end; }
 .section-row h2 { font: 700 24px var(--post-serif); }
-
-.text-link {
-  color: var(--muted);
-  font-size: 11.5px;
-  letter-spacing: 0.06em;
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 4px;
-}
-
-.text-link:hover {
-  color: var(--ink);
-}
-
-.recent-list {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 28px;
-  margin-top: 12px;
-}
-
-.recent-date {
-  margin-top: 16px;
-  color: var(--muted);
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-}
-
-@media (max-width: 900px) {
-  .recent-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
+.text-link { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; }
+.text-link:hover { color: var(--ink); }
+.recent-list { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 28px; }
+.recent-date { margin-top: 16px; font-size: 9.5px; }
+@media (max-width: 900px) { .recent-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 680px) {
-  .date-row {
-    grid-template-columns: 1fr;
-  }
-
-  .calendar-toggle {
-    justify-self: start;
-  }
-
-  .recent-list {
-    grid-template-columns: 1fr;
-  }
-
+  .date-row, .recent-list { grid-template-columns: 1fr; }
+  .calendar-toggle { justify-self: start; }
 }
 </style>

@@ -2,7 +2,7 @@
 
 Web 优先的慢社交产品：按城市距离延迟抵达的明信片、已审核的城市故事、相遇推荐、世界来信，以及可完成 / 停泊 / 归档的「共途」，记忆保存在有权限边界的纪念册。
 
-**当前状态**（2026-11-18）：四个主导航闭环、共途 2.0、纪念册 2.0（书房 / 年册 / 书页 / 阅读器 / 媒体卡 / 珍藏 / 合册 / 结束书房 / 隐藏附页）、世界来信、相遇与后台均已实现并归档；最近一次全量门禁为 `RELEASE-01` **11/11 PASS**。**产品发布判定 NO-GO**：世界来信真实内容未获人工批准（**NOT READY**），媒体仍是本地可审计替身，书册无审核 / 举报通道，阻塞项见 `tasks/release-gate/`。
+**当前状态**（2026-12-24）：四个主导航闭环、共途 3.0（`PASS3-01`～`04b`）、纪念册 2.0（书房 / 年册 / 书页 / 阅读器 / 媒体卡 / 珍藏 / 合册 / 结束书房 / 隐藏附页 / 脱敏归档导出）、世界来信（`A-04` 36 篇公有领域声明式种子库 + 后台上下架 + 离线静态相似推荐）、`pgvector` 语义相遇与故事检索、前后台四重物理隔离与治理台（`ROLES-P0-01`～`12`、`ROLES-P1-01`～`09`）均已实现；最新全量门禁实测见 `tasks/current.md`。**产品发布判定 NO-GO**：`O-01`～`O-10` 仍待产品裁定，邮箱验证 / 重置密码仅接入内存替身（`InMemoryMailService`，未接真实发信服务），媒体仍是本地可审计替身（默认关闭、无病毒扫描 / 对象存储），书册无审核 / 举报通道且无书页修订历史表，阻塞项见 `tasks/release-gate/`。
 
 | 想知道 | 看哪里 |
 |---|---|
@@ -36,6 +36,7 @@ cp apps/web/.env.example apps/web/.env.local
 pnpm db:setup          # 创建隔离的开发 / 测试数据库（需要 psql）
 pnpm db:deploy         # 应用 apps/api/prisma/migrations（59 条）
 pnpm db:seed           # 49 条城市目录 + 演示账号（只用 .env 虚构配置）
+pnpm seed:world-letters # 幂等导入 36 篇世界来信公有领域种子库与离线静态向量
 pnpm dev               # 同时启动 API 与 Web
 # 另开终端启动投递 Worker（API dev 默认走 SWC 增量监听，dev:nest 为 Nest CLI 回退，build 保留 nest build）
 pnpm --filter @somewhere/api build && pnpm --filter @somewhere/api worker
@@ -67,7 +68,7 @@ pnpm hooks:install     # 设置 core.hooksPath=.githooks
 pnpm lint              # ESLint（TS + Vue）
 pnpm typecheck         # api-client / api / web 严格类型检查
 pnpm build             # Nest 编译 + Vue 构建
-pnpm check:web-bundle  # 产物体积预算：entry ≤160KB、JS ≤960KB、CSS ≤120KB
+pnpm check:web-bundle  # 产物体积预算：entry ≤160KB、JS ≤960KB、CSS 入口 ≤36KB、CSS 总量 ≤120KB
 pnpm check:web-css     # 全局样式分层护栏（入口只 import、分片 ≤300 行、单组件 class 棘轮）
 pnpm check:test-focus  # skip / only / todo 禁用标记扫描
 pnpm check:migrations-static # 迁移链手写 partial unique index 与破坏性 SQL 守卫
@@ -112,7 +113,7 @@ pnpm test:visual       # 视觉基线（手动，9 个用例 / 12 张图，只�
 
 ## 安全基线
 
-- Argon2id 密码哈希；会话 Token 32 字节随机值，仅 `HttpOnly + SameSite=Lax` Cookie 下发（生产强制 `Secure`），数据库只存 SHA-256 哈希；登录为单活动会话，顶替旧会话会触发 `ACCOUNT_SECURITY` 通知。
+- Argon2id 密码哈希；C 端会话为 `USER_JWT_SECRET` 签名 JWT，经 `HttpOnly + SameSite=Lax` Cookie `user_token` 下发（生产强制 `Secure`），`sessions` 表仅存 `jti` 与过期时间并每请求校验吊销；登录为单活动会话，顶替旧会话会触发 `ACCOUNT_SECURITY` 通知；自助改密 / 重置密码 / 邮箱核验使用短效单次哈希令牌（`account_tokens`），发信层当前为本地内存替身（`InMemoryMailService`），尚未接入生产 SMTP。
 - 注册 / 登录响应不返回 email，只有 `/auth/me` 返回本人 email；写请求执行 Origin 白名单校验；结构化日志不记录请求体、Cookie、邮箱或密码。
 - 城市只保存中心坐标，公开城市接口不返回经纬度；不收集住址、实时定位、通讯录。
 - 前端不使用 `localStorage` / `sessionStorage` 保存会话或正文（架构检查强制）。
@@ -120,13 +121,13 @@ pnpm test:visual       # 视觉基线（手动，9 个用例 / 12 张图，只�
 - 每账号滚动 24 小时最多成功寄出 10 张；收件人不开放用户搜索。
 - 前后台四重物理隔离：C 端 `users` 无角色，管理员在独立 `admins` 池（`SUPER_ADMIN | CONTENT_MODERATOR`），独立 JWT Secret 与 Cookie（`user_token` / `admin_token`）互斥；管理员审核故事、处理举报，账号池仅 `SUPER_ADMIN` 可维护，但不能读私人内容或他人邮箱；账号变更写入 `admin_account_audit_logs` 审计。管理员初始化：`pnpm --filter @somewhere/api admin:init`（非生产）。
 - 私人明信片举报由收件人发起，冻结 300 字证据快照（30 天时效、读取只追加审计），裁决可写入 `RESTRICT_POSTCARD`；工作人员不能处理自己参与的内容。
-- 站内通知（12 类中性事件）只存枚举与最小资源索引，不含正文、昵称、城市或寄件人；跳转后仍走各资源原有权限。`POSTCARD_RESTRICTED` 经服务端随机延迟窗口（缺省 30 分钟～6 小时）脱敏派发：`SYSTEM` 目标 + 随机 UUID，不含信件 ID / 送达时间 / 收件人标识；未到 `deliverAfter` 的通知对列表 / 未读数 / dismiss 完全不可见。
-- 共同手帐与私人手记是私人内容：书册没有公开链接、分享或导出，服务端按书房成员 / 作者逐请求鉴权。
+- 站内通知（13 类中性事件）只存枚举与最小资源索引，不含正文、昵称、城市或寄件人；跳转后仍走各资源原有权限。`POSTCARD_RESTRICTED` 经服务端随机延迟窗口（缺省 30 分钟～6 小时）脱敏派发：`SYSTEM` 目标 + 随机 UUID，不含信件 ID / 送达时间 / 收件人标识；未到 `deliverAfter` 的通知对列表 / 未读数 / dismiss 完全不可见。
+- 共同手帐与私人手记是私人内容：书册没有公开链接或外链分享，服务端按书房成员 / 作者逐请求鉴权；私人手记与终态年度书册（`SEALED` / `FROZEN_UNSEALED` / `CLOSED_UNSEALED`）支持脱敏静态归档导出（`Cache-Control: no-store`，每次实时回表复检明信片合规状态）。
 
 错误响应统一 `{ "code", "message", "requestId" }`；错误码与 HTTP 语义见 `apps/api/src/common/`。
 
 ## 明确不做（当前阶段）
 
-日记 / 共途 / 私人手记举报与申诉、用户级 `RESTRICT` 与通用安全处置、善意接力、通知偏好与邮件、批量已读与实时推送、邮箱验证 / 找回密码 / 账号删除、完整 Profile（bio / 可见性 / 公开资料页）、按邮箱查找用户与用户导出、图片票根导出与公开旅程、地图渲染技术（引擎 / 瓦片 / 二维三维）、显示城市 / 上地图开关、匿名作者与 30 天轮换、`CURATOR` 角色与精选专题、书页修订历史表、生产病毒扫描 / 对象存储 / 生产凭据。
+日记 / 共途 / 私人手记与书册举报与申诉、用户级通用处置、通知偏好与生产邮件投递（当前密码重置 / 邮箱验证仅使用 `InMemoryMailService` 内存替身）、批量已读与实时推送、设备会话管理 / 账号删除 / OAuth、资料可见性分级与公开资料页、按邮箱查找用户、双城日记删除与导出、图片票根导出与公开旅程、地图渲染技术（引擎 / 瓦片 / 二维三维）、显示城市 / 上地图开关、匿名作者与 30 天轮换、`CURATOR` 角色与精选专题、书页修订历史表、生产病毒扫描 / 对象存储 / 生产凭据。
 
-没有 `POST /passages`（共途只由故事邀请、续程邀请、信友新共途或相遇邀请在对方接受后创建）；没有 `POST /passages/:id/complete`（`ONE_OFF` 由 Worker 在双方各一封送达后自动完成）。测试夹具可用非生产脚本 `apps/api/scripts/seed-passage.mjs`。
+没有 `POST /passages`（共途由故事 / 续程 / 相遇邀请在对方接受后创建，或由有效信友经 `POST /api/v1/penpals/:counterpartId/passages` 直接开启）；`ONE_OFF` 由 Worker 在双方各一封送达后自动完成，`ONGOING` 在双方各至少送达 1 封（`bilateral_delivered_at IS NOT NULL`）后可经 `POST /api/v1/passages/:id/complete` 手动完成。测试夹具可用非生产脚本 `apps/api/scripts/seed-passage.mjs`。

@@ -2,7 +2,7 @@
 
 **优先级：P0** · 主导航：共途 · 归属：PenpalModule
 
-> 实现状态（2026-11-30）：双方分别同意、聚合状态、三组列表、撤销 / 拒绝、封锁优先、邮局收件人接入均已实现；**共途 3.0 修订已批准待实施（`PASS3-03` / `PASS3-04`）**：信友申请门槛升级至含「`ONGOING` 双向送达」、有效信友发起新共途由二次邀请升级为免邀请直开 `POST /api/v1/penpals/:counterpartId/passages`（上限 3 段并行 `ACTIVE`、可选 `kind` / `previousPassageId` / 首信）、补齐「收到信友请求」中性通知及「去纪念册共建共同手帐」轻量入口。代码见 `apps/api/src/modules/penpal/` 与 `apps/web/src/features/penpals/`。**未实现**：信友专属暂停、纪念册书房权限合并。
+> 实现状态（2026-12-24）：双方分别同意、聚合状态、三组列表、撤销 / 拒绝、封锁优先、邮局收件人接入，以及共途 3.0 全部衔接修订（`PASS3-03A` / `PASS3-04A`）均已实现——含信友申请门槛扩展至 `ONGOING` 双向送达、有效信友免邀请直开新共途 `POST /api/v1/penpals/:counterpartId/passages`（上限 3 段并行 `ACTIVE`、可选 `kind` / `previousPassageId` / 首信）、收到信友请求中性通知及共建共同手帐轻量入口。代码见 `apps/api/src/modules/penpal/` 与 `apps/web/src/features/penpals/`。**未实现**：信友专属暂停、纪念册书房权限合并。
 
 ## PENPAL-01 定义
 
@@ -18,7 +18,7 @@
 - 撤销不等于删除双方已合法保留的信件和纪念册；记忆权独立于当前通信权。
 - 关系停泊、个人接信状态、封锁属于不同约束；**封锁优先级最高**。
 - 不公开双方成为信友的日期、通信次数、排名或对方是否已读。
-- 信友请求以双方「曾完成至少一段共途（`completed_at IS NOT NULL`），或在任一进行中 `ONGOING` 共途里已各自至少送达 1 封明信片（`bilateral_delivered_at IS NOT NULL`，`PASS3-03` 实施）」为前提；浏览故事、完成共途或结束共途都不会自动建立信友。
+- 信友请求以双方「曾完成至少一段共途（`completed_at IS NOT NULL`），或在任一进行中 `ONGOING` 共途里已各自至少送达 1 封明信片（`bilateral_delivered_at IS NOT NULL`，已随 `PASS3-03A` 实施）」为前提；浏览故事、完成共途或结束共途都不会自动建立信友。
 - 撤销只关闭本人许可（收回邮局直接寄信与有效信友免邀请直开新共途的权限），**不自动停泊或结束双方已在进行中的共途**（一键全面切断联系仍走封锁）；对方仍保持 `ALLOW` 时，本人重新同意后关系可恢复 `ACTIVE`。
 
 ## PENPAL-03 数据与状态
@@ -94,7 +94,7 @@
 
 ## PENPAL-08 信友发起新共途（PASS3-03 升级：免二次邀请直开）
 
-> 2026-11-01 初版以续程邀请最小切片实现；2026-11-30 批准在 `PASS3-03` 升级为**有效信友免二次邀请直接建程**，并移除旧的 `POST /api/v1/penpals/:counterpartId/passage-invitations` 冗余端点。
+> 2026-11-01 初版以续程邀请最小切片实现；已随 `PASS3-03A` 升级为**有效信友免二次邀请直接建程**，并移除旧的 `POST /api/v1/penpals/:counterpartId/passage-invitations` 冗余端点。
 
 ### 8.1 规则
 

@@ -40,7 +40,6 @@ function buildConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     reportMaxPerDay: 5,
     postcardRestrictedNoticeMinDelayMs: 30 * 60 * 1000,
     postcardRestrictedNoticeMaxDelayMs: 6 * 60 * 60 * 1000,
-    literatureLibraryDir: '/tmp/somewhere-literature',
     literatureRotationCooldownDays: 30,
     ...overrides,
     // Partial<AppConfig> 的展开会带上 undefined；显式收敛为配置契约的 number | null。

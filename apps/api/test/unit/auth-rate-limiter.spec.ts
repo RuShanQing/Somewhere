@@ -53,7 +53,6 @@ function buildConfig(max: number, windowMs: number): AppConfig {
     reportMaxPerDay: 5,
     postcardRestrictedNoticeMinDelayMs: 30 * 60 * 1000,
     postcardRestrictedNoticeMaxDelayMs: 6 * 60 * 60 * 1000,
-    literatureLibraryDir: '/tmp/somewhere-literature',
     literatureRotationCooldownDays: 30,
     embeddingProvider: 'mock',
     embeddingApiBaseUrl: null,

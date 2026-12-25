@@ -113,7 +113,11 @@ export function selectReclaimableOrphans(
   now: Date,
   minAgeSeconds: number | null,
 ): ReclaimPlan {
-  const known = new Set(assets.flatMap((asset) => expectedPrivateKeys(asset)));
+  const known = new Set(
+    assets
+      .filter((asset) => asset.state !== 'FAILED')
+      .flatMap((asset) => expectedPrivateKeys(asset)),
+  );
   const inFlight = new Set(
     inFlightKeys.flatMap((key) => [key, `${key}.thumb.png`, `${key}.wav`]),
   );

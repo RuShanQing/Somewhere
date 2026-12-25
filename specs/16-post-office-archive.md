@@ -1,6 +1,6 @@
 # 16. 邮局通信档案
 
-**状态：API、索引与页面均已实现（PO-ARCH-01 / PO-ARCH-02）。**
+**状态：API、索引与页面均已实现（PO-ARCH-01 / PO-ARCH-02；`ROLES-P0-06` / `U-06` 扩展受限明信片合规占位）。**
 实现口径见 §16.0；当前代码见 `apps/api/src/modules/postcard/`（归档查询与 DTO）、`apps/api/prisma/migrations/20261109130000_add_postcard_archive_indexes`、`apps/web/src/features/post-office/views/ArchiveView.vue`，接口定义见 `apps/api/openapi.json` 的 `/postcards/archive`。
 
 ## 16.0 已落地的口径（PO-ARCH-01）
@@ -12,8 +12,8 @@
 | 时间 | 半开区间 `[from, to)`，ISO 8601；跨度 ≤32 天 |
 | 排序 | 收到按 `deliveredAt desc, id desc`；寄出按 `sentAt desc, id desc` |
 | 分页 | keyset 游标（base64url），`limit` 1–50 默认 20，返回 `nextCursor` |
-| 范围 | 只收 `DELIVERED`；收到仍要求 `deliverAt <= now` |
-| 受限 | 不进入档案；详情与通知入口保持现状 |
+| 范围 | 纳入原已送达记录：`status IN ('DELIVERED', 'RESTRICTED')` 且 `deliveredAt IS NOT NULL`（收到仍要求 `deliverAt <= now`）；严格排除 `IN_TRANSIT`、`DELIVERED_SUPPRESSED` 与草稿 |
+| 受限 | 原已送达后被裁决为 `RESTRICTED` 的记录保留在档案中，列表与详情统一渲染合规占位提示「该记录因安全规范限制不可查看」，不返回正文或举报方信息（`ROLES-P0-06` / `U-06`） |
 | 字段 | 对方、两个城市、`passageId`、`sentAt`/`deliverAt`/`deliveredAt`；无正文、邮箱、坐标 |
 | 索引 | `[receiverId, status, deliveredAt desc, id desc]`、`[senderId, status, sentAt desc, id desc]` |
 
@@ -54,7 +54,7 @@
 - 行点击与「打开」都进入 `/postcards/:id`；不新建详情页。
 - 行不显示正文、不显示正文开头、不显示字数。
 - 收到行使用寄件人昵称 + 寄出城市 → 收件城市；寄出行使用收件人昵称 + 寄出城市 → 收件城市。
-- 状态只显示「已抵达」；受限信件 v1 不进入档案（见 §16.6）。
+- 状态显示「已抵达」；原已送达后变为 `RESTRICTED` 的记录渲染统一合规占位「该记录因安全规范限制不可查看」（见 §16.6）。
 
 ## 16.4 筛选、排序与分页
 
@@ -66,7 +66,7 @@
 | 寄出排序 | `sentAt` 倒序，`id` 倒序作为并列键 |
 | 分页 | 游标（`occurredAt\|id`，base64url），`limit` 1–50，默认 20；返回 `nextCursor` |
 | 月份含义 | 「收到」按实际送达月；「寄出」按寄出月；UI 注明「按本地时间」 |
-| 边界 | 只返回 `DELIVERED`，且收到的信仍要求 `deliverAt <= 现在` |
+| 边界 | 返回原已送达的 `DELIVERED` 与 `RESTRICTED`（`deliveredAt IS NOT NULL`，收到仍要求 `deliverAt <= 现在`），严格排除 `IN_TRANSIT` 与 `DELIVERED_SUPPRESSED` |
 
 分页不使用 offset：新信送达会把整页向后推，offset 会产生重复或漏读；游标在追加型列表上稳定。
 
@@ -85,7 +85,7 @@
 - 只展示当前登录用户参与的已送达信件；不接受 `userId` 参数。
 - 第三人对任何明信片仍得到统一 404；档案不改变详情权限。
 - 在途收件人没有任何档案入口；寄件人可看到自己已寄出的信。
-- 受限信件 v1 不进入档案，避免在安全处置后重新聚合展示；已有通知与直接链接仍按详情规则处理。
+- 原已送达后变为 `RESTRICTED` 的明信片在档案与详情均降级渲染合规占位提示（不展示正文、摘要或举报方信息）；在途期间因封锁被抑止的 `DELIVERED_SUPPRESSED` 绝不进入档案。
 - 封锁用户的历史信件仍保留在档案中（与现有「已送达信件不删除」一致）。
 - 列表不返回正文、邮箱、坐标；城市只到城市级。
 

@@ -6,9 +6,9 @@
 
 | 用途 | 位置 | 当前状态 |
 |---|---|---|
-| 当前正在执行 | `tasks/current.md` | **无进行中任务**；`PASS3-02`、`OL-01`、`PASS3-01`、`RELEASE-01` 与 `MEM2-12` 已 DONE 并归档（产品发布 NO-GO）；MEM2-10 完整验收 PARTIAL |
-| 票据目录 | `tasks/passages-3/`、`tasks/open-letters/`、`tasks/roles-p0/`、`tasks/roles-p1/`、`tasks/memories-2/`、`tasks/release-gate/` | 共途 3.0 的 `01`（`PASS3-01`）与 `02`（`PASS3-02`）已 `done` 并归档，`03a` / `03b` / `04a` / `04b` 为 `ready-for-agent`；相遇 2.0 的 `01`（`OL-01`）已 `done` 并归档，`02` / `03` 为 `dropped`；`roles-p0`（`01`～`12`，对应 `docs/roles_dev_spec.md` P0 未覆盖项）与 `roles-p1`（`01`～`09`，对应 P1 答辩加分项）全部 `ready-for-agent`；纪念册 2.0 的 `01`～`12` 与 `patch-01` 全部 `done`（10 为完整验收 PARTIAL）；release-gate 为只读调查报告 |
-| 已完成并归档 | `tasks/archive/<TASK-ID>.md` | 历史任务（含 `PASS3-02`、`OL-01`、`PASS3-01`、`MEM2-01`～`MEM2-12`、`MEM2-08-PATCH`、`RELEASE-01`）；实测证据另在 `artifacts/verification/` |
+| 当前正在执行 | `tasks/current.md` | **无进行中任务**（最近完成 `GOV-P2-01`；产品发布仍为 NO-GO，MEM2-10 完整验收 PARTIAL） |
+| 票据目录 | `tasks/passages-3/`、`tasks/open-letters/`、`tasks/roles-p0/`、`tasks/roles-p1/`、`tasks/memories-2/`、`tasks/release-gate/` | 共途 3.0（`01`～`04b`）、`roles-p0`（`01`～`12`）、`roles-p1`（`01`～`09`）与纪念册 2.0（`01`～`12` + `patch-01`，其中 10 完整验收 PARTIAL）全部 `done`；相遇 2.0 的 `01`（`OL-01`）已 `done`，`02` / `03` 为 `dropped`；`release-gate/` 为发布阻塞项核查记录 |
+| 已完成并归档 | `tasks/archive/<TASK-ID>.md` | 历史任务（含 `ROLES-P1-02-to-09`、`PASS3-01`～`02`、`OL-01`、`MEM2-01`～`MEM2-12`、`MEM2-08-PATCH`、`RELEASE-01`）；实测证据另在 `artifacts/verification/` |
 
 `<feature-slug>` 用功能域短名（如 `passages-2`），编号从 `01` 起按依赖顺序排列。
 

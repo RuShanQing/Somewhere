@@ -14,6 +14,11 @@
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities);
 
+/* 排除设计原型目录、测试文件与从 SFC <style>/<script> 文本误扫出的零使用 CSS 关键字工具类（GOV-P2-01）。 */
+@source not '../features/post-office/prototype';
+@source not '../../tests';
+@source not inline("filter transform static outline visible transition @container me-1 flex-shrink p-1 p-9 text-wrap");
+
 @theme inline {
   /* 纸与墨 */
   --color-paper: var(--paper);

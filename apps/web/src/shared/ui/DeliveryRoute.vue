@@ -103,20 +103,20 @@ const arrivalPrefix = computed(() => {
 </script>
 
 <template>
-  <div class="delivery-route" :data-size="size" :data-status="status">
-    <div class="route-head">
-      <span class="route-city">
-        <span class="route-city-name">{{ originName }}</span>
-        <span class="route-time mono">寄出 {{ sentLabel }}</span>
+  <div class="delivery-route flex min-w-0 flex-col gap-1.5" :data-size="size" :data-status="status">
+    <div class="flex min-w-0 items-start justify-between gap-4">
+      <span class="flex min-w-0 flex-col gap-0.5">
+        <span class="route-city-name truncate text-ink font-note">{{ originName }}</span>
+        <span class="route-time mono text-muted wrap-anywhere">寄出 {{ sentLabel }}</span>
       </span>
 
-      <span class="route-city route-city-end">
-        <span class="route-city-name">{{ destinationName }}</span>
-        <span class="route-time mono">{{ arrivalPrefix }} {{ arrivalLabel }}</span>
+      <span class="route-city-end flex min-w-0 flex-col gap-0.5 text-right">
+        <span class="route-city-name truncate text-ink font-note">{{ destinationName }}</span>
+        <span class="route-time mono text-muted wrap-anywhere">{{ arrivalPrefix }} {{ arrivalLabel }}</span>
       </span>
     </div>
 
-    <div class="route-track" aria-hidden="true">
+    <div class="route-track relative" aria-hidden="true">
       <span class="route-line"></span>
       <span class="route-node route-node-origin"></span>
       <span v-if="status !== 'DELIVERED'" class="route-node route-node-destination"></span>
@@ -138,205 +138,37 @@ const arrivalPrefix = computed(() => {
       </span>
     </div>
 
-    <div v-if="showStatus" class="route-foot">
+    <div v-if="showStatus" class="flex items-center gap-2">
       <LetterStatusLabel :status="status" size="sm" />
     </div>
   </div>
 </template>
 
 <style scoped>
-.delivery-route {
-  --route-track-h: 100px;
-  --route-node-size: 7px;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.delivery-route[data-size='full'] {
-  --route-track-h: 110px;
-  --route-node-size: 9px;
-  gap: 10px;
-}
-
-.route-head {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.route-city {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.route-city-end {
-  align-items: flex-end;
-  text-align: right;
-}
-
-.route-city-name {
-  overflow: hidden;
-  color: var(--ink);
-  font-family: var(--font-kai);
-  font-size: 13px;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.delivery-route[data-size='full'] .route-city-name {
-  font-size: 15px;
-}
-
-/* 时间允许在「寄出」与日期之间换行，窄屏下不撑宽卡片 */
-.route-time {
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  overflow-wrap: anywhere;
-}
-
-.delivery-route[data-size='full'] .route-time {
-  font-size: 11px;
-}
-
-.route-track {
-  position: relative;
-  height: var(--route-track-h);
-  margin-inline: 27px;
-  background: url('../../assets/post-office/route-landscape.webp') center / 100% 100% no-repeat;
-}
-
-/* 虚线只表示「有一条邮路」，不表示进度 */
-.route-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 75%;
-  height: 1px;
-  background-image: repeating-linear-gradient(
-    to right,
-    var(--line-strong) 0 5px,
-    transparent 5px 11px
-  );
-}
-
-.delivery-route[data-status='DELIVERED'] .route-line {
-  height: 1px;
-  background-image: none;
-  background-color: var(--sage);
-}
-
-.delivery-route[data-status='RESTRICTED'] .route-line {
-  opacity: 0.55;
-}
-
-.route-node {
-  position: absolute;
-  top: 75%;
-  width: var(--route-node-size);
-  height: var(--route-node-size);
-  border: 1px solid var(--ink-soft);
-  border-radius: 50%;
-  background: var(--surface);
-  transform: translate(-50%, -50%);
-}
-
-.route-node-origin {
-  left: 0;
-}
-
-.route-node-destination {
-  left: 100%;
-}
-
-.delivery-route[data-status='RESTRICTED'] .route-node-destination {
-  border-style: dashed;
-  opacity: 0.5;
-}
-
-/* 送信人：精灵图 108×156，脚底在 75% 处，正好落在线上；left 由内联百分比覆盖 */
-.route-walker,
-.route-arrival {
-  position: absolute;
-  transform: translateX(-50%);
-}
-
-.route-walker {
-  top: 0;
-  width: calc(var(--route-track-h) * 0.6923);
-  height: 100%;
-}
-
-.route-walker-art,
-.route-arrival-art {
-  display: block;
-  height: 100%;
-}
-
-.route-walker-art {
-  background: url('../../assets/violet_mini_run_spritesheet_864x156.png') 0 0 /
-    calc(var(--route-track-h) * 5.5385) var(--route-track-h) no-repeat;
-  animation: delivery-route-run 0.8s steps(8) infinite;
-}
-
-@keyframes delivery-route-run {
-  to {
-    background-position-x: calc(var(--route-track-h) * -5.5385);
-  }
-}
-
-/* 已抵达：终点不再是圆点，而是站在线上的正面薇尔莉特（8 帧 / 960ms） */
-.route-arrival {
-  left: 100%;
-  bottom: 25%;
-  width: calc(var(--route-track-h) * 0.5192);
-  height: 75%;
-}
-
-.route-arrival-art {
-  background: url('../../assets/violet_front_happy_delivery_spritesheet_864x156.png') 0 0 /
-    calc(var(--route-track-h) * 4.1538) calc(var(--route-track-h) * 0.75) no-repeat;
-  animation: delivery-route-arrival 0.96s steps(8) infinite;
-}
-
-@keyframes delivery-route-arrival {
-  to {
-    background-position-x: calc(var(--route-track-h) * -4.1538);
-  }
-}
-
-.route-hold {
-  position: absolute;
-  left: 50%;
-  top: 75%;
-  padding: 2px 7px;
-  border: 1.5px solid var(--ink);
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 10px;
-  letter-spacing: 0.22em;
-  line-height: 1.3;
-  white-space: nowrap;
-  transform: translate(-50%, -50%) rotate(-6deg);
-}
-
-.route-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .route-walker-art,
-  .route-arrival-art {
-    animation: none;
-  }
-}
+.delivery-route { --route-track-h: 100px; --route-node-size: 7px; }
+.delivery-route[data-size='full'] { --route-track-h: 110px; --route-node-size: 9px; gap: 10px; }
+.route-city-end { align-items: flex-end; }
+.route-city-name { font-size: 13px; line-height: 1.4; }
+.delivery-route[data-size='full'] .route-city-name { font-size: 15px; }
+.route-time { font-size: 10px; letter-spacing: 0.04em; }
+.delivery-route[data-size='full'] .route-time { font-size: 11px; }
+.route-track { height: var(--route-track-h); margin-inline: 27px; background: url('../../assets/post-office/route-landscape.webp') center / 100% 100% no-repeat; }
+.route-line, .route-node, .route-walker, .route-arrival, .route-hold { position: absolute; }
+.route-line { inset: 75% 0 auto 0; height: 1px; background-image: repeating-linear-gradient(to right, var(--line-strong) 0 5px, transparent 5px 11px); }
+.delivery-route[data-status='DELIVERED'] .route-line { background: var(--sage); }
+.delivery-route[data-status='RESTRICTED'] .route-line { opacity: 0.55; }
+.route-node { top: 75%; width: var(--route-node-size); height: var(--route-node-size); border: 1px solid var(--ink-soft); border-radius: 50%; background: var(--surface); transform: translate(-50%, -50%); }
+.route-node-origin { left: 0; }
+.route-node-destination { left: 100%; }
+.delivery-route[data-status='RESTRICTED'] .route-node-destination { border-style: dashed; opacity: 0.5; }
+.route-walker, .route-arrival { transform: translateX(-50%); }
+.route-walker { top: 0; width: calc(var(--route-track-h) * 0.6923); height: 100%; }
+.route-walker-art, .route-arrival-art { display: block; height: 100%; }
+.route-walker-art { background: url('../../assets/violet_mini_run_spritesheet_864x156.png') 0 0 / calc(var(--route-track-h) * 5.5385) var(--route-track-h) no-repeat; animation: delivery-route-run 0.8s steps(8) infinite; }
+@keyframes delivery-route-run { to { background-position-x: calc(var(--route-track-h) * -5.5385); } }
+.route-arrival { left: 100%; bottom: 25%; width: calc(var(--route-track-h) * 0.5192); height: 75%; }
+.route-arrival-art { background: url('../../assets/violet_front_happy_delivery_spritesheet_864x156.png') 0 0 / calc(var(--route-track-h) * 4.1538) calc(var(--route-track-h) * 0.75) no-repeat; animation: delivery-route-arrival 0.96s steps(8) infinite; }
+@keyframes delivery-route-arrival { to { background-position-x: calc(var(--route-track-h) * -4.1538); } }
+.route-hold { left: 50%; top: 75%; padding: 2px 7px; border: 1.5px solid var(--ink); background: var(--paper); color: var(--ink); font-size: 10px; letter-spacing: 0.22em; line-height: 1.3; white-space: nowrap; transform: translate(-50%, -50%) rotate(-6deg); }
+@media (prefers-reduced-motion: reduce) { .route-walker-art, .route-arrival-art { animation: none; } }
 </style>

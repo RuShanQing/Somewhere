@@ -74,11 +74,10 @@ const INVARIANTS_BLOCK = `1. 投递时间只由服务端基于城市级距离计
 5. 停泊不等于删除历史；已在途的信默认按既定时间送达，安全拦截优先。
 6. 共途状态、通信授权、记忆可见性是不同维度；结束关系不自动公开或擦除记忆。
 7. 信友关系必须双方同意，不因完成共途自动成立。
-8. 善意接力不要求回信、不建立债务，也不能绕过封锁。
-9. 用户位置只处理公开同意的城市级信息，不收集精确住址与实时定位。
-10. 所有公开内容都经历审核；封锁 / 举报 / 权限校验由后端执行。
-11. 角色集固定 \`USER | MODERATOR | ADMIN\`（不设 \`CURATOR\`），不构成私人内容直通权限；角色变更必须审计。
-12. 共同手帐、私人手记、隐藏附页一律是私人内容：不进入公开数据源、不产生公开链接或分享。`;
+8. 用户位置只处理公开同意的城市级信息，不收集精确住址与实时定位。
+9. 所有公开内容都经历审核；封锁 / 举报 / 权限校验由后端执行。
+10. 前后台四重物理隔离（\`users\` / \`admins\` 分表、双 JWT Secret、双 Cookie、互斥守卫），不构成私人内容直通权限；权限变更必须审计。
+11. 共同手帐、私人手记、隐藏附页一律是私人内容：不进入公开数据源、不产生公开链接或分享。`;
 
 function buildGroupBAgents(moduleSpecs) {
   return `# Somewhere · 工程协作规范（精简模块版）
@@ -93,7 +92,7 @@ function buildGroupBAgents(moduleSpecs) {
 2. \`docs/testing.md\`：测试分层与隔离规则。
 3. 仅本次模块规范：${moduleSpecs.map((s) => `\`${s}\``).join('、')}。
 
-## 十二条不可破坏的产品不变量
+## 十一条不可破坏的产品不变量
 ${INVARIANTS_BLOCK}
 
 ## 工程门禁与开发流
@@ -105,7 +104,7 @@ ${INVARIANTS_BLOCK}
 
 const GROUP_C_AGENTS = `# Somewhere · 最小工程规范
 
-## 十二条不可破坏的产品不变量
+## 十一条不可破坏的产品不变量
 ${INVARIANTS_BLOCK}
 
 ## 工程约束与门禁
@@ -190,7 +189,7 @@ if (dryRun) {
   process.stdout.write(`[exp-setup] [dry-run] 输出目录=${resolvedOut}，每组重复=${reps}（共 ${reps * 3} 条 worktree）\n`);
   process.stdout.write('  - A 组（全量文档）：保留基线全部 AGENTS.md / docs / specs / GLOSSARY / Somewhere_共同手帐 / skills-lock.json\n');
   process.stdout.write(`  - B 组（仅模块）：精简 AGENTS.md + GLOSSARY.md + docs/testing.md + [${task.moduleSpecs.join(', ')}]\n`);
-  process.stdout.write('  - C 组（极简）：仅最小 AGENTS.md（12 条不变量 + verify），移除 docs / specs / GLOSSARY\n');
+  process.stdout.write('  - C 组（极简）：仅最小 AGENTS.md（11 条不变量 + verify），移除 docs / specs / GLOSSARY\n');
   for (const group of groups) {
     for (let rep = 1; rep <= reps; rep += 1) {
       const slug = `${group.toLowerCase()}-${rep}`;

@@ -60,7 +60,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="journey-timeline" aria-labelledby="journey-timeline-title">
+  <section class="journey-timeline grid gap-2.5 py-3 border-t border-line" aria-labelledby="journey-timeline-title">
     <h3 id="journey-timeline-title">一路上的足迹</h3>
 
     <p v-if="isLoading" class="form-status" role="status">正在读取这段旅程的足迹…</p>
@@ -78,9 +78,9 @@ onMounted(() => {
       <ol class="journey-timeline-list">
         <li v-for="event in items" :key="event.id" class="journey-timeline-item">
           <span class="journey-timeline-dot" aria-hidden="true"></span>
-          <div class="journey-timeline-body">
+          <div class="grid gap-0.5">
             <span class="journey-timeline-label">{{ labelFor(event) }}</span>
-            <span class="journey-timeline-time">{{ formatDateTime(event.occurredAt) }}</span>
+            <span class="journey-timeline-time text-muted">{{ formatDateTime(event.occurredAt) }}</span>
             <RouterLink
               v-if="event.relatedResource?.type === 'POSTCARD'"
               class="delivery-link"
@@ -117,62 +117,11 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.journey-timeline {
-  display: grid;
-  gap: 10px;
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
-}
-
-.journey-timeline h3 {
-  margin: 0;
-  font-size: 0.9rem;
-  color: var(--muted);
-}
-
-.journey-timeline-list {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0 0 0 10px;
-  list-style: none;
-  border-left: 1px solid var(--line);
-}
-
-/* 圆点是绝对定位的装饰，不参与栅格；正文独占整行宽度。 */
-.journey-timeline-item {
-  position: relative;
-  padding-left: 18px;
-}
-
-.journey-timeline-dot {
-  position: absolute;
-  left: 0;
-  top: 6px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--paper);
-  border: 1px solid var(--line-strong);
-}
-
-.journey-timeline-body {
-  display: grid;
-  gap: 2px;
-}
-
-.journey-timeline-label {
-  font-size: 0.9rem;
-}
-
-.journey-timeline-time {
-  color: var(--muted);
-  font-size: 0.78rem;
-}
-
-@media (max-width: 640px) {
-  .journey-timeline-list {
-    gap: 14px;
-  }
-}
+.journey-timeline h3 { font-size: 0.9rem; color: var(--muted); }
+.journey-timeline-list { display: grid; gap: 12px; margin: 0; padding: 0 0 0 10px; list-style: none; border-left: 1px solid var(--line); }
+.journey-timeline-item { position: relative; padding-left: 18px; }
+.journey-timeline-dot { position: absolute; left: 0; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--paper); border: 1px solid var(--line-strong); }
+.journey-timeline-label { font-size: 0.9rem; }
+.journey-timeline-time { font-size: 0.78rem; }
+@media (max-width: 640px) { .journey-timeline-list { gap: 14px; } }
 </style>

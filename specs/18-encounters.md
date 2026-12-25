@@ -2,9 +2,9 @@
 
 **优先级：P1** · 归属：ProfileModule / EncounterModule / PassageModule / Web 设置与发现
 
-> 实现状态（2026-12-04 更新）：任务 A「定制头像」与任务 B「初版相遇推荐与偏好」均已实现；推荐卡复用 `UserAvatar` 组件与确定性默认头像。相遇 2.0 中「名片冷启动 + 两阶段匹配引擎」（OL-01）已落地。
+> 实现状态（2026-12-24 更新）：任务 A「定制头像」、任务 B「初版相遇推荐与偏好」、`OL-01`「名片冷启动 + 两阶段匹配引擎」及 `ROLES-P0-07`（`U-07` 统一 `pgvector` 日级快照分页推荐 + 偏好每日限次）均已实现并验收；推荐卡复用 `UserAvatar` 组件与确定性默认头像。
 >
-> **废弃收口（roles-p0）**：「公开信（Open Letter）与受控主动探索」路线（原 OL-02 / OL-03）**已废弃，不再实施**，由 `docs/roles_dev_spec.md` [`U-07`](../docs/roles_dev_spec.md)（统一 `pgvector` 日级快照语义推荐）与 `G-02`（受限交互登录引导与统一降级）取代；[ADR-0014](../docs/adr/0014-open-letters-and-ranked-discovery.md) 已标记废弃，决策见 [ADR-0016](../docs/adr/0016-unified-pgvector-and-privacy-boundary.md)。见下方 `ENC-14` 各节废弃标注。代码见 `apps/api/src/modules/{profile,encounter}/`、`apps/web/src/features/{settings,discover}/`、`apps/web/src/shared/ui/UserAvatar.vue`。
+> **废弃收口（roles-p0）**：「公开信（Open Letter）与受控主动探索」路线（原 OL-02 / OL-03）**已废弃，不再实施**，由 `docs/roles_dev_spec.md` [`U-07`](../docs/roles_dev_spec.md)（统一 `pgvector` 日级快照语义推荐）与 `G-02`（受限交互登录引导与统一降级）取代；[ADR-0014](../docs/adr/0014-open-letters-and-ranked-discovery.md) 已标记废弃，决策见 [ADR-0016](../docs/adr/0016-unified-pgvector-and-privacy-boundary.md)。见下方 `ENC-14` 各节废弃标注。代码见 `apps/api/src/modules/{profile,encounter,embedding}/`、`apps/web/src/features/{settings,discover}/`、`apps/web/src/shared/ui/UserAvatar.vue`。
 
 ## ENC-01 问题与目标
 
@@ -23,7 +23,7 @@
 | A · 定制头像 | 部件库 + 组合存储 + `UserAvatar` 组件 + 定制器页 + 各展示点接入 + 默认头像 | P1 | 无（LIT-08 验收先行） |
 | B · 相遇推荐与偏好 | Profile 字段扩展 + 偏好 + 候选池 + 每日推荐 + 相遇邀请来源 + 发现子栏目 + 设置区块 | P1 | 任务 A |
 
-两个任务都必须附带可验证验收、契约同步与旧回归。CSS 预算由 `pnpm check:web-bundle` 把关（上限 80 KB，最新实测见 `tasks/current.md`）：定制器走独立路由代码分割，新增样式前先看余量（见 `docs/testing.md` 体积门禁）。
+两个任务都必须附带可验证验收、契约同步与旧回归。CSS 预算由 `pnpm check:web-bundle` 把关（阈值单一来源 `scripts/check-web-bundle.mjs`，最新实测见 `tasks/current.md`）：定制器走独立路由代码分割，新增样式前先看余量（见 `docs/testing.md` 体积门禁）。
 
 ## ENC-03 用户故事
 

@@ -480,4 +480,54 @@ describe('NOTICE · 明信片送达通知（真实 PostgreSQL）', () => {
       }),
     ).rejects.toBeTruthy();
   });
+
+  it('连续高频投递后立即同步与立即标记已处理无同毫秒时钟竞态', async () => {
+    const sender = await register('高频寄件');
+    const receiver = await register('高频收件', DEMO_RECIPIENT_EMAIL);
+    const city = await cityAt(0);
+    await setCity(sender, city.id);
+    await setCity(receiver, city.id);
+
+    for (let i = 0; i < 10; i += 1) {
+      const sent = await sendPostcard(sender, receiver);
+      await deliver(sent.postcardId);
+      const synced = await sync();
+      expect(synced, `第 ${i + 1} 轮投递后立即同步不应漏检`).toBe(1);
+
+      const created = await prisma.notification.findFirstOrThrow({
+        where: { userId: receiver.id, targetId: sent.postcardId },
+      });
+      const dismissed = await server()
+        .post(`/api/v1/notifications/${created.id}/dismiss`)
+        .set('Cookie', receiver.cookie)
+        .expect(200);
+      expect((dismissed.body as { dismissedAt: string }).dismissedAt).toBeTruthy();
+    }
+
+    const summary = await list(receiver);
+    expect(summary.items).toHaveLength(10);
+    expect(summary.unreadCount).toBe(0);
+  });
+
+  it('当通知 createdAt 略超前当前时钟时 markDismissed 自动钳制并满足 CHECK 约束', async () => {
+    const receiver = await register('时钟钳制收件');
+    const ahead = new Date(Date.now() + 2000);
+    const created = await prisma.notification.create({
+      data: {
+        userId: receiver.id,
+        kind: 'POSTCARD_DELIVERED',
+        targetType: 'POSTCARD',
+        targetId: randomUUID(),
+        eventKey: `postcard_delivered:${randomUUID()}`,
+        createdAt: ahead,
+      },
+    });
+
+    const dismissed = await server()
+      .post(`/api/v1/notifications/${created.id}/dismiss`)
+      .set('Cookie', receiver.cookie)
+      .expect(200);
+    const dismissedAt = new Date((dismissed.body as { dismissedAt: string }).dismissedAt);
+    expect(dismissedAt.getTime()).toBeGreaterThanOrEqual(ahead.getTime());
+  });
 });

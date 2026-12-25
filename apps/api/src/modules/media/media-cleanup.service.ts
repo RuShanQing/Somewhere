@@ -25,9 +25,10 @@ export class MediaCleanupService {
     const dir = privateStorageDir(this.config.mediaStorageDir);
     let released = 0;
     for (const asset of pending) {
-      releasePrivateFiles(dir, expectedPrivateKeys(asset));
+      // 先通过条件更新抢占 PENDING → FAILED，避免与刚完成上传转 READY 的请求竞争误删文件。
       const changed = await this.repository.markFailed(asset.id);
       if (changed > 0) {
+        releasePrivateFiles(dir, expectedPrivateKeys(asset));
         released += 1;
       }
     }

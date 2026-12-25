@@ -1,4 +1,6 @@
-# 世界来信 · 每半小时增量同步（TASK-LIT-04）
+# 世界来信 · 每半小时增量同步（TASK-LIT-04 · 已归档废弃）
+
+> **历史归档说明（2026-12-24）**：本文件记录的文件增量同步与 `LITERATURE_LIBRARY_DIR` 配置已随 `ROLES-P0-11`（`A-04` 36 篇公有领域声明式种子库）与 `GOV-P2-01` 移除，Worker 仅保留 UTC 00/30 `ensureCurrentIssue` 调度，现行规则见 `specs/17-world-literature.md` §4.6。
 
 > Worker 只做“文件 → 数据库”的增量同步；它不批准作品、不判断版权、不抓取网络内容，也不重选当天期刊。
 

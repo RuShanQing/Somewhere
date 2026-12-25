@@ -291,10 +291,10 @@ onMounted(() => {
           没有找到用户。换一个昵称片段，或浏览最新用户；不提供按邮箱查找。
         </p>
 
-        <ul v-else class="admin-user-list">
+        <ul v-else class="mt-[18px] flex flex-col gap-2.5">
           <li v-for="item in items" :key="item.id" class="record-row admin-user-row">
-            <div class="admin-user-main">
-              <p class="admin-user-name">{{ item.nickname }}</p>
+            <div class="admin-user-main min-w-0">
+              <p class="font-semibold wrap-anywhere">{{ item.nickname }}</p>
               <p class="admin-user-meta">
                 ID {{ item.id }} · 注册于 {{ formatDateTime(item.createdAt) }}
               </p>
@@ -335,8 +335,8 @@ onMounted(() => {
         @keydown="onPanelKeydown"
       >
         <header class="governance-header">
-          <div class="governance-title">
-            <h2>治理 · {{ governanceUser.nickname }}</h2>
+          <div class="min-w-0">
+            <h2 class="wrap-anywhere">治理 · {{ governanceUser.nickname }}</h2>
             <p class="admin-user-meta">ID {{ governanceUser.id }}</p>
           </div>
           <button
@@ -369,13 +369,13 @@ onMounted(() => {
             <p v-if="restrictions.active.length === 0" class="form-status">
               当前没有生效中的限制单。
             </p>
-            <ul v-else class="restriction-list">
+            <ul v-else class="restriction-list flex flex-col gap-3">
               <li
                 v-for="order in restrictions.active"
                 :key="order.id"
                 class="restriction-item"
               >
-                <p class="restriction-title">
+                <p class="font-semibold">
                   {{ restrictionTypeLabel(order.type) }}
                   <span class="restriction-badge">{{ orderStatus(order) }}</span>
                 </p>
@@ -385,7 +385,7 @@ onMounted(() => {
                 <p class="admin-user-meta">
                   签发 {{ order.actorAdminName }} · {{ formatDateTime(order.createdAt) }}
                 </p>
-                <form class="form-field lift-form" @submit.prevent="submitLift(order)">
+                <form class="form-field lift-form mt-2" @submit.prevent="submitLift(order)">
                   <label :for="`lift-reason-${order.id}`">解除原因（必填）</label>
                   <input
                     :id="`lift-reason-${order.id}`"
@@ -446,13 +446,13 @@ onMounted(() => {
           <section class="governance-section" aria-label="限制单历史">
             <h3>历史（{{ restrictions.history.length }}）</h3>
             <p v-if="restrictions.history.length === 0" class="form-status">没有限制单记录。</p>
-            <ul v-else class="restriction-list">
+            <ul v-else class="restriction-list flex flex-col gap-3">
               <li
                 v-for="order in restrictions.history"
                 :key="order.id"
                 class="restriction-item"
               >
-                <p class="restriction-title">
+                <p class="font-semibold">
                   {{ restrictionTypeLabel(order.type) }}
                   <span class="restriction-badge">{{ orderStatus(order) }}</span>
                 </p>
@@ -476,129 +476,14 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.page-hint {
-  margin: 6px 0 16px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.admin-user-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 18px;
-  padding: 0;
-  list-style: none;
-}
-
-.admin-user-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 13px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-  border-radius: 0;
-}
-
-.admin-user-row:last-child {
-  border-bottom: 0;
-}
-
-.admin-user-main {
-  min-width: 0;
-  flex: 1 1 260px;
-}
-
-.admin-user-name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.admin-user-meta {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.governance-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  justify-content: flex-end;
-  background: rgb(0 0 0 / 35%);
-}
-
-.governance-panel {
-  width: min(480px, 100%);
-  height: 100%;
-  padding: 20px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  background: var(--paper, #fff);
-  border-left: 1px solid var(--line);
-  box-sizing: border-box;
-}
-
-.governance-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.governance-title {
-  min-width: 0;
-}
-
-.governance-title h2 {
-  overflow-wrap: anywhere;
-}
-
-.governance-section {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-
-.restriction-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 10px;
-  padding: 0;
-  list-style: none;
-}
-
-.restriction-item {
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  overflow-wrap: anywhere;
-}
-
-.restriction-title {
-  font-weight: 600;
-}
-
-.restriction-badge {
-  margin-left: 6px;
-  padding: 1px 8px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.lift-form {
-  margin-top: 8px;
-}
+.page-hint { margin: 6px 0 16px; color: var(--muted); font-size: 13px; }
+.admin-user-main { flex: 1 1 260px; }
+.admin-user-meta { margin-top: 2px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.governance-overlay { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: flex-end; background: rgb(0 0 0 / 35%); }
+.governance-panel { width: min(480px, 100%); height: 100%; padding: 20px; overflow: hidden auto; background: var(--paper, #fff); border-left: 1px solid var(--line); }
+.governance-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.governance-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.restriction-list { margin-top: 10px; }
+.restriction-item { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.restriction-badge { margin-left: 6px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; font: 400 12px/1.75 var(--font-sans); color: var(--muted); white-space: nowrap; }
 </style>

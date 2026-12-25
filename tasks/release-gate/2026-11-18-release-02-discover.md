@@ -16,7 +16,7 @@
 | `SECURITY.md` / `CONTRIBUTING.md` / `.github/` | 不存在 | `ls` 返回空 |
 | `security.txt` / `.well-known` | 不存在 | 全仓检索无命中 |
 | `mailto:` / `support@` / `security@` / `contact@` | 无 | README / AGENTS / docs / specs / Web 源码检索无命中 |
-| 「联系我们 / 反馈 / 客服」文案 | 无 | 同上（唯一命中是 `specs/08` 关于接力「不承诺反馈」的一句） |
+| 「联系我们 / 反馈 / 客服」文案 | 无 | 同上 |
 | 帮助 / 关于 / 页脚路由 | 无 | `apps/web/src/app/router.ts` 只有四大导航 + 设置 / 通知 / 后台 |
 | 站内反馈表单或入口 | 无 | 无相关端点与组件 |
 | GitHub 远端 | `https://github.com/RuShanQing/Somewhere.git`，匿名 `git ls-remote` 可读 | 可达，但**未声明**为安全受理渠道；仓库中无 issue 模板 / 安全策略 |

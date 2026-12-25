@@ -23,7 +23,7 @@
 | OpenAPI / API Client / 契约测试 | P1 | 已实现（TASK-LIT-03） |
 | Web 文学首页（封面 / 七日 / 月历）、档案与阅读页 | P1 | 已实现（TASK-LIT-06） |
 | 阅读页“远方的一扇窗”故事窗 | P1 | 已实现（TASK-LIT-07，按需加载公开故事） |
-| 端到端验收与视觉检查 | P1 | 已实现（TASK-LIT-08；真实内容批准前发布 NOT READY） |
+| 端到端验收与视觉检查 | P1 | 已实现（TASK-LIT-08 + ROLES-P0-11 / ROLES-P1-04；公网部署前仍须维护者复核公有领域声明与来源版本） |
 
 V1.0 不做：评论点赞、阅读签到、自动版权判断、网页爬虫、云端原稿同步、多实例分布式同步、个性化推荐、私人收藏、复杂版权凭证录入后台（仅保留极简上下架）、3D 翻页、强制跳转城市故事、新的社交关系。
 
@@ -37,19 +37,19 @@ V1.0 不做：评论点赞、阅读签到、自动版权判断、网页爬虫、
 
 ### 4.1 四类事实必须分开
 
-1. **人工批准**（`literary_approvals` + `approvals.json` + `rights/`）
-2. **文件版本同步**（`literary_versions` + `literature_sync_records`）
+1. **批准 / 声明依据**（`literary_approvals`；现行由 §4.6 声明式公有领域种子库幂等写入，旧 `approvals.json` / `rights/` 文件流已废弃）
+2. **不可变版本**（`literary_versions`；旧文件同步留痕表 `literature_sync_records` 仅作为历史遗留保留）
 3. **作品/版本允许公开**（`literary_public_grants`）
 4. **某版本被选为某日期刊**（`literary_daily_issues` + `literary_daily_issue_revisions`）
 
 任何一者都不能由另一者推断；审批通过不等于已同步，同步成功不等于允许公开，允许公开不等于当期推荐。
 
-### 4.2 内容文件
+### 4.2 内容契约（现行声明式种子库见 §4.6）
 
-- 文件必须位于配置的文学根目录（默认 `content/literature/`）内，只允许相对路径；工具不得写入 Web 静态资源目录。
-- Markdown 只承载作品文本：不得出现 `approved` / `published` / `status` / `sha256` / `rights` 等业务字段。
-- 文件名必须等于 `workId`；同一批次重复 `workId` 一律拒绝。
-- 正文不允许原始 HTML；空正文、超长正文、非法 YAML、重复键都拒绝。
+- 现行内容源位于 `apps/api/prisma/seeds/world-letters/`（旧文件同步根目录配置与工具已于 `ROLES-P0-11` / `GOV-P2-01` 移除）；工具不得写入 Web 静态资源目录。
+- 作品正文承载纯 Markdown，不得混入 `approved` / `published` / `status` / `sha256` / `rights` 等业务状态字段。
+- 同一批次重复 `workId` 一律拒绝。
+- 正文不允许原始 HTML；空正文、超长正文一律拒绝。
 
 ### 4.3 审批与授权
 
@@ -162,7 +162,7 @@ Front Matter 与审批/证据的字段、长度与错误码见 `apps/api/src/mod
 - 未批准、未发布、撤回、授权失效与不存在统一 404，不暴露存在性。
 - URL 只接受 `workId`；`versionId` 只作为响应标识，历史版本参数不能绕过当前资格。
 - 列表不查询正文；详情正文为 Markdown，读取侧兜底拒绝 HTML。
-- 两个端点都返回 `Cache-Control: no-store`，服务端不缓存；撤回事务提交后立即 404。
+- 以上三个公开端点均返回 `Cache-Control: no-store`，服务端不缓存；撤回 / 下架事务提交后立即 404 或过滤不可见。
 
 ### 6.2 期刊与日历（TASK-LIT-05，匿名只读）
 

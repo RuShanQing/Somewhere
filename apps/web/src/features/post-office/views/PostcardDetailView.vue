@@ -281,7 +281,7 @@ onMounted(() => {
         :deliver-at="detail.deliverAt"
         :delivered-at="detail.deliveredAt"
       />
-      <p class="field-hint route-privacy">只显示城市级信息，不含住址与实时位置。</p>
+      <p class="field-hint mt-1.5">只显示城市级信息，不含住址与实时位置。</p>
 
       <div
         class="letter-sheet"
@@ -301,17 +301,17 @@ onMounted(() => {
           </span>
         </div>
 
-        <p v-if="isInTransit && isSender && readableBody" class="letter-visibility">
+        <p v-if="isInTransit && isSender && readableBody" class="letter-visibility text-muted text-[11px] tracking-[0.06em]">
           在途 · 只有寄件人能读到这段内容
         </p>
 
-        <p v-if="readableBody" class="letter-body">{{ readableBody }}</p>
+        <p v-if="readableBody" class="letter-body m-0 wrap-anywhere">{{ readableBody }}</p>
         <div v-else class="empty-state">
           <p class="empty-title">该记录因安全规范限制不可查看</p>
           <p class="empty-description">正文与相关处置细节均不会展示。</p>
         </div>
 
-        <p v-if="readableBody" class="letter-sign">
+        <p v-if="readableBody" class="letter-sign text-muted font-note text-right">
           <UserAvatar :user-id="detail.sender.id" :avatar="detail.sender.avatar" :size="24" label="寄件人头像" />
           —— {{ detail.sender.nickname }}，{{ detail.originCity.name }}
         </p>
@@ -467,182 +467,31 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.letter-card {
-  min-width: 0;
-}
-
-.letter-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.letter-route {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  overflow-wrap: anywhere;
-}
-
-.letter-viewer {
-  padding: 1px 7px;
-  border: 1px solid var(--line-strong);
-  border-radius: 2px;
-  color: var(--ink-soft);
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  white-space: nowrap;
-}
-
-.letter-route-track {
-  margin-top: 24px;
-}
-
-.route-privacy {
-  margin-top: 6px;
-}
-
-/* 暖白信纸：邮戳与邮票只占页眉，不与正文抢位置 */
-.letter-sheet {
-  position: relative;
-  overflow: hidden;
-  margin-top: 24px;
-  padding: 26px 26px 24px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow:
-    0 1px 2px rgba(30, 29, 25, 0.06),
-    0 14px 24px -20px rgba(30, 29, 25, 0.45);
-}
-
-.letter-sheet[data-state='RESTRICTED'] {
-  background: var(--paper);
-  box-shadow: none;
-}
-
-/* 只有服务端给了可读正文才播放纸件入场；动画不延迟渲染正文。 */
-.letter-sheet[data-animate='true'] {
-  animation: letter-open 420ms var(--ease-out) both;
-}
-
-@keyframes letter-open {
-  from {
-    opacity: 0.55;
-    transform: translateY(6px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.letter-head {
-  position: relative;
-  height: 84px;
-  margin-bottom: 18px;
-}
-
-.letter-stamp {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 46px;
-}
-
-.letter-postmark {
-  position: absolute;
-  top: 8px;
-  right: 36px;
-  width: 76px;
-}
-
-.letter-visibility {
-  margin-bottom: 14px;
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-}
-
-.letter-body {
-  margin: 0;
-  max-width: 62ch;
-  font-size: 17px;
-  line-height: 1.95;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.letter-sign {
-  margin-top: 26px;
-  color: var(--muted);
-  font-family: var(--font-kai);
-  font-size: 13.5px;
-  text-align: right;
-}
-
-.letter-afterword {
-  margin-top: 22px;
-}
-
-.detail-actions {
-  margin-top: 22px;
-}
-
+.letter-card { min-width: 0; }
+.letter-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.letter-route { color: var(--muted); font: 11px/1.75 var(--font-mono); letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.letter-viewer { padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 2px; color: var(--ink-soft); font-size: 10.5px; letter-spacing: 0.1em; white-space: nowrap; }
+.letter-route-track, .letter-sheet { margin-top: 24px; }
+.letter-sheet { position: relative; overflow: hidden; padding: 26px 26px 24px; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 1px 2px rgba(30, 29, 25, 0.06), 0 14px 24px -20px rgba(30, 29, 25, 0.45); }
+.letter-sheet[data-state='RESTRICTED'] { background: var(--paper); box-shadow: none; }
+.letter-sheet[data-animate='true'] { animation: letter-open 420ms var(--ease-out) both; }
+@keyframes letter-open { from { opacity: 0.55; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.letter-head { position: relative; height: 84px; margin-bottom: 18px; }
+.letter-stamp { position: absolute; top: 0; right: 0; width: 46px; }
+.letter-postmark { position: absolute; top: 8px; right: 36px; width: 76px; }
+.letter-visibility { margin-bottom: 14px; }
+.letter-body { max-width: 62ch; font-size: 17px; line-height: 1.95; white-space: pre-wrap; }
+.letter-sign { margin-top: 26px; font-size: 13.5px; }
+.letter-afterword, .detail-actions { margin-top: 22px; }
 @media (max-width: 640px) {
-  .letter-sheet {
-    padding: 20px 18px;
-  }
-
-  .letter-head {
-    height: 72px;
-  }
-
-  .letter-stamp {
-    width: 40px;
-  }
-
-  .letter-postmark {
-    top: 6px;
-    right: 30px;
-    width: 66px;
-  }
-
-  .letter-body {
-    font-size: 16.5px;
-    line-height: 1.9;
-  }
+  .letter-sheet { padding: 20px 18px; }
+  .letter-head { height: 72px; }
+  .letter-stamp { width: 40px; }
+  .letter-postmark { top: 6px; right: 30px; width: 66px; }
+  .letter-body { font-size: 16.5px; line-height: 1.9; }
 }
-
-.letter-sheet[data-unseal]::after {
-  position: absolute;
-  inset: 50% auto auto 50%;
-  width: min(78%, 240px);
-  aspect-ratio: 28 / 25;
-  transform: translate(-50%, -50%);
-  background: var(--post-paper) url('../../../assets/post-office/unseal-strip.webp') 0 0 / 800% 100%;
-  box-shadow: 0 0 0 100vmax var(--post-paper);
-  content: '';
-  pointer-events: none;
-  animation: unseal 580ms var(--ease-out) both, peel 480ms steps(7) both;
-}
-
-@keyframes unseal {
-  72% { opacity: 1; }
-  to { opacity: 0; visibility: hidden; }
-}
-
+.letter-sheet[data-unseal]::after { position: absolute; inset: 50% auto auto 50%; width: min(78%, 240px); aspect-ratio: 28 / 25; transform: translate(-50%, -50%); background: var(--post-paper) url('../../../assets/post-office/unseal-strip.webp') 0 0 / 800% 100%; box-shadow: 0 0 0 100vmax var(--post-paper); content: ''; pointer-events: none; animation: unseal 580ms var(--ease-out) both, peel 480ms steps(7) both; }
+@keyframes unseal { 72% { opacity: 1; } to { opacity: 0; visibility: hidden; } }
 @keyframes peel { to { background-position-x: 100%; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .letter-sheet[data-unseal]::after { display: none; }
-  .letter-sheet[data-animate='true'] {
-    animation: none;
-  }
-}
+@media (prefers-reduced-motion: reduce) { .letter-sheet[data-unseal]::after { display: none; } }
 </style>

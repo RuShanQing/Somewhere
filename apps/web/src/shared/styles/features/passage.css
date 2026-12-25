@@ -1,11 +1,5 @@
 /* ---- 共途 ---- */
-.passage-grid {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+.passage-grid { display: grid; }
 
 /* 一段共途就是台账上的一行：左边刻线，右边信息 */
 .passage-card {
@@ -14,8 +8,6 @@
   padding: 14px 0 14px 12px;
   border-bottom: 1px solid var(--line);
   border-left: 2px solid transparent;
-  color: inherit;
-  text-decoration: none;
   transition: border-color var(--dur-1) var(--ease-out);
 }
 
@@ -50,7 +42,6 @@
 }
 
 .passage-hint {
-  margin: 0;
   color: var(--muted);
   font-size: 12px;
   overflow-wrap: anywhere;

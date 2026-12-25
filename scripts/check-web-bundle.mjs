@@ -43,9 +43,12 @@ const assetsDir = resolve(root, 'apps/web/dist/assets');
 // 实测 entry 139 KB（+0.0 KB）、总 JS 898.5 → 903.3 KB、总 CSS 118.9 KB（+0.0 KB）；仅上调 JS 900 → 930 KB（余 ~26.7 KB 供后续 P1 前端联动），entry 160 与 CSS 120 保持不动。
 // ROLES-P1-08（脱敏运行态势与慢邮时效统计看板 /admin/dashboard）经用户 2026-12-19 按实测批准：
 // 新增懒加载 AdminDashboardView.vue（0 新增 CSS）及只读看板 API 客户端方法，entry 139.8 KB、CSS 119 KB（+0.0 KB）；仅上调 JS 930 → 960 KB 并为后续 ROLES-P1-09 预留余量。
+// GOV-P2-01（双口径 CSS 门禁 + 像素等价瘦身）经用户 2026-12-24 批准：
+// 新增首屏 CSS 入口预算（36 KB，严控 index-*.css 体积），总 CSS 维持 120 KB 不上调。
 const BUDGETS = {
   entryKb: 160,
   jsTotalKb: 960,
+  cssEntryKb: 36,
   cssTotalKb: 120,
 };
 
@@ -79,15 +82,20 @@ if (files.length === 0) {
 const jsFiles = files.filter((file) => file.name.endsWith('.js'));
 const cssFiles = files.filter((file) => file.name.endsWith('.css'));
 const entryFiles = jsFiles.filter((file) => /^index-.*\.js$/.test(file.name));
+const cssEntryFiles = cssFiles.filter((file) => /^index-.*\.css$/.test(file.name));
 
 const sum = (items) => items.reduce((total, item) => total + item.size, 0);
 const entryKb = toKb(sum(entryFiles));
 const jsTotalKb = toKb(sum(jsFiles));
+const cssEntryKb = toKb(sum(cssEntryFiles));
 const cssTotalKb = toKb(sum(cssFiles));
 
 const problems = [];
 if (entryFiles.length === 0) {
   problems.push('没有找到入口 index-*.js，无法校验入口体积');
+}
+if (cssEntryFiles.length === 0) {
+  problems.push('没有找到入口 index-*.css，无法校验首屏 CSS 体积');
 }
 if (entryKb > BUDGETS.entryKb) {
   problems.push(`入口 JS ${entryKb} KB > 预算 ${BUDGETS.entryKb} KB`);
@@ -95,12 +103,15 @@ if (entryKb > BUDGETS.entryKb) {
 if (jsTotalKb > BUDGETS.jsTotalKb) {
   problems.push(`JS 总量 ${jsTotalKb} KB > 预算 ${BUDGETS.jsTotalKb} KB`);
 }
+if (cssEntryKb > BUDGETS.cssEntryKb) {
+  problems.push(`入口 CSS ${cssEntryKb} KB > 预算 ${BUDGETS.cssEntryKb} KB`);
+}
 if (cssTotalKb > BUDGETS.cssTotalKb) {
   problems.push(`CSS 总量 ${cssTotalKb} KB > 预算 ${BUDGETS.cssTotalKb} KB`);
 }
 
 process.stdout.write(
-  `[bundle] entry ${entryKb} KB / ${BUDGETS.entryKb} KB；JS ${jsTotalKb} KB / ${BUDGETS.jsTotalKb} KB；CSS ${cssTotalKb} KB / ${BUDGETS.cssTotalKb} KB（${jsFiles.length} 个 JS，${cssFiles.length} 个 CSS）\n`,
+  `[bundle] entry ${entryKb} KB / ${BUDGETS.entryKb} KB；JS ${jsTotalKb} KB / ${BUDGETS.jsTotalKb} KB；CSS 入口 ${cssEntryKb} KB / ${BUDGETS.cssEntryKb} KB；CSS 总量 ${cssTotalKb} KB / ${BUDGETS.cssTotalKb} KB（${jsFiles.length} 个 JS，${cssFiles.length} 个 CSS）\n`,
 );
 
 if (problems.length > 0) {

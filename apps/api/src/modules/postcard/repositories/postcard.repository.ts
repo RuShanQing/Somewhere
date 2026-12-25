@@ -499,13 +499,15 @@ export class PostcardRepository {
     ) => Promise<(firstUserId: string, secondUserId: string) => boolean>,
   ): Promise<DeliverDueResult> {
     return this.prisma.$transaction(async (tx) => {
+      // 统一按毫秒向下截断数据库时间：与 Node Date 精度一致，避免 NOW() 微秒写入
+      // timestamptz(3) 时四舍五入进位 +1ms，导致紧随其后的通知扫描在同毫秒内漏检。
       const rows = await tx.$queryRaw<
         Array<{ id: string; passage_id: string | null; sender_id: string; receiver_id: string }>
       >(Prisma.sql`
         SELECT "id", "passage_id", "sender_id", "receiver_id"
         FROM "postcards"
         WHERE "status" = 'IN_TRANSIT'
-          AND "deliver_at" <= NOW()
+          AND "deliver_at" <= date_trunc('milliseconds', NOW())
         ORDER BY "deliver_at" ASC
         LIMIT ${limit}
         FOR UPDATE SKIP LOCKED
@@ -536,8 +538,8 @@ export class PostcardRepository {
         await tx.$executeRaw(Prisma.sql`
           UPDATE "postcards"
           SET "status" = 'DELIVERED',
-              "delivered_at" = NOW(),
-              "updated_at" = NOW()
+              "delivered_at" = date_trunc('milliseconds', NOW()),
+              "updated_at" = date_trunc('milliseconds', NOW())
           WHERE "id" IN (${Prisma.join(deliveredIds.map((id) => Prisma.sql`${id}::uuid`))})
         `);
       }
@@ -546,7 +548,7 @@ export class PostcardRepository {
           UPDATE "postcards"
           SET "status" = 'DELIVERED_SUPPRESSED',
               "delivered_at" = NULL,
-              "updated_at" = NOW()
+              "updated_at" = date_trunc('milliseconds', NOW())
           WHERE "id" IN (${Prisma.join(suppressedIds.map((id) => Prisma.sql`${id}::uuid`))})
         `);
       }

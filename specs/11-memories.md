@@ -39,7 +39,7 @@
 ### 生成条件与口径
 
 - **优先显式回信配对**：`right.reply_to_postcard_id = left.id`、两封均 `DELIVERED`、同一 `passage_id`、不同作者；`left` 是被回信的原信。相邻显式回信页允许共享一封信（`P1←P2` 与 `P2←P3`），`P2` 分别充当前一页右页与后一页左页。
-- **错身双向送达兜底配对（已批准待实施，`PASS3-02`）**：若同一共途内双方各自寄出未引用明信片（`reply_to_postcard_id IS NULL`）且均已 `DELIVERED`（例如在途错身），Worker 在完成显式回信配对后，将尚未进入 `diary_pages`（既非已有页左页也非已有页右页）的未引用已送达明信片按 `(sent_at ASC, id ASC)` 逐对匹配一封 A→B 与一封 B→A（早寄出为 `left`，晚寄出为 `right`）生成一页双城日记。
+- **错身双向送达兜底配对（已实施，`PASS3-02`）**：若同一共途内双方各自寄出未引用明信片（`reply_to_postcard_id IS NULL`）且均已 `DELIVERED`（例如在途错身），Worker 在完成显式回信配对后，将尚未进入 `diary_pages`（既非已有页左页也非已有页右页）的未引用已送达明信片按 `(sent_at ASC, id ASC)` 逐对匹配一封 A→B 与一封 B→A（早寄出为 `left`，晚寄出为 `right`）生成一页双城日记。
 - **唯一性与对称读取校验**：`diary_pages` 在 `(postcard_left_id, postcard_right_id)` 基础上补齐 `UNIQUE (postcard_left_id)` 与 `UNIQUE (postcard_right_id)`（保留回合链相邻页共享能力，同时阻止同一封信在并发扫描下重复充当多个左页或右页）。`PostcardReader.isPair` 与 `MemoryService.isReadablePair` 同步放通合法错身配对，读取时仍校验两封均为 `DELIVERED` 且属于同一共途双方。
 - `passages.progress_status` **不参与**判定，依据 PASSAGE-03 的三状态分离；页面只保存两封明信片的引用，不复制正文；任一封变为 `RESTRICTED` 后页面不返回正文，列表同步隐藏。
 

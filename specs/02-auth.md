@@ -3,7 +3,7 @@
 **优先级：P0** · 归属：AuthModule / Web Auth 页面  
 首个实现任务：`tasks/current.md` 的 TASK-001。
 
-> 实现状态（2026-12-04）：注册 / 登录 / 退出、`/auth/me`、Argon2id、HttpOnly 会话 Cookie、单活动会话、限流、Origin 校验、日志脱敏均已实现。ROLES-P0-02 起 C 端账号不再携带角色：`users` 表无 `role` 列，管理员为独立 `admins` 账号池与独立认证域（见 AUTH-08 与 [15-roles-and-permissions.md](15-roles-and-permissions.md)）。代码见 `apps/api/src/modules/auth/`、`apps/api/src/modules/admin/` 与 `apps/web/src/features/auth/`。未实现：邮箱验证、找回密码、设备会话管理、账号删除、OAuth（见 AUTH-07）。
+> 实现状态（2026-12-24）：注册 / 登录 / 退出、`/auth/me`、Argon2id、HttpOnly 会话 Cookie（`user_token`）、单活动会话、限流、Origin 校验、日志脱敏，以及自助修改密码、忘记/重置密码与邮箱归属核验流程（`U-02` / `ROLES-P0-04`，`account_tokens` 短效单次哈希令牌）均已实现。ROLES-P0-02 起 C 端账号不再携带角色：`users` 表无 `role` 列，管理员为独立 `admins` 账号池与独立认证域（见 AUTH-08 与 [15-roles-and-permissions.md](15-roles-and-permissions.md)）。代码见 `apps/api/src/modules/auth/`、`apps/api/src/modules/admin/` 与 `apps/web/src/features/auth/`。**发信边界**：当前发信层为本地内存替身（`InMemoryMailService`），尚未接入生产 SMTP 邮件服务；**仍未实现**：设备会话管理、账号删除、OAuth（见 AUTH-07）。
 
 ## AUTH-01 业务目标
 
@@ -61,9 +61,9 @@
 - 注册输入、错误次数、邮箱与密码长度符合约定。
 - 在前端本地存储、浏览器 URL、后端日志中找不到会话明文或密码。
 
-## AUTH-07 后续、不在 TASK-001 / TASK-002
+## AUTH-07 后续与现行边界
 
-邮箱验证、密码重置、设备会话管理和更完善的账号删除属于后续单独任务；需要相应 Spec 更新后才实施。首阶段不可伪造这些能力已经存在。
+自助修改密码、忘记/重置密码与邮箱归属核验已随 `ROLES-P0-04`（`U-02`）实现（`/api/v1/auth/password/{change,forgot,reset}`、`/api/v1/auth/email/verification/{send,confirm}` 与 `account_tokens` 表），但发信适配器当前为本地内存替身（`InMemoryMailService`），公网部署前须接入生产邮件服务。设备会话管理、账号删除与 OAuth 仍未实现。
 
 ## AUTH-08 角色与管理权限（ROLES-P0-02 已迁移为独立管理台认证域）
 

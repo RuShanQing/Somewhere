@@ -443,9 +443,9 @@ onBeforeUnmount(clearTimer);
 </script>
 
 <template>
-  <div class="composer" data-entry-composer-root>
-    <div class="composer-row">
-      <label class="c-label" for="notebook-entry-kind">书页类型</label>
+  <div class="grid gap-2.5 min-w-0" data-entry-composer-root>
+    <div class="flex flex-wrap items-center gap-2">
+      <label class="text-muted text-[12px] tracking-[0.12em]" for="notebook-entry-kind">书页类型</label>
       <select id="notebook-entry-kind" v-model="kind" class="c-input c-select" data-entry-kind>
         <option value="DIARY">日记</option>
         <option value="NOTE">留笺</option>
@@ -453,8 +453,8 @@ onBeforeUnmount(clearTimer);
       </select>
     </div>
 
-    <div class="c-field">
-      <label class="c-label" for="notebook-entry-title">书页标题</label>
+    <div class="grid gap-1 min-w-0">
+      <label class="text-muted text-[12px] tracking-[0.12em]" for="notebook-entry-title">书页标题</label>
       <input
         id="notebook-entry-title"
         v-model="title"
@@ -466,8 +466,8 @@ onBeforeUnmount(clearTimer);
       />
     </div>
 
-    <section class="paper-band prompt-bar" data-seasonal-prompts aria-label="四季写作提示">
-      <div class="chip-row">
+    <section class="paper-band prompt-bar grid" data-seasonal-prompts aria-label="四季写作提示">
+      <div class="flex flex-wrap items-center gap-2">
         <button
           v-for="([seasonName], idx) in SEASON_PROMPTS"
           :key="seasonName"
@@ -480,9 +480,9 @@ onBeforeUnmount(clearTimer);
           {{ seasonName }}
         </button>
       </div>
-      <div class="prompt-foot">
-        <p class="prompt-text" data-prompt-text>{{ currentPrompt }}</p>
-        <div class="chip-row">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="font-note text-ink-soft prompt-text" data-prompt-text>{{ currentPrompt }}</p>
+        <div class="flex flex-wrap items-center gap-2">
           <button type="button" class="c-chip" data-prompt-next @click="nextPrompt">换一句</button>
           <button
             type="button"
@@ -532,12 +532,12 @@ onBeforeUnmount(clearTimer);
       <p class="field-hint">{{ NOTEBOOK_SURPRISE_COPY.hint }}</p>
       <div v-if="surpriseId || existingRef" class="inline-card surprise-preview" data-surprise-draft-preview>
         <span class="preview-tag">已封入附页</span>
-        <span class="preview-title">
+        <span class="font-note text-post-navy text-[14px]">
           {{ existingRef?.attrs?.genericLabel || NOTEBOOK_SURPRISE_COPY.labelPlaceholder }}
         </span>
         <span class="field-hint">发布书页后到期前仅显封印卡</span>
       </div>
-      <div class="chip-row" data-surprise-presets role="group" aria-label="快捷拆封时间">
+      <div class="flex flex-wrap items-center gap-2" data-surprise-presets role="group" aria-label="快捷拆封时间">
         <button
           v-for="[key, label] in SURPRISE_PRESETS"
           :key="key"
@@ -550,7 +550,7 @@ onBeforeUnmount(clearTimer);
         </button>
       </div>
       <div class="schedule-grid">
-        <div class="c-field">
+        <div class="grid gap-1 min-w-0">
           <label for="surprise-time">{{ NOTEBOOK_SURPRISE_COPY.unlockAt }}</label>
           <input
             id="surprise-time"
@@ -560,7 +560,7 @@ onBeforeUnmount(clearTimer);
             data-surprise-local-time
           />
         </div>
-        <div class="c-field">
+        <div class="grid gap-1 min-w-0">
           <label for="surprise-zone">{{ NOTEBOOK_SURPRISE_COPY.timezone }}</label>
           <input
             id="surprise-zone"
@@ -587,7 +587,7 @@ onBeforeUnmount(clearTimer);
       <p v-if="surpriseMessage" class="form-status" role="status" data-surprise-message>
         {{ surpriseMessage }}
       </p>
-      <div class="composer-actions">
+      <div class="flex flex-wrap items-center gap-2 mt-1">
         <button
           class="button"
           type="button"
@@ -620,7 +620,7 @@ onBeforeUnmount(clearTimer);
       </button>
     </div>
 
-    <div class="composer-actions">
+    <div class="flex flex-wrap items-center gap-2 mt-1">
       <button
         class="button button-quiet"
         type="button"
@@ -644,83 +644,19 @@ onBeforeUnmount(clearTimer);
 </template>
 
 <style scoped>
-.composer, .c-field { display: grid; gap: 10px; min-width: 0; }
-.c-field { gap: 4px; }
-.composer-row, .chip-row, .composer-actions, .prompt-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.prompt-foot { justify-content: space-between; }
-.composer-actions { margin-top: 4px; }
-.c-label { color: var(--muted); font-size: 12px; letter-spacing: .12em; }
-.c-input {
-  width: 100%;
-  min-width: 0;
-  padding: 8px 12px;
-  border: 1px solid rgba(185, 154, 97, .48);
-  border-radius: 6px;
-  background: var(--surface);
-  transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
-}
-.c-input:focus {
-  outline: none;
-  border-color: var(--post-gold);
-  box-shadow: 0 0 0 2px rgba(185, 154, 97, .26);
-}
+.c-input { width: 100%; min-width: 0; padding: 8px 12px; border: 1px solid rgba(185, 154, 97, .48); border-radius: 6px; background: var(--surface); transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
+.c-input:focus { outline: none; border-color: var(--post-gold); box-shadow: 0 0 0 2px rgba(185, 154, 97, .26); }
 .c-select { width: auto; }
 .c-title { font-family: var(--post-serif); font-size: 17px; color: var(--post-navy); }
-.paper-band {
-  padding: 12px 14px;
-  border: 1px solid rgba(185, 154, 97, .38);
-  border-radius: 8px;
-  background: var(--post-paper);
-  gap: 8px;
-}
-.prompt-bar { display: grid; border-left: 3px solid var(--sage); }
-.prompt-text { font-family: var(--font-kai); font-size: 14.5px; color: var(--ink-soft); }
-.c-chip {
-  padding: 4px 10px;
-  border: 1px solid rgba(185, 154, 97, .45);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink-soft);
-  font-size: 12px;
-  cursor: pointer;
-}
+.paper-band { padding: 12px 14px; border: 1px solid rgba(185, 154, 97, .38); border-radius: 8px; background: var(--post-paper); gap: 8px; }
+.prompt-bar { border-left: 3px solid var(--sage); }
+.prompt-text { font-size: 14.5px; }
+.c-chip { padding: 4px 10px; border: 1px solid rgba(185, 154, 97, .45); border-radius: 999px; background: var(--surface); color: var(--ink-soft); font-size: 12px; cursor: pointer; }
 .c-chip:hover { background: var(--post-parchment); }
-.c-chip[aria-pressed='true'], .c-chip-accent {
-  border-color: var(--sage);
-  background: var(--sage-soft);
-  color: var(--sage-ink);
-}
-.inline-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding: 10px 12px;
-  border: 1px solid rgba(185, 154, 97, .42);
-  border-radius: 8px;
-  background: var(--surface);
-}
+.c-chip[aria-pressed='true'], .c-chip-accent { border-color: var(--sage); background: var(--sage-soft); color: var(--sage-ink); }
+.inline-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border: 1px solid rgba(185, 154, 97, .42); border-radius: 8px; background: var(--surface); }
 .surprise-preview { border-left: 3px solid var(--post-violet); }
-.preview-tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--post-lavender);
-  color: var(--post-violet);
-  font-size: 11.5px;
-}
-.preview-title { font-family: var(--font-kai); color: var(--post-navy); font-size: 14px; }
+.preview-tag { padding: 2px 8px; border-radius: 999px; background: var(--post-lavender); color: var(--post-violet); font-size: 11.5px; }
 .schedule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
-.schedule-note {
-  padding: 6px 10px;
-  border-left: 2px solid var(--post-gold);
-  background: var(--surface);
-  color: var(--sage-ink);
-  font-size: 12.5px;
-}
+.schedule-note { padding: 6px 10px; border-left: 2px solid var(--post-gold); background: var(--surface); color: var(--sage-ink); font-size: 12.5px; }
 </style>

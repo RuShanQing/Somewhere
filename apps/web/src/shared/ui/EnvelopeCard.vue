@@ -69,10 +69,10 @@ const postmarkView = computed(() =>
     :data-layout="layout"
     :aria-label="ariaLabel || undefined"
   >
-    <span class="envelope-card-inner">
-      <span class="envelope" aria-hidden="true">
+    <span class="envelope-card-inner flex flex-col gap-3.5">
+      <span class="envelope relative block overflow-hidden" aria-hidden="true">
         <svg
-          class="envelope-art"
+          class="envelope-art block w-full"
           viewBox="0 0 320 145"
           preserveAspectRatio="none"
           focusable="false"
@@ -82,7 +82,7 @@ const postmarkView = computed(() =>
           <path class="envelope-fold" d="M320 145L202 70" />
         </svg>
 
-        <span v-if="address" class="envelope-address">{{ address }}</span>
+        <span v-if="address" class="envelope-address truncate">{{ address }}</span>
 
         <span class="envelope-stamp">
           <PostageStamp
@@ -101,18 +101,18 @@ const postmarkView = computed(() =>
         <span v-if="status === 'RESTRICTED'" class="envelope-hold">暂停投递</span>
       </span>
 
-      <span class="envelope-copy">
-        <span class="envelope-topline">
+      <span class="envelope-copy flex flex-col gap-1.5 min-w-0">
+        <span class="envelope-topline flex items-center gap-2.5">
           <LetterStatusLabel :status="status" size="sm" />
-          <span class="envelope-rule" aria-hidden="true"></span>
+          <span class="envelope-rule flex-1" aria-hidden="true"></span>
         </span>
 
-        <strong class="envelope-title">{{ title }}</strong>
+        <strong class="envelope-title text-[15px] font-semibold leading-[1.5] wrap-anywhere">{{ title }}</strong>
         <span v-if="badge" class="passage-status-badge self-start">{{ badge }}</span>
         <LetterCardMeta v-if="meta.length > 0" :items="meta" />
-        <span v-if="note" class="envelope-note">{{ note }}</span>
+        <span v-if="note" class="envelope-note text-muted text-xs">{{ note }}</span>
 
-        <span class="envelope-action">
+        <span class="envelope-action inline-flex items-center gap-1.5 mt-0.5 text-indigo text-[12.5px] tracking-[0.08em]">
           {{ action }}
           <span class="envelope-arrow" aria-hidden="true">→</span>
         </span>
@@ -122,247 +122,42 @@ const postmarkView = computed(() =>
 </template>
 
 <style scoped>
-.envelope-card {
-  container-type: inline-size;
-  display: block;
-  width: 100%;
-  padding: 16px 18px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 1px 2px rgba(30, 29, 25, 0.06);
-  transition:
-    border-color var(--dur-1) var(--ease-out),
-    box-shadow var(--dur-2) var(--ease-out),
-    transform var(--dur-2) var(--ease-out);
-}
-
-.envelope-card-inner {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* 宽卡片改成「信封在左、信息在右」，避免整张纸空着 */
+.envelope-card { container-type: inline-size; display: block; width: 100%; padding: 16px 18px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(30, 29, 25, 0.06); transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out); }
 @container (min-width: 560px) {
-  .envelope-card-inner {
-    display: grid;
-    grid-template-columns: minmax(0, 1.08fr) minmax(200px, 0.92fr);
-    gap: 22px;
-    align-items: center;
-  }
-
-  .envelope-copy {
-    gap: 8px;
-  }
+  .envelope-card-inner { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(200px, 0.92fr); gap: 22px; align-items: center; }
+  .envelope-copy { gap: 8px; }
 }
-
-.envelope-card:hover {
-  border-color: var(--ink);
-  box-shadow: 0 14px 24px -20px rgba(30, 29, 25, 0.45);
-  transform: translateY(-1px);
-}
-
-.envelope-card:active {
-  transform: translateY(0);
-}
-
-/* 草稿：虚线纸边、没有邮资，也不抬起来 */
-.envelope-card[data-status='DRAFT'] {
-  border-style: dashed;
-  background: var(--paper);
-  box-shadow: none;
-}
-
-.envelope-card[data-status='RESTRICTED'] {
-  background: var(--paper);
-}
-
-.envelope {
-  position: relative;
-  display: block;
-  aspect-ratio: 320 / 145;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--paper);
-  overflow: hidden;
-}
-
-.envelope-card[data-status='DRAFT'] .envelope {
-  border-style: dashed;
-  background: transparent;
-}
-
-.envelope-card[data-status='RESTRICTED'] .envelope {
-  filter: grayscale(0.35) opacity(0.75);
-}
-
-.envelope-art {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.envelope-flap,
-.envelope-fold {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-
-.envelope-address {
-  position: absolute;
-  left: 16px;
-  bottom: 13px;
-  max-width: 56%;
-  overflow: hidden;
-  color: var(--ink-soft);
-  font-family: var(--font-kai);
-  font-size: 13.5px;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.envelope-stamp {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  width: 15%;
-  min-width: 34px;
-  max-width: 56px;
-}
-
-.stamp-placeholder {
-  display: block;
-  width: 100%;
-  aspect-ratio: 64 / 76;
-  border: 1px dashed var(--line-strong);
-  border-radius: 1px;
-  background: linear-gradient(
-    to top right,
-    transparent calc(50% - 0.5px),
-    var(--line) calc(50% - 0.5px),
-    var(--line) calc(50% + 0.5px),
-    transparent calc(50% + 0.5px)
-  );
-}
-
-.envelope-postmark {
-  position: absolute;
-  top: 24%;
-  right: 14%;
-  width: 22%;
-  min-width: 54px;
-  max-width: 88px;
-}
-
-.envelope-hold {
-  position: absolute;
-  left: 50%;
-  top: 54%;
-  padding: 4px 10px;
-  border: 2px solid var(--ink);
-  color: var(--ink);
-  font-size: 11px;
-  letter-spacing: 0.26em;
-  line-height: 1.4;
-  white-space: nowrap;
-  transform: translate(-50%, -50%) rotate(-7deg);
-  mix-blend-mode: multiply;
-}
-
-.envelope-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.envelope-topline {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.envelope-rule {
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
-
-.envelope-title {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.envelope-note {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.7;
-}
-
-.envelope-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-  color: var(--indigo);
-  font-size: 12.5px;
-  letter-spacing: 0.08em;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-
-.envelope-card[data-status='RESTRICTED'] .envelope-action {
-  color: var(--red);
-}
-
-.envelope-arrow {
-  transition: transform var(--dur-1) var(--ease-out);
-}
-
-.envelope-card:hover .envelope-arrow {
-  transform: translateX(2px);
-}
-
+.envelope-card:hover { border-color: var(--ink); box-shadow: 0 14px 24px -20px rgba(30, 29, 25, 0.45); transform: translateY(-1px); }
+.envelope-card:active { transform: translateY(0); }
+.envelope-card[data-status='DRAFT'] { border-style: dashed; background: var(--paper); box-shadow: none; }
+.envelope-card[data-status='RESTRICTED'] { background: var(--paper); }
+.envelope { aspect-ratio: 320 / 145; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); }
+.envelope-card[data-status='DRAFT'] .envelope { border-style: dashed; background: transparent; }
+.envelope-card[data-status='RESTRICTED'] .envelope { filter: grayscale(0.35) opacity(0.75); }
+.envelope-art { height: 100%; }
+.envelope-flap, .envelope-fold { fill: none; stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.envelope-address, .envelope-stamp, .envelope-postmark, .envelope-hold { position: absolute; }
+.envelope-address { left: 16px; bottom: 13px; max-width: 56%; color: var(--ink-soft); font: 13.5px/1.4 var(--font-kai); }
+.envelope-stamp { top: 10px; right: 12px; width: 15%; min-width: 34px; max-width: 56px; }
+.stamp-placeholder { display: block; width: 100%; aspect-ratio: 64 / 76; border: 1px dashed var(--line-strong); border-radius: 1px; background: linear-gradient(to top right, transparent calc(50% - 0.5px), var(--line) calc(50% - 0.5px), var(--line) calc(50% + 0.5px), transparent calc(50% + 0.5px)); }
+.envelope-postmark { top: 24%; right: 14%; width: 22%; min-width: 54px; max-width: 88px; }
+.envelope-hold { left: 50%; top: 54%; padding: 4px 10px; border: 2px solid var(--ink); color: var(--ink); font-size: 11px; letter-spacing: 0.26em; line-height: 1.4; white-space: nowrap; transform: translate(-50%, -50%) rotate(-7deg); mix-blend-mode: multiply; }
+.envelope-rule { height: 1px; background: var(--line); }
+.envelope-title { letter-spacing: 0.01em; }
+.envelope-note { line-height: 1.7; }
+.envelope-action { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.envelope-card[data-status='RESTRICTED'] .envelope-action { color: var(--red); }
+.envelope-arrow { transition: transform var(--dur-1) var(--ease-out); }
+.envelope-card:hover .envelope-arrow { transform: translateX(2px); }
 .envelope-card[data-layout] { padding: 10px 14px; }
-[data-layout] .envelope-card-inner {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-}
-[data-layout] .envelope-topline,
-[data-layout='row'] .envelope-stamp { display: none; }
+[data-layout] .envelope-card-inner { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
+[data-layout] .envelope-topline, [data-layout='row'] .envelope-stamp, [data-layout='featured'] .envelope-art { display: none; }
 [data-layout='row'] .envelope { width: 34px; background: var(--sage-soft); }
 [data-layout='row'] .envelope-copy { position: relative; padding-right: 64px; gap: 1px; }
 [data-layout='row'] .envelope-action { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
-
-.envelope-card[data-layout='featured'] {
-  padding-block: 17px;
-  background: linear-gradient(106deg, var(--post-lavender), var(--post-paper) 76%);
-}
+.envelope-card[data-layout='featured'] { padding-block: 17px; background: linear-gradient(106deg, var(--post-lavender), var(--post-paper) 76%); }
 [data-layout='featured'] .envelope-card-inner { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); }
-[data-layout='featured'] .envelope {
-  aspect-ratio: 1.32;
-  border: 0;
-  background: url('../../assets/post-office/sealed-envelope.webp') center / contain no-repeat;
-}
-[data-layout='featured'] .envelope-art { display: none; }
+[data-layout='featured'] .envelope { aspect-ratio: 1.32; border: 0; background: url('../../assets/post-office/sealed-envelope.webp') center / contain no-repeat; }
 [data-layout='featured'] .envelope-title { font: 700 clamp(18px, 2.1vw, 32px)/1.18 var(--post-serif); }
-[data-layout='featured'] .envelope-action {
-  align-self: start;
-  padding: 6px 8px;
-  border-radius: var(--radius);
-  background: var(--post-navy);
-  color: var(--post-cream);
-  text-decoration: none;
-}
+[data-layout='featured'] .envelope-action { align-self: start; padding: 6px 8px; border-radius: var(--radius); background: var(--post-navy); color: var(--post-cream); text-decoration: none; }
 </style>

@@ -467,7 +467,7 @@ onBeforeUnmount(() => {
           </div>
           <p
             v-if="bodyLength > 0 && !isEscrowed"
-            class="autosave-status"
+            class="autosave-status flex flex-wrap items-baseline gap-1.5 mt-1.5 text-muted text-[11.5px]"
             :data-status="saveStatus"
             aria-live="polite"
             aria-atomic="true"
@@ -524,7 +524,7 @@ onBeforeUnmount(() => {
 
         <div v-if="isConfirming" class="send-confirm">
           <p class="send-confirm-title">寄出后，正文与到达时间都不能再修改。</p>
-          <dl class="send-summary">
+          <dl class="send-summary flex flex-col gap-1.5 mt-3 mb-0">
             <div>
               <dt>收件人</dt>
               <dd>{{ recipientName }}</dd>
@@ -557,14 +557,14 @@ onBeforeUnmount(() => {
         </div>
       </form>
 
-      <aside class="compose-preview-column">
+      <aside class="compose-preview-column flex min-w-0 flex-col gap-2.5">
         <ComposePreview
           :body="body"
           :recipient-name="recipientName"
           :destination-city="destinationCity"
           :sender-name="senderName"
         />
-        <p class="field-hint preview-note">
+        <p class="field-hint">
           预览与左侧正文共用同一份内容；这里不会另存草稿。
         </p>
       </aside>
@@ -573,91 +573,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.compose-page {
-  max-width: 1040px;
-}
-
-.compose-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 40px;
-  align-items: start;
-}
-
-.compose-preview-column {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.preview-note {
-  margin-top: 0;
-}
-
-.send-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 12px 0 0;
-}
-
-.send-summary div {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-}
-
-.send-summary dt {
-  width: 64px;
-  flex: none;
-  color: var(--muted);
-  font-size: 11.5px;
-  letter-spacing: 0.08em;
-}
-
-.send-summary dd {
-  margin: 0;
-  color: var(--ink);
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.autosave-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.6;
-}
-
-.autosave-status[data-status='saved'] {
-  color: var(--sage-ink);
-}
-
-.autosave-status[data-status='error'] {
-  color: var(--red);
-}
-
-.autosave-retry {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--indigo);
-  font-size: 11.5px;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-@media (max-width: 1200px) {
-  .compose-workspace {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 28px;
-  }
-}
+.compose-page { max-width: 1040px; }
+.compose-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; align-items: start; }
+.send-summary div { display: flex; gap: 12px; align-items: baseline; }
+.send-summary dt { width: 64px; flex: none; color: var(--muted); font-size: 11.5px; letter-spacing: 0.08em; }
+.send-summary dd { margin: 0; color: var(--ink); font-size: 13px; line-height: 1.7; }
+.autosave-status { line-height: 1.6; }
+.autosave-status[data-status='saved'] { color: var(--sage-ink); }
+.autosave-status[data-status='error'] { color: var(--red); }
+.autosave-retry { padding: 0; border: 0; background: none; color: var(--indigo); font-size: 11.5px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
+@media (max-width: 1200px) { .compose-workspace { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
 </style>

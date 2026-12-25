@@ -73,9 +73,14 @@ for (const filePath of activeDocs) {
 
 const bundleScriptPath = join(root, 'scripts/check-web-bundle.mjs');
 const bundleScript = readFileSync(bundleScriptPath, 'utf8');
-const entryBudget = Number(bundleScript.match(/entryKb:\s*(\d+)/)?.[1] ?? 0);
-const jsBudget = Number(bundleScript.match(/jsTotalKb:\s*(\d+)/)?.[1] ?? 0);
-const cssBudget = Number(bundleScript.match(/cssTotalKb:\s*(\d+)/)?.[1] ?? 0);
+const budgetsBlock = bundleScript.match(/const\s+BUDGETS\s*=\s*\{([\s\S]*?)\};/)?.[1];
+if (!budgetsBlock) {
+  throw new Error('无法从 scripts/check-web-bundle.mjs 解析 BUDGETS 块');
+}
+const entryBudget = Number(budgetsBlock.match(/\bentryKb:\s*(\d+)/)?.[1] ?? 0);
+const jsBudget = Number(budgetsBlock.match(/\bjsTotalKb:\s*(\d+)/)?.[1] ?? 0);
+const cssEntryBudget = Number(budgetsBlock.match(/\bcssEntryKb:\s*(\d+)/)?.[1] ?? 0);
+const cssBudget = Number(budgetsBlock.match(/\bcssTotalKb:\s*(\d+)/)?.[1] ?? 0);
 
 const entryDocs = ['AGENTS.md', 'README.md', 'docs/testing.md', 'docs/design.md', 'docs/architecture.md'];
 for (const rel of entryDocs) {
@@ -84,7 +89,7 @@ for (const rel of entryDocs) {
   const content = readFileSync(full, 'utf8');
 
   if (entryBudget > 0) {
-    for (const m of content.matchAll(/entry\s*[≤<=]?\s*(\d+)\s*KB/gi)) {
+    for (const m of content.matchAll(/entry\s*(?:<=|[≤<])?\s*(\d+)\s*KB/gi)) {
       const value = Number(m[1]);
       if (value !== entryBudget) {
         violations.push(`STALE_ENTRY_BUDGET :: ${rel} 写 ${m[0]}，实际预算为 ${entryBudget} KB`);
@@ -92,22 +97,43 @@ for (const rel of entryDocs) {
     }
   }
   if (jsBudget > 0) {
-    for (const m of content.matchAll(/JS\s*[≤<=]?\s*(\d+)\s*KB/gi)) {
+    for (const m of content.matchAll(/JS\s*(?:<=|[≤<])?\s*(\d+)\s*KB/gi)) {
       const value = Number(m[1]);
       if (value !== jsBudget) {
         violations.push(`STALE_JS_BUDGET :: ${rel} 写 ${m[0]}，实际预算为 ${jsBudget} KB`);
       }
     }
   }
+  if (cssEntryBudget > 0) {
+    for (const m of content.matchAll(/(?:CSS\s*入口|cssEntry|(?:入口|首屏)\s*CSS)\s*(?:<=|[≤<])?\s*(\d+)\s*KB/gi)) {
+      const value = Number(m[1]);
+      if (value !== cssEntryBudget) {
+        violations.push(`STALE_CSS_ENTRY_BUDGET :: ${rel} 写 ${m[0]}，实际预算为 ${cssEntryBudget} KB`);
+      }
+    }
+  }
   if (cssBudget > 0) {
-    for (const m of content.matchAll(/CSS\s*[≤<=]?\s*(\d+)\s*KB/gi)) {
+    for (const m of content.matchAll(/(?<!(?:入口|首屏)\s*)CSS(?!\s*入口)\s*(?:总量)?\s*(?:<=|[≤<])?\s*(\d+)\s*KB/gi)) {
       const value = Number(m[1]);
       if (value !== cssBudget) {
         violations.push(`STALE_CSS_BUDGET :: ${rel} 写 ${m[0]}，实际预算为 ${cssBudget} KB`);
       }
     }
   }
-  for (const m of content.matchAll(/\b(\d+)\s*\/\s*(\d+)\s*\/\s*(\d+)\s*KB\b/gi)) {
+  for (const m of content.matchAll(/(?<!\/\s*)\b(\d+)\s*\/\s*(\d+)\s*\/\s*(\d+)\s*\/\s*(\d+)\s*KB\b/gi)) {
+    const [eVal, jVal, ceVal, cVal] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+    if (
+      (entryBudget > 0 && eVal !== entryBudget) ||
+      (jsBudget > 0 && jVal !== jsBudget) ||
+      (cssEntryBudget > 0 && ceVal !== cssEntryBudget) ||
+      (cssBudget > 0 && cVal !== cssBudget)
+    ) {
+      violations.push(
+        `STALE_BUNDLE_QUAD :: ${rel} 写 ${m[0]}，实际预算为 ${entryBudget} / ${jsBudget} / ${cssEntryBudget} / ${cssBudget} KB`,
+      );
+    }
+  }
+  for (const m of content.matchAll(/(?<!\/\s*)\b(\d+)\s*\/\s*(\d+)\s*\/\s*(\d+)\s*KB\b/gi)) {
     const [eVal, jVal, cVal] = [Number(m[1]), Number(m[2]), Number(m[3])];
     if (
       (entryBudget > 0 && eVal !== entryBudget) ||

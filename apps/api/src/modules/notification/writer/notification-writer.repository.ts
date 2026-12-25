@@ -168,6 +168,7 @@ export class NotificationWriterRepository {
   async createPassageInvitationReceived(
     input: PassageInvitationReceivedInput,
   ): Promise<number> {
+    const createdAt = new Date();
     const result = await this.prisma.notification.createMany({
       data: [
         {
@@ -176,6 +177,7 @@ export class NotificationWriterRepository {
           targetType: 'INVITATION',
           targetId: input.invitationId,
           eventKey: passageInvitationReceivedEventKey(input.invitationId),
+          createdAt,
         },
       ],
       skipDuplicates: true,
@@ -186,6 +188,7 @@ export class NotificationWriterRepository {
   async createPassageInvitationResponded(
     input: PassageInvitationRespondedInput,
   ): Promise<number> {
+    const createdAt = new Date();
     const result = await this.prisma.notification.createMany({
       data: [
         {
@@ -194,6 +197,7 @@ export class NotificationWriterRepository {
           targetType: input.targetType,
           targetId: input.targetId,
           eventKey: passageInvitationRespondedEventKey(input.invitationId),
+          createdAt,
         },
       ],
       skipDuplicates: true,
@@ -208,6 +212,7 @@ export class NotificationWriterRepository {
     if (rows.length === 0) {
       return 0;
     }
+    const createdAt = new Date();
     const result = await this.prisma.notification.createMany({
       data: rows.map((row) => ({
         userId: row.userId,
@@ -215,6 +220,7 @@ export class NotificationWriterRepository {
         targetType: 'INVITATION',
         targetId: row.invitationId,
         eventKey: invitationCancelledSourceEventKey(row.invitationId),
+        createdAt,
       })),
       skipDuplicates: true,
     });
@@ -244,6 +250,7 @@ export class NotificationWriterRepository {
   }
 
   async createSharedSpaceInvited(input: SharedSpaceInvitedInput): Promise<number> {
+    const createdAt = new Date();
     const result = await this.prisma.notification.createMany({
       data: [
         {
@@ -252,6 +259,7 @@ export class NotificationWriterRepository {
           targetType: 'SHARED_SPACE',
           targetId: input.spaceId,
           eventKey: sharedSpaceInvitedEventKey(input.invitationId),
+          createdAt,
         },
       ],
       skipDuplicates: true,
@@ -264,6 +272,7 @@ export class NotificationWriterRepository {
     input: VolumeSealInvalidatedInput,
     tx?: Prisma.TransactionClient,
   ): Promise<number> {
+    const createdAt = new Date();
     const result = await this.db(tx).notification.createMany({
       data: [
         {
@@ -276,6 +285,7 @@ export class NotificationWriterRepository {
             input.userId,
             input.invalidationKey,
           ),
+          createdAt,
         },
       ],
       skipDuplicates: true,
@@ -288,6 +298,7 @@ export class NotificationWriterRepository {
     input: NotebookSurpriseUnlockedInput,
     tx?: Prisma.TransactionClient,
   ): Promise<number> {
+    const createdAt = new Date();
     const result = await this.db(tx).notification.createMany({
       data: [
         {
@@ -296,6 +307,7 @@ export class NotificationWriterRepository {
           targetType: 'NOTEBOOK_ENTRY',
           targetId: input.entryId,
           eventKey: notebookSurpriseUnlockedEventKey(input.surpriseId),
+          createdAt,
         },
       ],
       skipDuplicates: true,
@@ -307,6 +319,7 @@ export class NotificationWriterRepository {
     if (rows.length === 0) {
       return 0;
     }
+    const createdAt = new Date();
     const result = await this.prisma.notification.createMany({
       data: rows.map((row) => ({
         userId: row.userId,
@@ -314,6 +327,7 @@ export class NotificationWriterRepository {
         targetType: 'DIARY',
         targetId: row.diaryPageId,
         eventKey: diaryPageCreatedEventKey(row.diaryPageId, row.userId),
+        createdAt,
       })),
       skipDuplicates: true,
     });

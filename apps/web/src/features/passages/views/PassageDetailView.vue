@@ -299,7 +299,7 @@ onMounted(() => {
 
     <div v-else-if="loadError" class="section-card">
       <p class="form-alert" role="alert">{{ loadError }}</p>
-      <div class="passage-actions">
+      <div class="flex flex-wrap gap-2">
         <button v-if="!unavailable" class="button button-quiet" type="button" @click="load">
           重新读取
         </button>
@@ -317,14 +317,14 @@ onMounted(() => {
       />
 
       <div class="section-stack">
-        <section class="section-card passage-detail-card">
+        <section class="section-card grid gap-3.5">
           <header class="section-heading">
             <h2>这段共途</h2>
             <span class="passage-status-badge">{{ progressLabel(passage.progressStatus) }}</span>
             <span v-if="passage.me.archivedAt" class="passage-status-badge">已收纳</span>
           </header>
 
-          <dl class="passage-facts">
+          <dl class="passage-facts grid gap-2.5 m-0">
             <div>
               <dt>对方</dt>
               <dd>
@@ -371,7 +371,7 @@ onMounted(() => {
             </div>
           </dl>
 
-          <div class="journey-delivery">
+          <div class="journey-delivery grid gap-2 py-3 border-t border-line">
             <h3>明信片到哪了</h3>
             <JourneyStamps
               v-if="journey"
@@ -407,7 +407,7 @@ onMounted(() => {
           <p class="passage-hint" data-testid="passage-headline">{{ view?.headline }}</p>
           <p v-if="detailHint" class="passage-hint">{{ detailHint }}</p>
 
-          <div class="passage-actions">
+          <div class="flex flex-wrap gap-2">
             <RouterLink
               v-if="view?.actions.includes('compose')"
               class="button"
@@ -507,7 +507,7 @@ onMounted(() => {
               你们已经同意保持通信。信友关系独立于共途，可以随时撤销。
             </p>
 
-            <div class="passage-actions">
+            <div class="flex flex-wrap gap-2">
               <button
                 v-if="penpalRelationship === 'NONE'"
                 class="button"
@@ -660,56 +660,8 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.passage-detail-card {
-  display: grid;
-  gap: 14px;
-}
-
-.passage-facts {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-}
-
-.passage-facts div {
-  display: grid;
-  grid-template-columns: 96px 1fr;
-  gap: 12px;
-}
-
-.passage-facts dt {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.passage-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.passage-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.journey-delivery {
-  display: grid;
-  gap: 8px;
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
-}
-
-.journey-delivery h3 {
-  margin: 0;
-  font-size: 0.9rem;
-  color: var(--muted);
-}
-
-@media (max-width: 560px) {
-  .passage-facts div {
-    grid-template-columns: 1fr;
-    gap: 2px;
-  }
-}
+.passage-facts div { display: grid; grid-template-columns: 96px 1fr; gap: 12px; }
+.passage-facts dt, .journey-delivery h3 { color: var(--muted); font-size: 0.9rem; }
+.passage-facts dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .passage-facts div { grid-template-columns: 1fr; gap: 2px; } }
 </style>

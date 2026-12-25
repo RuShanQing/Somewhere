@@ -349,7 +349,6 @@ onMounted(() => {
   .book-cover { min-height: 134px; padding: 18px 22px 16px 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .book-cover { transition: none; }
   .book-cover:not([aria-disabled='true']):hover { transform: none; }
 }
 </style>

@@ -209,7 +209,7 @@ onMounted(() => {
 
     <section class="archive-filters" aria-label="筛选通信档案">
       <fieldset class="archive-direction">
-        <legend class="archive-legend">方向</legend>
+        <legend class="sr-only">方向</legend>
         <label
           class="archive-direction-option"
           :class="{ 'is-active': direction === 'received' }"
@@ -253,7 +253,7 @@ onMounted(() => {
       正在整理 {{ monthLabel }} 的档案…
     </p>
 
-    <div v-else-if="error" class="section-card archive-error">
+    <div v-else-if="error" class="section-card flex flex-col items-start gap-3">
       <p class="form-alert" role="alert">{{ error }}</p>
       <button class="button button-quiet" type="button" @click="load(true)">
         重新读取
@@ -261,7 +261,7 @@ onMounted(() => {
     </div>
 
     <template v-else>
-      <div class="archive-summary" role="status">
+      <div class="flex flex-wrap justify-between gap-2 mb-3 text-muted text-[12px]" role="status">
         <span>{{ directionLabel }} · {{ monthLabel }}</span>
         <span>已加载 {{ loadedCount }} 封</span>
       </div>
@@ -269,7 +269,7 @@ onMounted(() => {
       <ul
         v-if="items.length > 0"
         ref="listRef"
-        class="archive-list"
+        class="archive-list flex flex-col gap-3.5"
         tabindex="-1"
         aria-label="通信档案列表"
       >
@@ -285,7 +285,7 @@ onMounted(() => {
         hint="档案只包含已经抵达的信；在途与草稿仍在邮局首页。"
       />
 
-      <div class="archive-more">
+      <div class="archive-more flex flex-col items-center gap-2.5">
         <p v-if="loadMoreError" class="form-alert" role="alert">{{ loadMoreError }}</p>
         <button
           v-if="nextCursor"
@@ -303,163 +303,23 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.archive-page {
-  max-width: 880px;
-}
-
-.archive-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 14px 20px;
-  margin: 4px 0 22px;
-  padding: 14px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-
-.archive-direction {
-  display: inline-flex;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: 2px;
-}
-
-.archive-legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.archive-direction-option {
-  position: relative;
-  display: inline-flex;
-  min-width: 76px;
-  min-height: 36px;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 16px;
-  color: var(--muted);
-  font-size: 12.5px;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-}
-
-.archive-direction-option + .archive-direction-option {
-  border-left: 1px solid var(--line-strong);
-}
-
-.archive-direction-option.is-active {
-  background: var(--indigo);
-  color: #f8f2e4;
-}
-
-.archive-direction-option input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-
-.archive-direction-option:focus-within {
-  z-index: 1;
-  outline: 2px solid var(--indigo);
-  outline-offset: -3px;
-}
-
-.archive-direction-option.is-active:focus-within {
-  outline-color: #f8f2e4;
-}
-
-.archive-month {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-}
-
-.archive-month input {
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 2px;
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-}
-
-.archive-error {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.archive-summary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 12px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.archive-list {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.archive-list:focus-visible {
-  outline: 2px solid var(--indigo);
-  outline-offset: 4px;
-}
-
-.archive-more {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  margin-top: 22px;
-}
-
+.archive-page { max-width: 880px; }
+.archive-filters { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 20px; margin: 4px 0 22px; padding: 14px 0; border-block: 1px solid var(--line); }
+.archive-direction { display: inline-flex; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 2px; }
+.archive-direction-option { position: relative; display: inline-flex; min-width: 76px; min-height: 36px; align-items: center; justify-content: center; padding: 8px 16px; color: var(--muted); font-size: 12.5px; letter-spacing: 0.08em; cursor: pointer; }
+.archive-direction-option + .archive-direction-option { border-left: 1px solid var(--line-strong); }
+.archive-direction-option.is-active { background: var(--indigo); color: #f8f2e4; }
+.archive-direction-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.archive-direction-option:focus-within { z-index: 1; outline: 2px solid var(--indigo); outline-offset: -3px; }
+.archive-direction-option.is-active:focus-within { outline-color: #f8f2e4; }
+.archive-month { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 11px; letter-spacing: 0.08em; }
+.archive-month input { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--surface); color: var(--ink); font-size: 13px; }
+.archive-list:focus-visible { outline: 2px solid var(--indigo); outline-offset: 4px; }
+.archive-more { margin-top: 22px; }
 @media (max-width: 640px) {
-  .archive-filters {
-    align-items: stretch;
-  }
-
-  .archive-direction {
-    width: 100%;
-  }
-
-  .archive-direction-option {
-    flex: 1;
-    min-height: 44px;
-  }
-
-  .archive-month,
-  .archive-month input {
-    width: 100%;
-  }
-
-  .archive-month input {
-    min-height: 44px;
-  }
+  .archive-filters { align-items: stretch; }
+  .archive-direction, .archive-month, .archive-month input { width: 100%; }
+  .archive-direction-option { flex: 1; min-height: 44px; }
+  .archive-month input { min-height: 44px; }
 }
 </style>

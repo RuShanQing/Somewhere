@@ -355,12 +355,12 @@ watch(selectedChapterId, (id) => {
             aria-label="手帐快捷入口"
           >
             <button class="ac-card ac-btn" type="button" data-action-toc @click="browseCatalog">
-              <span class="ac-copy">
-                <span class="ac-head">
-                  <BookOpen class="ac-ico" :size="17" :stroke-width="1.75" aria-hidden="true" />
-                  <strong class="d-title font-cover">书册目录</strong>
+              <span class="grid gap-1">
+                <span class="flex items-center gap-2">
+                  <BookOpen class="text-ochre-ink ac-ico" :size="17" :stroke-width="1.75" aria-hidden="true" />
+                  <strong class="text-[16px] font-bold text-post-navy font-cover">书册目录</strong>
                 </span>
-                <span class="ac-desc">
+                <span class="text-xs text-muted leading-[1.5]">
                   {{
                     (volume?.stats.publishedEntryCount ?? published.length) > 0
                       ? `翻阅本年度全部 ${volume?.stats.publishedEntryCount ?? published.length} 页记录与索引。`
@@ -368,14 +368,14 @@ watch(selectedChapterId, (id) => {
                   }}
                 </span>
               </span>
-              <span class="ac-art" aria-hidden="true">
+              <span class="inline-flex items-center gap-2 ac-art" aria-hidden="true">
                 <svg viewBox="0 0 88 56" class="ac-svg" fill="none">
                   <path d="M12 40l40-10 24 8-40 11Zm2-11 38-9 22 8-38 9Zm3-10 36-9 20 7-36 9Z" fill="#e6d3b1" stroke="#8f6e39" />
                   <path d="M12 40v6l24 9 40-11v-6l-40 11Z" fill="#c79e5e" />
                   <path d="M14 29v6l22 8 38-9v-6l-38 9Z" fill="#654967" />
                   <path d="M17 19v5l20 7 36-9v-5l-36 9Z" fill="#6f7f5f" />
                 </svg>
-                <span class="ac-ico">→</span>
+                <span class="text-ochre-ink ac-ico">→</span>
               </span>
             </button>
 
@@ -394,21 +394,21 @@ watch(selectedChapterId, (id) => {
                 :aria-expanded="showTreasure"
                 @click="openTreasure"
               >
-                <span class="ac-copy">
-                  <span class="ac-head">
-                    <Mail class="ac-ico" :size="17" :stroke-width="1.75" aria-hidden="true" />
-                    <strong class="d-title font-cover">珍藏来信</strong>
+                <span class="grid gap-1">
+                  <span class="flex items-center gap-2">
+                    <Mail class="text-ochre-ink ac-ico" :size="17" :stroke-width="1.75" aria-hidden="true" />
+                    <strong class="text-[16px] font-bold text-post-navy font-cover">珍藏来信</strong>
                   </span>
-                  <span class="ac-desc">把邮局里已送达的来信收进这本共同书册。</span>
+                  <span class="text-xs text-muted leading-[1.5]">把邮局里已送达的来信收进这本共同书册。</span>
                 </span>
-                <span class="ac-art" aria-hidden="true">
+                <span class="inline-flex items-center gap-2 ac-art" aria-hidden="true">
                   <svg viewBox="0 0 92 58" class="ac-svg" fill="none">
                     <path d="M14 19l58-8 5 34-58 8Z" fill="#fff7e8" stroke="#b99a61" />
                     <path d="M15 20l31 14 25-22M19 51l18-18m39 11L55 31" stroke="#b99a61" />
                     <circle cx="46" cy="33" r="5.5" fill="#b2503a" />
                     <path d="M62 49c7-9 14-18 22-29m-14 19c-2-6 2-11 6-11" stroke="#6f7f5f" stroke-linecap="round" />
                   </svg>
-                  <span class="ac-ico">→</span>
+                  <span class="text-ochre-ink ac-ico">→</span>
                 </span>
               </button>
             </div>
@@ -420,12 +420,12 @@ watch(selectedChapterId, (id) => {
               data-entry-composer
               aria-label="写书页"
             >
-              <div class="ac-copy">
-                <div class="ac-head">
-                  <Feather class="ac-ico" :size="17" :stroke-width="1.75" aria-hidden="true" />
-                  <strong class="d-title font-cover">我的草稿</strong>
+              <div class="grid gap-1">
+                <div class="flex items-center gap-2">
+                  <Feather class="text-ochre-ink ac-ico" :size="17" :stroke-width="1.75" aria-hidden="true" />
+                  <strong class="text-[16px] font-bold text-post-navy font-cover">我的草稿</strong>
                 </div>
-                <p class="ac-desc">
+                <p class="text-xs text-muted leading-[1.5]">
                   {{ myDrafts.length > 0 ? `有 ${myDrafts.length} 篇草稿，可继续书写或新写一页。` : '写下日记与留笺，或随时保存私人草稿。' }}
                 </p>
               </div>
@@ -610,14 +610,10 @@ watch(selectedChapterId, (id) => {
 .ac-btn { width: 100%; text-align: left; cursor: pointer; }
 .ac-btn:hover, .ac-card.is-open { border-color: var(--post-gold); }
 .ac-btn:hover { transform: translateY(-2px); }
-.ac-copy { display: grid; gap: 4px; }
-.ac-head { display: flex; align-items: center; gap: 8px; }
-.ac-ico { color: var(--ochre-ink); flex-shrink: 0; }
-.ac-desc { font-size: 12px; color: var(--muted); line-height: 1.5; text-wrap: pretty; }
-.ac-art { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.ac-ico, .ac-art, .ac-cta { flex-shrink: 0; }
 .ac-svg { width: 76px; height: 48px; display: block; }
 .ac-cta {
-  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 38px; padding: 0 16px;
+  display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 16px;
   border-radius: 7px; border: 1px solid rgba(185, 154, 97, .55); background: var(--post-navy);
   color: var(--post-cream); font-size: 13px; font-weight: 600; letter-spacing: .08em; cursor: pointer;
 }

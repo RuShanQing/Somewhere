@@ -64,9 +64,14 @@ export class NotificationRepository {
     if (existing.dismissedAt) {
       return existing;
     }
+    // 防止同毫秒内 DB @default(now()) 进位导致 dismissed_at < created_at 触发 CHECK 约束。
+    const effectiveDismissedAt =
+      dismissedAt.getTime() < existing.createdAt.getTime()
+        ? existing.createdAt
+        : dismissedAt;
     await this.prisma.notification.updateMany({
       where: { id, userId, dismissedAt: null, ...releasedWhere(dismissedAt) },
-      data: { dismissedAt },
+      data: { dismissedAt: effectiveDismissedAt },
     });
     return this.prisma.notification.findFirst({ where: { id, userId } });
   }
@@ -87,6 +92,7 @@ export class NotificationRepository {
     if (rows.length === 0) {
       return 0;
     }
+    const createdAt = new Date();
     const result = await this.prisma.notification.createMany({
       data: rows.map((row) => ({
         userId: row.userId,
@@ -94,6 +100,7 @@ export class NotificationRepository {
         targetType: 'POSTCARD',
         targetId: row.postcardId,
         eventKey: row.eventKey,
+        createdAt,
       })),
       skipDuplicates: true,
     });

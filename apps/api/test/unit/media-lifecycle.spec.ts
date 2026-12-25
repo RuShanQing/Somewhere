@@ -110,6 +110,20 @@ describe('MEM2-07 · 资源生命周期（孤儿 / 超时 / 异常释放）', ()
     expect(plan.skippedTooFresh).toEqual(['fresh-orphan']);
   });
 
+  it('AC-07 FAILED 终态资产残留文件在超过最小年龄后可被安全回收计划检出', () => {
+    const now = new Date('2026-11-16T00:00:00.000Z');
+    const files = [
+      { name: 'failed-leftover', mtimeMs: now.getTime() - 120_000 },
+      { name: 'ready-key', mtimeMs: now.getTime() - 120_000 },
+    ];
+    const assets = [
+      { storageKey: 'failed-leftover', thumbnailKey: null, state: 'FAILED' },
+      { storageKey: 'ready-key', thumbnailKey: null, state: 'READY' },
+    ];
+    const plan = selectReclaimableOrphans(files, assets, [], now, 60);
+    expect(plan.reclaimable).toEqual(['failed-leftover']);
+  });
+
   it('AC-04 异常释放会删除原文件、缩略图与转码产物', () => {
     const keys = ['key', 'key.thumb.png', 'key.wav'];
     for (const key of keys) {

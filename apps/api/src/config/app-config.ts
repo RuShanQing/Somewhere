@@ -98,8 +98,6 @@ export interface AppConfig {
    */
   postcardRestrictedNoticeMinDelayMs: number;
   postcardRestrictedNoticeMaxDelayMs: number;
-  /** 世界来信本地文学目录（含 approvals.json、approved/、rights/）。 */
-  literatureLibraryDir: string;
   /** 每日轮换的重复冷却天数；候选不足时放宽。 */
   literatureRotationCooldownDays: number;
   /** 统一向量引擎（ADR 0016）：mock 零外网请求；openai 对接兼容 OpenAI 格式的向量接口。 */
@@ -349,7 +347,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     reportMaxPerDay: readInteger(env, 'REPORT_MAX_PER_DAY', 5),
     postcardRestrictedNoticeMinDelayMs,
     postcardRestrictedNoticeMaxDelayMs,
-    literatureLibraryDir: readString(env, 'LITERATURE_LIBRARY_DIR', '../../content/literature'),
     literatureRotationCooldownDays: readInteger(env, 'LITERATURE_ROTATION_COOLDOWN_DAYS', 30),
     embeddingProvider,
     embeddingApiBaseUrl,

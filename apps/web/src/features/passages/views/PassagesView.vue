@@ -203,7 +203,7 @@ onMounted(async () => {
       </div>
 
       <template v-else>
-        <div v-if="showFilter" class="journey-filter" role="group" aria-label="按状态筛选共途">
+        <div v-if="showFilter" class="flex flex-wrap gap-2" role="group" aria-label="按状态筛选共途">
           <button
             v-for="option in filterOptions"
             :key="option.value"
@@ -340,7 +340,7 @@ onMounted(async () => {
           title="还可以去"
           description="共途负责一段经历；写信、认识新的人与长期通信分别由各自的地方管理。"
         >
-          <div class="journey-links">
+          <div class="flex flex-wrap gap-2">
             <RouterLink class="button button-quiet" :to="{ name: 'penpals' }">
               查看我的信友
             </RouterLink>
@@ -377,57 +377,10 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.journey-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.journey-filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.journey-filter-chip {
-  padding: 4px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-
-.journey-filter-chip[aria-pressed='true'] {
-  border-color: var(--indigo);
-  color: var(--indigo);
-}
-
-.journey-filter-chip:focus-visible {
-  outline: 2px solid var(--indigo);
-  outline-offset: 2px;
-}
-
-.journey-partial {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.journey-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-@media (max-width: 900px) {
-  .journey-grid {
-    grid-template-columns: 1fr;
-  }
-}
+.journey-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.journey-filter-chip { padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: transparent; color: var(--muted); font-size: 0.85rem; cursor: pointer; }
+.journey-filter-chip[aria-pressed='true'] { border-color: var(--indigo); color: var(--indigo); }
+.journey-filter-chip:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.journey-partial { color: var(--muted); font-size: 0.85rem; }
+@media (max-width: 900px) { .journey-grid { grid-template-columns: 1fr; } }
 </style>
