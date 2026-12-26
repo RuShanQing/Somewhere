@@ -62,11 +62,7 @@ function reset(): void {
 <template>
   <div class="preview-shell" data-testid="delivery-preview-calculator">
     <div class="preview-head">
-      <div>
-        <p class="preview-kicker">Delivery Preview · Distance Estimator</p>
-        <h2>慢邮距离时效试算</h2>
-      </div>
-      <span class="preview-tag">服务端计算</span>
+      <h2>慢邮距离时效试算</h2>
     </div>
 
     <p v-if="citiesLoading && !cities.length" class="form-status" role="status">正在读取城市目录…</p>
@@ -78,7 +74,7 @@ function reset(): void {
     <template v-else>
       <form class="preview-form" @submit.prevent="calculate">
         <div class="city-fields">
-          <div class="field-item">
+          <div class="form-field field-item">
             <label for="landing-origin">寄出城市</label>
             <select id="landing-origin" v-model="choice.origin" @change="clearPreview">
               <option value="">请选择</option>
@@ -94,7 +90,7 @@ function reset(): void {
           >
             ⇄
           </button>
-          <div class="field-item">
+          <div class="form-field field-item">
             <label for="landing-destination">到达城市</label>
             <select id="landing-destination" v-model="choice.destination" @change="clearPreview">
               <option value="">请选择</option>
@@ -104,7 +100,7 @@ function reset(): void {
         </div>
 
         <div class="preview-actions">
-          <Button type="submit" :disabled="isLoading || !cities.length">试算时效</Button>
+          <Button variant="quiet" class="calc-submit" type="submit" :disabled="isLoading || !cities.length">试算时效</Button>
           <Button variant="quiet" type="button" @click="reset">重置</Button>
         </div>
       </form>
@@ -125,8 +121,6 @@ function reset(): void {
         </p>
       </div>
     </template>
-
-    <p class="preview-foot">仅作城市质心慢邮时效演示，不关联账号与真实信件；邮路仅为象征。</p>
   </div>
 </template>
 
@@ -137,36 +131,15 @@ function reset(): void {
 }
 
 .preview-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 12px;
+  padding-bottom: 10px;
   border-bottom: 1px solid rgba(25, 42, 57, 0.12);
 }
 
-.preview-kicker {
-  color: var(--landing-gold-ink);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
 h2 {
-  margin-top: 4px;
   font-family: var(--post-serif);
-  font-size: 21px;
+  font-size: 20px;
   font-weight: 600;
   color: var(--post-navy);
-}
-
-.preview-tag {
-  flex: 0 0 auto;
-  padding: 2px 8px;
-  border-radius: 2px;
-  background: var(--landing-violet-soft);
-  color: var(--post-violet);
-  font-size: 11px;
 }
 
 .preview-form {
@@ -182,23 +155,23 @@ h2 {
 }
 
 .field-item {
-  display: grid;
   gap: 4px;
 }
 
 .field-item label {
-  color: var(--muted);
-  font-size: 11.5px;
   letter-spacing: 0.08em;
 }
 
 .field-item select {
-  width: 100%;
   height: 38px;
-  padding: 0 10px;
-  border: 1px solid rgba(25, 42, 57, 0.24);
-  border-radius: 2px;
-  background: #fffdf8;
+  padding: 0 30px 0 10px;
+  border-color: rgba(25, 42, 57, 0.24);
+  background-color: #fffdf8;
+  color: var(--post-navy);
+}
+
+.calc-submit {
+  border-color: var(--post-navy);
   color: var(--post-navy);
 }
 
@@ -247,14 +220,6 @@ h2 {
   line-height: 1.7;
 }
 
-.preview-foot {
-  padding-top: 10px;
-  border-top: 1px dashed rgba(142, 121, 95, 0.42);
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.6;
-}
-
 @media (max-width: 700px) {
   .field-item select {
     font-size: 16px;
@@ -267,8 +232,9 @@ h2 {
   }
 
   .swap-btn {
-    width: 100%;
-    height: 34px;
+    width: 36px;
+    height: 36px;
+    justify-self: center;
   }
 }
 </style>

@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import m1Hero from '../../../assets/landing/m1-hero.webp';
+import { computed, ref } from 'vue';
+import m1L1Bg from '../../../assets/landing/layers/m1-l1-bg.webp';
+import m1L2Envelope from '../../../assets/landing/layers/m1-l2-envelope.webp';
+import m1L3Botanical from '../../../assets/landing/layers/m1-l3-botanical.webp';
 import type { CitySummary } from '../../../shared/api/client';
 import { Button } from '../../../shared/ui/button';
+import { useLayerScrollProgress } from '../composables/useLandingMotion';
 import LandingBotanicalAccent from './LandingBotanicalAccent.vue';
 import LandingDeliveryPreview from './LandingDeliveryPreview.vue';
 
@@ -13,32 +17,50 @@ defineProps<{
 }>();
 
 const emit = defineEmits<{ (e: 'retry-cities'): void }>();
+
+const sectionRef = ref<HTMLElement | null>(null);
+const scrollProgress = useLayerScrollProgress(sectionRef);
+const envelopeLayerStyle = computed(() => ({
+  transform: `translate3d(0, ${(scrollProgress.value * -8).toFixed(2)}px, 0)`,
+}));
+const botanicalLayerStyle = computed(() => ({
+  transform: `translate3d(0, ${(scrollProgress.value * -18).toFixed(2)}px, 0)`,
+}));
 </script>
 
 <template>
-  <section class="hero-band" aria-labelledby="landing-hero-title">
-    <img
-      class="hero-plate"
-      :src="m1Hero"
-      alt=""
-      aria-hidden="true"
-      fetchpriority="high"
-      decoding="async"
-    />
+  <section ref="sectionRef" class="hero-band" aria-labelledby="landing-hero-title">
+    <div class="hero-layers" aria-hidden="true">
+      <img
+        class="hero-plate hero-plate-bg"
+        :src="m1L1Bg"
+        alt=""
+        fetchpriority="high"
+        decoding="async"
+      />
+      <img
+        class="hero-plate hero-plate-mid"
+        :src="m1L2Envelope"
+        :style="envelopeLayerStyle"
+        alt=""
+        decoding="async"
+      />
+      <img
+        class="hero-plate hero-plate-fore"
+        :src="m1L3Botanical"
+        :style="botanicalLayerStyle"
+        alt=""
+        decoding="async"
+      />
+    </div>
+    <div class="hero-fade" aria-hidden="true"></div>
     <div class="hero-frame" aria-hidden="true"></div>
 
     <div class="hero-inner">
       <div class="hero-copy">
-        <p class="hero-eyebrow">
-          <span class="eyebrow-rule" aria-hidden="true"></span>
-          Slow Post · 慢递邮局
-        </p>
-
         <h1 id="landing-hero-title">有些话，<br />值得穿过距离<br />慢慢抵达</h1>
-        <p class="hero-en" lang="en">Slow enough to reach you with care.</p>
         <p class="hero-lead">
-          在 Somewhere，一封明信片的投递时长只由两座城市之间的距离决定。
-          没有即时已读、在线状态与热度催促，只有按期抵达的信笺、公开的城市故事与两人自愿合写的纪念册。
+          在 Somewhere，一封明信片的投递时长只由两座城市之间的距离决定。没有即时已读、在线状态与热度催促，只有按期抵达的信笺、城市故事与两人合写的纪念册。
         </p>
 
         <div class="hero-cta">
@@ -53,8 +75,7 @@ const emit = defineEmits<{ (e: 'retry-cities'): void }>();
         </div>
 
         <p class="hero-note">
-          <span class="wax-dot" aria-hidden="true"></span>
-          <span>投递时间由服务端按城市质心计算 · 私人手帐与隐藏附页始终不进公开源</span>
+          <span>投递时长由服务端按城市距离计算 · 私人手记与手帐不进公开源</span>
         </p>
       </div>
 
@@ -83,6 +104,13 @@ const emit = defineEmits<{ (e: 'retry-cities'): void }>();
   color: var(--post-navy);
 }
 
+.hero-layers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .hero-plate {
   position: absolute;
   inset: 0;
@@ -91,13 +119,32 @@ const emit = defineEmits<{ (e: 'retry-cities'): void }>();
   object-fit: cover;
   object-position: center bottom;
   pointer-events: none;
-  z-index: 0;
+}
+
+.hero-plate-mid,
+.hero-plate-fore {
+  will-change: transform;
+}
+
+.hero-fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    var(--landing-parchment) 0%,
+    rgba(247, 241, 227, 0.72) 18%,
+    transparent 46%,
+    transparent 88%,
+    var(--landing-parchment) 100%
+  );
+  pointer-events: none;
+  z-index: 1;
 }
 
 .hero-frame {
   position: absolute;
   inset: clamp(8px, 1vw, 14px);
-  border: 1px solid rgba(185, 154, 97, 0.48);
+  border: 1px solid rgba(185, 154, 97, 0.44);
   pointer-events: none;
   z-index: 1;
 }
@@ -118,41 +165,13 @@ const emit = defineEmits<{ (e: 'retry-cities'): void }>();
   max-width: 580px;
 }
 
-.hero-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--landing-gold-ink);
-  font-family: var(--post-serif);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-}
-
-.eyebrow-rule {
-  width: 30px;
-  height: 1px;
-  background: var(--post-gold);
-}
-
 h1 {
-  margin-top: 22px;
   font-family: var(--post-serif);
   font-size: clamp(38px, 4.6vw, 62px);
   font-weight: 600;
   line-height: 1.18;
   letter-spacing: 0.01em;
   color: var(--post-navy);
-}
-
-.hero-en {
-  margin-top: 12px;
-  font-family: var(--post-serif);
-  font-style: italic;
-  font-size: clamp(17px, 1.6vw, 20px);
-  letter-spacing: 0.03em;
-  color: var(--post-violet);
 }
 
 .hero-lead {
@@ -172,23 +191,12 @@ h1 {
 }
 
 .hero-note {
-  margin-top: 30px;
+  margin-top: 26px;
   padding-top: 14px;
   border-top: 1px solid rgba(25, 42, 57, 0.14);
-  display: flex;
-  align-items: center;
-  gap: 9px;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.7;
-}
-
-.wax-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--landing-wax);
-  flex: 0 0 auto;
 }
 
 .hero-widget-slot {
@@ -219,20 +227,10 @@ h1 {
 }
 
 @media (max-width: 700px) {
-  .hero-band {
-    min-height: 0;
-  }
-
-  .hero-plate {
-    object-position: 82% bottom;
-  }
-
-  .hero-inner {
-    padding: 36px 18px 204px;
-  }
-
-  .hero-widget-card {
-    padding: 16px;
-  }
+  .hero-band { min-height: 0; }
+  .hero-plate { object-fit: contain; }
+  .hero-fade { background: linear-gradient(to bottom, var(--landing-parchment) 0%, rgba(247, 241, 227, 0.7) 42%, transparent 66%); }
+  .hero-inner { padding: 36px 18px 236px; }
+  .hero-widget-card { padding: 16px; }
 }
 </style>

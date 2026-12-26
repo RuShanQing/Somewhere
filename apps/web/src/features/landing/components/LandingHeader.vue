@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrandMark from '../../../app/components/BrandMark.vue';
 import { useUserAuthStore } from '../../../shared/stores/user-auth';
 import { Button } from '../../../shared/ui/button';
 
@@ -8,18 +9,7 @@ const auth = useUserAuthStore();
 <template>
   <header class="landing-header">
     <RouterLink class="landing-brand" to="/" aria-label="Somewhere 首页">
-      <svg class="brand-seal" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-        <circle cx="14" cy="14" r="11.5" stroke="currentColor" stroke-width="1.1" />
-        <circle cx="14" cy="14" r="8.5" stroke="var(--post-gold)" stroke-width="0.85" />
-        <path
-          d="M8.5 14.5C11.5 12 16.5 12 19.5 14.5"
-          stroke="currentColor"
-          stroke-width="1"
-          stroke-dasharray="1.6 2"
-        />
-        <circle cx="8.5" cy="14.5" r="1.4" fill="var(--landing-wax)" />
-        <circle cx="19.5" cy="14.5" r="1.4" fill="currentColor" />
-      </svg>
+      <BrandMark />
       <span class="brand-word">Somewhere</span>
     </RouterLink>
 
@@ -36,7 +26,7 @@ const auth = useUserAuthStore();
       </template>
       <template v-else>
         <RouterLink class="login-link" to="/auth/login">登录</RouterLink>
-        <Button as-child>
+        <Button as-child variant="quiet">
           <RouterLink to="/auth/register">开始写信</RouterLink>
         </Button>
       </template>
@@ -65,12 +55,6 @@ const auth = useUserAuthStore();
   gap: 10px;
   justify-self: start;
   color: var(--post-navy);
-}
-
-.brand-seal {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
 }
 
 .brand-word {

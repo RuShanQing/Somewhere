@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import m3Discover from '../../../assets/landing/m3-discover.webp';
 import type { LiteratureIssue, PublicStoryItem } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
 import { moodLabel } from '../../../shared/story/mood-topics';
 import { Button } from '../../../shared/ui/button';
+import { useRevealOnScroll } from '../composables/useLandingMotion';
 
 const FORM_LABELS: Record<string, string> = {
   ESSAY: '散文',
@@ -29,10 +30,17 @@ const props = defineProps<{
 const publishedVersion = computed(() =>
   props.issue?.status === 'PUBLISHED' && props.issue.version ? props.issue.version : null,
 );
+const sectionRef = ref<HTMLElement | null>(null);
+const revealed = useRevealOnScroll(sectionRef);
 </script>
 
 <template>
-  <section class="discover-band" aria-labelledby="landing-discover-title">
+  <section
+    ref="sectionRef"
+    class="landing-band discover-band"
+    :class="{ 'is-revealed': revealed }"
+    aria-labelledby="landing-discover-title"
+  >
     <img
       class="band-plate"
       :src="m3Discover"
@@ -40,14 +48,14 @@ const publishedVersion = computed(() =>
       aria-hidden="true"
       decoding="async"
     />
+    <div class="band-fade" aria-hidden="true"></div>
 
     <div class="band-inner">
       <header class="band-head">
         <div>
-          <p class="band-eyebrow">03 · Discover &amp; Literature</p>
           <h2 id="landing-discover-title">公开的城市故事与每日世界来信</h2>
           <p class="band-lead">
-            不设热度榜，不按点赞排序。这里只展示作者主动公开且已通过审核的生活片段，以及经人工审定的公有领域文学来信。
+            不设热度榜与点赞排序，只呈现经审核的城市故事与公有领域文学来信。
           </p>
         </div>
         <div class="band-links">
@@ -72,19 +80,24 @@ const publishedVersion = computed(() =>
           <p v-else-if="storiesError" class="folio-state">
             公开故事暂时未能读取。你可以直接进入发现页重试，我们不会用虚构故事填充这里。
           </p>
-          <ul v-else-if="stories.length > 0" class="story-preview-list">
-            <li v-for="story in stories" :key="story.id" class="story-preview-item">
-              <h3>
-                <RouterLink :to="{ name: 'story-detail', params: { id: story.id } }">
-                  {{ story.title }}
-                </RouterLink>
-              </h3>
-              <p class="story-meta">
-                {{ story.city.name }} · {{ story.authorNickname }} · {{ formatDateTime(story.publishedAt) }}
-              </p>
-              <p class="story-excerpt">{{ story.excerpt }}</p>
-            </li>
-          </ul>
+          <template v-else-if="stories.length > 0">
+            <ul class="story-preview-list">
+              <li v-for="story in stories" :key="story.id" class="story-preview-item">
+                <h3>
+                  <RouterLink :to="{ name: 'story-detail', params: { id: story.id } }">
+                    {{ story.title }}
+                  </RouterLink>
+                </h3>
+                <p class="story-meta">
+                  {{ story.city.name }} · {{ story.authorNickname }} · {{ formatDateTime(story.publishedAt) }}
+                </p>
+                <p class="story-excerpt">{{ story.excerpt }}</p>
+              </li>
+            </ul>
+            <RouterLink class="lit-link" to="/discover">
+              浏览更多城市故事 →
+            </RouterLink>
+          </template>
           <div v-else class="folio-empty">
             <h3>暂无已公开故事</h3>
             <p>发现页只呈现经人工审核且作者主动公开的城市片段；不会以示例账号或伪造内容填充。</p>
@@ -132,200 +145,29 @@ const publishedVersion = computed(() =>
 </template>
 
 <style scoped>
-.discover-band {
-  position: relative;
-  overflow: hidden;
-  background: var(--landing-parchment);
-  border-top: 1px solid rgba(185, 154, 97, 0.34);
-  color: var(--post-navy);
-}
-
-.band-plate {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center bottom;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.band-inner {
-  position: relative;
-  z-index: 2;
-  max-width: 1200px;
-  margin-inline: auto;
-  padding: clamp(72px, 8vw, 108px) clamp(20px, 4vw, 48px) clamp(210px, 24vw, 290px);
-}
-
-.band-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 18px 28px;
-}
-
-.band-eyebrow {
-  color: var(--landing-gold-ink);
-  font-family: var(--post-serif);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-}
-
-h2 {
-  margin-top: 12px;
-  font-family: var(--post-serif);
-  font-size: clamp(28px, 3.2vw, 42px);
-  font-weight: 600;
-  line-height: 1.24;
-  color: var(--post-navy);
-}
-
-.band-lead {
-  margin-top: 14px;
-  max-width: 58ch;
-  color: var(--ink-soft);
-  font-size: 14.5px;
-  line-height: 1.85;
-}
-
-.band-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.discover-grid {
-  margin-top: 34px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-
-.folio-card {
-  padding: 24px 26px;
-  background: rgba(252, 248, 239, 0.96);
-  border: 1px solid rgba(185, 154, 97, 0.54);
-  border-radius: 3px;
-  box-shadow: 0 16px 34px -24px rgba(25, 42, 57, 0.2);
-}
-
-.folio-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(25, 42, 57, 0.12);
-}
-
-.folio-kicker {
-  font-family: var(--post-serif);
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--post-navy);
-}
-
-.folio-chip {
-  padding: 2px 8px;
-  border-radius: 2px;
-  background: var(--sage-soft);
-  color: var(--sage-ink);
-  font-size: 11px;
-}
-
-.folio-state {
-  margin-top: 16px;
-  color: var(--muted);
-  font-size: 13.5px;
-  line-height: 1.75;
-}
-
-.story-preview-list {
-  margin-top: 14px;
-  display: grid;
-  gap: 14px;
-}
-
-.story-preview-item + .story-preview-item {
-  padding-top: 14px;
-  border-top: 1px solid rgba(25, 42, 57, 0.1);
-}
-
-.story-preview-item h3,
-.lit-preview h3,
-.folio-empty h3 {
-  font-family: var(--post-serif);
-  font-size: 19px;
-  font-weight: 600;
-  color: var(--post-navy);
-}
-
-.story-preview-item h3 a:hover,
-.lit-preview h3 a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.story-meta,
-.lit-author,
-.lit-source {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.story-excerpt,
-.folio-empty p {
-  margin-top: 8px;
-  color: var(--ink-soft);
-  font-size: 13.5px;
-  line-height: 1.75;
-}
-
-.lit-preview {
-  margin-top: 16px;
-}
-
-.lit-meta {
-  color: var(--landing-gold-ink);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-}
-
-.lit-preview h3 {
-  margin-top: 8px;
-}
-
-.lit-link {
-  display: inline-block;
-  margin-top: 14px;
-  color: var(--post-navy);
-  font-size: 13px;
-  border-bottom: 1px solid rgba(25, 42, 57, 0.36);
-}
-
-.folio-empty {
-  margin-top: 16px;
-}
-
-@media (max-width: 820px) {
-  .discover-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
+.band-inner { padding: clamp(72px, 8vw, 108px) clamp(20px, 4vw, 48px) clamp(210px, 24vw, 290px); }
+.band-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 28px; }
+.band-lead { max-width: 58ch; text-wrap: balance; }
+.band-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.discover-grid { margin-top: 34px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.folio-card { padding: 24px 26px; background: rgba(252, 248, 239, 0.96); border: 1px solid rgba(185, 154, 97, 0.54); border-radius: 3px; box-shadow: 0 16px 34px -24px rgba(25, 42, 57, 0.2); }
+.folio-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid rgba(25, 42, 57, 0.12); }
+.folio-kicker { font-family: var(--post-serif); font-size: 17px; font-weight: 600; color: var(--post-navy); }
+.folio-chip { padding: 2px 8px; border-radius: 2px; background: var(--sage-soft); color: var(--sage-ink); font-size: 11px; }
+.folio-state { margin-top: 16px; color: var(--muted); font-size: 13.5px; line-height: 1.75; }
+.story-preview-list { margin-top: 14px; display: grid; gap: 14px; }
+.story-preview-item + .story-preview-item { padding-top: 14px; border-top: 1px solid rgba(25, 42, 57, 0.1); }
+.story-preview-item h3, .lit-preview h3, .folio-empty h3 { font-family: var(--post-serif); font-size: 19px; font-weight: 600; color: var(--post-navy); }
+.story-preview-item h3 a:hover, .lit-preview h3 a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.story-meta, .lit-author, .lit-source { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.story-excerpt, .folio-empty p { margin-top: 8px; color: var(--ink-soft); font-size: 13.5px; line-height: 1.75; }
+.lit-preview, .folio-empty { margin-top: 16px; }
+.lit-meta { color: var(--landing-gold-ink); font-size: 12px; letter-spacing: 0.06em; }
+.lit-preview h3 { margin-top: 8px; }
+.lit-link { display: inline-block; margin-top: 14px; color: var(--post-navy); font-size: 13px; border-bottom: 1px solid rgba(25, 42, 57, 0.36); }
+@media (max-width: 820px) { .discover-grid { grid-template-columns: 1fr; } }
 @media (max-width: 700px) {
-  .band-inner {
-    padding: 56px 18px 176px;
-  }
-
-  .folio-card {
-    padding: 20px;
-  }
+  .band-inner { padding: 56px 18px 220px; }
+  .folio-card { padding: 20px; }
 }
 </style>
