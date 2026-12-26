@@ -49,11 +49,14 @@ const assetsDir = resolve(root, 'apps/web/dist/assets');
 // 实测 entry 141.1 KB（+0.6 KB，≤160 KB）、CSS 入口 27.5 KB（+0.8 KB，≤36 KB）、
 // JS 总量 953.4 → 975.6 KB（新增懒加载 LandingView 分片 21.98 KB）、CSS 总量 108.3 → 124.4 KB；
 // 首屏预算保持不动，仅上调 jsTotalKb 960 → 990 KB（余 14.4 KB）、cssTotalKb 120 → 130 KB（余 5.6 KB）供二期预留余量。
+// DESIGN-P3-02（管理台 /admin/* 清冷工具风、KPI 栅格、自绘轻量 SVG 图表与 8 页按钮统一）启用用户 2026-12-26 预批弹性：
+// 实测 entry 142.1 KB（≤160 KB）、JS 总量 980.6 KB（≤990 KB）、CSS 入口 30.0 KB（≤36 KB）、CSS 总量 134.8 KB；
+// 维持首屏与 JS 预算不变，仅将 cssTotalKb 130 → 136 KB（增量主要落在懒加载的 AdminShell / AdminDashboardView 分片）。
 const BUDGETS = {
   entryKb: 160,
   jsTotalKb: 990,
   cssEntryKb: 36,
-  cssTotalKb: 130,
+  cssTotalKb: 136,
 };
 
 function toKb(bytes) {

@@ -68,7 +68,7 @@ pnpm hooks:install     # 设置 core.hooksPath=.githooks
 pnpm lint              # ESLint（TS + Vue）
 pnpm typecheck         # api-client / api / web 严格类型检查
 pnpm build             # Nest 编译 + Vue 构建
-pnpm check:web-bundle  # 产物体积预算：entry ≤160KB、JS ≤990KB、CSS 入口 ≤36KB、CSS 总量 ≤130KB
+pnpm check:web-bundle  # 产物体积预算：entry ≤160KB、JS ≤990KB、CSS 入口 ≤36KB、CSS 总量 ≤136KB
 pnpm check:web-css     # 全局样式分层护栏（入口只 import、分片 ≤300 行、单组件 class 棘轮）
 pnpm check:test-focus  # skip / only / todo 禁用标记扫描
 pnpm check:migrations-static # 迁移链手写 partial unique index 与破坏性 SQL 守卫

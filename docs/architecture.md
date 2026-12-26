@@ -176,7 +176,7 @@ artifacts/verification/ 忽略 Git 的检查证据
 
 **失败可恢复**：`app.config.errorHandler` 捕获渲染异常，界面切全页错误态并可重载，只显示通用文案；发版后旧 chunk 404 由 `router.onError` 整页重载一次，一次性标记放 URL 参数 `sw-chunk-retry`，**不使用浏览器存储**；未处理 Promise rejection 只记日志。
 
-**样式分层**（`apps/web/src/shared/styles/`）：`index.css` 是唯一入口，只允许 `@import`；分片为 `tokens.css`、`layout.css`、`components/`、`features/`、`responsive.css`，单片 ≤300 行；全局层只放被两个以上组件使用的选择器，单组件样式写进 SFC `<style scoped>`；禁止 `#id`，`!important` 只允许 `responsive.css` 的 reduced-motion 块。护栏由 `pnpm check:web-css`、`pnpm check:web-bundle`（entry ≤160 KB、JS ≤990 KB、CSS 入口 ≤36 KB、CSS 总量 ≤130 KB，单一来源为 `scripts/check-web-bundle.mjs`）执行。视觉规范见 `docs/design.md` 与 `docs/design-post-office.md`。
+**样式分层**（`apps/web/src/shared/styles/`）：`index.css` 是唯一入口，只允许 `@import`；分片为 `tokens.css`、`layout.css`、`components/`、`features/`、`responsive.css`，单片 ≤300 行；全局层只放被两个以上组件使用的选择器，单组件样式写进 SFC `<style scoped>`；禁止 `#id`，`!important` 只允许 `responsive.css` 的 reduced-motion 块。护栏由 `pnpm check:web-css`、`pnpm check:web-bundle`（entry ≤160 KB、JS ≤990 KB、CSS 入口 ≤36 KB、CSS 总量 ≤136 KB，单一来源为 `scripts/check-web-bundle.mjs`）执行。视觉规范见 `docs/design.md` 与 `docs/design-post-office.md`。
 
 ## 10. 版本范围
 
