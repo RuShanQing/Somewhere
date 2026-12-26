@@ -58,7 +58,7 @@ const directions = computed(() => [
         {{ direction.actor }} · {{ direction.label }}
         <template v-if="kind === 'ONGOING'">· 已抵达 {{ direction.deliveredCount }} 封</template>
       </span>
-      <span v-else class="journey-stamp-short" aria-hidden="true">{{ direction.short }}</span>
+      <span v-else class="journey-stamp-short" aria-hidden="true">{{ direction.short }} · {{ direction.label }}</span>
     </li>
   </ul>
 </template>
@@ -98,7 +98,7 @@ const directions = computed(() => [
 }
 
 .journey-stamp[data-state='DELIVERED'] {
-  color: var(--red);
+  color: var(--sage-ink);
 }
 
 .stamp-core {

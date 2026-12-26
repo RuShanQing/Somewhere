@@ -43,9 +43,8 @@ onMounted(() => {
   <div class="page">
     <PageHeader
       cover="memories"
-      eyebrow="纪念册"
       title="把共同的时间收好"
-      description="双城日记由双方真实交换、两封信都已抵达的内容自动形成；私人手记只归你个人查看。"
+      description="双城日记记录双方抵达的来信，私人手记独归个人，共同手帐需自愿建立。"
     />
 
     <nav class="book-shelf" aria-label="纪念册三本书">
@@ -71,7 +70,7 @@ onMounted(() => {
       </RouterLink>
       <RouterLink
         v-if="activeSpace"
-        class="book-cover book-cover-shared"
+        class="book-cover book-cover-shared book-cover-active"
         data-book="shared"
         data-book-theme="violet"
         aria-label="共同手帐"
@@ -82,7 +81,7 @@ onMounted(() => {
       </RouterLink>
       <RouterLink
         v-else-if="endedSpaces.length > 0"
-        class="book-cover book-cover-shared"
+        class="book-cover book-cover-shared book-cover-active"
         data-book="shared-ended"
         data-book-theme="violet"
         aria-label="共同手帐（历史只读）"
@@ -93,7 +92,7 @@ onMounted(() => {
       </RouterLink>
       <div
         v-else
-        class="book-cover book-cover-shared"
+        class="book-cover book-cover-shared book-cover-active"
         data-book="shared"
         data-book-theme="violet"
         aria-label="共同手帐"
@@ -111,7 +110,6 @@ onMounted(() => {
         id="book-shared"
         title="共同手帐"
         badge="双人书房"
-        description="一份独立的共同创作授权；不会因共途、信友或相遇推荐自动产生。"
       >
         <p v-if="notebookLoading" class="form-status" role="status">正在读取书房…</p>
 
@@ -183,92 +181,95 @@ onMounted(() => {
           </div>
 
           <template v-else>
-            <EmptyState
-              v-if="endedSpaces.length === 0 && candidates.length === 0"
-              title="还没有书房"
-              description="共同手帐需要两个人自愿建立；不由共途、信友或相遇推荐自动创建。"
-              hint="邀请只发给一位你指定的人，且需要对方明确接受。"
-            />
-            <section
-              v-if="candidates.length > 0"
-              class="grid gap-2"
-              data-notebook-candidates
-              aria-label="可发起书房的候选对象"
-            >
-              <p class="field-hint m-0">
-                从已建立信友或已完成共途的人里点选发起；仍然需要对方明确接受。
-              </p>
-              <ul class="passage-grid m-0 list-none p-0">
-                <li
-                  v-for="candidate in candidates"
-                  :key="candidate.userId"
-                  class="passage-card"
-                  :data-notebook-candidate="candidate.userId"
-                >
-                  <div class="flex items-center gap-2.5">
-                    <UserAvatar
-                      :user-id="candidate.userId"
-                      :avatar="candidate.avatar"
-                      :size="36"
-                      :label="`${candidate.nickname} 的头像`"
-                    />
-                    <div class="grid min-w-0 gap-0.5">
-                      <span class="passage-topic">{{ candidate.nickname }}</span>
-                      <span class="field-hint">
-                        {{ candidate.city ? `${candidate.city.name} · ${candidate.city.countryCode}` : '未设置城市' }}
-                      </span>
+            <div :class="{ 'shared-empty-panel': endedSpaces.length === 0 && candidates.length === 0 }">
+              <EmptyState
+                v-if="endedSpaces.length === 0 && candidates.length === 0"
+                title="还没有书房"
+                description="邀约仅发给一位你指定的人，须对方明确接受后才会建立。"
+              />
+              <section
+                v-if="candidates.length > 0"
+                class="grid gap-2"
+                data-notebook-candidates
+                aria-label="可发起书房的候选对象"
+              >
+                <p class="field-hint m-0">
+                  从已建立信友或已完成共途的人里点选发起；仍然需要对方明确接受。
+                </p>
+                <ul class="passage-grid m-0 list-none p-0">
+                  <li
+                    v-for="candidate in candidates"
+                    :key="candidate.userId"
+                    class="passage-card"
+                    :data-notebook-candidate="candidate.userId"
+                  >
+                    <div class="flex items-center gap-2.5">
+                      <UserAvatar
+                        :user-id="candidate.userId"
+                        :avatar="candidate.avatar"
+                        :size="36"
+                        :label="`${candidate.nickname} 的头像`"
+                      />
+                      <div class="grid min-w-0 gap-0.5">
+                        <span class="passage-topic">{{ candidate.nickname }}</span>
+                        <span class="field-hint">
+                          {{ candidate.city ? `${candidate.city.name} · ${candidate.city.countryCode}` : '未设置城市' }}
+                        </span>
+                      </div>
                     </div>
+                    <Badge variant="pill-sage">
+                      {{ CANDIDATE_RELATION_LABELS[candidate.relation] ?? candidate.relation }}
+                    </Badge>
+                    <div class="penpal-actions">
+                      <Button
+                        data-notebook-candidate-create
+                        type="button"
+                        :disabled="isPending"
+                        @click="createSpaceFor(candidate.userId)"
+                      >
+                        {{ isPending ? '正在发送…' : '发起书房' }}
+                      </Button>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+              <details
+                class="manual-fallback"
+                :class="{ 'mt-3': endedSpaces.length > 0 || candidates.length > 0 }"
+                :open="candidates.length === 0"
+                data-notebook-manual-fallback
+              >
+                <summary class="manual-summary">
+                  手动输入对方的账号 ID 发起
+                </summary>
+                <form class="compose-form mt-3 max-w-[440px]" novalidate @submit.prevent="createSpace">
+                  <div class="form-field">
+                    <label for="notebook-partner">对方的账号 ID</label>
+                    <input
+                      id="notebook-partner"
+                      v-model="partnerId"
+                      name="partnerId"
+                      type="text"
+                      autocomplete="off"
+                      placeholder="粘贴对方的公开账号 ID"
+                      aria-describedby="notebook-partner-hint"
+                    />
+                    <p id="notebook-partner-hint" class="field-hint">
+                      只使用对方公开的账号 ID；不会公开邮箱、精确位置或私人记录。
+                    </p>
                   </div>
-                  <Badge variant="pill-sage">
-                    {{ CANDIDATE_RELATION_LABELS[candidate.relation] ?? candidate.relation }}
-                  </Badge>
-                  <div class="penpal-actions">
+                  <div class="form-actions">
                     <Button
-                      data-notebook-candidate-create
-                      type="button"
-                      :disabled="isPending"
-                      @click="createSpaceFor(candidate.userId)"
+                      data-notebook-create
+                      type="submit"
+                      :disabled="isPending || partnerId.trim().length === 0"
                     >
                       {{ isPending ? '正在发送…' : '发起书房' }}
                     </Button>
                   </div>
-                </li>
-              </ul>
-            </section>
-            <details
-              class="grid gap-2"
-              :open="candidates.length === 0"
-              data-notebook-manual-fallback
-            >
-              <summary class="cursor-pointer text-xs text-muted">
-                手动输入对方的账号 ID 发起
-              </summary>
-              <form class="compose-form" novalidate @submit.prevent="createSpace">
-                <div class="form-field">
-                  <label for="notebook-partner">对方的账号 ID</label>
-                  <input
-                    id="notebook-partner"
-                    v-model="partnerId"
-                    name="partnerId"
-                    type="text"
-                    autocomplete="off"
-                    aria-describedby="notebook-partner-hint"
-                  />
-                  <p id="notebook-partner-hint" class="field-hint">
-                    只使用对方公开的账号 ID；不会公开邮箱、精确位置或私人记录。
-                  </p>
-                </div>
-                <div class="form-actions">
-                  <Button
-                    data-notebook-create
-                    type="submit"
-                    :disabled="isPending || partnerId.trim().length === 0"
-                  >
-                    {{ isPending ? '正在发送…' : '发起书房' }}
-                  </Button>
-                </div>
-              </form>
-            </details>
+                </form>
+              </details>
+            </div>
           </template>
 
           <section
@@ -316,33 +317,43 @@ onMounted(() => {
   display: grid;
   align-content: end;
   gap: 6px;
-  min-height: 170px;
+  min-height: 164px;
   padding: 22px 24px 18px 34px;
   overflow: hidden;
-  border: 1px solid var(--bk-bd, rgba(185, 154, 97, .65));
+  border: 1px solid var(--bk-bd, rgba(185, 154, 97, .55));
   border-radius: 3px 10px 10px 3px;
   color: var(--post-navy);
+  opacity: 0.86;
   background:
-    linear-gradient(90deg, rgba(25, 42, 57, .2), rgba(255, 255, 255, .36) 2px, transparent 6px) 15px 0 / 6px 100% no-repeat,
-    repeating-linear-gradient(90deg, var(--surface) 0 1.5px, rgba(185, 154, 97, .46) 1.5px 2.5px) right 0 / 7px 100% no-repeat,
+    linear-gradient(90deg, rgba(25, 42, 57, .16), rgba(255, 255, 255, .3) 2px, transparent 6px) 15px 0 / 6px 100% no-repeat,
     var(--post-grain),
     var(--bk-bg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), 0 12px 24px -16px rgba(25, 42, 57, .4), 0 3px 8px -3px rgba(25, 42, 57, .12);
-  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 8px 18px -14px rgba(25, 42, 57, .32);
+  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out);
 }
-.book-cover::before, .book-cover::after { content: ''; position: absolute; pointer-events: none; }
-.book-cover::before { inset: 0 auto 0 0; width: 15px; background: var(--bk-sp); box-shadow: 2px 0 4px rgba(25, 42, 57, .2); }
-.book-cover::after { inset: 8px 13px 8px 23px; border: 1px solid rgba(185, 154, 97, .52); border-radius: 2px 5px 5px 2px; }
-.book-cover:not([aria-disabled='true']):hover { transform: translateY(-3px); border-color: var(--post-gold); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 16px 28px -15px rgba(25, 42, 57, .46), 0 4px 10px -3px rgba(25, 42, 57, .14); }
-.book-cover-diary { --bk-bg: linear-gradient(148deg, #e7eee0, #d2dec8 58%, #becfb1); --bk-sp: linear-gradient(90deg, #566449, #879a76 48%, #4c5a40); --bk-bd: rgba(111, 127, 95, .62); }
-.book-cover-notes { --bk-bg: linear-gradient(148deg, #fff9ee, #f6e7cb 58%, #ebd3a6); --bk-sp: linear-gradient(90deg, #96682c, #d2b378 48%, #8c612a); }
-.book-cover-shared { --bk-bg: linear-gradient(148deg, #f6ebf4, #e7d5e5 58%, #d6bdd5); --bk-sp: linear-gradient(90deg, #543b56, #896a8b 48%, #452e47); --bk-bd: rgba(101, 73, 103, .52); }
+.book-cover::before { content: ''; position: absolute; pointer-events: none; inset: 0 auto 0 0; width: 15px; background: var(--bk-sp); box-shadow: 2px 0 4px rgba(25, 42, 57, .18); }
+.book-cover:not([aria-disabled='true']):hover { opacity: 1; transform: translateY(-3px); border-color: var(--post-gold); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 16px 28px -15px rgba(25, 42, 57, .42); }
+.book-cover-diary { --bk-bg: linear-gradient(155deg, #e9efe3, #d7e1ce); --bk-sp: #566449; --bk-bd: rgba(111, 127, 95, .48); }
+.book-cover-notes { --bk-bg: linear-gradient(155deg, #fcf6ea, #f1e1c4); --bk-sp: #96682c; --bk-bd: rgba(185, 154, 97, .48); }
+.book-cover-shared { --bk-bg: linear-gradient(155deg, #f4eaf2, #e5d5e3); --bk-sp: #654967; --bk-bd: rgba(101, 73, 103, .52); }
+.book-cover-active { opacity: 1; border-color: var(--post-violet); border-bottom: 3px solid var(--post-violet); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .72), 0 6px 14px -12px rgba(25, 42, 57, .24); }
 .book-cover-title { position: relative; z-index: 1; font: 700 23px/1.22 var(--post-serif); letter-spacing: .04em; }
-.book-cover-title::before { content: ''; display: block; width: 26px; height: 1px; margin-bottom: 10px; background: var(--post-gold); }
 .book-cover-hint { position: relative; z-index: 1; font-size: 13px; line-height: 1.55; color: var(--ink-soft); }
+.shared-empty-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 28px; align-items: start; padding: 20px 24px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.shared-empty-panel :deep(.empty-state) { padding: 4px 0; }
+.shared-empty-panel .manual-fallback { border-left: 1px solid var(--line); padding-left: 24px; }
+.manual-summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; font-size: 12.5px; color: var(--ink-soft); }
+.manual-summary::-webkit-details-marker { display: none; }
+.manual-summary::before { content: '▸'; font-size: 11px; color: var(--muted); transition: transform var(--dur-1) var(--ease-out); }
+.manual-fallback[open] > .manual-summary::before { transform: rotate(90deg); }
 .space-entry-card { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--post-gold); border-left: 5px solid var(--post-violet); border-radius: 2px 6px 6px 2px; background: var(--post-grain) var(--surface); }
 .history-spine { min-height: 44px; border-left: 4px solid var(--muted); border-radius: 2px 6px 6px 2px; }
 .history-spine:hover { border-color: var(--ink); }
+
+@media (max-width: 820px) {
+  .shared-empty-panel { grid-template-columns: 1fr; gap: 18px; padding: 16px; }
+  .shared-empty-panel .manual-fallback { border-left: 0; border-top: 1px solid var(--line); padding-left: 0; padding-top: 16px; }
+}
 
 @media (max-width: 720px) {
   .book-shelf { grid-template-columns: 1fr; }

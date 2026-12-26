@@ -30,7 +30,7 @@
 
 .button:disabled {
   cursor: not-allowed;
-  opacity: 0.45;
+  opacity: 0.56;
 }
 
 .button-quiet {
@@ -72,6 +72,19 @@
   border-radius: 2px;
   background: var(--surface);
   transition: border-color var(--dur-1) var(--ease-out);
+}
+
+.form-field select {
+  appearance: none;
+  padding-right: 32px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 16px) center,
+    calc(100% - 12px) center;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
 }
 
 .form-field textarea {

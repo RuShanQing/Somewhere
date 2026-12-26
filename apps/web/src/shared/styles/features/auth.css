@@ -11,14 +11,6 @@
   box-shadow: 0 16px 36px -26px rgba(25, 42, 57, 0.22);
 }
 
-.auth-eyebrow {
-  margin-top: 4px;
-  color: var(--landing-gold-ink);
-  font-size: 11px;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-}
-
 .auth-panel h1 {
   margin-top: 14px;
   font-family: var(--post-serif);

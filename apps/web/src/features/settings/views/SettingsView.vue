@@ -228,7 +228,6 @@ onMounted(loadSettings);
 <template>
   <div class="page page-narrow">
     <PageHeader
-      eyebrow="设置"
       title="让别人知道怎样找到你"
       description="这里只收集城市级信息。你的邮箱不会展示给其他用户，城市也不会精确到住址。"
     />
@@ -431,7 +430,7 @@ onMounted(loadSettings);
 
     <section
       v-if="!isLoading && !loadError"
-      class="section-card safety-actions"
+      class="section-card mt-[30px]"
       aria-labelledby="settings-blocked-title"
     >
       <h2 id="settings-blocked-title">已封锁的用户</h2>

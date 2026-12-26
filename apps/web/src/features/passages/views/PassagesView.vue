@@ -183,7 +183,6 @@ onMounted(async () => {
   <div class="page">
     <PageHeader
       cover="passages"
-      eyebrow="共途"
       title="那些一起走过的路"
       description="有些故事正在发生，有些已经成为回忆。"
     >
@@ -237,7 +236,7 @@ onMounted(async () => {
         >
           <header class="section-heading">
             <h2 id="passages-active-title">正在同行</h2>
-            <span class="passage-status-badge">{{ groups.active.length }}</span>
+            <span class="rounded-xs bg-post-parchment px-[7px] py-px font-num text-xs text-ink-soft">{{ groups.active.length }}</span>
           </header>
 
           <ul v-if="shownActive.length > 0" class="journey-grid">
@@ -274,7 +273,7 @@ onMounted(async () => {
         >
           <header class="section-heading">
             <h2 id="passages-history-title">走过的路</h2>
-            <span class="passage-status-badge">{{ groups.history.length }}</span>
+            <span class="rounded-xs bg-post-parchment px-[7px] py-px font-num text-xs text-ink-soft">{{ groups.history.length }}</span>
           </header>
 
           <ul class="journey-grid">
@@ -296,7 +295,7 @@ onMounted(async () => {
         >
           <header class="section-heading">
             <h2 id="passages-archived-title">已收纳</h2>
-            <span class="passage-status-badge">{{ groups.archived.length }}</span>
+            <span class="rounded-xs bg-post-parchment px-[7px] py-px font-num text-xs text-ink-soft">{{ groups.archived.length }}</span>
             <button
               class="button button-quiet"
               type="button"
@@ -336,11 +335,8 @@ onMounted(async () => {
           </ul>
         </section>
 
-        <SectionCard
-          title="还可以去"
-          description="共途负责一段经历；写信、认识新的人与长期通信分别由各自的地方管理。"
-        >
-          <div class="flex flex-wrap gap-2">
+        <SectionCard title="还可以去">
+          <div class="flex flex-wrap gap-3">
             <RouterLink class="button button-quiet" :to="{ name: 'penpals' }">
               查看我的信友
             </RouterLink>
@@ -348,9 +344,6 @@ onMounted(async () => {
               发现城市故事
             </RouterLink>
           </div>
-          <p class="passage-hint">
-            停泊只阻止新的通信，不会取消已经寄出的信，也不会删除已经发生的记录。
-          </p>
         </SectionCard>
       </template>
     </div>
@@ -378,6 +371,8 @@ onMounted(async () => {
 
 <style scoped>
 .journey-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.journey-grid > li { container-type: inline-size; }
+.journey-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .journey-filter-chip { padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: transparent; color: var(--muted); font-size: 0.85rem; cursor: pointer; }
 .journey-filter-chip[aria-pressed='true'] { border-color: var(--indigo); color: var(--indigo); }
 .journey-filter-chip:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }

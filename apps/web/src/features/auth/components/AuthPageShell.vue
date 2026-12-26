@@ -8,7 +8,6 @@ defineProps<{
 <template>
   <section class="auth-panel">
     <RouterLink class="auth-brand" to="/">Somewhere</RouterLink>
-    <p class="auth-eyebrow">慢一点，也能抵达</p>
     <h1>{{ title }}</h1>
     <p class="auth-subtitle">{{ subtitle }}</p>
     <slot />
@@ -35,12 +34,19 @@ defineProps<{
 .auth-footer {
   margin-top: 22px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13.5px;
 }
 
-.auth-footer a {
-  color: var(--accent);
+.auth-footer :deep(a) {
+  color: var(--post-navy);
+  font-weight: 500;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: rgba(25, 42, 57, 0.45);
+  text-underline-offset: 4px;
+}
+
+.auth-footer :deep(a:hover) {
+  color: var(--post-violet);
+  text-decoration-color: var(--post-violet);
 }
 </style>

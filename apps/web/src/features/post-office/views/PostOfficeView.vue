@@ -84,18 +84,13 @@ onMounted(async () => {
 
 <template>
   <div class="page post-office-page">
-    <PageHeader cover="post" eyebrow="Post Office" title="邮局" description="有些话，值得慢慢抵达。">
+    <PageHeader cover="post" title="邮局" description="有些话，值得慢慢抵达。">
       <template #actions>
         <Button as-child>
           <RouterLink :to="{ name: 'compose' }">
             写一张明信片 <span aria-hidden="true">↗</span>
           </RouterLink>
         </Button>
-      </template>
-      <template #caption>
-        <p class="hero-city absolute right-[25px] bottom-[23px] text-right text-[11px] max-[640px]:right-[15px] max-[640px]:bottom-[14px]">
-          <i class="block text-[clamp(24px,3vw,30px)] leading-none" lang="it">Venezia</i>意大利 · 威尼斯
-        </p>
       </template>
     </PageHeader>
 
@@ -106,19 +101,20 @@ onMounted(async () => {
     </div>
 
     <template v-else-if="summary">
-      <div class="postal-desk grid grid-cols-[minmax(0,1.24fr)_minmax(0,1fr)] gap-[23px] max-[1100px]:grid-cols-1">
-        <section class="post-office-inbox" aria-labelledby="postal-inbox">
+      <div class="postal-desk grid grid-cols-[minmax(0,1.24fr)_minmax(0,1fr)] items-stretch gap-[23px] max-[1100px]:grid-cols-1">
+        <section class="post-office-inbox flex flex-col" aria-labelledby="postal-inbox">
           <header class="postal-title mb-2.5 flex flex-wrap items-center gap-2">
             <h2 id="postal-inbox">新来信</h2>
-            <span class="postal-count rounded-xs bg-post-lavender px-[7px] py-px font-num text-xs text-post-violet">{{ summary.incoming.length }} 封来信</span>
+            <span class="postal-count rounded-xs bg-post-parchment px-[7px] py-px font-num text-xs text-ink-soft">{{ summary.incoming.length }} 封来信</span>
           </header>
-          <div v-if="summary.incoming.length" class="postal-list">
+          <div v-if="summary.incoming.length" class="postal-list flex-1">
             <EnvelopeCard
               v-for="(item, index) in summary.incoming"
               :key="item.id"
               :to="{ name: 'postcard-detail', params: { id: item.id } }"
               status="DELIVERED"
               :layout="index === 0 ? 'featured' : 'row'"
+              :stamp="index === 0 ? { variant: 'airmail', denomination: '50' } : null"
               :title="`${item.senderNickname} 的来信`"
               :meta="[{ label: '抵达', value: formatRouteTime(item.deliveredAt) }]"
             />
@@ -126,12 +122,12 @@ onMounted(async () => {
           <EmptyState v-else title="还没有新来信" description="送达的明信片会出现在这里。" />
         </section>
 
-        <section class="post-office-transit" aria-labelledby="postal-transit">
+        <section class="post-office-transit flex flex-col" aria-labelledby="postal-transit">
           <header class="postal-title mb-2.5 flex flex-wrap items-center gap-2">
             <h2 id="postal-transit">正在路上</h2>
-            <span class="postal-count rounded-xs bg-sage-soft px-[7px] py-px font-num text-xs text-sage-ink">{{ summary.inTransit.length }} 封在途</span>
+            <span class="postal-count rounded-xs bg-post-parchment px-[7px] py-px font-num text-xs text-ink-soft">{{ summary.inTransit.length }} 封在途</span>
           </header>
-          <div v-if="transit" class="route-board rounded-xs">
+          <div v-if="transit" class="route-board flex flex-1 flex-col justify-between rounded-xs">
             <div v-if="summary.inTransit.length > 1" class="route-options" role="group" aria-label="选择在途信件">
               <button
                 v-for="(item, index) in summary.inTransit"
@@ -161,7 +157,6 @@ onMounted(async () => {
               重新读取邮路
             </Button>
             <div class="route-note">
-              <span>象征性邮路</span>
               <RouterLink class="delivery-link" :to="{ name: 'postcard-detail', params: { id: transit.id } }">
                 查看这封信 <span aria-hidden="true">→</span>
               </RouterLink>
@@ -201,26 +196,19 @@ onMounted(async () => {
 
     <div class="postal-links">
       <RouterLink class="delivery-link" :to="{ name: 'archive' }">查看通信档案 <span aria-hidden="true">→</span></RouterLink>
-      <RouterLink class="delivery-link" :to="{ name: 'compose' }">{{ DEFAULT_WRITING_PROMPT.title }} <span aria-hidden="true">↗</span></RouterLink>
-      <RouterLink class="delivery-link" :to="{ name: 'settings' }">接信状态 · {{ receptionLabel(mode) }} <span aria-hidden="true">↗</span></RouterLink>
+      <RouterLink class="delivery-link" :to="{ name: 'compose' }">写信灵感 · {{ DEFAULT_WRITING_PROMPT.title }} <span aria-hidden="true">↗</span></RouterLink>
+      <RouterLink class="delivery-link" :to="{ name: 'settings' }">接信状态 · {{ receptionLabel(mode) }}</RouterLink>
     </div>
   </div>
 </template>
 
 <style scoped>
 .postal-title h2 { font-family: var(--post-serif); font-weight: 700; color: var(--post-navy); font-size: clamp(24px, 3vw, 27px); }
-.hero-city {
-  font-family: Baskerville, Georgia, serif;
-  color: var(--post-navy);
-  background: rgba(247, 241, 227, 0.84);
-  padding: 4px 10px;
-  border-radius: 2px;
-}
 .postal-list { display: grid; gap: 8px; }
 .postal-drafts, .postal-links { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--line); }
-.route-board { padding: 13px 17px; border: 1px solid var(--line-strong); background: var(--post-grain) var(--post-parchment); }
+.route-board { padding: 15px 18px; border: 1px solid rgba(185, 154, 97, 0.56); background: var(--post-grain) var(--post-parchment); }
 .route-options, .route-note, .postal-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 15px; }
 .route-options { justify-content: flex-start; margin-bottom: 10px; }
-.route-note { align-items: baseline; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 12px; }
-.post-office-page :deep(.empty-state) { margin: 0; padding: 16px; background: var(--surface); }
+.route-note { justify-content: flex-end; align-items: baseline; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 12px; }
+.post-office-page :deep(.empty-state) { margin: 0; padding: 12px 14px; border: 1px dashed var(--line); border-radius: var(--radius); background: rgba(252, 248, 239, 0.7); }
 </style>

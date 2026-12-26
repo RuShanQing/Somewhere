@@ -59,22 +59,6 @@
   margin-top: 12px;
 }
 
-.safety-actions {
-  margin-top: 30px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-
-.safety-actions h2 {
-  margin: 0 0 8px;
-  font-size: 15px;
-}
-
-.safety-actions .delivery-link {
-  display: inline-block;
-  margin: 16px 0 0 16px;
-}
-
 .letter-times {
   display: flex;
   flex-wrap: wrap;
@@ -95,11 +79,4 @@
   font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.02em;
-}
-
-@media (max-width: 640px) {
-  .safety-actions .delivery-link {
-    display: block;
-    margin: 14px 0 0;
-  }
 }

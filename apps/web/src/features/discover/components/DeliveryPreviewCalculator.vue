@@ -70,7 +70,7 @@ function reset(): void {
 
 <template>
   <SectionCard
-    title="慢邮距离时效交互试算"
+    title="慢邮距离时效试算"
     description="仅作城市质心慢邮时效演示，不关联账号与真实信件；邮路仅为象征。"
     data-testid="delivery-preview-calculator"
   >

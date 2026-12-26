@@ -7,7 +7,7 @@ export { default as Button } from './Button.vue';
  * hover 抬起 1px 模拟拿起纸片，按下归位；quiet 变体 hover 加 5% 墨色洗底。
  */
 export const buttonVariants = cva(
-  'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xs text-[13px] tracking-[0.08em] transition-[background-color,border-color,transform] duration-120 hover:-translate-y-px active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0',
+  'inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xs text-[13px] tracking-[0.08em] transition-[background-color,border-color,transform] duration-120 hover:-translate-y-px active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-56 disabled:hover:translate-y-0',
   {
     variants: {
       variant: {

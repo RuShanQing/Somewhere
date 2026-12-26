@@ -45,7 +45,7 @@ async function handleSubmit(): Promise<void> {
 </script>
 
 <template>
-  <AuthPageShell title="欢迎回来" subtitle="用你的邮箱和密码继续这段慢一点的旅程。">
+  <AuthPageShell title="欢迎回来" subtitle="输入邮箱和密码，继续你的信件与旅程。">
     <p v-if="auth.sessionError" class="form-alert" role="alert">{{ auth.sessionError }}</p>
     <p v-if="activeIntent" class="field-hint">
       {{ activeIntent === 'invite' ? '登录后将回到原故事继续发起共途邀请。' : '登录后将回到原故事展开举报面板。' }}
@@ -91,7 +91,7 @@ async function handleSubmit(): Promise<void> {
     </form>
 
     <template #footer>
-      <RouterLink :to="{ name: 'forgot-password' }">忘记密码？</RouterLink>
+      <RouterLink :to="{ name: 'forgot-password' }">忘记密码</RouterLink>
       · 还没有账号？
       <RouterLink :to="{ name: 'register', query: authQuery }">创建一个</RouterLink>
     </template>

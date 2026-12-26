@@ -29,36 +29,36 @@ const statusHint = computed(() => cardStatusHint(props.passage));
       class="passage-main"
       :to="{ name: 'passage-detail', params: { id: passage.id } }"
     >
-      <span class="passage-topic">{{ passage.topic }}</span>
-
-      <span class="passage-meta">
-        <UserAvatar
-          :user-id="passage.counterpart.id"
-          :avatar="passage.counterpart.avatar"
-          :size="24"
-          label="对方头像"
-        />
-        与 {{ passage.counterpart.nickname }}
-      </span>
-
-      <span v-if="cities.length" class="passage-cities">{{ cities.join(' · ') }}</span>
-
-      <span class="passage-badges">
-        <span v-if="compact" class="passage-status-badge">
-          {{ progressLabel(passage.progressStatus) }}
+      <div class="passage-identity">
+        <span class="passage-topic">{{ passage.topic }}</span>
+        <span class="passage-meta">
+          <UserAvatar
+            :user-id="passage.counterpart.id"
+            :avatar="passage.counterpart.avatar"
+            :size="24"
+            label="对方头像"
+          />
+          与 {{ passage.counterpart.nickname }}
         </span>
-        <span class="passage-kind-badge">{{ kind }}</span>
-        <span v-if="compact && passage.completedAt" class="passage-keepsake-tag">
-          有完成票根
-        </span>
-        <span v-if="passage.previousPassage" class="passage-continuation">
-          续自 {{ passage.previousPassage.topic }}
-        </span>
-      </span>
+        <span v-if="cities.length" class="passage-cities">{{ cities.join(' · ') }}</span>
+      </div>
 
-      <JourneyStamps v-if="progress" :progress="progress" />
-
-      <span class="passage-hint">{{ statusHint }}</span>
+      <div class="passage-progress-col">
+        <span class="passage-badges">
+          <span v-if="compact" class="passage-status-badge">
+            {{ progressLabel(passage.progressStatus) }}
+          </span>
+          <span class="passage-kind-badge">{{ kind }}</span>
+          <span v-if="compact && passage.completedAt" class="passage-keepsake-tag">
+            有完成票根
+          </span>
+          <span v-if="passage.previousPassage" class="passage-continuation">
+            续自 {{ passage.previousPassage.topic }}
+          </span>
+        </span>
+        <JourneyStamps v-if="progress" :progress="progress" />
+        <span class="passage-hint">{{ statusHint }}</span>
+      </div>
     </RouterLink>
 
     <RouterLink
@@ -79,7 +79,7 @@ const statusHint = computed(() => cardStatusHint(props.passage));
   flex-direction: column;
   align-items: flex-start;
   height: 100%;
-  padding: 14px 16px;
+  padding: 16px 18px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -87,14 +87,48 @@ const statusHint = computed(() => cardStatusHint(props.passage));
 
 .passage-main {
   display: grid;
-  gap: 5px;
+  gap: 8px;
   width: 100%;
   color: inherit;
   text-decoration: none;
 }
 
+.passage-identity,
+.passage-progress-col {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
 .passage-compose {
-  margin-top: 10px;
+  margin-top: 12px;
+  flex: none;
+}
+
+@container (min-width: 720px) {
+  .passage-card:not(.passage-card-compact) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 28px;
+    padding: 20px 24px;
+  }
+
+  .passage-card:not(.passage-card-compact) .passage-main {
+    flex: 1 1 auto;
+    grid-template-columns: minmax(220px, 0.85fr) minmax(260px, 1.15fr);
+    gap: 24px;
+    align-items: center;
+  }
+
+  .passage-card:not(.passage-card-compact) .passage-progress-col {
+    border-left: 1px solid var(--line);
+    padding-left: 24px;
+  }
+
+  .passage-card:not(.passage-card-compact) .passage-compose {
+    margin-top: 0;
+  }
 }
 
 .passage-badges {
@@ -113,8 +147,9 @@ const statusHint = computed(() => cardStatusHint(props.passage));
 .passage-kind-badge,
 .passage-keepsake-tag {
   padding: 2px 8px;
-  border: 1px solid var(--line);
   border-radius: var(--radius);
+  background: rgba(25, 42, 57, 0.05);
+  color: var(--muted);
   font-size: 0.78rem;
 }
 

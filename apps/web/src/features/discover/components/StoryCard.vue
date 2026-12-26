@@ -2,7 +2,6 @@
 import type { PublicStoryItem } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
 import UserAvatar from '../../../shared/ui/UserAvatar.vue';
-import { Badge } from '../../../shared/ui/badge';
 
 defineProps<{ story: PublicStoryItem }>();
 </script>
@@ -21,11 +20,15 @@ defineProps<{ story: PublicStoryItem }>();
           {{ story.city.name }} · {{ story.authorNickname }} · {{ formatDateTime(story.publishedAt) }}
         </p>
       </div>
-      <Badge variant="pill" class="status-pill">已审核</Badge>
     </div>
     <p class="story-excerpt">{{ story.excerpt }}</p>
-    <ul v-if="story.topicTags.length > 0" class="tag-list" aria-label="主题标签">
-      <li v-for="tag in story.topicTags" :key="tag" class="tag">{{ tag }}</li>
-    </ul>
+    <div class="mt-3 flex flex-wrap items-center gap-3">
+      <ul v-if="story.topicTags.length > 0" class="tag-list m-0" aria-label="主题标签">
+        <li v-for="tag in story.topicTags" :key="tag" class="tag">{{ tag }}</li>
+      </ul>
+      <RouterLink class="delivery-link" :to="{ name: 'story-detail', params: { id: story.id } }">
+        阅读全文 <span aria-hidden="true">→</span>
+      </RouterLink>
+    </div>
   </li>
 </template>

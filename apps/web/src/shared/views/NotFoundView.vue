@@ -18,6 +18,14 @@ const auth = useUserAuthStore();
 </template>
 
 <style scoped>
+.auth-eyebrow {
+  margin-top: 4px;
+  color: var(--landing-gold-ink);
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
 .auth-actions {
   margin-top: 24px;
 }

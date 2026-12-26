@@ -80,6 +80,7 @@ const postmarkView = computed(() =>
           <path class="envelope-flap" d="M0 0L160 74L320 0" />
           <path class="envelope-fold" d="M0 145L118 70" />
           <path class="envelope-fold" d="M320 145L202 70" />
+          <circle v-if="layout === 'featured'" class="envelope-wax" cx="160" cy="74" r="6.5" />
         </svg>
 
         <span v-if="address" class="envelope-address truncate">{{ address }}</span>
@@ -151,13 +152,20 @@ const postmarkView = computed(() =>
 .envelope-card:hover .envelope-arrow { transform: translateX(2px); }
 .envelope-card[data-layout] { padding: 10px 14px; }
 [data-layout] .envelope-card-inner { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
-[data-layout] .envelope-topline, [data-layout='row'] .envelope-stamp, [data-layout='featured'] .envelope-art { display: none; }
+[data-layout] .envelope-topline, [data-layout='row'] .envelope-stamp { display: none; }
 [data-layout='row'] .envelope { width: 34px; background: var(--sage-soft); }
 [data-layout='row'] .envelope-copy { position: relative; padding-right: 64px; gap: 1px; }
 [data-layout='row'] .envelope-action { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
-.envelope-card[data-layout='featured'] { padding-block: 17px; background: linear-gradient(106deg, var(--post-lavender), var(--post-paper) 76%); }
-[data-layout='featured'] .envelope-card-inner { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); }
-[data-layout='featured'] .envelope { aspect-ratio: 1.32; border: 0; background: url('../../assets/post-office/sealed-envelope.webp') center / contain no-repeat; }
+.envelope-card[data-layout='featured'] { height: 100%; display: flex; align-items: center; padding: 18px 20px; border-color: rgba(185, 154, 97, 0.56); background: var(--surface); }
+[data-layout='featured'] .envelope-card-inner { width: 100%; grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr); gap: 20px; }
+[data-layout='featured'] .envelope { aspect-ratio: 320 / 168; border: 1px solid rgba(185, 154, 97, 0.58); background: linear-gradient(165deg, #fdfaf2 0%, #f5ecd8 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 8px 18px -14px rgba(25, 42, 57, 0.22); }
+[data-layout='featured'] .envelope-flap, [data-layout='featured'] .envelope-fold { stroke: rgba(142, 121, 95, 0.34); }
+.envelope-wax { fill: var(--landing-wax); opacity: 0.86; }
+[data-layout='featured'] .envelope-stamp { top: 10px; right: 12px; width: 42px; min-width: 36px; max-width: 44px; }
+@container (max-width: 360px) {
+  [data-layout='featured'] .envelope-card-inner { grid-template-columns: 1fr; gap: 14px; }
+  [data-layout='featured'] .envelope { max-width: 240px; width: 100%; margin-inline: auto; }
+}
 [data-layout='featured'] .envelope-title { font: 700 clamp(18px, 2.1vw, 32px)/1.18 var(--post-serif); }
 [data-layout='featured'] .envelope-action { align-self: start; padding: 6px 8px; border-radius: var(--radius); background: var(--post-navy); color: var(--post-cream); text-decoration: none; }
 </style>

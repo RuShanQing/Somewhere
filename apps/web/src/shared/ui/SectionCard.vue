@@ -10,7 +10,7 @@ defineProps<{
   <section class="section-card">
     <header class="section-heading">
       <h2>{{ title }}</h2>
-      <span v-if="badge" class="mono text-[11px] tracking-[0.08em] text-muted">{{ badge }}</span>
+      <span v-if="badge" class="mono rounded-xs bg-post-parchment px-[7px] py-px text-xs text-ink-soft">{{ badge }}</span>
     </header>
     <p v-if="description" class="mt-[5px] text-[12.5px] leading-[1.8] text-muted">{{ description }}</p>
     <div class="section-body">

@@ -232,7 +232,7 @@ async function handleLogout(): Promise<void> {
   height: 16px;
   padding: 0 4px;
   border-radius: 2px;
-  background: var(--red);
+  background: var(--landing-wax);
   color: #ffffff;
   font-family: var(--font-mono);
   font-size: 10px;
@@ -251,8 +251,9 @@ async function handleLogout(): Promise<void> {
 
 .account-state {
   color: var(--muted);
+  opacity: 0.72;
   font-size: 10px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.14em;
 }
 
 .account-name {
@@ -271,8 +272,8 @@ async function handleLogout(): Promise<void> {
 @media (max-width: 900px) {
   .app-header {
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 10px 14px;
-    padding: 14px var(--gutter) 10px;
+    gap: 8px 10px;
+    padding: 12px 16px 10px;
   }
 
   .main-nav {
@@ -281,13 +282,14 @@ async function handleLogout(): Promise<void> {
     overflow-x: auto;
   }
 
-  [data-postal] .account-name { max-width: clamp(0px, 16vw, 72px); }
+  [data-postal] .brand-word { font-size: 16px; letter-spacing: 0.1em; }
+  [data-postal] .account-name { max-width: clamp(0px, 15vw, 64px); }
   [data-postal] .main-nav { justify-self: stretch; }
   [data-postal] .main-nav ul { justify-content: space-between; }
   [data-postal] .nav-link[aria-current='page']::after { bottom: 0; }
 
   .main-nav ul {
-    gap: 22px;
+    gap: 20px;
   }
 
   .nav-link[aria-current='page']::after {
@@ -295,14 +297,20 @@ async function handleLogout(): Promise<void> {
   }
 
   .utilities {
-    gap: 12px;
+    gap: 8px;
   }
 
   .account {
-    padding-left: 10px;
+    padding-left: 8px;
   }
 
   .account-state {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .account {
     display: none;
   }
 }

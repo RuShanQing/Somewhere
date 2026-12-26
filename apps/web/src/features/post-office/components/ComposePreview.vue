@@ -68,7 +68,7 @@ withDefaults(
 
 .preview-stamp {
   display: block;
-  width: 44px;
+  width: 56px;
   flex: none;
 }
 

@@ -28,12 +28,9 @@ let isMounted = false;
 
 const feedDescription = computed(() => {
   if (appliedFilters.value.q) {
-    return '按与搜索词的语义相关度排序，只展示已审核公开的故事。';
+    return '按语义相关度排序。';
   }
-  if (auth.isAuthenticated) {
-    return '已登录时按你的公开名片个性化排序，不按点赞或浏览量排序。';
-  }
-  return '按发布时间阅读，不按点赞或浏览量排序。';
+  return undefined;
 });
 
 const {
@@ -147,9 +144,8 @@ onMounted(async () => {
   <div class="page">
     <PageHeader
       cover="discover"
-      eyebrow="发现"
       title="看看别人生活的城市"
-      description="这里只展示作者主动公开、并通过管理员审核的城市生活片段。没有热度榜，也不会催你回应。"
+      description="只展示作者主动公开并通过审核的城市生活片段，不设热度榜。"
     />
 
     <DiscoverNav active="stories" />
@@ -164,7 +160,6 @@ onMounted(async () => {
       <RouterLink v-if="auth.isAuthenticated" class="button button-quiet" :to="{ name: 'my-stories' }">
         我的故事
       </RouterLink>
-      <p class="field-hint">故事先提交审核，通过后才会出现在这里。</p>
     </div>
 
     <form class="filter-row" @submit.prevent="applyFilters()">
@@ -258,8 +253,6 @@ onMounted(async () => {
       />
     </div>
 
-    <p class="field-hint story-footnote">
-      世界记忆地图复用同一批已审核故事，只显示城市级信息，不收集实时位置或精确住址。
-    </p>
+    <p class="field-hint story-footnote">仅展示城市级信息，不收集实时位置或精确住址。</p>
   </div>
 </template>

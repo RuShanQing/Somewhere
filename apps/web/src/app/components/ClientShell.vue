@@ -10,6 +10,9 @@ const route = useRoute();
 const vintage = computed(() => route.name !== 'forbidden');
 const showShell = computed(() => route.meta.mainNav === true || route.meta.shell === true);
 const isLanding = computed(() => route.meta.landingShell === true);
+const footerMaxWidth = computed(() =>
+  route.name === 'postcard-detail' ? '720px' : route.name === 'compose' ? '1040px' : null,
+);
 
 function reload(): void {
   resetFatalError();
@@ -41,7 +44,12 @@ function reload(): void {
     <main id="main-content" class="app-main" tabindex="-1">
       <RouterView />
     </main>
-    <footer class="app-footer">Somewhere —— 慢一点，也能抵达。</footer>
+    <footer
+      class="app-footer"
+      :style="footerMaxWidth ? { maxWidth: `calc(${footerMaxWidth} + 2 * var(--gutter))` } : undefined"
+    >
+      Somewhere —— 慢一点，也能抵达。
+    </footer>
   </div>
 
   <div v-else-if="isLanding" class="landing-shell">
@@ -60,13 +68,8 @@ function reload(): void {
         </RouterLink>
         <p class="auth-tagline">慢一点，也能抵达</p>
         <p class="auth-intro">
-          按城市级距离延迟送达的明信片空间。不设在线状态、已读回执与热度催促，把时间留给值得认真写下的话。
+          按城市级距离投递明信片。不设在线状态、已读回执与催促回复，把时间留给值得写下的话。
         </p>
-        <ul class="auth-index">
-          <li><span>01</span>邮局 · 城市距离决定送达时长</li>
-          <li><span>02</span>发现 · 已审核故事与世界来信</li>
-          <li><span>03</span>纪念册 · 私人手记与双人书房</li>
-        </ul>
         <div class="auth-nav-links">
           <RouterLink to="/">返回官网</RouterLink>
           <span aria-hidden="true">·</span>
@@ -188,6 +191,8 @@ function reload(): void {
 /* ---------- 全幅官网外壳 ---------- */
 .landing-shell {
   min-height: 100vh;
+  --indigo: var(--post-navy);
+  --indigo-deep: var(--post-violet);
   background: var(--landing-parchment);
   color: var(--post-navy);
 }
@@ -201,7 +206,11 @@ function reload(): void {
   position: relative;
   min-height: 100vh;
   overflow: hidden;
-  padding: clamp(56px, 8vh, 88px) var(--gutter) clamp(220px, 24vh, 280px);
+  --indigo: var(--post-navy);
+  --indigo-deep: var(--post-violet);
+  display: grid;
+  align-content: center;
+  padding: clamp(44px, 6.5vh, 72px) var(--gutter) clamp(190px, 22vh, 240px);
   background: var(--landing-parchment);
   color: var(--post-navy);
 }
@@ -217,15 +226,6 @@ function reload(): void {
   z-index: 0;
 }
 
-.auth-shell::before {
-  content: '';
-  position: fixed;
-  inset: 12px;
-  border: 1px solid rgba(185, 154, 97, 0.34);
-  pointer-events: none;
-  z-index: 1;
-}
-
 .auth-grid {
   position: relative;
   z-index: 2;
@@ -234,11 +234,11 @@ function reload(): void {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 440px);
   gap: clamp(32px, 5vw, 72px);
-  align-items: start;
+  align-items: center;
 }
 
 .auth-editorial {
-  padding-top: 20px;
+  padding-top: 0;
 }
 
 .auth-brand {
@@ -247,10 +247,9 @@ function reload(): void {
   gap: 10px;
   color: var(--post-navy);
   font-family: var(--post-serif);
-  font-size: 16px;
+  font-size: 19px;
   font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  letter-spacing: 0.14em;
 }
 
 .auth-tagline {
@@ -264,37 +263,16 @@ function reload(): void {
 
 .auth-intro {
   margin-top: 18px;
-  max-width: 38ch;
+  max-width: 40ch;
   color: var(--ink-soft);
   font-size: 14.5px;
   line-height: 1.9;
 }
 
-.auth-index {
-  margin-top: 32px;
-  padding-top: 18px;
-  border-top: 1px solid rgba(185, 154, 97, 0.42);
-  display: grid;
-  gap: 12px;
-  color: var(--ink-soft);
-  font-size: 13px;
-}
-
-.auth-index li {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.auth-index span {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--landing-gold-ink);
-  letter-spacing: 0.1em;
-}
-
 .auth-nav-links {
   margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(185, 154, 97, 0.38);
   display: flex;
   align-items: center;
   gap: 10px;

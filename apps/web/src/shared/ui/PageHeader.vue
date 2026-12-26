@@ -50,33 +50,15 @@ withDefaults(
 }
 
 h1 {
-  margin: 16px 0 0 -1.5px;
-  max-width: 24ch;
-  text-wrap: balance;
+  margin: 12px 0 0 -1.5px;
+  max-width: 36ch;
   font-family: var(--heading-font, var(--font-sans));
-}
-
-/* 标题下的一小截赭色手画线：全站固定记号 */
-h1::after {
-  content: '';
-  display: block;
-  width: 96px;
-  height: 6px;
-  margin-top: 10px;
-  background:
-    linear-gradient(
-      170deg,
-      transparent 44%,
-      var(--ochre) 44%,
-      var(--ochre) 62%,
-      transparent 62%
-    );
-  opacity: 0.75;
 }
 
 .page-description {
   margin-top: 12px;
   max-width: 62ch;
+  text-wrap: balance;
   color: var(--muted);
   font-size: 13.5px;
   line-height: 1.85;
@@ -89,7 +71,7 @@ h1::after {
   margin-top: 18px;
 }
 
-[data-cover='post'] { --art: url('../../assets/post-office/venezia.webp'); }
+[data-cover='post'] { --art: url('../../assets/post-office/venezia.webp'); --crop: right bottom / cover; }
 [data-cover='discover'] { --art: url('../../assets/editorial/paris.webp'); }
 [data-cover='passages'] { --art: url('../../assets/editorial/valley.webp'); }
 [data-cover='memories'] { --art: url('../../assets/editorial/books.webp'); }
@@ -100,24 +82,36 @@ h1::after {
   padding: clamp(32px, 4.5vw, 62px) clamp(23px, 6vw, 90px);
   --indigo: var(--post-navy);
   --heading-font: var(--post-serif);
+  border: 1px solid rgba(185, 154, 97, 0.42);
+  border-radius: 3px;
   background: var(--landing-parchment) var(--art) var(--crop, right center / cover) no-repeat;
   color: var(--post-navy);
+  overflow: hidden;
 }
-[data-cover]::after {
+[data-cover]::before {
   position: absolute;
-  inset: clamp(7px, 1vw, 11px);
-  border: 1px solid rgba(185, 154, 97, 0.65);
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    var(--landing-parchment) 0%,
+    rgba(247, 241, 227, 0.78) 14%,
+    transparent 42%
+  );
   content: '';
   pointer-events: none;
+  z-index: 0;
+}
+[data-cover] > * {
+  position: relative;
+  z-index: 1;
 }
 
 [data-cover] h1 {
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   max-width: 12em;
   font-size: clamp(32px, 4.1vw, 60px);
 }
-[data-cover='post'] h1 { font-size: clamp(56px, 6.1vw, 92px); }
-[data-cover] h1::after { display: none; }
+[data-cover='post'] h1 { font-size: clamp(50px, 5.6vw, 84px); }
 [data-cover] .page-eyebrow {
   color: var(--landing-gold-ink);
   font-family: var(--post-serif);
@@ -138,13 +132,27 @@ h1::after {
 
 @media (max-width: 700px) {
   [data-cover] {
-    --crop: right bottom / 110% auto;
-    padding: 30px 20px 186px;
+    --crop: right bottom / 104% auto;
+    padding: 18px 18px 110px;
+  }
+
+  [data-cover]::before {
+    background: linear-gradient(
+      to bottom,
+      var(--landing-parchment) 0%,
+      var(--landing-parchment) 34%,
+      rgba(247, 241, 227, 0.6) 52%,
+      transparent 72%
+    );
+  }
+
+  [data-cover='post'] h1 {
+    font-size: clamp(36px, 9.6vw, 50px);
   }
 
   [data-cover='discover'] {
-    --crop: right bottom / 100% auto;
-    padding-bottom: 214px;
+    --crop: right bottom / 98% auto;
+    padding-bottom: 136px;
   }
 }
 </style>

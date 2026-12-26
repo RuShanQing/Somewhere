@@ -347,7 +347,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="page compose-page">
     <PageHeader
-      eyebrow="邮局 · 写信"
       :title="pageTitle"
       description="正文会被保存成一封不可修改的信，到达时间由两座城市之间的距离决定。"
     />
@@ -442,7 +441,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <p v-else class="field-hint">
-            收件人来自受控演示白名单和你的信友，不是公开的用户搜索。
+            仅支持寄给你的信友或进行中的共途对象。
           </p>
         </div>
 
@@ -460,7 +459,7 @@ onBeforeUnmount(() => {
             @input="scheduleSave"
           ></textarea>
           <div class="compose-foot">
-            <p id="compose-body-hint" class="field-hint">1–2000 个字符，全空白不算正文。</p>
+            <span id="compose-body-hint" class="field-hint"></span>
             <p class="character-count" :class="{ 'character-count-over': bodyTooLong }">
               {{ bodyLength }} / 2000
             </p>
@@ -557,24 +556,28 @@ onBeforeUnmount(() => {
         </div>
       </form>
 
-      <aside class="compose-preview-column flex min-w-0 flex-col gap-2.5">
+      <aside class="compose-preview-column flex min-w-0 flex-col gap-3">
         <ComposePreview
           :body="body"
           :recipient-name="recipientName"
           :destination-city="destinationCity"
           :sender-name="senderName"
         />
-        <p class="field-hint">
-          预览与左侧正文共用同一份内容；这里不会另存草稿。
-        </p>
+        <div class="compose-guide">
+          <p class="compose-guide-title">慢邮寄递说明</p>
+          <p>寄出后按两城距离计算抵达时间（12 小时至约 5 天），送达前正文保密且不显示已读状态。</p>
+        </div>
       </aside>
     </div>
   </div>
 </template>
 
 <style scoped>
-.compose-page { max-width: 1040px; }
+.compose-page { max-width: 1040px; margin-inline: auto; }
+.compose-page :deep(textarea) { resize: none; }
 .compose-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; align-items: start; }
+.compose-guide { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(252, 248, 239, 0.72); color: var(--muted); font-size: 12.5px; line-height: 1.8; }
+.compose-guide-title { margin-bottom: 4px; color: var(--ink-soft); font-family: var(--post-serif); font-size: 13.5px; font-weight: 600; }
 .send-summary div { display: flex; gap: 12px; align-items: baseline; }
 .send-summary dt { width: 64px; flex: none; color: var(--muted); font-size: 11.5px; letter-spacing: 0.08em; }
 .send-summary dd { margin: 0; color: var(--ink); font-size: 13px; line-height: 1.7; }

@@ -46,7 +46,7 @@ const postcardId = computed(() =>
 );
 const title = computed(() =>
   detail.value
-    ? `寄往 ${detail.value.destinationCity.name} 的信`
+    ? `寄往${detail.value.destinationCity.name}的信`
     : '一封明信片',
 );
 const statusLabel = computed(() =>
@@ -231,9 +231,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page page-narrow">
+  <div class="page postcard-detail-page">
     <PageHeader
-      eyebrow="邮局 · 明信片"
       :title="title"
       :description="pageDescription"
     />
@@ -281,7 +280,6 @@ onMounted(() => {
         :deliver-at="detail.deliverAt"
         :delivered-at="detail.deliveredAt"
       />
-      <p class="field-hint mt-1.5">只显示城市级信息，不含住址与实时位置。</p>
 
       <div
         class="letter-sheet"
@@ -312,7 +310,6 @@ onMounted(() => {
         </div>
 
         <p v-if="readableBody" class="letter-sign text-muted font-note text-right">
-          <UserAvatar :user-id="detail.sender.id" :avatar="detail.sender.avatar" :size="24" label="寄件人头像" />
           —— {{ detail.sender.nickname }}，{{ detail.originCity.name }}
         </p>
       </div>
@@ -327,13 +324,8 @@ onMounted(() => {
           <dd>{{ formatDateTime(hasArrived ? detail.deliveredAt : detail.deliverAt) }}</dd>
         </div>
       </dl>
-
-      <p v-if="isDelivered && readableBody !== null" class="field-hint letter-afterword">
-        {{
-          canReply
-            ? '这是一封已经抵达的共途来信。回信会在双方仍允许新的通信时，按同样的距离慢慢抵达。'
-            : '读完后不必急着回复。回信只在这封信属于共途、且双方仍允许新的通信时开放。'
-        }}
+      <p v-if="detail.status !== 'DELIVERED'" class="field-hint mt-2">
+        只显示城市级信息，不含住址与实时位置。
       </p>
 
       <div class="form-actions detail-actions">
@@ -354,71 +346,61 @@ onMounted(() => {
         <RouterLink class="button button-quiet" :to="{ name: 'post-office' }">返回邮局</RouterLink>
       </div>
 
-      <section class="safety-actions" aria-labelledby="postcard-safety-title">
-        <h2 id="postcard-safety-title">安全</h2>
+      <section class="safety-bar" aria-labelledby="postcard-safety-title">
+        <div class="safety-bar-row">
+          <h2 id="postcard-safety-title" class="safety-bar-label">安全与隐私</h2>
+          <p v-if="blockStateError" class="form-alert" role="alert">{{ blockStateError }}</p>
+          <div v-else class="safety-bar-links">
+            <template v-if="otherUser">
+              <span v-if="isBlocked" class="field-hint" role="status">你已封锁这位用户。</span>
+              <button
+                v-else
+                class="quiet-text-action"
+                type="button"
+                :disabled="blockPending"
+                @click="isBlockConfirming = true"
+              >
+                封锁这位用户
+              </button>
+            </template>
+            <button
+              v-if="canReport && !reportSuccess && !reportOpen"
+              class="quiet-text-action"
+              type="button"
+              @click="reportOpen = true"
+            >
+              举报这张明信片
+            </button>
+            <RouterLink v-if="otherUser" class="quiet-text-action" :to="{ name: 'settings' }">前往设置</RouterLink>
+          </div>
+        </div>
 
-        <p v-if="blockStateError" class="form-alert" role="alert">{{ blockStateError }}</p>
-        <template v-else-if="otherUser">
-          <p v-if="isBlocked" class="form-status" role="status">
-            你已封锁这位用户。双方新的通信已经停止，已送达的信件仍会保留；可以在设置中解除。
+        <p v-if="blockNotice" class="form-success mt-2" role="status">{{ blockNotice }}</p>
+        <p v-if="blockError" class="form-alert mt-2" role="alert">{{ blockError }}</p>
+        <p v-if="reportSuccess" class="form-success mt-2" role="status">{{ reportSuccess }}</p>
+
+        <div v-if="isBlockConfirming && otherUser && !isBlocked" class="send-confirm mt-3">
+          <p class="send-confirm-title">确认封锁 {{ otherUser.nickname }}？</p>
+          <p class="field-hint">
+            封锁后，双方都不能再寄新的明信片或继续共途通信。可以在设置中解除。
           </p>
-
-          <template v-else>
-            <p class="field-hint">
-              封锁会停止双方新的通信，不会删除已经送达的信件；解除后可以恢复新的通信。
-            </p>
+          <div class="form-actions">
+            <button class="button" type="button" :disabled="blockPending" @click="confirmBlock">
+              {{ blockPending ? '正在封锁…' : '确认封锁' }}
+            </button>
             <button
               class="button button-quiet"
               type="button"
               :disabled="blockPending"
-              @click="isBlockConfirming = true"
+              @click="isBlockConfirming = false"
             >
-              封锁这位用户
+              先不封锁
             </button>
+          </div>
+        </div>
 
-            <div v-if="isBlockConfirming" class="send-confirm">
-              <p class="send-confirm-title">确认封锁 {{ otherUser.nickname }}？</p>
-              <p class="field-hint">
-                封锁后，双方都不能再寄新的明信片或继续共途通信。可以在设置中解除。
-              </p>
-              <div class="form-actions">
-                <button
-                  class="button"
-                  type="button"
-                  :disabled="blockPending"
-                  @click="confirmBlock"
-                >
-                  {{ blockPending ? '正在封锁…' : '确认封锁' }}
-                </button>
-                <button
-                  class="button button-quiet"
-                  type="button"
-                  :disabled="blockPending"
-                  @click="isBlockConfirming = false"
-                >
-                  先不封锁
-                </button>
-              </div>
-            </div>
-          </template>
-
-          <p v-if="blockNotice" class="form-success" role="status">{{ blockNotice }}</p>
-          <p v-if="blockError" class="form-alert" role="alert">{{ blockError }}</p>
-          <RouterLink class="delivery-link" :to="{ name: 'settings' }">前往设置</RouterLink>
-        </template>
-
-        <div v-if="canReport" class="report-section">
-          <p v-if="reportSuccess" class="form-success" role="status">{{ reportSuccess }}</p>
-          <button
-            v-else-if="!reportOpen"
-            class="button button-quiet"
-            type="button"
-            @click="reportOpen = true"
-          >
-            举报这张明信片
-          </button>
-
-          <form v-else class="compose-form report-form" @submit.prevent="submitReport">
+        <div v-if="canReport && reportOpen && !reportSuccess" class="report-section">
+          <form class="compose-form report-form" @submit.prevent="submitReport">
             <p class="field-hint">
               举报不会自动隐藏这封信；只有工作人员裁决后才会置为受限。证据只冻结前 300 字，30 天后不可读。
             </p>
@@ -467,12 +449,19 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.postcard-detail-page { max-width: 720px; margin-inline: auto; }
 .letter-card { min-width: 0; }
+.safety-bar { margin-top: 32px; padding-top: 14px; border-top: 1px solid var(--line); }
+.safety-bar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; }
+.safety-bar-label { margin: 0; color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0.08em; }
+.safety-bar-links { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.quiet-text-action { padding: 0; border: 0; background: none; color: var(--muted); font-size: 12.5px; text-decoration: underline; text-decoration-color: rgba(25, 42, 57, 0.28); text-underline-offset: 3px; cursor: pointer; }
+.quiet-text-action:hover { color: var(--post-navy); text-decoration-color: var(--post-navy); }
 .letter-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.letter-route { color: var(--muted); font: 11px/1.75 var(--font-mono); letter-spacing: 0.04em; overflow-wrap: anywhere; }
-.letter-viewer { padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 2px; color: var(--ink-soft); font-size: 10.5px; letter-spacing: 0.1em; white-space: nowrap; }
+.letter-route { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font: 11px/1.75 var(--font-mono); letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.letter-viewer { padding: 1px 7px; border: 1px solid var(--line); border-radius: 2px; color: var(--ink-soft); font-size: 10.5px; letter-spacing: 0.1em; white-space: nowrap; }
 .letter-route-track, .letter-sheet { margin-top: 24px; }
-.letter-sheet { position: relative; overflow: hidden; padding: 26px 26px 24px; border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 1px 2px rgba(30, 29, 25, 0.06), 0 14px 24px -20px rgba(30, 29, 25, 0.45); }
+.letter-sheet { position: relative; overflow: hidden; padding: 26px 26px 24px; border: 1px solid rgba(185, 154, 97, 0.56); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 1px 2px rgba(25, 42, 57, 0.05); }
 .letter-sheet[data-state='RESTRICTED'] { background: var(--paper); box-shadow: none; }
 .letter-sheet[data-animate='true'] { animation: letter-open 420ms var(--ease-out) both; }
 @keyframes letter-open { from { opacity: 0.55; transform: translateY(6px); } to { opacity: 1; transform: none; } }
