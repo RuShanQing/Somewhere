@@ -6,6 +6,7 @@ import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import EmptyState from '../../../shared/ui/EmptyState.vue';
 import { Badge } from '../../../shared/ui/badge';
+import { Button } from '../../../shared/ui/button';
 import {
   restrictionReasonLabel,
   roleLabel,
@@ -369,26 +370,27 @@ onMounted(() => {
       description="六类只追加只读审计日志：按时间窗、操作人、动作类型与目标检索；不提供任何修改、删除或导出能力。"
     />
 
-    <div
-      ref="tablistRef"
-      class="filter-row"
-      role="tablist"
-      aria-label="审计日志类别"
-      @keydown="onTablistKeydown"
-    >
-      <button
-        v-for="tab in TABS"
-        :key="tab.key"
-        class="button"
-        :class="activeTab === tab.key ? '' : 'button-quiet'"
-        type="button"
-        role="tab"
-        :aria-selected="activeTab === tab.key"
-        :tabindex="activeTab === tab.key ? 0 : -1"
-        @click="selectTab(tab.key)"
+    <div class="admin-tabbar">
+      <div
+        ref="tablistRef"
+        class="admin-tabs"
+        role="tablist"
+        aria-label="审计日志类别"
+        @keydown="onTablistKeydown"
       >
-        {{ tab.label }}
-      </button>
+        <button
+          v-for="tab in TABS"
+          :key="tab.key"
+          class="admin-tab"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === tab.key"
+          :tabindex="activeTab === tab.key ? 0 : -1"
+          @click="selectTab(tab.key)"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
     </div>
 
     <section class="section-card">
@@ -431,8 +433,8 @@ onMounted(() => {
           />
         </div>
         <div class="form-actions">
-          <button class="button" type="submit">检索</button>
-          <button class="button button-quiet" type="button" @click="resetFilters">重置</button>
+          <Button type="submit">检索</Button>
+          <Button variant="quiet" type="button" @click="resetFilters">重置</Button>
         </div>
       </form>
     </section>
@@ -441,7 +443,7 @@ onMounted(() => {
 
     <div v-else-if="loadError" class="section-card">
       <p class="form-alert" role="alert">{{ loadError }}</p>
-      <button class="button button-quiet" type="button" @click="load(true)">重新读取</button>
+      <Button variant="quiet" size="sm" type="button" @click="load(true)">重新读取</Button>
     </div>
 
     <SectionCard v-else :title="`${currentTab.label}审计（${rows.length}）`">
@@ -470,15 +472,16 @@ onMounted(() => {
       </ul>
 
       <p v-if="moreError" class="form-alert" role="alert">{{ moreError }}</p>
-      <div v-if="nextCursor" class="form-actions">
-        <button
-          class="button button-quiet"
+      <div v-if="nextCursor" class="form-actions mt-3">
+        <Button
+          variant="quiet"
+          size="sm"
           type="button"
           :disabled="isLoadingMore"
           @click="load(false)"
         >
           {{ isLoadingMore ? '正在读取…' : '加载更多' }}
-        </button>
+        </Button>
       </div>
     </SectionCard>
   </div>

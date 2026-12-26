@@ -9,6 +9,8 @@ import {
   type UserRestrictions,
 } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
+import PageHeader from '../../../shared/ui/PageHeader.vue';
+import { Button } from '../../../shared/ui/button';
 import {
   restrictionReasonLabel,
   restrictionTypeLabel,
@@ -247,18 +249,20 @@ onMounted(() => {
 
 <template>
   <div class="page">
-    <h1>用户检索</h1>
-    <p class="page-hint">脱敏只读：只显示 ID、昵称与创建时间，不显示邮箱。</p>
-
-    <div class="form-actions">
-      <RouterLink class="button button-quiet" :to="{ name: 'moderation' }">
-        返回审核台
-      </RouterLink>
-    </div>
+    <PageHeader
+      title="用户检索"
+      description="脱敏只读：只显示 ID、昵称与创建时间，不显示邮箱。"
+    >
+      <template #actions>
+        <Button as-child variant="quiet" size="sm">
+          <RouterLink :to="{ name: 'moderation' }">返回审核台</RouterLink>
+        </Button>
+      </template>
+    </PageHeader>
 
     <section class="section-card">
       <h2>查找用户</h2>
-      <form class="form-field" @submit.prevent="submitSearch">
+      <form class="form-field mt-3" @submit.prevent="submitSearch">
         <label for="admin-user-query">按 ID 或昵称查找</label>
         <input
           id="admin-user-query"
@@ -268,24 +272,24 @@ onMounted(() => {
           autocomplete="off"
           placeholder="用户 ID 或昵称片段"
         />
-        <div class="form-actions">
-          <button class="button" type="submit">查找</button>
-          <button class="button button-quiet" type="button" @click="browseLatest">
+        <div class="form-actions mt-2">
+          <Button type="submit">查找</Button>
+          <Button variant="quiet" type="button" @click="browseLatest">
             浏览最新用户
-          </button>
+          </Button>
         </div>
       </form>
     </section>
 
     <p v-if="isLoading" class="form-status" role="status">正在读取用户…</p>
 
-    <div v-else-if="loadError" class="section-card">
+    <div v-else-if="loadError" class="section-card mt-5">
       <p class="form-alert" role="alert">{{ loadError }}</p>
-      <button class="button button-quiet" type="button" @click="load(true)">重新读取</button>
+      <Button variant="quiet" size="sm" type="button" @click="load(true)">重新读取</Button>
     </div>
 
     <template v-else>
-      <section class="section-card">
+      <section class="section-card mt-6">
         <h2>用户（{{ items.length }}）</h2>
         <p v-if="items.length === 0" class="form-status">
           没有找到用户。换一个昵称片段，或浏览最新用户；不提供按邮箱查找。
@@ -299,27 +303,29 @@ onMounted(() => {
                 ID {{ item.id }} · 注册于 {{ formatDateTime(item.createdAt) }}
               </p>
             </div>
-            <button
-              class="button button-quiet"
+            <Button
+              variant="quiet"
+              size="sm"
               type="button"
               :aria-label="`治理用户 ${item.nickname}`"
               @click="openGovernance(item, $event)"
             >
               治理
-            </button>
+            </Button>
           </li>
         </ul>
 
         <p v-if="moreError" class="form-alert" role="alert">{{ moreError }}</p>
-        <div v-if="nextCursor" class="form-actions">
-          <button
-            class="button button-quiet"
+        <div v-if="nextCursor" class="form-actions mt-3">
+          <Button
+            variant="quiet"
+            size="sm"
             type="button"
             :disabled="isLoadingMore"
             @click="load(false)"
           >
             {{ isLoadingMore ? '正在读取…' : '加载更多用户' }}
-          </button>
+          </Button>
         </div>
       </section>
     </template>
@@ -339,26 +345,28 @@ onMounted(() => {
             <h2 class="wrap-anywhere">治理 · {{ governanceUser.nickname }}</h2>
             <p class="admin-user-meta">ID {{ governanceUser.id }}</p>
           </div>
-          <button
-            class="button button-quiet"
+          <Button
+            variant="quiet"
+            size="sm"
             type="button"
             aria-label="关闭治理面板"
             @click="closeGovernance"
           >
             关闭
-          </button>
+          </Button>
         </header>
 
         <p v-if="isGovernanceLoading" class="form-status" role="status">正在读取限制单…</p>
         <div v-else-if="governanceError">
           <p class="form-alert" role="alert">{{ governanceError }}</p>
-          <button
-            class="button button-quiet"
+          <Button
+            variant="quiet"
+            size="sm"
             type="button"
             @click="loadRestrictions(governanceUser.id)"
           >
             重新读取
-          </button>
+          </Button>
         </div>
 
         <template v-else-if="restrictions">
@@ -395,14 +403,15 @@ onMounted(() => {
                     autocomplete="off"
                     placeholder="例如：复核后确认误判"
                   />
-                  <div class="form-actions">
-                    <button
-                      class="button button-quiet"
+                  <div class="form-actions mt-2">
+                    <Button
+                      variant="quiet"
+                      size="sm"
                       type="submit"
                       :disabled="liftingId !== null"
                     >
                       {{ liftingId === order.id ? '正在解除…' : '解除这张限制单' }}
-                    </button>
+                    </Button>
                   </div>
                 </form>
               </li>
@@ -435,10 +444,10 @@ onMounted(() => {
               />
 
               <p v-if="issueError" class="form-alert" role="alert">{{ issueError }}</p>
-              <div class="form-actions">
-                <button class="button" type="submit" :disabled="isIssuing">
+              <div class="form-actions mt-2">
+                <Button type="submit" :disabled="isIssuing">
                   {{ isIssuing ? '正在签发…' : '签发限制单' }}
-                </button>
+                </Button>
               </div>
             </form>
           </section>
@@ -476,7 +485,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.page-hint { margin: 6px 0 16px; color: var(--muted); font-size: 13px; }
 .admin-user-main { flex: 1 1 260px; }
 .admin-user-meta { margin-top: 2px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .governance-overlay { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: flex-end; background: rgb(0 0 0 / 35%); }

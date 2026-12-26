@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAdminAuthStore } from '../../../shared/stores/admin-auth';
+import { Button } from '../../../shared/ui/button';
 import { toFriendlyAdminMessage } from '../admin-messages';
 import { safeAdminRedirectTarget } from '../admin-redirect';
 
@@ -64,9 +65,9 @@ async function handleSubmit(): Promise<void> {
 
       <p v-if="submitError" class="form-alert" role="alert">{{ submitError }}</p>
 
-      <button class="button button-block" type="submit" :disabled="isSubmitting">
+      <Button size="block" type="submit" :disabled="isSubmitting">
         {{ isSubmitting ? '正在登录…' : '登录管理台' }}
-      </button>
+      </Button>
     </form>
   </section>
 </template>
@@ -74,6 +75,11 @@ async function handleSubmit(): Promise<void> {
 <style scoped>
 .admin-login {
   max-width: 420px;
+  margin: 48px auto;
+  padding: 28px 28px 26px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
 }
 
 .admin-login h1 {

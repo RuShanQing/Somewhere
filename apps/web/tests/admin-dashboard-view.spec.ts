@@ -151,15 +151,50 @@ describe('管理台运行看板（ROLES-P1-08）', () => {
     expect(text).toContain('T+1 日终');
     expect(text).not.toContain('@');
 
-    const svgs = wrapper.findAll('svg');
-    expect(svgs).toHaveLength(3);
-    for (const svg of svgs) {
+    const bucketSvgs = wrapper.findAll('svg[data-bucket-bar]');
+    expect(bucketSvgs).toHaveLength(3);
+    for (const svg of bucketSvgs) {
       expect(svg.attributes('preserveAspectRatio')).toBe('none');
     }
     // H12_24(10) -> 200；H24_48(5) -> 100；H48_72(suppressed) -> 仅底轨无前景 rect
-    expect(svgs[0]!.findAll('rect')[1]!.attributes('width')).toBe('200');
-    expect(svgs[1]!.findAll('rect')[1]!.attributes('width')).toBe('100');
-    expect(svgs[2]!.findAll('rect')).toHaveLength(1);
+    expect(bucketSvgs[0]!.findAll('rect')[1]!.attributes('width')).toBe('200');
+    expect(bucketSvgs[1]!.findAll('rect')[1]!.attributes('width')).toBe('100');
+    expect(bucketSvgs[2]!.findAll('rect')).toHaveLength(1);
+
+    // 轻量 SVG 趋势图随快照一并渲染，且所有已披露点绘制实心点、不误画受抑点
+    const trendSvg = wrapper.find('svg[data-trend-chart]');
+    expect(trendSvg.exists()).toBe(true);
+    expect(trendSvg.findAll('[data-trend-disclosed]')).toHaveLength(2);
+    expect(trendSvg.findAll('[data-trend-suppressed]')).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it('趋势图遇 <5 受抑日期显式断层且不插值连线', async () => {
+    apiMocks.adminMetricsOverview.mockResolvedValue({
+      ...FULL_OV,
+      trend: [
+        FULL_OV.trend[0]!,
+        {
+          ...FULL_OV.trend[1]!,
+          metricDate: '2026-12-19',
+          totalUsers: { value: null, suppressed: true },
+        },
+        {
+          ...FULL_OV.trend[1]!,
+          metricDate: '2026-12-20',
+          totalUsers: { value: 15, suppressed: false },
+        },
+      ],
+    });
+    apiMocks.adminMetricsDeliveryDistribution.mockResolvedValue(FULL_DEL_DISCLOSED);
+
+    const wrapper = mount(AdminDashboardView);
+    await flushPromises();
+    const trendSvg = wrapper.find('svg[data-trend-chart]');
+    expect(trendSvg.findAll('[data-trend-disclosed]')).toHaveLength(2);
+    expect(trendSvg.findAll('[data-trend-suppressed]')).toHaveLength(1);
+    // 夹在两个单点之间的受抑日打断分段：不生成跨日插值 path
+    expect(trendSvg.findAll('path')).toHaveLength(0);
     wrapper.unmount();
   });
 

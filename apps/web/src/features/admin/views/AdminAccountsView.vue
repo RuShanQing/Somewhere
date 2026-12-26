@@ -3,6 +3,8 @@ import { onMounted, reactive, ref } from 'vue';
 import { api, ApiError, type AdminAccount, type AdminRole } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
 import { useAdminAuthStore } from '../../../shared/stores/admin-auth';
+import PageHeader from '../../../shared/ui/PageHeader.vue';
+import { Button } from '../../../shared/ui/button';
 import { roleLabel, toFriendlyAdminMessage } from '../admin-messages';
 
 const ROLES: AdminRole[] = ['SUPER_ADMIN', 'CONTENT_MODERATOR'];
@@ -109,12 +111,16 @@ onMounted(() => {
 
 <template>
   <div class="page">
-    <h1>管理员账号</h1>
-    <p class="page-hint">创建管理员、调整角色或停用账号。仅超级管理员可操作。</p>
+    <PageHeader
+      title="管理员账号"
+      description="创建管理员、调整角色或停用账号。仅超级管理员可操作。"
+    />
 
     <div v-if="!adminAuth.isSuperAdmin" class="section-card">
       <p class="form-alert" role="alert">当前账号没有权限管理管理员账号（403）。</p>
-      <RouterLink class="button button-quiet" :to="{ name: 'moderation' }">返回审核台</RouterLink>
+      <Button as-child variant="quiet" class="mt-3">
+        <RouterLink :to="{ name: 'moderation' }">返回审核台</RouterLink>
+      </Button>
     </div>
 
     <template v-else>
@@ -140,24 +146,25 @@ onMounted(() => {
               >
                 <option v-for="role in ROLES" :key="role" :value="role">{{ roleLabel(role) }}</option>
               </select>
-              <button
-                class="button button-quiet"
+              <Button
+                variant="quiet"
+                size="sm"
                 type="button"
                 :disabled="pendingId === item.id"
                 @click="toggleActive(item)"
               >
                 {{ item.isActive ? '停用' : '重新启用' }}
-              </button>
+              </Button>
             </li>
           </ul>
-          <button v-if="error && items.length === 0" class="button button-quiet" type="button" @click="load()">
+          <Button v-if="error && items.length === 0" variant="quiet" size="sm" type="button" @click="load()">
             重新读取
-          </button>
+          </Button>
         </section>
 
-        <section class="section-card">
+        <section class="section-card mt-6">
           <h2>创建管理员</h2>
-          <form class="auth-form" novalidate @submit.prevent="createAccount">
+          <form class="auth-form max-w-[460px]" novalidate @submit.prevent="createAccount">
             <div class="form-field">
               <label for="admin-account-email">邮箱</label>
               <input id="admin-account-email" v-model="createForm.email" type="email" autocomplete="off" required />
@@ -170,9 +177,9 @@ onMounted(() => {
               <label for="admin-account-name">展示名</label>
               <input id="admin-account-name" v-model="createForm.displayName" type="text" maxlength="32" autocomplete="off" required />
             </div>
-            <button class="button" type="submit" :disabled="isCreating">
+            <Button type="submit" :disabled="isCreating">
               {{ isCreating ? '正在创建…' : '创建（缺省为内容审核员）' }}
-            </button>
+            </Button>
           </form>
         </section>
       </template>
@@ -181,45 +188,9 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.page-hint {
-  margin: 6px 0 16px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.account-list {
-  display: flex;
-  flex-direction: column;
-  margin-top: 12px;
-  padding: 0;
-  list-style: none;
-}
-
-.account-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 0;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: none;
-  border-radius: 0;
-}
-
-.account-main {
-  min-width: 0;
-  flex: 1 1 240px;
-}
-
-.account-name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.account-meta {
-  color: var(--muted);
-  font-size: 12.5px;
-  overflow-wrap: anywhere;
-}
+.account-list { display: flex; flex-direction: column; margin-top: 12px; padding: 0; list-style: none; }
+.account-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.account-main { min-width: 0; flex: 1 1 240px; }
+.account-name { font-weight: 600; overflow-wrap: anywhere; }
+.account-meta { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
 </style>

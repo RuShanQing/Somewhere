@@ -11,6 +11,7 @@ import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import { Badge } from '../../../shared/ui/badge';
+import { Button } from '../../../shared/ui/button';
 import { toFriendlyAdminMessage } from '../admin-messages';
 
 const items = ref<AdminTaxonomyItem[]>([]);
@@ -286,14 +287,14 @@ onMounted(() => {
           />
         </div>
         <div class="form-actions">
-          <button class="button" type="submit" :disabled="isCreating">
+          <Button type="submit" :disabled="isCreating">
             {{ isCreating ? '正在新增…' : '新增词条' }}
-          </button>
+          </Button>
         </div>
       </form>
     </SectionCard>
 
-    <div class="filter-row">
+    <div class="filter-row mt-5">
       <div class="form-field">
         <label for="taxonomy-filter-kind">筛选类别</label>
         <select id="taxonomy-filter-kind" v-model="kindFilter" @change="onFilterChange">
@@ -310,9 +311,9 @@ onMounted(() => {
           <option value="INACTIVE">仅看已停用</option>
         </select>
       </div>
-      <button class="button button-quiet" type="button" :disabled="isLoading" @click="load">
+      <Button variant="quiet" type="button" :disabled="isLoading" @click="load">
         刷新列表
-      </button>
+      </Button>
     </div>
 
     <p v-if="actionError" class="form-alert" role="alert">{{ actionError }}</p>
@@ -322,7 +323,7 @@ onMounted(() => {
 
     <div v-else-if="loadError" class="section-card">
       <p class="form-alert" role="alert">{{ loadError }}</p>
-      <button class="button button-quiet" type="button" @click="load">重新读取</button>
+      <Button variant="quiet" size="sm" type="button" @click="load">重新读取</Button>
     </div>
 
     <SectionCard v-else :title="`词表条目（${items.length}）`">
@@ -370,37 +371,40 @@ onMounted(() => {
               />
             </div>
             <div class="form-actions">
-              <button class="button" type="submit" :disabled="pendingId !== null">
+              <Button size="sm" type="submit" :disabled="pendingId !== null">
                 {{ pendingId === item.id ? '正在保存…' : '保存修改' }}
-              </button>
-              <button
-                class="button button-quiet"
+              </Button>
+              <Button
+                variant="quiet"
+                size="sm"
                 type="button"
                 :disabled="pendingId !== null"
                 @click="cancelEdit"
               >
                 取消
-              </button>
+              </Button>
             </div>
           </form>
 
-          <div v-else class="form-actions">
-            <button
-              class="button button-quiet"
+          <div v-else class="form-actions mt-2">
+            <Button
+              variant="quiet"
+              size="sm"
               type="button"
               :disabled="pendingId !== null"
               @click="startEdit(item)"
             >
               编辑
-            </button>
-            <button
-              class="button button-quiet"
+            </Button>
+            <Button
+              variant="quiet"
+              size="sm"
               type="button"
               :disabled="pendingId !== null"
               @click="toggleActive(item)"
             >
               {{ item.isActive ? '软停用' : '重新启用' }}
-            </button>
+            </Button>
           </div>
         </li>
       </ul>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ReportEvidence, ReportTarget } from '../../../shared/api/client';
 import { formatDateTime } from '../../../shared/format/postcard';
+import { Button } from '../../../shared/ui/button';
 
 type ReportPostcard = NonNullable<ReportTarget['postcard']>;
 
@@ -51,8 +52,9 @@ const emit = defineEmits<{
     </dl>
   </template>
   <div v-else>
-    <button
-      class="button button-quiet"
+    <Button
+      variant="quiet"
+      size="sm"
       type="button"
       :disabled="loadingId !== null || !postcard.evidenceAvailable"
       @click="emit('load', reportId)"
@@ -64,7 +66,7 @@ const emit = defineEmits<{
             : '查看证据（会记录）'
           : '证据已超过保留期限'
       }}
-    </button>
+    </Button>
   </div>
 </template>
 

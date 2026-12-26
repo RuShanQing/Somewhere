@@ -14,6 +14,7 @@ import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import { Badge } from '../../../shared/ui/badge';
+import { Button } from '../../../shared/ui/button';
 import ReportEvidencePanel from '../components/ReportEvidencePanel.vue';
 
 const items = ref<Report[]>([]);
@@ -335,35 +336,36 @@ onMounted(() => load(true));
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="审核"
       title="举报处理"
-      description="处理公开城市故事与私人明信片举报。私人内容只在举报时冻结前 300 字证据，每次查看都写审计，30 天后不再可读；举报本身不会自动隐藏内容。"
+      description="处理公开故事与私人明信片举报。私人内容仅展示冻结前 300 字证据，查阅必记审计，30 天后不可读。"
     />
 
-    <div class="form-actions">
-      <RouterLink class="button button-quiet" :to="{ name: 'moderation' }">
-        返回故事审核
-      </RouterLink>
-      <button
-        type="button"
-        :aria-pressed="!groupedMode"
-        :class="!groupedMode ? 'button' : 'button button-quiet'"
-        :disabled="isDeciding"
-        data-testid="reports-mode-flat"
-        @click="switchMode(false)"
-      >
-        逐条队列
-      </button>
-      <button
-        type="button"
-        :aria-pressed="groupedMode"
-        :class="groupedMode ? 'button' : 'button button-quiet'"
-        :disabled="isDeciding"
-        data-testid="reports-mode-grouped"
-        @click="switchMode(true)"
-      >
-        按目标聚合
-      </button>
+    <div class="admin-tabbar">
+      <div class="admin-tabs" role="group" aria-label="举报视图模式">
+        <button
+          type="button"
+          class="admin-tab"
+          :aria-pressed="!groupedMode"
+          :disabled="isDeciding"
+          data-testid="reports-mode-flat"
+          @click="switchMode(false)"
+        >
+          逐条队列
+        </button>
+        <button
+          type="button"
+          class="admin-tab"
+          :aria-pressed="groupedMode"
+          :disabled="isDeciding"
+          data-testid="reports-mode-grouped"
+          @click="switchMode(true)"
+        >
+          按目标聚合
+        </button>
+      </div>
+      <Button as-child variant="quiet" size="sm" class="mb-2">
+        <RouterLink :to="{ name: 'moderation' }">返回故事审核</RouterLink>
+      </Button>
     </div>
 
     <p v-if="isLoading" class="form-status" role="status">正在读取举报…</p>
@@ -374,12 +376,14 @@ onMounted(() => load(true));
         description="普通用户无法查看举报队列，也无法通过修改 URL 获得权限。"
         hint="你仍然可以阅读公开故事。"
       />
-      <RouterLink class="button button-quiet" :to="{ name: 'discover' }">回到故事站</RouterLink>
+      <Button as-child variant="quiet">
+        <RouterLink :to="{ name: 'discover' }">回到故事站</RouterLink>
+      </Button>
     </SectionCard>
 
     <div v-else-if="loadError" class="section-card">
       <p class="form-alert" role="alert">{{ loadError }}</p>
-      <button class="button button-quiet" type="button" @click="load(true)">重新读取</button>
+      <Button variant="quiet" size="sm" type="button" @click="load(true)">重新读取</Button>
     </div>
 
     <template v-else>
@@ -448,15 +452,16 @@ onMounted(() => load(true));
               </button>
             </li>
           </ul>
-          <div v-if="hasMore" class="form-actions">
-            <button
-              class="button button-quiet"
+          <div v-if="hasMore" class="form-actions mt-3">
+            <Button
+              variant="quiet"
+              size="sm"
               type="button"
               :disabled="isLoadingMore"
               @click="load(false)"
             >
               {{ isLoadingMore ? '正在读取…' : '加载更多' }}
-            </button>
+            </Button>
           </div>
           <p v-if="loadMoreError" class="form-alert" role="alert" data-testid="reports-load-more-error">
             {{ loadMoreError }}
@@ -479,18 +484,20 @@ onMounted(() => load(true));
           </ul>
 
           <template v-if="selectedGroup.target.story">
-            <h3 class="story-card-title">{{ selectedGroup.target.story.title }}</h3>
-            <p class="story-body">{{ selectedGroup.target.story.body }}</p>
-            <ul
-              v-if="selectedGroup.target.story.topicTags.length > 0"
-              class="tag-list"
-              aria-label="主题标签"
-            >
-              <li v-for="tag in selectedGroup.target.story.topicTags" :key="tag" class="tag">
-                {{ tag }}
-              </li>
-            </ul>
-            <p class="field-hint">
+            <div class="moderation-reading-box">
+              <h3 class="story-card-title">{{ selectedGroup.target.story.title }}</h3>
+              <p class="story-body">{{ selectedGroup.target.story.body }}</p>
+              <ul
+                v-if="selectedGroup.target.story.topicTags.length > 0"
+                class="tag-list"
+                aria-label="主题标签"
+              >
+                <li v-for="tag in selectedGroup.target.story.topicTags" :key="tag" class="tag">
+                  {{ tag }}
+                </li>
+              </ul>
+            </div>
+            <p class="field-hint mt-2">
               这是当前公开内容；下架后会从故事站与世界记忆地图同时消失，并同步完结该目标下全部待处理举报。
             </p>
           </template>
@@ -510,36 +517,34 @@ onMounted(() => load(true));
             hint="不会为了处理举报而恢复已下架内容。"
           />
 
-          <div v-if="selectedGroup.openCount > 0" class="form-actions">
-            <button
-              class="button button-quiet"
+          <div v-if="selectedGroup.openCount > 0" class="form-actions mt-3">
+            <Button
+              variant="quiet"
               type="button"
               :disabled="isDeciding"
               data-testid="batch-dismiss-btn"
               @click="decideBatch('DISMISS')"
             >
               驳回全部（{{ selectedGroup.openCount }} 条）
-            </button>
-            <button
+            </Button>
+            <Button
               v-if="selectedGroup.target.postcard"
-              class="button"
               type="button"
               :disabled="isDeciding || selectedGroup.target.postcard.status !== 'DELIVERED'"
               data-testid="batch-restrict-btn"
               @click="decideBatch('RESTRICT_POSTCARD')"
             >
               限制这封信并完结（{{ selectedGroup.openCount }} 条）
-            </button>
-            <button
+            </Button>
+            <Button
               v-else
-              class="button"
               type="button"
               :disabled="isDeciding || !selectedGroup.target.story"
               data-testid="batch-remove-btn"
               @click="decideBatch('REMOVE_STORY')"
             >
               下架故事并完结（{{ selectedGroup.openCount }} 条）
-            </button>
+            </Button>
           </div>
           <p v-else class="field-hint">该目标下的待处理举报已经全部处理。</p>
 
@@ -607,15 +612,16 @@ onMounted(() => load(true));
               </button>
             </li>
           </ul>
-          <div v-if="hasMore" class="form-actions">
-            <button
-              class="button button-quiet"
+          <div v-if="hasMore" class="form-actions mt-3">
+            <Button
+              variant="quiet"
+              size="sm"
               type="button"
               :disabled="isLoadingMore"
               @click="load(false)"
             >
               {{ isLoadingMore ? '正在读取…' : '加载更多' }}
-            </button>
+            </Button>
           </div>
           <p v-if="loadMoreError" class="form-alert" role="alert" data-testid="reports-load-more-error">
             {{ loadMoreError }}
@@ -636,14 +642,16 @@ onMounted(() => load(true));
           <p v-else class="field-hint">举报人没有填写补充说明。</p>
 
           <template v-if="selected.target.story">
-            <h3 class="story-card-title">{{ selected.target.story.title }}</h3>
-            <p class="story-body">{{ selected.target.story.body }}</p>
-            <ul v-if="selected.target.story.topicTags.length > 0" class="tag-list" aria-label="主题标签">
-              <li v-for="tag in selected.target.story.topicTags" :key="tag" class="tag">
-                {{ tag }}
-              </li>
-            </ul>
-            <p class="field-hint">
+            <div class="moderation-reading-box">
+              <h3 class="story-card-title">{{ selected.target.story.title }}</h3>
+              <p class="story-body">{{ selected.target.story.body }}</p>
+              <ul v-if="selected.target.story.topicTags.length > 0" class="tag-list" aria-label="主题标签">
+                <li v-for="tag in selected.target.story.topicTags" :key="tag" class="tag">
+                  {{ tag }}
+                </li>
+              </ul>
+            </div>
+            <p class="field-hint mt-2">
               这是当前公开内容；下架后会从故事站与世界记忆地图同时消失。
             </p>
           </template>
@@ -677,33 +685,31 @@ onMounted(() => load(true));
             hint="不会为了处理举报而恢复已下架内容。"
           />
 
-          <div v-if="selected.status === 'OPEN'" class="form-actions">
-            <button
-              class="button button-quiet"
+          <div v-if="selected.status === 'OPEN'" class="form-actions mt-4">
+            <Button
+              variant="quiet"
               type="button"
               :disabled="isDeciding"
               @click="decide('DISMISS')"
             >
               驳回举报
-            </button>
-            <button
+            </Button>
+            <Button
               v-if="selected.target.postcard"
-              class="button"
               type="button"
               :disabled="isDeciding || selected.target.postcard.status !== 'DELIVERED'"
               @click="decide('RESTRICT_POSTCARD')"
             >
               限制这封信
-            </button>
-            <button
+            </Button>
+            <Button
               v-else
-              class="button"
               type="button"
               :disabled="isDeciding || !selected.target.story"
               @click="decide('REMOVE_STORY')"
             >
               下架故事
-            </button>
+            </Button>
           </div>
           <p v-else class="field-hint">这条举报已经处理，不能重复裁决。</p>
         </SectionCard>

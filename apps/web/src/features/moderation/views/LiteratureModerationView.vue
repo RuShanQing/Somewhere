@@ -6,6 +6,7 @@ import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import { Badge } from '../../../shared/ui/badge';
+import { Button } from '../../../shared/ui/button';
 
 const items = ref<AdminLiteratureItem[]>([]);
 const statusFilter = ref<'ALL' | 'ONLINE' | 'TAKEN_DOWN'>('ALL');
@@ -110,9 +111,8 @@ onMounted(() => load());
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="审核"
       title="世界来信"
-      description="声明式公有领域种子库的极简上下架：下架即时撤回公开授权，公开档案与阅读页立即不可见；恢复上线即时恢复。每次切换都写入只追加审计。"
+      description="声明式公有领域种子库上下架：下架即时撤回公开授权，恢复上线即时生效；每次切换均写入只追加审计。"
     />
 
     <form class="filter-row" @submit.prevent="applySearch">
@@ -132,7 +132,7 @@ onMounted(() => load());
         <label for="literature-action-reason">处置原因（可选，写入审计）</label>
         <input id="literature-action-reason" v-model="reason" type="text" maxlength="200" />
       </div>
-      <button class="button button-quiet" type="submit">检索</button>
+      <Button variant="quiet" type="submit">检索</Button>
     </form>
 
     <p v-if="actionError" class="form-alert" role="alert">{{ actionError }}</p>
@@ -150,7 +150,7 @@ onMounted(() => load());
 
     <div v-else-if="loadError" class="section-card">
       <p class="form-alert" role="alert">{{ loadError }}</p>
-      <button class="button button-quiet" type="button" @click="load">重新读取</button>
+      <Button variant="quiet" size="sm" type="button" @click="load">重新读取</Button>
     </div>
 
     <template v-else>
@@ -184,27 +184,28 @@ onMounted(() => load());
           <p v-if="item.revokedAt" class="mt-[5px] text-[12.5px] leading-[1.8] text-muted">
             下架时间：{{ formatDateTime(item.revokedAt) }}
           </p>
-          <div class="form-actions">
-            <button
+          <div class="form-actions mt-3">
+            <Button
               v-if="item.isTakenDown"
-              class="button"
+              size="sm"
               type="button"
               :disabled="busyWorkId !== null"
               :aria-label="`恢复上线 ${item.title}`"
               @click="act(item, 'restore')"
             >
               {{ busyWorkId === item.workId ? '正在处理…' : '恢复上线' }}
-            </button>
-            <button
+            </Button>
+            <Button
               v-else
-              class="button button-quiet"
+              variant="quiet"
+              size="sm"
               type="button"
               :disabled="busyWorkId !== null"
               :aria-label="`下架 ${item.title}`"
               @click="act(item, 'takedown')"
             >
               {{ busyWorkId === item.workId ? '正在处理…' : '下架' }}
-            </button>
+            </Button>
           </div>
         </li>
       </ul>

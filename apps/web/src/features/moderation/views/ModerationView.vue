@@ -13,6 +13,7 @@ import EmptyState from '../../../shared/ui/EmptyState.vue';
 import PageHeader from '../../../shared/ui/PageHeader.vue';
 import SectionCard from '../../../shared/ui/SectionCard.vue';
 import { Badge } from '../../../shared/ui/badge';
+import { Button } from '../../../shared/ui/button';
 import { toFriendlyStoryMessage } from '../../../shared/story/messages';
 import { privacyFlagLabel } from '../../../shared/story/status';
 
@@ -257,35 +258,36 @@ onMounted(() => load(true));
 <template>
   <div class="page">
     <PageHeader
-      eyebrow="审核"
       title="故事审核台"
-      description="待审核队列处理新提交；已发布故事巡检支持按城市与时间筛选后下架。所有处置都会写入审计。"
+      description="待审核队列处理新提交，已发布故事巡检支持按城市与日期筛选下架；处置均记入审计。"
     />
 
-    <div class="form-actions">
-      <RouterLink class="button button-quiet" :to="{ name: 'moderation-reports' }">
-        查看举报
-      </RouterLink>
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="activeTab === 'queue'"
-        :class="activeTab === 'queue' ? 'button' : 'button button-quiet'"
-        data-testid="moderation-tab-queue"
-        @click="switchTab('queue')"
-      >
-        待审核队列
-      </button>
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="activeTab === 'published'"
-        :class="activeTab === 'published' ? 'button' : 'button button-quiet'"
-        data-testid="moderation-tab-published"
-        @click="switchTab('published')"
-      >
-        已发布故事巡检
-      </button>
+    <div class="admin-tabbar">
+      <div class="admin-tabs" role="tablist" aria-label="故事审核视图">
+        <button
+          type="button"
+          role="tab"
+          class="admin-tab"
+          :aria-selected="activeTab === 'queue'"
+          data-testid="moderation-tab-queue"
+          @click="switchTab('queue')"
+        >
+          待审核队列
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="admin-tab"
+          :aria-selected="activeTab === 'published'"
+          data-testid="moderation-tab-published"
+          @click="switchTab('published')"
+        >
+          已发布故事巡检
+        </button>
+      </div>
+      <Button as-child variant="quiet" size="sm" class="mb-2">
+        <RouterLink :to="{ name: 'moderation-reports' }">查看举报 →</RouterLink>
+      </Button>
     </div>
 
     <SectionCard v-if="isForbidden" title="没有审核权限">
@@ -294,7 +296,9 @@ onMounted(() => load(true));
         description="普通用户无法查看审核队列，也无法通过修改 URL 获得权限。"
         hint="你仍然可以阅读公开故事。"
       />
-      <RouterLink class="button button-quiet" :to="{ name: 'discover' }">回到故事站</RouterLink>
+      <Button as-child variant="quiet">
+        <RouterLink :to="{ name: 'discover' }">回到故事站</RouterLink>
+      </Button>
     </SectionCard>
 
     <template v-else-if="activeTab === 'queue'">
@@ -302,7 +306,7 @@ onMounted(() => load(true));
 
       <div v-else-if="loadError" class="section-card">
         <p class="form-alert" role="alert">{{ loadError }}</p>
-        <button class="button button-quiet" type="button" @click="load(true)">重新读取</button>
+        <Button variant="quiet" size="sm" type="button" @click="load(true)">重新读取</Button>
       </div>
 
       <template v-else>
@@ -333,54 +337,56 @@ onMounted(() => load(true));
                 </button>
               </li>
             </ul>
-            <div v-if="nextCursor" class="form-actions">
-              <button class="button button-quiet" type="button" :disabled="isLoadingMore" @click="load(false)">
+            <div v-if="nextCursor" class="form-actions mt-3">
+              <Button variant="quiet" size="sm" type="button" :disabled="isLoadingMore" @click="load(false)">
                 {{ isLoadingMore ? '正在读取…' : '加载更多' }}
-              </button>
+              </Button>
             </div>
           </SectionCard>
 
-          <SectionCard v-if="selected" title="故事内容" :description="`${selected.authorNickname} · ${selected.city.name}`">
-            <h3 class="story-card-title">{{ selected.title }}</h3>
-            <p class="story-meta">提交于 {{ formatDateTime(selected.submittedAt) }}</p>
-            <ul
-              v-if="selected.privacyFlags.length > 0"
-              class="tag-list"
-              aria-label="隐私风险标签"
-              data-testid="queue-privacy-flags"
-            >
-              <li v-for="flag in selected.privacyFlags" :key="flag">
-                <Badge variant="pill-ochre">{{ privacyFlagLabel(flag) }}</Badge>
-              </li>
-            </ul>
-            <p class="story-body">{{ selected.body }}</p>
-            <ul v-if="selected.topicTags.length > 0" class="tag-list" aria-label="主题标签">
-              <li v-for="tag in selected.topicTags" :key="tag" class="tag">{{ tag }}</li>
-            </ul>
-
-            <div class="form-field moderation-reason">
-              <label for="moderation-reason">驳回 / 下架原因</label>
-              <select id="moderation-reason" v-model="reasonCode">
-                <option value="PRIVACY">隐私或精确位置</option>
-                <option value="CONTACT_INFO">联系方式</option>
-                <option value="HARASSMENT">骚扰或攻击</option>
-                <option value="ILLEGAL">违法内容</option>
-                <option value="OTHER">其他</option>
-              </select>
-              <p class="field-hint">原因写入审计，不向公众展示内部备注。</p>
+          <SectionCard v-if="selected" title="待审内容">
+            <div class="moderation-reading-box">
+              <h3 class="story-card-title">{{ selected.title }}</h3>
+              <p class="story-meta">
+                {{ selected.authorNickname }} · {{ selected.city.name }} · 提交于 {{ formatDateTime(selected.submittedAt) }}
+              </p>
+              <ul
+                v-if="selected.privacyFlags.length > 0"
+                class="tag-list"
+                aria-label="隐私风险标签"
+                data-testid="queue-privacy-flags"
+              >
+                <li v-for="flag in selected.privacyFlags" :key="flag">
+                  <Badge variant="pill-ochre">{{ privacyFlagLabel(flag) }}</Badge>
+                </li>
+              </ul>
+              <p class="story-body">{{ selected.body }}</p>
+              <ul v-if="selected.topicTags.length > 0" class="tag-list" aria-label="主题标签">
+                <li v-for="tag in selected.topicTags" :key="tag" class="tag">{{ tag }}</li>
+              </ul>
             </div>
 
-            <div class="form-actions">
-              <button class="button" type="button" :disabled="isDeciding" @click="decide('APPROVE')">
+            <div class="moderation-decision-bar">
+              <Button type="button" :disabled="isDeciding" @click="decide('APPROVE')">
                 通过
-              </button>
-              <button class="button button-quiet" type="button" :disabled="isDeciding" @click="decide('REJECT')">
-                驳回
-              </button>
-              <button class="button button-quiet" type="button" :disabled="isDeciding" @click="decide('REMOVE')">
-                下架
-              </button>
+              </Button>
+              <div class="moderation-reject-group">
+                <div class="form-field moderation-reason">
+                  <label for="moderation-reason">驳回原因（仅驳回时生效）</label>
+                  <select id="moderation-reason" v-model="reasonCode">
+                    <option value="PRIVACY">隐私或精确位置</option>
+                    <option value="CONTACT_INFO">联系方式</option>
+                    <option value="HARASSMENT">骚扰或攻击</option>
+                    <option value="ILLEGAL">违法内容</option>
+                    <option value="OTHER">其他</option>
+                  </select>
+                </div>
+                <Button variant="quiet" class="admin-danger-btn" type="button" :disabled="isDeciding" @click="decide('REJECT')">
+                  驳回
+                </Button>
+              </div>
             </div>
+            <p class="field-hint mt-2">裁决与原因均写入只追加审计日志，不向公众展示。</p>
           </SectionCard>
         </div>
       </template>
@@ -403,14 +409,14 @@ onMounted(() => load(true));
           <label for="patrol-to-filter">公开结束日期</label>
           <input id="patrol-to-filter" v-model="patrolTo" type="date" />
         </div>
-        <button class="button button-quiet" type="submit">筛选</button>
+        <Button variant="quiet" type="submit">筛选</Button>
       </form>
 
       <p v-if="publishedLoading" class="form-status" role="status">正在读取已发布故事…</p>
 
       <div v-else-if="publishedError" class="section-card">
         <p class="form-alert" role="alert">{{ publishedError }}</p>
-        <button class="button button-quiet" type="button" @click="loadPublished(true)">重新读取</button>
+        <Button variant="quiet" size="sm" type="button" @click="loadPublished(true)">重新读取</Button>
       </div>
 
       <template v-else>
@@ -444,40 +450,41 @@ onMounted(() => load(true));
             <p v-if="publishedLoadMoreError" class="form-alert" role="alert">
               {{ publishedLoadMoreError }}
             </p>
-            <div v-if="publishedNextCursor" class="form-actions">
-              <button
-                class="button button-quiet"
+            <div v-if="publishedNextCursor" class="form-actions mt-3">
+              <Button
+                variant="quiet"
+                size="sm"
                 type="button"
                 data-testid="patrol-load-more"
                 :disabled="publishedLoadingMore"
                 @click="loadPublished(false)"
               >
                 {{ publishedLoadingMore ? '正在读取…' : '加载更多' }}
-              </button>
+              </Button>
             </div>
           </SectionCard>
 
-          <SectionCard
-            v-if="selectedPublished"
-            title="故事内容"
-            :description="`${selectedPublished.authorNickname} · ${selectedPublished.city.name}`"
-          >
-            <h3 class="story-card-title">{{ selectedPublished.title }}</h3>
-            <p class="story-meta">公开于 {{ formatDateTime(selectedPublished.publishedAt) }}</p>
-            <ul
-              v-if="selectedPublished.privacyFlags.length > 0"
-              class="tag-list"
-              aria-label="隐私风险标签"
-              data-testid="published-privacy-flags"
-            >
-              <li v-for="flag in selectedPublished.privacyFlags" :key="flag">
-                <Badge variant="pill-ochre">{{ privacyFlagLabel(flag) }}</Badge>
-              </li>
-            </ul>
-            <p class="story-body">{{ selectedPublished.body }}</p>
-            <ul v-if="selectedPublished.topicTags.length > 0" class="tag-list" aria-label="主题标签">
-              <li v-for="tag in selectedPublished.topicTags" :key="tag" class="tag">{{ tag }}</li>
-            </ul>
+          <SectionCard v-if="selectedPublished" title="已发布内容">
+            <div class="moderation-reading-box">
+              <h3 class="story-card-title">{{ selectedPublished.title }}</h3>
+              <p class="story-meta">
+                {{ selectedPublished.authorNickname }} · {{ selectedPublished.city.name }} · 公开于 {{ formatDateTime(selectedPublished.publishedAt) }}
+              </p>
+              <ul
+                v-if="selectedPublished.privacyFlags.length > 0"
+                class="tag-list"
+                aria-label="隐私风险标签"
+                data-testid="published-privacy-flags"
+              >
+                <li v-for="flag in selectedPublished.privacyFlags" :key="flag">
+                  <Badge variant="pill-ochre">{{ privacyFlagLabel(flag) }}</Badge>
+                </li>
+              </ul>
+              <p class="story-body">{{ selectedPublished.body }}</p>
+              <ul v-if="selectedPublished.topicTags.length > 0" class="tag-list" aria-label="主题标签">
+                <li v-for="tag in selectedPublished.topicTags" :key="tag" class="tag">{{ tag }}</li>
+              </ul>
+            </div>
 
             <div class="form-field moderation-reason">
               <label for="patrol-reason">下架原因</label>
@@ -491,16 +498,17 @@ onMounted(() => load(true));
               <p class="field-hint">下架立即生效：公开端与语义检索不再可见，待回应邀请同步作废。</p>
             </div>
 
-            <div class="form-actions">
-              <button
-                class="button button-quiet"
+            <div class="form-actions mt-4">
+              <Button
+                variant="quiet"
+                class="admin-danger-btn"
                 type="button"
                 data-testid="patrol-takedown"
                 :disabled="isDeciding"
                 @click="takedownPublished"
               >
                 下架
-              </button>
+              </Button>
             </div>
           </SectionCard>
         </div>
@@ -508,3 +516,11 @@ onMounted(() => load(true));
     </template>
   </div>
 </template>
+
+<style scoped>
+.moderation-decision-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.moderation-reject-group { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.moderation-reject-group .moderation-reason { margin-top: 0; width: 200px; }
+.admin-danger-btn { border-color: rgba(178, 72, 59, 0.45); color: var(--red); }
+.admin-danger-btn:hover { border-color: var(--red); background: var(--red-soft); }
+</style>
